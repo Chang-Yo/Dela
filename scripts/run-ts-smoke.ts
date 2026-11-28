@@ -54,6 +54,8 @@ await build({
         'electron',
         'better-sqlite3',
         'turndown',
+        'cheerio',
+        /^@uni-watch\//,
         ...smoke.external,
         ...builtinModules,
         /^node:/,

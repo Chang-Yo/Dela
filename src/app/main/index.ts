@@ -8,6 +8,7 @@ import {
   nativeImage,
   nativeTheme,
   safeStorage,
+  session as electronSession,
   shell,
   Tray,
 } from 'electron';
@@ -359,6 +360,72 @@ async function createWindow(): Promise<void> {
       const pi = await loadPi();
       if (typeof pi.createAgentSession !== 'function')
         throw new Error('Pi runtime smoke check failed');
+      const [{ createTrackerEngine }, { createElectronPageRenderer }] = await Promise.all([
+        import('@uni-watch/core'),
+        import('@uni-watch/core/electron'),
+      ]);
+      const trackerEngine = createTrackerEngine({
+        dbPath: join(app.getPath('userData'), 'uniwatch-smoke.sqlite'),
+        model: {
+          id: 'smoke',
+          isExternalCloud: false,
+          async generate() {
+            return { items: [] };
+          },
+        },
+        parseWorkerMode: 'inline',
+      });
+      await trackerEngine.start();
+      const subs = await trackerEngine.listSubscriptions();
+      if (!Array.isArray(subs)) throw new Error('UniWatch SQLite smoke check failed');
+      await trackerEngine.pauseAndShutdown();
+
+      const electronSessions = new Map<object, Electron.Session>();
+      const renderer = createElectronPageRenderer({
+        settleDelayMs: 50,
+        timeoutMs: 8000,
+        async createEphemeralSession(partition) {
+          const isolated = electronSession.fromPartition(partition);
+          const handle = { clearStorageData: () => isolated.clearStorageData() };
+          electronSessions.set(handle, isolated);
+          return handle;
+        },
+        async createWindow(windowOptions) {
+          const rawSession = electronSessions.get(windowOptions.webPreferences.session);
+          if (!rawSession) throw new Error('Smoke renderer session missing');
+          const renderWin = new BrowserWindow({
+            show: false,
+            webPreferences: {
+              sandbox: windowOptions.webPreferences.sandbox,
+              contextIsolation: windowOptions.webPreferences.contextIsolation,
+              nodeIntegration: windowOptions.webPreferences.nodeIntegration,
+              javascript: windowOptions.webPreferences.javascript,
+              session: rawSession,
+            },
+          });
+          return {
+            loadURL: (url) => renderWin.loadURL(url),
+            webContents: {
+              executeJavaScript: (code) => renderWin.webContents.executeJavaScript(code),
+            },
+            destroy: () => {
+              if (!renderWin.isDestroyed()) renderWin.destroy();
+            },
+          };
+        },
+      });
+      const renderedHtml = await renderer.render({
+        url:
+          'data:text/html,' +
+          encodeURIComponent(
+            '<!doctype html><html><body><div id="root"></div><script>document.getElementById("root").textContent="UNIWATCH_CSR_OK";</script></body></html>',
+          ),
+        stage: 'discover',
+        html: '<html></html>',
+        signal: new AbortController().signal,
+      });
+      if (!renderedHtml.includes('UNIWATCH_CSR_OK'))
+        throw new Error('UniWatch Electron CSR smoke check failed');
       // 签名与 hardened runtime 可能让 PTY 起不来，打包产物要真起一次。
       await new Promise<void>((resolve, reject) => {
         const pty = spawnPty(locateBash(), ['--noprofile', '--norc', '-c', 'echo DELA_PTY_OK'], {

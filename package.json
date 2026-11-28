@@ -47,6 +47,7 @@
     "@earendil-works/pi-ai": "1.1.0",
     "@earendil-works/pi-coding-agent": "1.1.0",
     "@earendil-works/pi-mcp": "1.1.0",
+    "@uni-watch/core": "0.1.0",
     "better-sqlite3": "13.0.3",
     "cheerio": "1.2.0",
     "electron-updater": "6.8.10",
