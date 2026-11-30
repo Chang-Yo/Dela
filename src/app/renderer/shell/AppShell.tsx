@@ -666,9 +666,9 @@ export function AppShell({
           <ProjectSessionNav
             activeBusinessId={navEntries.find((entry) => entry.id === view)?.id ?? null}
             activeProjectId={view === 'workbench' ? projectId : null}
-            activeSessionId={view === 'home' ? null : activeSessionId}
+            activeSessionId={activeSessionId}
             collapsed={!narrow && sidebarCollapsed}
-            generalChatActive={view === 'home'}
+            generalChatActive={view === 'home' && activeSessionId === null}
             onDeleteSession={onDeleteSession}
             onNewChat={(id) => void useNavigationStore.getState().newChat(id)}
             onNavigateBusiness={onNavigateBusiness}

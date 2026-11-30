@@ -30,6 +30,8 @@ type Store = {
   toggleProject: (id: string, open?: boolean) => void;
   fullSessionLists: string[];
   toggleFullSessionList: (id: string) => void;
+  collapsedSections: string[];
+  toggleSection: (id: string) => void;
 };
 
 export const useTreeState = create<Store>((set) => ({
@@ -72,5 +74,12 @@ export const useTreeState = create<Store>((set) => ({
       fullSessionLists: s.fullSessionLists.includes(id)
         ? s.fullSessionLists.filter((value) => value !== id)
         : [...s.fullSessionLists, id],
+    })),
+  collapsedSections: [],
+  toggleSection: (id) =>
+    set((s) => ({
+      collapsedSections: s.collapsedSections.includes(id)
+        ? s.collapsedSections.filter((value) => value !== id)
+        : [...s.collapsedSections, id],
     })),
 }));
