@@ -1,6 +1,6 @@
 // 引用内联 token：文本即引用的唯一事实源。「@ + 已知相对路径」或「# + 会话标题」的连续文本是一个 token，
 // 发送时解析回绝对路径或 sessionId；手打错误或已删除的只是普通文本，不高亮也不进上下文。
-import type { ChatSessionSummary } from '../../../core/protocol/agent';
+import type { ChatSessionSummary, WorkspaceChat } from '../../../core/protocol/agent';
 import type { WorkspaceEntry } from '../../workspace/contract';
 import type { ChatReference } from './drafts';
 
@@ -183,4 +183,24 @@ export function referenceEntryCandidates(
   const local = referenceCandidates(entries, cwd, projectId, workspaceRoot);
   if (projectId !== null) return local;
   return withCourseReferences(local, courseFiles);
+}
+
+export function savedReferenceOptions(
+  message: WorkspaceChat['messages'][number] | undefined,
+): ChatReference[] {
+  return [
+    ...(message?.sources ?? []).flatMap((source) => {
+      if (source.title !== source.key) return [source];
+      const parts = source.key.replaceAll('\\', '/').split('/');
+      return [
+        source,
+        ...parts.slice(1).map((_, i) => ({ key: source.key, title: parts.slice(i + 1).join('/') })),
+      ];
+    }),
+    ...(message?.sessions ?? []).map(({ id, title }) => ({
+      key: id,
+      title,
+      session: true as const,
+    })),
+  ];
 }

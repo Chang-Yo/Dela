@@ -1,6 +1,7 @@
 import 'katex/dist/katex.min.css';
 
-import type { ComponentProps } from 'react';
+import { FileText, MessageSquare } from 'lucide-react';
+import type { ComponentProps, ReactNode } from 'react';
 import { code } from '@streamdown/code';
 import { createMathPlugin } from '@streamdown/math';
 import type { MermaidConfig } from '@streamdown/mermaid';
@@ -76,7 +77,21 @@ function ChatTable({
   );
 }
 
-const chatComponents = { table: ChatTable };
+function InlineReference(props: Record<string, unknown>) {
+  const Icon = props['data-kind'] === 'session' ? MessageSquare : FileText;
+  return (
+    <button
+      type="button"
+      data-reference={Number(props['data-reference'])}
+      title={String(props.title)}
+      className="cursor-pointer font-medium text-accent hover:underline"
+    >
+      <Icon aria-hidden className="me-1 inline size-3.5 align-text-bottom" />
+      {props.children as ReactNode}
+    </button>
+  );
+}
+const chatComponents = { table: ChatTable, 'dela-inline-reference': InlineReference };
 
 // 坑：容器带 content-visibility: auto 时 grid 列会塌缩；overflow-hidden 会破坏 sticky 头部。
 // 写剪贴板依赖主进程放行 clipboard-sanitized-write，否则点击无反应。

@@ -47,7 +47,10 @@ export function composePrompt(
   if (attachments.length && projectId && hostPorts().projects.remoteOf(projectId))
     throw new Error('本地附件目前只支持本机会话，请切换到随聊或本地项目');
   // @ 引用即路径：只告诉模型路径，读取由模型用 read 自主完成（pull 模型）。
-  const sources = input.context.map((key) => ({ key, title: key }));
+  const sources = input.context.map((key, index) => ({
+    key,
+    title: input.contextTitles?.[index] ?? key,
+  }));
   const sessions = input.sessions ?? [];
   const meta = {
     turnId,

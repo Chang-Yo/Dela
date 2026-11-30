@@ -22,6 +22,7 @@ export const chatAskInputSchema = z.object({
   text: z.string().max(20000),
   attachments: z.array(uuid).max(5),
   context: z.array(z.string().max(32_767)),
+  contextTitles: z.array(z.string()).optional(),
   sessions: z.array(z.object({ id: uuid, title: z.string().max(500) })).optional(),
   comments: z.array(chatCommentSchema),
   replaceLastUser: z.boolean().optional(),

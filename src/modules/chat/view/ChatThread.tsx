@@ -1,4 +1,7 @@
 import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { defaultRehypePlugins } from 'streamdown';
+import { inlineMessageReferences } from './message-references';
+import { matchReferenceTokens, savedReferenceOptions } from './reference-tokens';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowDown,
@@ -89,6 +92,14 @@ function UserMessage({
     setEditing(false);
     onEdit(next);
   };
+  const options = savedReferenceOptions(message);
+  const matched = new Set(matchReferenceTokens(message.content, options).map(({ ref }) => ref.key));
+  const extra = [
+    ...(message.sources ?? []).filter(({ key }) => !matched.has(key)),
+    ...(message.sessions ?? [])
+      .filter(({ id }) => !matched.has(id))
+      .map(({ id, title }) => ({ key: id, title, session: true })),
+  ];
   const attachments = message.attachments?.length ? (
     <MessageChips className="mb-1.5 mt-0">
       {message.attachments.map(({ name, path }, index) => (
@@ -130,43 +141,52 @@ function UserMessage({
     <UserMessageFrame>
       {attachments}
       {message.comments?.length ? <MessageComments comments={message.comments} /> : null}
-      {message.content ? (
-        <UserMessageBubble>
+      {message.content || extra.length ? (
+        <UserMessageBubble
+          onClick={(event) => {
+            const button =
+              event.target instanceof Element
+                ? event.target.closest('button[data-reference]')
+                : null;
+            const index = button?.getAttribute('data-reference');
+            const ref = index != null ? options[Number(index)] : undefined;
+            if (ref) (ref.session ? onOpenSession : onOpenSource)?.(ref.key);
+          }}
+        >
           <ChatMarkdown
             className="[&_code]:bg-transparent [&_code]:px-0 [&_pre]:bg-transparent [&_[data-streamdown=code-block]]:bg-transparent [&_[data-streamdown=code-block-header]]:bg-transparent"
+            {...(options.length
+              ? {
+                  rehypePlugins: [
+                    ...Object.values(defaultRehypePlugins),
+                    inlineMessageReferences(options),
+                  ],
+                }
+              : {})}
             mode="static"
           >
             {message.content}
           </ChatMarkdown>
+          {extra.map((item, index) => {
+            const session = 'session' in item;
+            const Icon = session ? MessageSquare : FileText;
+            return (
+              <button
+                key={index}
+                type="button"
+                disabled={!item.key}
+                title={item.key ?? item.title}
+                className="me-1 inline-flex max-w-full items-baseline gap-1 align-baseline font-medium text-accent hover:underline"
+                onClick={() => item.key && (session ? onOpenSession : onOpenSource)?.(item.key)}
+              >
+                <Icon className="size-3.5 shrink-0 self-center" />
+                {item.title}
+              </button>
+            );
+          })}
         </UserMessageBubble>
       ) : null}
       {images}
-      {message.sources?.length ? (
-        <MessageChips>
-          {message.sources.map((source) => (
-            <MessageChip
-              key={source.key}
-              onClick={onOpenSource && (() => onOpenSource(source.key))}
-            >
-              {source.title}
-            </MessageChip>
-          ))}
-        </MessageChips>
-      ) : null}
-      {message.sessions?.length ? (
-        <MessageChips>
-          {message.sessions.map((session) => (
-            <MessageChip
-              icon={<MessageSquare className="size-3.5 shrink-0 text-ink-3" />}
-              key={session.id}
-              onClick={onOpenSession && (() => onOpenSession(session.id))}
-              title={session.title}
-            >
-              {session.title}
-            </MessageChip>
-          ))}
-        </MessageChips>
-      ) : null}
       <MessageActions>
         {message.content ? <CopyAction label="复制消息" text={message.content} /> : null}
         {editable && (

@@ -100,6 +100,7 @@ export function SidechatPanel({
           text: prompt,
           attachments: sent.map((item) => item.id),
           context: references.map((ref) => ref.key),
+          contextTitles: references.map((ref) => ref.title),
           comments,
         }),
       );

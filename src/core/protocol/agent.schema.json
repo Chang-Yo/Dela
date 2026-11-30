@@ -164,6 +164,12 @@
                     "maxLength": 32767
                   }
                 },
+                "contextTitles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
                 "sessions": {
                   "type": "array",
                   "items": {
@@ -584,6 +590,12 @@
                   "items": {
                     "type": "string",
                     "maxLength": 32767
+                  }
+                },
+                "contextTitles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
                   }
                 },
                 "sessions": {

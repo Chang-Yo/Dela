@@ -27,6 +27,7 @@ import {
 } from './drafts';
 import type { ReferenceSource } from './chat-source';
 import { stageAttachmentFile, releaseChatMedia } from './media';
+import { referenceContext, savedReferenceOptions } from './reference-tokens';
 import { openSidechat } from './sidechat-store';
 import { errorMessage } from '../../../core/protocol/contract';
 
@@ -171,6 +172,7 @@ export function useChat(
         text,
         attachments: sentAttachments.map((item) => item.id),
         context: sentReferences.map((ref) => ref.key),
+        contextTitles: sentReferences.map((ref) => ref.title),
         ...(sentSessions.length ? { sessions: sentSessions } : {}),
         comments,
       });
@@ -277,11 +279,18 @@ export function useChat(
     setPending((count) => count + 1);
     setError(null);
     try {
+      const previous = chat?.messages.findLast((message) => message.role === 'user');
+      const references = referenceContext(text, savedReferenceOptions(previous));
+      const files = references.filter((ref) => !ref.session);
       const result = await agentClient.ask({
         sessionId: requested,
         text,
         attachments: [],
-        context: [],
+        context: files.map((ref) => ref.key),
+        contextTitles: files.map((ref) => ref.title),
+        sessions: references
+          .filter((ref) => ref.session)
+          .map((ref) => ({ id: ref.key, title: ref.title })),
         comments,
         replaceLastUser: true,
       });
