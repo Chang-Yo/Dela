@@ -10,3 +10,4 @@ export {
 export { useEditorSettings } from './editor-settings';
 export { mermaidConfig, renderMermaid } from './mermaid';
 export { codeHighlightStyle, markdownHighlightStyle } from './syntax-highlight';
+export { markdownCodeFont } from './markdown-code-font';

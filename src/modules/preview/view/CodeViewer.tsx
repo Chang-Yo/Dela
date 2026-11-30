@@ -6,6 +6,7 @@ import { Compartment, EditorState } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers } from '@codemirror/view';
 import { search, searchKeymap } from '@codemirror/search';
 import { useEditorSettings } from './editor-settings';
+import { markdownCodeFont } from './markdown-code-font';
 import { codeHighlightStyle } from './syntax-highlight';
 
 const viewerTheme = EditorView.theme({
@@ -20,6 +21,7 @@ const viewerTheme = EditorView.theme({
     lineHeight: '1.625',
     padding: '1.5rem 0',
   },
+  '&.cm-md-source .cm-scroller': { fontFamily: 'var(--font-sans)', paddingLeft: '1.5rem' },
   '.cm-content': {
     caretColor: 'var(--syntax-caret)',
     margin: '0',
@@ -61,6 +63,8 @@ export function CodeViewer({
   useEffect(() => {
     const element = host.current!;
     const languageConf = new Compartment();
+    const language = languageForFilename(filename);
+    const isMarkdown = language?.name === 'markdown';
     const view = new EditorView({
       parent: element,
       state: EditorState.create({
@@ -69,12 +73,14 @@ export function CodeViewer({
           // 只读仅锁事务不改 editable：保持可聚焦，搜索面板与键盘选择/复制可用。
           EditorState.readOnly.of(true),
           languageConf.of([]),
-          lineNumbers(),
+          ...(isMarkdown ? [] : [lineNumbers()]),
           wrappingConf.of(wordWrap ? EditorView.lineWrapping : []),
           search({ top: true }),
           keymap.of([...searchKeymap, ...defaultKeymap]),
           viewerTheme,
           syntaxHighlighting(codeHighlightStyle),
+          ...(isMarkdown ? [markdownCodeFont()] : []),
+          EditorView.editorAttributes.of({ class: isMarkdown ? 'cm-md-source' : '' }),
         ],
       }),
     });
@@ -82,7 +88,6 @@ export function CodeViewer({
     const handleScroll = () => reportScroll(view.scrollDOM.scrollTop);
     view.scrollDOM.addEventListener('scroll', handleScroll);
     viewRef.current = view;
-    const language = languageForFilename(filename);
     if (language) {
       void language.load().then((support) => {
         if (viewRef.current === view) view.dispatch({ effects: languageConf.reconfigure(support) });

@@ -202,6 +202,7 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
         value={draft.text}
         filename={draft.content.title}
         editorStateKey={`document:${entryId}:${groupId}:${markdown ? mode : 'code'}`}
+        lineNumbers={!markdown}
         initialScroll={() => noteScrollOf(scrollKey)}
         readOnly={readOnly}
         livePreview={

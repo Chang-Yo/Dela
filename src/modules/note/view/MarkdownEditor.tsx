@@ -7,7 +7,12 @@ import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/s
 import type { Extension } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers, placeholder } from '@codemirror/view';
 import { search, searchKeymap } from '@codemirror/search';
-import { codeHighlightStyle, markdownHighlightStyle, useEditorSettings } from '../../preview/view';
+import {
+  codeHighlightStyle,
+  markdownCodeFont,
+  markdownHighlightStyle,
+  useEditorSettings,
+} from '../../preview/view';
 import { markdownLivePreview, type ImageResolver } from './live-preview';
 import { formatByName } from '../../../core/protocol/files';
 
@@ -19,12 +24,12 @@ const editorTheme = EditorView.theme({
   },
   '&.cm-focused': { outline: 'none' },
   '.cm-scroller': {
-    fontFamily: 'var(--font-mono)',
+    fontFamily: 'var(--font-sans)',
     lineHeight: '1.625',
     padding: '1.5rem',
   },
   '.cm-content': { caretColor: 'var(--syntax-caret)', maxWidth: '60rem', margin: '0 auto' },
-  '&.cm-source-file .cm-scroller': { padding: '1.5rem 0' },
+  '&.cm-source-file .cm-scroller': { padding: '1.5rem 0', fontFamily: 'var(--font-mono)' },
   '&.cm-source-file .cm-content': {
     maxWidth: 'none',
     margin: '0',
@@ -196,7 +201,7 @@ export function MarkdownEditor({
       previewConf.of(
         livePreview && initial.kind === 'markdown'
           ? markdownLivePreview(livePreview)
-          : syntaxHighlighting(markdownHighlightStyle),
+          : [syntaxHighlighting(markdownHighlightStyle), markdownCodeFont()],
       ),
       readOnlyConf.of(EditorState.readOnly.of(readOnly)),
       ...extraExtensions,
