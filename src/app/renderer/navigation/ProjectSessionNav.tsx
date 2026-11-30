@@ -1,5 +1,5 @@
 // 顶部功能入口与按项目分组的会话历史；会话数据与运行徽标由接入方注入。
-import { Fragment, useState } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '../../../ui/button';
 import { useDismissOnOutsidePointer } from '../../../ui/hooks/use-dismiss-on-outside-pointer';
@@ -79,9 +79,9 @@ function NavEntriesCustomizer({ collapsed = false }: { collapsed?: boolean }) {
   return (
     <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger asChild>
-        <button className={navRow(false)} title="自定义入口" type="button">
+        <button className={navRow(false)} title="自定义导航" type="button">
           <SlidersHorizontal className={navIcon(false)} strokeWidth={1.8} />
-          <span className={cn('truncate', labelFade, collapsed && 'opacity-0')}>自定义入口</span>
+          <span className={cn('truncate', labelFade, collapsed && 'opacity-0')}>自定义导航</span>
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-56" side="right">
@@ -467,22 +467,21 @@ export function ProjectSessionNav({
           const Icon = item.icon;
           const active = item.id === 'sources' ? sourcesActive : item.id === activeBusinessId;
           return (
-            <Fragment key={item.id}>
-              <button
-                aria-current={active ? 'page' : undefined}
-                className={navRow(active)}
-                onClick={() =>
-                  item.id === 'sources' ? onOpenSources?.() : onNavigateBusiness?.(item.id)
-                }
-                type="button"
-              >
-                <Icon className={navIcon(active)} strokeWidth={1.8} />
-                <span className={hidden}>{item.label}</span>
-              </button>
-              {item.id === 'automation' && <NavEntriesCustomizer collapsed={collapsed} />}
-            </Fragment>
+            <button
+              aria-current={active ? 'page' : undefined}
+              className={navRow(active)}
+              key={item.id}
+              onClick={() =>
+                item.id === 'sources' ? onOpenSources?.() : onNavigateBusiness?.(item.id)
+              }
+              type="button"
+            >
+              <Icon className={navIcon(active)} strokeWidth={1.8} />
+              <span className={hidden}>{item.label}</span>
+            </button>
           );
         })}
+        <NavEntriesCustomizer collapsed={collapsed} />
       </nav>
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
         {(projects.some((project) => preferences[project.id]?.pinned) ||
