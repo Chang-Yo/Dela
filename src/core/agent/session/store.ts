@@ -39,8 +39,8 @@ function workspaceRoot() {
   return root;
 }
 
-function chatSessionDirectory(id: string) {
-  const dir = join(hostPorts().paths.storage(), 'chat-sessions', id);
+function chatSessionDirectory(id: string, directory: string) {
+  const dir = join(hostPorts().paths.storage(), directory, id);
   mkdirSync(dir, { recursive: true });
   return dir;
 }
@@ -271,9 +271,9 @@ export function emptySessionId(projectId: string | null): string | undefined {
 }
 
 /** 文件在首条消息后由 Pi 写出。通用会话建自己的私有目录并写进 cwd 列，项目会话留 NULL 继续按项目目录解析。 */
-export function insertSession(projectId: string | null): string {
+export function insertSession(projectId: string | null, directory = 'chat-sessions'): string {
   const id = randomUUID();
-  const cwd = projectId !== null ? null : chatSessionDirectory(id);
+  const cwd = projectId !== null ? null : chatSessionDirectory(id, directory);
   const now = new Date().toISOString();
   hostPorts()
     .database()
