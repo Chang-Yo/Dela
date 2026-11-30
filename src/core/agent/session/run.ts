@@ -362,7 +362,7 @@ export async function askSession(id: string, input: ChatAskInput): Promise<Works
       ? splitMeta(textOf(lastUser.message.content)).meta
       : undefined;
   const { prompt, userText, images, attachments, comments, turnId } = composePrompt(
-    input,
+    { ...input, materials: previous?.materials ?? input.materials },
     row(id).project_id,
     undefined,
     previous?.attachments,

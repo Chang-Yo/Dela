@@ -17,9 +17,21 @@ export const chatCommentSchema = z.object({
   comment: z.string().max(20000),
 });
 
+const messageMaterials = z
+  .array(
+    z.object({
+      label: z.string(),
+      title: z.string(),
+      description: z.string().optional(),
+      reference: z.string().optional(),
+    }),
+  )
+  .optional();
+
 /** 会话、附件与引用都按值传；@ 引用是本机路径，# 引用是同项目会话。 */
 export const chatAskInputSchema = z.object({
   text: z.string().max(20000),
+  materials: messageMaterials,
   attachments: z.array(uuid).max(5),
   context: z.array(z.string().max(32_767)),
   contextTitles: z.array(z.string()).optional(),
@@ -106,6 +118,7 @@ export const contextUsageViewSchema = z.object({
 export const chatMessageSchema = z.object({
   role: z.enum(['user', 'assistant']),
   content: z.string(),
+  materials: messageMaterials,
   sources: z.array(z.object({ key: z.string(), title: z.string() })).optional(),
   sessions: z.array(z.object({ id: z.string(), title: z.string() })).optional(),
   images: z.array(z.object({ id: z.string(), name: z.string() })).optional(),

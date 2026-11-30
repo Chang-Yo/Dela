@@ -148,6 +148,30 @@
                   "type": "string",
                   "maxLength": 20000
                 },
+                "materials": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "reference": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "label",
+                      "title"
+                    ]
+                  }
+                },
                 "attachments": {
                   "maxItems": 5,
                   "type": "array",
@@ -575,6 +599,30 @@
                 "text": {
                   "type": "string",
                   "maxLength": 20000
+                },
+                "materials": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "reference": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "label",
+                      "title"
+                    ]
+                  }
                 },
                 "attachments": {
                   "maxItems": 5,
@@ -1377,6 +1425,30 @@
         },
         "content": {
           "type": "string"
+        },
+        "materials": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "reference": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "label",
+              "title"
+            ]
+          }
         },
         "sources": {
           "type": "array",

@@ -187,6 +187,22 @@ function UserMessage({
         </UserMessageBubble>
       ) : null}
       {images}
+      {message.materials?.length ? (
+        <MessageChips>
+          {message.materials.map((item, index) => (
+            <div
+              key={index}
+              className="min-w-0 rounded-control border border-line px-3 py-2 text-sm wrap-anywhere"
+            >
+              <div className="text-xs text-ink-3">{item.label}</div>
+              <div>{item.title}</div>
+              {item.description && (
+                <div className="whitespace-pre-wrap text-ink-2">{item.description}</div>
+              )}
+            </div>
+          ))}
+        </MessageChips>
+      ) : null}
       <MessageActions>
         {message.content ? <CopyAction label="复制消息" text={message.content} /> : null}
         {editable && (

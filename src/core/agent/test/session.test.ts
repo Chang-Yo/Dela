@@ -205,6 +205,21 @@ it('真实 ask 生命周期冻结文件变化并将 turnId 持久化到消息元
   });
 });
 
+it('触发资料随模型输入发送，聊天正文只显示任务指令', async () => {
+  state.configured = true;
+  const chat = newSession(null);
+  const materials = [{ label: '触发通知', title: '课程公告', reference: 'messageId=787667' }];
+  const response = await askSession(chat.sessionId!, {
+    text: '总结这条通知',
+    materials,
+    attachments: [],
+    context: [],
+    comments: [],
+  });
+  expect(response.messages[0]).toMatchObject({ content: '总结这条通知', materials });
+  expect(state.prompts[0]).toContain('messageId=787667');
+});
+
 it('prompt 失败仍冻结此前的文件修改，不吞掉原始错误', async () => {
   state.configured = true;
   const chat = newSession(null);

@@ -87,6 +87,7 @@ async function writeSessionArchive(
         files,
         comments: meta.comments,
         sources: meta.sources,
+        materials: meta.materials,
         sessions: meta.sessions,
       });
     } else if (message.role === 'assistant') {
