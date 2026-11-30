@@ -7,6 +7,7 @@ import { ChevronDown } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
 import { ModelOptions, llmClient } from '../../chat/view';
 import { SettingRow } from '../../settings/view';
+import { useWorkspaceStore } from '../../workspace/view';
 import { Button } from '../../../ui/button';
 import { Card } from '../../../ui/card';
 import { ErrorText } from '../../../ui/error-text';
@@ -105,6 +106,9 @@ export function TaskEditor({
   const [notify, setNotify] = useState(task?.notify ?? false);
   const [push, setPush] = useState(task?.push ?? false);
   const [isolated, setIsolated] = useState(task?.isolated ?? true);
+  const [projectId, setProjectId] = useState(task?.projectId ?? null);
+  const entries = useWorkspaceStore((state) => state.workspace.entries);
+  const projects = entries.filter((entry) => entry.kind === 'project');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function save() {
@@ -123,6 +127,7 @@ export function TaskEditor({
           notify,
           push,
           isolated,
+          projectId,
         },
       });
       saved(task?.id ?? state.tasks[0]!.id);
@@ -308,6 +313,28 @@ export function TaskEditor({
             </SettingRow>
           </Card>
           <Card className="overflow-hidden py-0" variant="inset">
+            <SettingRow settingId="automation-project" title="工作目录">
+              <Select
+                value={projectId ?? 'none'}
+                onValueChange={(id) => setProjectId(id === 'none' ? null : id)}
+              >
+                <SelectTrigger aria-label="工作目录">
+                  <SelectValue>
+                    {projectId === null
+                      ? '无'
+                      : (projects.find((item) => item.id === projectId)?.name ?? '项目不可用')}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent align="end">
+                  <SelectItem value="none">无</SelectItem>
+                  {projects.map((item) => (
+                    <SelectItem key={item.id} value={item.id} title={item.path ?? item.name}>
+                      {item.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </SettingRow>
             <SettingRow settingId="automation-isolated" title="每次运行都创建新会话">
               <Switch
                 aria-label="每次运行都创建新会话"

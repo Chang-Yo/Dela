@@ -8,6 +8,8 @@ import {
   insertSession,
   preloadPi,
   row,
+  sessionCwd,
+  type SessionRow,
   storeModel,
   storeTitle,
 } from '../../core/agent/session/store';
@@ -42,10 +44,10 @@ function tasks(dueAt?: number): AutomationTask[] {
     nextAt: number | null;
   }[];
   return rows.map(({ id, settings, enabled, nextAt }) => {
-    // 旧任务的 settings 里没有 isolated，读取时补默认值（与新建一致）。
     const parsed = JSON.parse(settings) as Partial<TaskSettings>;
     return {
       isolated: true,
+      projectId: null,
       ...parsed,
       id,
       enabled: Boolean(enabled),
@@ -55,7 +57,7 @@ function tasks(dueAt?: number): AutomationTask[] {
 }
 function state() {
   const runs = db()
-    .prepare('SELECT * FROM automation_runs ORDER BY startedAt DESC')
+    .prepare('SELECT * FROM automation_runs ORDER BY startedAt DESC, rowid DESC')
     .all() as AutomationRun[];
   return { tasks: tasks(), runs };
 }
@@ -72,15 +74,14 @@ function taskById(id: string) {
 /** 复用会话前把任务的模型设置应用上去：模型服务、模型或档位变化都从下次运行生效。
  *  会话 effort 列存 null 即「模型默认强度」，与任务档位 null 语义一致；setSessionModel
  *  会把档位清成 null，所以档位变化（含改回默认）统一经它重置后再补显式档位。 */
-async function applyModelSettings(sessionId: string, task: AutomationTask) {
-  const stored = row(sessionId);
+async function applyModelSettings(stored: SessionRow, task: AutomationTask) {
   const changed =
     stored.provider_id !== task.providerId ||
     stored.model !== task.model ||
     stored.effort !== task.effort;
   if (changed) {
-    await setSessionModel(sessionId, task.providerId, task.model);
-    if (task.effort !== null) await setSessionEffort(sessionId, task.effort);
+    await setSessionModel(stored.id, task.providerId, task.model);
+    if (task.effort !== null) await setSessionEffort(stored.id, task.effort);
   }
 }
 
@@ -95,16 +96,18 @@ function startRun(task: AutomationTask, notice?: StoredNotice, body?: string) {
     if (pending) return publish();
   }
   const id = randomUUID();
-  const reuse = task.isolated
+  const lastRun = task.isolated
     ? undefined
-    : (
-        db()
-          .prepare(
-            'SELECT sessionId FROM automation_runs WHERE taskId=? ORDER BY startedAt DESC LIMIT 1',
-          )
-          .get(task.id) as { sessionId: string } | undefined
-      )?.sessionId;
-  const sessionId = reuse ?? insertSession(null, 'automation-sessions');
+    : (db()
+        .prepare(
+          'SELECT sessionId FROM automation_runs WHERE taskId=? ORDER BY startedAt DESC, rowid DESC LIMIT 1',
+        )
+        .get(task.id) as { sessionId: string } | undefined);
+  const previous = lastRun && row(lastRun.sessionId);
+  // 项目降为文件夹时，旧会话的项目和 cwd 都会变成空值；“无”只续写有私有目录的会话。
+  const reuse =
+    previous?.project_id === task.projectId && (task.projectId !== null || previous.cwd !== null);
+  const sessionId = reuse ? previous.id : insertSession(task.projectId, 'automation-sessions');
   if (!reuse) {
     storeModel(sessionId, task.providerId, task.model, task.effort);
     storeTitle(sessionId, task.name);
@@ -117,7 +120,8 @@ function startRun(task: AutomationTask, notice?: StoredNotice, body?: string) {
     let error: string | null = null;
     try {
       await preloadPi();
-      if (reuse) await applyModelSettings(sessionId, task);
+      if (task.projectId !== null) sessionCwd(task.projectId, null);
+      if (reuse) await applyModelSettings(previous, task);
       await askSession(
         sessionId,
         {
@@ -181,6 +185,8 @@ export const automationModule = defineModule({
   ipc: implement(automationContract, {
     state,
     save: ({ id, settings }) => {
+      if (settings.projectId !== null && !hostPorts().projects.find(settings.projectId))
+        throw new Error('工作目录所选的项目已不存在，请重新选择');
       const enabled = id ? taskById(id).enabled : true;
       db()
         .prepare(
