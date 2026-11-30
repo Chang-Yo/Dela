@@ -303,7 +303,6 @@ it('sends document-only messages as file references instead of decoding binary b
   const bytes = Buffer.from([80, 75, 3, 4, 255, 0]);
   const document = stageChatMedia('汇报.pptx.pptx', bytes);
   const attachment = readChatAttachment(document.id);
-  if (!('path' in attachment)) throw new Error('expected document file');
   const chat = newSession(null);
   const response = await askSession(chat.sessionId!, {
     text: '',
@@ -340,7 +339,7 @@ it('文档附件按会话归属判断远程：本地路径落在远程项目根�
   await ask(newSession(null).sessionId!);
   expect(state.prompts[0]).toContain('read_document 工具');
   await expect(ask(newSession('remote-project').sessionId!)).rejects.toThrow(
-    '文档附件目前只支持本机会话',
+    '本地附件目前只支持本机会话',
   );
 });
 

@@ -188,17 +188,9 @@ function ChatSessionView({
   const saveConversation = async () => {
     if (!window.dela) return;
     setExporting(true);
-    const exportSession = async () => {
-      const { saved, missing } = await chatClient.export(active);
-      if (saved)
-        showToast({
-          variant: missing.length ? 'neutral' : 'success',
-          title: missing.length ? '会话已导出，部分文件未打包' : '会话已导出',
-          description: missing.length ? missing.join('、') : undefined,
-        });
-    };
     try {
-      await exportSession();
+      const { saved } = await chatClient.export(active);
+      if (saved) showToast({ variant: 'success', title: '会话已导出' });
     } catch (error) {
       showToast({ variant: 'error', title: '会话导出失败', description: errorMessage(error) });
     }

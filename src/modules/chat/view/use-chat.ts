@@ -11,9 +11,6 @@ import type { LlmProviderView } from '../../../core/protocol/llm';
 import { parseSessionCommand } from '../../../core/protocol/agent';
 import {
   CHAT_ATTACHMENT_MAX,
-  CHAT_DOCUMENT_MAX_BYTES,
-  CHAT_TEXT_ATTACHMENT_MAX_BYTES,
-  chatFileKindOfFile,
   hasChatImages,
   stripChatImageTokens,
 } from '../../../core/protocol/chat-input';
@@ -29,7 +26,7 @@ import {
   type ChatReference,
 } from './drafts';
 import type { ReferenceSource } from './chat-source';
-import { releaseChatMedia } from './media';
+import { stageAttachmentFile, releaseChatMedia } from './media';
 import { openSidechat } from './sidechat-store';
 import { errorMessage } from '../../../core/protocol/contract';
 
@@ -114,18 +111,8 @@ export function useChat(
   const setPrompt = (text: string) => updateDraft(sessionId, { prompt: text });
   const setComments = (comments: ChatComment[]) => updateDraft(sessionId, { comments });
 
-  // 附件暂存：与内联图片共用主进程通道，上限在主进程与这里各校验一次。
   const addAttachmentFile = async (file: File) => {
-    if (!window.dela) throw new Error('附件仅在桌面端可用');
-    if (attachments.length >= CHAT_ATTACHMENT_MAX)
-      throw new Error(`附件最多 ${CHAT_ATTACHMENT_MAX} 个`);
-    const limit =
-      (await chatFileKindOfFile(file)) === 'text'
-        ? CHAT_TEXT_ATTACHMENT_MAX_BYTES
-        : CHAT_DOCUMENT_MAX_BYTES;
-    if (file.size > limit) throw new Error(`附件超过 ${limit / 1024 / 1024} MB 上限`);
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const view = await agentClient['stage-media']({ name: file.name, bytes });
+    const view = await stageAttachmentFile(file, attachments.length);
     setAttachments((current) => [...current, view]);
   };
 

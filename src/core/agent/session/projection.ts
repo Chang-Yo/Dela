@@ -30,19 +30,19 @@ const META_SUFFIX = '</dela-meta>\n';
 
 type UserMessageMeta = Omit<Partial<ChatMessage>, 'attachments'> & {
   body?: string;
-  attachments?: { id?: string; name: string }[];
+  attachments?: { id?: string; name: string; path?: string; kind?: 'text' | 'document' }[];
 };
 
 export const encodeMeta = (meta: UserMessageMeta & { turnId: string }) =>
   `${META_PREFIX}${JSON.stringify(meta)}${META_SUFFIX}`;
 
-export function splitMeta(text: string): { meta: UserMessageMeta; text: string; rest?: string } {
+export function splitMeta(text: string): { meta: UserMessageMeta; text: string } {
   if (!text.startsWith(META_PREFIX)) return { meta: {}, text };
   const end = text.indexOf(META_SUFFIX);
   if (end < 0) return { meta: {}, text };
   try {
     const meta = JSON.parse(text.slice(META_PREFIX.length, end)) as UserMessageMeta;
-    return { meta, text: meta.body ?? '', rest: text.slice(end + META_SUFFIX.length) };
+    return { meta, text: meta.body ?? '' };
   } catch {
     return { meta: {}, text };
   }

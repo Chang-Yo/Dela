@@ -10,12 +10,6 @@ import {
   X,
 } from 'lucide-react';
 import type { ChatMediaView, WorkspaceChat } from '../../../core/protocol/agent';
-import {
-  CHAT_ATTACHMENT_MAX,
-  CHAT_DOCUMENT_MAX_BYTES,
-  CHAT_TEXT_ATTACHMENT_MAX_BYTES,
-  chatFileKindOfFile,
-} from '../../../core/protocol/chat-input';
 import { agentClient } from './client';
 import { EmptyState } from '../../../ui/empty-state';
 import { Button } from '../../../ui/button';
@@ -28,7 +22,7 @@ import { ChatThread } from './ChatThread';
 import type { ReferenceEntry, ReferenceSource } from './chat-source';
 import { emptyDraft, useChatDrafts } from './drafts';
 import { referenceContext } from './reference-tokens';
-import { releaseChatMedia } from './media';
+import { stageAttachmentFile, releaseChatMedia } from './media';
 import { sidechatDraftKey, useSidechats } from './sidechat-store';
 import { canSendInput } from './use-chat';
 import { errorMessage } from '../../../core/protocol/contract';
@@ -144,16 +138,7 @@ export function SidechatPanel({
   };
 
   const addAttachmentFile = async (file: File) => {
-    if (!window.dela) throw new Error('附件仅在桌面端可用');
-    if (attachments.length >= CHAT_ATTACHMENT_MAX)
-      throw new Error(`附件最多 ${CHAT_ATTACHMENT_MAX} 个`);
-    const limit =
-      (await chatFileKindOfFile(file)) === 'text'
-        ? CHAT_TEXT_ATTACHMENT_MAX_BYTES
-        : CHAT_DOCUMENT_MAX_BYTES;
-    if (file.size > limit) throw new Error(`附件超过 ${limit / 1024 / 1024} MB 上限`);
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const staged = await agentClient['stage-media']({ name: file.name, bytes });
+    const staged = await stageAttachmentFile(file, attachments.length);
     setAttachments((current) => [...current, staged]);
   };
 

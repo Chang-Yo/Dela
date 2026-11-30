@@ -108,7 +108,7 @@ export const chatMessageSchema = z.object({
   sources: z.array(z.object({ key: z.string(), title: z.string() })).optional(),
   sessions: z.array(z.object({ id: z.string(), title: z.string() })).optional(),
   images: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
-  attachments: z.array(z.object({ name: z.string() })).optional(),
+  attachments: z.array(z.object({ name: z.string(), path: z.string().optional() })).optional(),
   comments: z.array(chatCommentSchema).optional(),
   toolResults: z.array(agentToolResultSchema).optional(),
   parts: z

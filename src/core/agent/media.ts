@@ -7,10 +7,11 @@ import {
   readSync,
   readdirSync,
   rmSync,
+  rmdirSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, join, win32 } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import {
   CHAT_IMAGE_MAX_BYTES,
@@ -23,9 +24,10 @@ import { SNIFF_BYTES } from '../protocol/files';
 import { readDisabledTools } from '../capabilities/tools';
 import { hostPorts } from '../ports';
 
-// 内联图片暂存在 userData/chat-media/<UUID>.<ext>：模型拿到的是 base64（随 Pi 会话落盘），
-// 文档同样保留本地副本供 read_document 按需读取；文本附件只进内存。启动时按会话引用回收孤儿文件。
-const attachments = new Map<string, { name: string } & ({ bytes: Buffer } | { path: string })>();
+const attachments = new Map<
+  string,
+  { name: string; path: string; kind: 'text' | 'document'; size: number }
+>();
 
 function assertDocumentTool(): void {
   if (readDisabledTools().has('read_document'))
@@ -58,15 +60,6 @@ function isUuid(value: string): boolean {
 
 export function stageChatMedia(name: string, bytes: Buffer): ChatMediaView {
   const kind = chatFileKind(name, bytes);
-  if (kind === 'document') {
-    assertDocumentTool();
-    if (bytes.length > CHAT_DOCUMENT_MAX_BYTES) throw new Error('文档附件超过 128 MiB 上限');
-    const id = randomUUID();
-    const path = join(mediaDir(), id + safeExtension(name));
-    writeFileSync(path, bytes);
-    attachments.set(id, { name, path });
-    return { id, name, size: bytes.length, kind: 'attachment', previewUrl: null };
-  }
   if (kind === 'image') {
     if (bytes.length > CHAT_IMAGE_MAX_BYTES) throw new Error('图片超过 5 MB 上限');
     const id = randomUUID();
@@ -79,30 +72,56 @@ export function stageChatMedia(name: string, bytes: Buffer): ChatMediaView {
       previewUrl: hostPorts().imageCodec.previewDataUrl(bytes),
     };
   }
-  if (bytes.length > CHAT_TEXT_ATTACHMENT_MAX_BYTES) throw new Error('文本附件超过 1 MB 上限');
+  if (kind === 'document') {
+    assertDocumentTool();
+    if (bytes.length > CHAT_DOCUMENT_MAX_BYTES) throw new Error('文档附件超过 128 MiB 上限');
+  } else if (bytes.length > CHAT_TEXT_ATTACHMENT_MAX_BYTES)
+    throw new Error('文本附件超过 1 MB 上限');
   const id = randomUUID();
-  attachments.set(id, { name, bytes });
+  const directory = join(mediaDir(), id);
+  const leaf =
+    win32
+      .basename(name)
+      .replace(/[<>:"/\\|?*\p{Cc}]/gu, '_')
+      .replace(/[. ]+$/u, '') || '附件';
+  const filename = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(leaf) ? '_' + leaf : leaf;
+  mkdirSync(directory);
+  const path = join(directory, filename);
+  writeFileSync(path, bytes);
+  attachments.set(id, { name, path, kind, size: bytes.length });
   return { id, name, size: bytes.length, kind: 'attachment', previewUrl: null };
+}
+
+function stageFile(path: string, attachmentOnly: boolean): ChatMediaView {
+  const stat = statSync(path);
+  if (!stat.isFile()) throw new Error('请选择文件');
+  const name = basename(path);
+  const kind = chatFileKind(name, readHead(path, stat.size), stat.size > SNIFF_BYTES);
+  const limit =
+    kind === 'image'
+      ? CHAT_IMAGE_MAX_BYTES
+      : kind === 'text'
+        ? CHAT_TEXT_ATTACHMENT_MAX_BYTES
+        : CHAT_DOCUMENT_MAX_BYTES;
+  if (stat.size > limit) throw new Error(`“${name}”超过 ${limit / 1024 / 1024} MiB 上限`);
+  if (kind === 'image') {
+    if (attachmentOnly) throw new Error('请作为图片插入');
+    return stageChatMedia(name, readFileSync(path));
+  }
+  if (kind === 'document') assertDocumentTool();
+  const id = randomUUID();
+  attachments.set(id, { name, path, kind, size: stat.size });
+  return { id, name, size: stat.size, kind: 'attachment', previewUrl: null };
+}
+
+export function stageChatAttachmentPath(path: string) {
+  return stageFile(path, true);
 }
 
 export function stageChatMediaFiles(paths: readonly string[]): ChatMediaView[] {
   const picked: ChatMediaView[] = [];
   try {
-    for (const path of paths) {
-      const stat = statSync(path);
-      if (!stat.isFile()) continue;
-      const kind = chatFileKind(basename(path), readHead(path, stat.size), stat.size > SNIFF_BYTES);
-      const limit =
-        kind === 'image'
-          ? CHAT_IMAGE_MAX_BYTES
-          : kind === 'text'
-            ? CHAT_TEXT_ATTACHMENT_MAX_BYTES
-            : CHAT_DOCUMENT_MAX_BYTES;
-      if (stat.size > limit)
-        throw new Error(`“${basename(path)}”超过 ${limit / 1024 / 1024} MiB 上限`);
-      if (kind === 'document') assertDocumentTool();
-      picked.push(stageChatMedia(basename(path), readFileSync(path)));
-    }
+    for (const path of paths) picked.push(stageFile(path, false));
     return picked;
   } catch (error) {
     releaseChatMedia(picked.map(({ id }) => id));
@@ -110,7 +129,7 @@ export function stageChatMediaFiles(paths: readonly string[]): ChatMediaView[] {
   }
 }
 
-export function chatMediaPath(id: string): string | undefined {
+function chatMediaPath(id: string): string | undefined {
   if (!isUuid(id)) return;
   const directory = mediaDir();
   const file = readdirSync(directory, { withFileTypes: true }).find(
@@ -121,8 +140,6 @@ export function chatMediaPath(id: string): string | undefined {
 
 export function readChatMediaBytes(id: string): Buffer {
   if (!isUuid(id)) throw new Error('文件引用无效');
-  const attachment = attachments.get(id);
-  if (attachment) return 'bytes' in attachment ? attachment.bytes : readFileSync(attachment.path);
   const path = chatMediaPath(id);
   if (path) return readFileSync(path);
   throw new Error('文件不存在或已过期，请重新添加');
@@ -131,31 +148,38 @@ export function readChatMediaBytes(id: string): Buffer {
 export function readChatAttachment(id: string) {
   const attachment = attachments.get(id);
   if (!attachment) throw new Error('附件不存在或已发送，请重新添加');
-  if ('path' in attachment) assertDocumentTool();
+  if (attachment.kind === 'document') assertDocumentTool();
   return attachment;
 }
 
 export function chatAttachmentView(id: string): ChatMediaView {
   const attachment = readChatAttachment(id);
-  const size = 'bytes' in attachment ? attachment.bytes.length : statSync(attachment.path).size;
+  const size = attachment.size;
   return { id, name: attachment.name, size, kind: 'attachment', previewUrl: null };
 }
 
 export function readChatMediaPreview(id: string): string | null {
   if (!isUuid(id)) return null;
-  for (const file of readdirSync(mediaDir())) {
-    if (!file.startsWith(id)) continue;
-    return hostPorts().imageCodec.previewDataUrl(join(mediaDir(), file));
+  const path = chatMediaPath(id);
+  return path ? hostPorts().imageCodec.previewDataUrl(path) : null;
+}
+
+function removeCachedMedia(entry: import('node:fs').Dirent) {
+  const path = join(mediaDir(), entry.name);
+  if (entry.isDirectory() && isUuid(entry.name)) {
+    for (const leaf of readdirSync(path)) rmSync(join(path, leaf));
+    rmdirSync(path);
+  } else {
+    rmSync(path);
   }
-  return null;
 }
 
 export function releaseChatMedia(ids: readonly string[]): void {
   for (const id of ids) {
     if (!isUuid(id)) continue;
     attachments.delete(id);
-    for (const file of readdirSync(mediaDir())) {
-      if (file.startsWith(id)) rmSync(join(mediaDir(), file));
+    for (const entry of readdirSync(mediaDir(), { withFileTypes: true })) {
+      if (entry.name === id || entry.name.startsWith(id + '.')) removeCachedMedia(entry);
     }
   }
 }
@@ -179,9 +203,9 @@ export function gcChatMedia(): void {
     ))
       referenced.add(id);
   }
-  for (const file of readdirSync(mediaDir())) {
-    const id = file.slice(0, 36);
+  for (const entry of readdirSync(mediaDir(), { withFileTypes: true })) {
+    const id = entry.name.slice(0, 36);
     if (!isUuid(id) || referenced.has(id)) continue;
-    rmSync(join(mediaDir(), file));
+    removeCachedMedia(entry);
   }
 }

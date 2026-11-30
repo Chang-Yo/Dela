@@ -21,6 +21,8 @@ import { backgroundTools, stopAllTasks, type TaskNotice, type TaskParent } from 
 import { live, liveSteps, type Live, type Run } from './live';
 import {
   encodeMeta,
+  splitMeta,
+  textOf,
   liveMessages,
   projectMessages,
   publish,
@@ -349,9 +351,21 @@ export async function askSession(id: string, input: ChatAskInput): Promise<Works
   }
   if (entry.run) throw new Error('请等待当前回答完成');
   if (entry.session.isCompacting) throw new Error('正在压缩上下文，请稍候');
+  const lastUser = input.replaceLastUser
+    ? entry.session.sessionManager
+        .getBranch()
+        .findLast((item) => item.type === 'message' && item.message.role === 'user')
+    : undefined;
+  if (input.replaceLastUser && !lastUser) throw new Error('没有可编辑的消息');
+  const previous =
+    lastUser?.type === 'message' && lastUser.message.role === 'user'
+      ? splitMeta(textOf(lastUser.message.content)).meta
+      : undefined;
   const { prompt, userText, images, attachments, comments, turnId } = composePrompt(
     input,
     row(id).project_id,
+    undefined,
+    previous?.attachments,
   );
   if (row(id).title === '新对话')
     storeTitle(

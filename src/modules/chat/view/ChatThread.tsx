@@ -89,6 +89,20 @@ function UserMessage({
     setEditing(false);
     onEdit(next);
   };
+  const attachments = message.attachments?.length ? (
+    <MessageChips className="mb-1.5 mt-0">
+      {message.attachments.map(({ name, path }, index) => (
+        <MessageChip
+          key={index}
+          title={path ?? name}
+          icon={<FileText className="size-3.5 shrink-0" />}
+          onClick={path && onOpenSource ? () => onOpenSource(path) : undefined}
+        >
+          {name}
+        </MessageChip>
+      ))}
+    </MessageChips>
+  ) : null;
   const images = message.images?.length ? (
     <MessageChips>
       {message.images.map((image) => (
@@ -102,15 +116,19 @@ function UserMessage({
         onCancel={() => setEditing(false)}
         onChange={setText}
         onSubmit={confirmEdit}
-        submitDisabled={!text.trim() && !message.images?.length}
+        submitDisabled={
+          !text.trim() && !message.images?.length && !message.attachments?.some((file) => file.path)
+        }
         value={text}
       >
+        {attachments}
         {images}
       </UserMessageEditor>
     );
   }
   return (
     <UserMessageFrame>
+      {attachments}
       {message.comments?.length ? <MessageComments comments={message.comments} /> : null}
       {message.content ? (
         <UserMessageBubble>
@@ -123,19 +141,6 @@ function UserMessage({
         </UserMessageBubble>
       ) : null}
       {images}
-      {message.attachments?.length ? (
-        <MessageChips>
-          {message.attachments.map((attachment, index) => (
-            <MessageChip
-              icon={<FileText className="size-3.5 shrink-0 text-ink-3" />}
-              key={`${attachment.name}:${index}`}
-              title={attachment.name}
-            >
-              {attachment.name}
-            </MessageChip>
-          ))}
-        </MessageChips>
-      ) : null}
       {message.sources?.length ? (
         <MessageChips>
           {message.sources.map((source) => (
