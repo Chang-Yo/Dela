@@ -3,10 +3,14 @@ import { useQuery } from '@tanstack/react-query';
 import type { NoticeKind } from '../../../app/module';
 import { createClient, errorMessage } from '../../../core/protocol/contract';
 import { llmModelSettings } from '../../../core/protocol/llm-models';
+import { cn } from '../../../ui/lib/cn';
 import { ChevronDown } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
 import { ModelOptions, llmClient } from '../../chat/view';
+import { SettingRow } from '../../settings/view';
 import { Button } from '../../../ui/button';
+import { Card } from '../../../ui/card';
+import { ErrorText } from '../../../ui/error-text';
 import { Input } from '../../../ui/input';
 import { TimePicker } from '../../../ui/time-picker';
 import { Switch } from '../../../ui/switch';
@@ -35,30 +39,23 @@ export const repeatLabels = {
   notification: '新通知',
 };
 const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
-const compactTrigger =
-  'bg-transparent font-normal text-ink-2 shadow-none hover:bg-hover hover:shadow-none';
-function SettingRow({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex min-h-10 items-center justify-between gap-3 py-1">
-      <span className="shrink-0">{label}</span>
-      {children}
-    </div>
-  );
-}
+const quietTrigger = 'bg-transparent font-normal text-ink-2 shadow-none hover:bg-hover';
 export function Choice({
   label,
   value,
   options,
   change,
+  quiet = false,
 }: {
   label: string;
   value: string;
   options: [string, string][];
   change: (value: string) => void;
+  quiet?: boolean;
 }) {
   return (
     <Select value={value} onValueChange={change}>
-      <SelectTrigger aria-label={label} className={compactTrigger}>
+      <SelectTrigger aria-label={label} className={cn(quiet && quietTrigger)}>
         <SelectValue placeholder="选择">{options.find(([id]) => id === value)?.[1]}</SelectValue>
       </SelectTrigger>
       <SelectContent align="end">
@@ -149,7 +146,7 @@ export function TaskEditor({
           <DialogClose />
         </DialogHeader>
         <form
-          className="mt-4 grid gap-3 text-sm"
+          className="mt-4 grid gap-4 text-sm"
           onSubmit={(event) => {
             event.preventDefault();
             void save();
@@ -170,8 +167,8 @@ export function TaskEditor({
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
           />
-          <div className="divide-y divide-line rounded-card border border-line px-3">
-            <SettingRow label="触发方式">
+          <Card className="overflow-hidden py-0" variant="inset">
+            <SettingRow settingId="automation-trigger" title="触发方式">
               <Choice
                 label="触发方式"
                 value={trigger.kind}
@@ -186,7 +183,7 @@ export function TaskEditor({
               />
             </SettingRow>
             {trigger.kind === 'interval' && (
-              <SettingRow label="间隔">
+              <SettingRow settingId="automation-interval" title="间隔">
                 <div className="flex items-center gap-1">
                   <Input
                     className="w-16 text-right"
@@ -223,7 +220,7 @@ export function TaskEditor({
               </SettingRow>
             )}
             {trigger.kind === 'weekly' && (
-              <div className="flex flex-wrap gap-x-3 gap-y-2 py-3">
+              <div className="flex flex-wrap gap-x-3 gap-y-2 border-b border-line py-3 last:border-0">
                 {weekdays.map((day, i) => (
                   <label key={day} className="flex items-center gap-1">
                     <Checkbox
@@ -238,10 +235,9 @@ export function TaskEditor({
               </div>
             )}
             {'minuteOfDay' in trigger && (
-              <SettingRow label="时间">
+              <SettingRow settingId="automation-time" title="时间">
                 <TimePicker
                   aria-label="时间"
-                  className={compactTrigger}
                   value={new Date(2000, 0, 1, 0, trigger.minuteOfDay)}
                   onValueChange={(date) =>
                     setTrigger({
@@ -253,7 +249,7 @@ export function TaskEditor({
               </SettingRow>
             )}
             {trigger.kind === 'notification' && (
-              <div className="flex flex-wrap gap-x-3 gap-y-2 py-3">
+              <div className="flex flex-wrap gap-x-3 gap-y-2 border-b border-line py-3 last:border-0">
                 {Object.entries(kinds).map(([id, kind]) => (
                   <label key={id} className="flex items-center gap-2">
                     <Checkbox
@@ -267,9 +263,9 @@ export function TaskEditor({
                 ))}
               </div>
             )}
-          </div>
-          <div className="divide-y divide-line rounded-card border border-line px-3">
-            <SettingRow label="模型">
+          </Card>
+          <Card className="overflow-hidden py-0" variant="inset">
+            <SettingRow settingId="automation-model" title="模型">
               <Popover open={modelOpen} onOpenChange={setModelOpen}>
                 <PopoverTrigger asChild>
                   <Button
@@ -300,7 +296,7 @@ export function TaskEditor({
                 </PopoverContent>
               </Popover>
             </SettingRow>
-            <SettingRow label="思考强度">
+            <SettingRow settingId="automation-effort" title="思考强度">
               <Choice
                 label="思考强度"
                 value={effort ?? settings?.effort ?? 'default'}
@@ -312,24 +308,16 @@ export function TaskEditor({
                 change={(value) => setEffort(value === 'default' ? null : value)}
               />
             </SettingRow>
-          </div>
-          <section
-            aria-labelledby="automation-result-notices"
-            className="rounded-card border border-line px-3 py-2"
-          >
-            <h3 id="automation-result-notices" className="mb-1 text-sm font-medium">
-              运行结果通知
-            </h3>
-            <label className="flex min-h-10 items-center justify-between gap-3">
-              发送到消息中心
+          </Card>
+          <Card className="overflow-hidden py-0" variant="inset">
+            <SettingRow settingId="automation-notify" title="发送到消息中心">
               <Switch aria-label="发送到消息中心" checked={notify} onCheckedChange={setNotify} />
-            </label>
-            <label className="flex min-h-10 items-center justify-between gap-3">
-              桌面推送
+            </SettingRow>
+            <SettingRow settingId="automation-push" title="桌面推送">
               <Switch aria-label="桌面推送" checked={push} onCheckedChange={setPush} />
-            </label>
-          </section>
-          {error && <p role="alert">{error}</p>}
+            </SettingRow>
+          </Card>
+          {error && <ErrorText size="sm">{error}</ErrorText>}
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={close}>
               取消
