@@ -23,7 +23,7 @@ function MessageComments({
   const [pinned, setPinned] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
   const list = (
-    <ol className="grid list-decimal gap-2 ps-4">
+    <ol className="grid list-decimal gap-1 ps-4 marker:text-ink-3">
       {comments.map(({ quote, comment }, index) => {
         const summary = (
           <>
@@ -32,9 +32,9 @@ function MessageComments({
           </>
         );
         return (
-          <li key={index} className="text-sm wrap-anywhere">
+          <li key={index} className="group/row text-sm wrap-anywhere">
             {onChange && editing === index ? (
-              <>
+              <div className="space-y-1 p-1">
                 <QuoteBlock>{quote}</QuoteBlock>
                 <CommentInput
                   initial={comment}
@@ -46,13 +46,13 @@ function MessageComments({
                     setEditing(null);
                   }}
                 />
-              </>
+              </div>
             ) : onChange ? (
-              <div className="flex items-start gap-1">
+              <div className="flex items-start gap-1 rounded-control p-1 transition-colors hover:bg-hover">
                 <button
                   type="button"
                   aria-label={`编辑第 ${index + 1} 条批注`}
-                  className="min-w-0 flex-1 space-y-1 rounded-control text-left hover:bg-hover"
+                  className="min-w-0 flex-1 space-y-1 px-1 text-left"
                   onClick={() => {
                     setPeek(false);
                     setPinned(true);
@@ -62,13 +62,14 @@ function MessageComments({
                   {summary}
                 </button>
                 <Button
+                  className="opacity-0 transition-opacity duration-fast group-focus-within/row:opacity-100 group-hover/row:opacity-100"
                   disabled={editing !== null}
                   size="icon-xs"
                   variant="ghost"
                   aria-label={`移除第 ${index + 1} 条批注`}
                   onClick={() => onChange(comments.filter((_, i) => i !== index))}
                 >
-                  <X />
+                  <X strokeWidth={2.2} />
                 </Button>
               </div>
             ) : (
@@ -93,9 +94,12 @@ function MessageComments({
         <HoverCard open={peek && !pinned} onOpenChange={setPeek} openDelay={150}>
           <HoverCardTrigger asChild>
             <PopoverTrigger asChild>
-              <Chip asChild className="gap-1.5 rounded-full bg-surface px-2.5">
+              <Chip
+                asChild
+                className="gap-1.5 px-2 transition-colors hover:bg-hover-strong hover:text-ink aria-expanded:bg-hover-strong"
+              >
                 <button type="button">
-                  <MessageSquareText className="size-3.5" />
+                  <MessageSquareText className="size-3.5 shrink-0 text-ink-3" />
                   {comments.length} 条批注
                 </button>
               </Chip>

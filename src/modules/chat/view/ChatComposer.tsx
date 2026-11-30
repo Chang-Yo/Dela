@@ -397,7 +397,7 @@ export function ChatComposer({
         }}
       >
         {(comments.length > 0 || attachments.length > 0 || images.length > 0) && (
-          <PromptInputAttachments className="flex flex-wrap items-center">
+          <PromptInputAttachments className="flex flex-wrap items-end">
             {images.map((image, index) => (
               <MessageImage
                 key={image.id}

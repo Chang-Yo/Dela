@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import type { ChatImage } from '../../../core/protocol/agent';
-import { Button } from '../../../ui/button';
 import { openLightbox } from '../../../ui/lightbox';
 import { agentClient } from './client';
 
@@ -21,7 +20,7 @@ export function MessageImage({
   });
   const label = `图 ${number}`;
   return (
-    <div className="relative shrink-0">
+    <div className="group relative shrink-0">
       <button
         type="button"
         disabled={!url}
@@ -36,15 +35,14 @@ export function MessageImage({
         </span>
       </button>
       {onRemove && (
-        <Button
-          variant="secondary"
-          size="icon-xs"
-          className="absolute right-0 top-0"
+        <button
+          type="button"
           aria-label={`移除${label}`}
           onClick={onRemove}
+          className="absolute -right-1.5 -top-1.5 grid size-4 place-items-center rounded-full border border-line bg-surface text-ink-3 opacity-0 transition-opacity duration-fast hover:text-ink group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
-          <X />
-        </Button>
+          <X className="size-2.5" strokeWidth={2.2} />
+        </button>
       )}
     </div>
   );
