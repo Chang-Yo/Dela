@@ -35,9 +35,10 @@ const moduleViews = [
 
 const noticeKinds = Object.assign({}, ...moduleViews.map((view) => view.notices));
 const automation = automationView(noticeKinds);
+// views 顺序即主导航入口顺序：自动化排在业务模块最前，紧随「资料」。
 export const views: ViewDefinition[] = [
-  ...moduleViews,
   automation,
+  ...moduleViews,
   notificationsView({ ...noticeKinds, ...automation.notices }),
   updateView,
 ];
