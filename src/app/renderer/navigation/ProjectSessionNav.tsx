@@ -124,7 +124,7 @@ function SectionToggle({
       aria-expanded={open}
       className={cn(
         navSectionTitle,
-        'flex items-center gap-1 transition-colors duration-base hover:text-ink-2',
+        'sticky top-0 z-10 flex items-center gap-1 bg-page transition-colors duration-base hover:text-ink-2',
         labelFade,
         collapsed && 'opacity-0',
       )}
@@ -484,89 +484,94 @@ export function ProjectSessionNav({
           );
         })}
       </nav>
-      {(projects.some((project) => preferences[project.id]?.pinned) ||
-        projects.some((project) =>
-          sessionsByProject[project.id]?.some((session) => session.pinned),
-        ) ||
-        generalSessions.some((session) => session.pinned)) && (
-        <section aria-label="置顶" className="mt-5 grid shrink-0 gap-px">
-          <SectionToggle collapsed={collapsed} label="置顶" open={pinnedOpen} sectionId="pinned" />
-          {pinnedOpen && (
-            <>
-              {projects
-                .filter((project) => preferences[project.id]?.pinned)
-                .map((project) =>
-                  sessionGroup(
-                    project,
-                    sessionsByProject[project.id] ?? [],
-                    project.id === activeProjectId,
-                  ),
+      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+        {(projects.some((project) => preferences[project.id]?.pinned) ||
+          projects.some((project) =>
+            sessionsByProject[project.id]?.some((session) => session.pinned),
+          ) ||
+          generalSessions.some((session) => session.pinned)) && (
+          <section aria-label="置顶" className="mt-5 grid content-start gap-px">
+            <SectionToggle
+              collapsed={collapsed}
+              label="置顶"
+              open={pinnedOpen}
+              sectionId="pinned"
+            />
+            {pinnedOpen && (
+              <>
+                {projects
+                  .filter((project) => preferences[project.id]?.pinned)
+                  .map((project) =>
+                    sessionGroup(
+                      project,
+                      sessionsByProject[project.id] ?? [],
+                      project.id === activeProjectId,
+                    ),
+                  )}
+                {projects.flatMap((project) =>
+                  (sessionsByProject[project.id] ?? [])
+                    .filter((session) => session.pinned)
+                    .map((session) => (
+                      <SessionRow
+                        key={session.id}
+                        session={session}
+                        projectName={project.name}
+                        remoteId={project.remoteId}
+                        active={session.id === activeSessionId}
+                        onOpen={onOpenSession}
+                        onDelete={onDeleteSession}
+                        scheduled={automationSessionIds.has(session.id)}
+                      />
+                    )),
                 )}
-              {projects.flatMap((project) =>
-                (sessionsByProject[project.id] ?? [])
+                {generalSessions
                   .filter((session) => session.pinned)
                   .map((session) => (
                     <SessionRow
                       key={session.id}
                       session={session}
-                      projectName={project.name}
-                      remoteId={project.remoteId}
+                      projectName="随聊"
                       active={session.id === activeSessionId}
                       onOpen={onOpenSession}
                       onDelete={onDeleteSession}
                       scheduled={automationSessionIds.has(session.id)}
                     />
-                  )),
+                  ))}
+              </>
+            )}
+          </section>
+        )}
+        <section
+          aria-labelledby="project-session-nav-title"
+          className="mt-5 grid content-start gap-px"
+        >
+          <div className="sticky top-0 z-10 flex items-center justify-between bg-page pb-1 pl-2 pr-1">
+            <button
+              aria-expanded={projectsOpen}
+              className={cn(
+                'flex items-center gap-1 text-xs font-medium text-ink-3 transition-colors duration-base hover:text-ink-2',
+                labelFade,
+                collapsed && 'opacity-0',
               )}
-              {generalSessions
-                .filter((session) => session.pinned)
-                .map((session) => (
-                  <SessionRow
-                    key={session.id}
-                    session={session}
-                    projectName="随聊"
-                    active={session.id === activeSessionId}
-                    onOpen={onOpenSession}
-                    onDelete={onDeleteSession}
-                    scheduled={automationSessionIds.has(session.id)}
-                  />
-                ))}
-            </>
-          )}
-        </section>
-      )}
-      <div className="mt-5 flex shrink-0 items-center justify-between pl-2 pr-1 pb-1">
-        <button
-          aria-expanded={projectsOpen}
-          className={cn(
-            'flex items-center gap-1 text-xs font-medium text-ink-3 transition-colors duration-base hover:text-ink-2',
-            labelFade,
-            collapsed && 'opacity-0',
-          )}
-          id="project-session-nav-title"
-          onClick={() => toggleSection('projects')}
-          type="button"
-        >
-          项目
-          <CollapsibleChevron open={projectsOpen} />
-        </button>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label="新建项目"
-          onClick={onNewProject}
-          title="新建项目"
-        >
-          <Plus strokeWidth={1.8} />
-        </Button>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-        {projectsOpen && (
-          <section
-            aria-labelledby="project-session-nav-title"
-            className="grid content-start gap-px"
-          >
-            {['', ...sectionNames].map((section) => (
+              id="project-session-nav-title"
+              onClick={() => toggleSection('projects')}
+              type="button"
+            >
+              项目
+              <CollapsibleChevron open={projectsOpen} />
+            </button>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="新建项目"
+              onClick={onNewProject}
+              title="新建项目"
+            >
+              <Plus strokeWidth={1.8} />
+            </Button>
+          </div>
+          {projectsOpen &&
+            ['', ...sectionNames].map((section) => (
               <div key={section} className="min-w-0">
                 {section &&
                   projects.some(
@@ -589,10 +594,9 @@ export function ProjectSessionNav({
                   )}
               </div>
             ))}
-          </section>
-        )}
+        </section>
         {generalUnpinned.length > 0 && (
-          <section aria-label="对话" className="pt-3">
+          <section aria-label="对话" className="mt-5 grid content-start gap-px">
             <SectionToggle collapsed={collapsed} label="对话" open={chatsOpen} sectionId="chats" />
             {chatsOpen && (
               <div className="grid grid-cols-1 gap-px pb-1">
