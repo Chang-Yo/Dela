@@ -15,7 +15,7 @@ import {
 import { cn } from '../../../ui/lib/cn';
 import type { ComposerContext } from './composer-context';
 import { ComposerContextBar } from './composer-context-bar';
-import { ReplyCommentRail } from './reply-comment';
+import { MessageComments } from '../../../ui/agent/message-comments';
 import { formatDuration } from './format-duration';
 import { openSubagent } from './tool-views';
 import { BackgroundTasks } from '../../../ui/agent/background-tasks';
@@ -411,22 +411,18 @@ export function ChatComposer({
                 }}
               />
             ))}
+            {attachments.map((item) => (
+              <PromptInputChip
+                detail={formatSize(item.size)}
+                icon={<FileText />}
+                key={item.id}
+                label={item.name}
+                onRemove={() => onRemoveAttachment(item.id)}
+                removeLabel={`移除附件 ${item.name}`}
+              />
+            ))}
             {comments.length > 0 && (
-              <ReplyCommentRail comments={comments} onChange={onCommentsChange} />
-            )}
-            {attachments.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {attachments.map((item) => (
-                  <PromptInputChip
-                    detail={formatSize(item.size)}
-                    icon={<FileText />}
-                    key={item.id}
-                    label={item.name}
-                    onRemove={() => onRemoveAttachment(item.id)}
-                    removeLabel={`移除附件 ${item.name}`}
-                  />
-                ))}
-              </div>
+              <MessageComments className="mb-0" comments={comments} onChange={onCommentsChange} />
             )}
           </PromptInputAttachments>
         )}
