@@ -20,6 +20,7 @@ export const taskSchema = z.object({
   trigger: triggerSchema,
   notify: z.boolean(),
   push: z.boolean(),
+  isolated: z.boolean(),
 });
 export type TaskSettings = z.infer<typeof taskSchema>;
 export interface AutomationTask extends TaskSettings {

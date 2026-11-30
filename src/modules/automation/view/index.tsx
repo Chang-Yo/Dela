@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Ellipsis, Play, Plus, Timer } from 'lucide-react';
+import { CollapsibleChevron } from '../../../ui/collapsible';
 import { defineView, type NoticeKind, type PageDefinition } from '../../../app/module';
 import { errorMessage } from '../../../core/protocol/contract';
 import { Alert } from '../../../ui/alert';
@@ -26,9 +27,16 @@ import {
 } from '../../../ui/dropdown-menu';
 import { ChatTab } from '../../chat/view';
 import type { AutomationRun, AutomationTask } from '../contract';
-import { TaskEditor, automationClient, Choice, repeatLabels } from './TaskEditor';
+import { TaskEditor, automationClient, repeatLabels } from './TaskEditor';
 
 const statusLabels = { running: '运行中', completed: '已完成', failed: '失败', stopped: '已停止' };
+// 状态点与主导航会话行的运行徽标同款：运行中呼吸、成功绿、失败红、停止灰。
+const runDot = {
+  running: 'bg-accent animate-pulse',
+  completed: 'bg-success',
+  failed: 'bg-danger',
+  stopped: 'bg-ink-3',
+} as const;
 function report(reason: unknown) {
   showToast({ variant: 'error', title: '自动化操作失败', description: errorMessage(reason) });
 }
@@ -45,6 +53,7 @@ function AutomationPage({
   });
   const [taskId, setTaskId] = useState(target.taskId);
   const [sessionId, setSessionId] = useState(target.sessionId);
+  const [expanded, setExpanded] = useState<string | null>(target.taskId ?? null);
   const [editor, setEditor] = useState<AutomationTask | 'new' | null>(null);
   const [deleting, setDeleting] = useState<AutomationTask | null>(null);
   const [width, setWidth] = useState(256);
@@ -59,9 +68,9 @@ function AutomationPage({
     const current = lastRunByTask.get(item.taskId);
     if (!current || item.startedAt > current.startedAt) lastRunByTask.set(item.taskId, item);
   }
-  function select(id: string) {
+  function select(id: string, runSessionId?: string) {
     setTaskId(id);
-    setSessionId(undefined);
+    setSessionId(runSessionId);
     drawer?.close();
   }
   const sidebar = (
@@ -81,20 +90,29 @@ function AutomationPage({
       </PanelHeader>
       <nav
         aria-label="自动化任务"
-        className="grid grid-cols-[minmax(0,1fr)] content-start gap-0.5 overflow-y-auto overflow-x-hidden p-2"
+        className="grid grid-cols-[minmax(0,1fr)] content-start gap-px overflow-y-auto overflow-x-hidden p-2"
       >
         {[true, false].map((enabled) => {
           const group = tasks.filter((item) => item.enabled === enabled);
           return (
             group.length > 0 && (
               <section key={String(enabled)}>
-                <h2 className="px-2 pb-1 pt-2 text-xs text-ink-3">
+                <h2 className="px-2 pb-1 pt-2 text-xs font-medium text-ink-3">
                   {enabled ? '已启用' : '已暂停'}
                 </h2>
-                <ul className="grid content-start gap-0.5">
+                <ul className="grid content-start gap-px">
                   {group.map((item) => {
                     const selected = item.id === task?.id;
                     const lastRun = lastRunByTask.get(item.id);
+                    // 子行按会话分组：runs 本身按 startedAt 倒序，首个出现即该会话最近一次。
+                    const sessions = new Map<string, AutomationRun>();
+                    for (const entry of data?.runs ?? []) {
+                      if (entry.taskId === item.id && !sessions.has(entry.sessionId))
+                        sessions.set(entry.sessionId, entry);
+                    }
+                    // 展开且子行已高亮时任务行不再叠加底色：位置强调只落在最深的一个可见行上。
+                    const expandedHere = expanded === item.id;
+                    const childShown = selected && expandedHere && run !== undefined;
                     const actions = [
                       {
                         label: item.enabled ? '暂停' : '恢复',
@@ -119,32 +137,50 @@ function AutomationPage({
                           <ContextMenuTrigger asChild>
                             <div
                               className={cn(
-                                'group flex items-center gap-1 rounded-control pr-1 transition-colors duration-base',
-                                selected ? 'bg-selected' : 'hover:bg-hover',
+                                'group relative flex items-center gap-2.5 rounded-control pl-1.5 pr-1 transition-colors duration-base',
+                                selected && !childShown ? 'bg-selected' : 'hover:bg-hover',
                               )}
                             >
+                              {sessions.size > 0 ? (
+                                <button
+                                  aria-expanded={expandedHere}
+                                  aria-label={`${expandedHere ? '收起' : '展开'} ${item.name} 的运行记录`}
+                                  className="grid size-4 shrink-0 place-items-center text-ink-3"
+                                  onClick={() => setExpanded(expandedHere ? null : item.id)}
+                                >
+                                  <CollapsibleChevron open={expandedHere} />
+                                </button>
+                              ) : (
+                                <span className="size-4 shrink-0" />
+                              )}
                               <button
                                 aria-current={selected ? 'page' : undefined}
-                                className="min-w-0 flex-1 rounded-control py-1.5 pl-2 pr-1 text-left"
+                                className="min-w-0 flex-1 rounded-control py-1.5 pr-1 text-left"
                                 onClick={() => select(item.id)}
                               >
                                 <span className="flex items-center gap-1.5">
                                   {lastRun?.status === 'running' && (
                                     <span
-                                      className="size-1.5 shrink-0 rounded-full bg-accent"
+                                      role="img"
+                                      aria-label="运行中"
                                       title="运行中"
+                                      className="size-1.5 shrink-0 rounded-full bg-accent animate-pulse"
                                     />
                                   )}
                                   {lastRun?.status === 'failed' && (
                                     <span
-                                      className="size-1.5 shrink-0 rounded-full bg-danger"
+                                      role="img"
+                                      aria-label="上次运行失败"
                                       title="上次运行失败"
+                                      className="size-1.5 shrink-0 rounded-full bg-danger"
                                     />
                                   )}
                                   <span
                                     className={cn(
-                                      'block truncate group-hover:text-ink',
-                                      selected ? 'font-medium text-ink' : 'text-ink-2',
+                                      'block break-words group-hover:text-ink',
+                                      selected && !childShown
+                                        ? 'font-medium text-ink'
+                                        : 'text-ink-2',
                                     )}
                                   >
                                     {item.name}
@@ -164,29 +200,35 @@ function AutomationPage({
                                     : repeatLabels[item.trigger.kind]}
                                 </span>
                               </button>
-                              <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <Button
-                                    aria-label={`任务操作：${item.name}`}
-                                    className="opacity-0 transition-opacity duration-fast group-focus-within:opacity-100 group-hover:opacity-100 max-md:opacity-100"
-                                    size="icon-xs"
-                                    variant="ghost"
-                                  >
-                                    <Ellipsis />
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent>
-                                  {actions.map((a) => (
-                                    <DropdownMenuItem
-                                      key={a.label}
-                                      onSelect={a.action}
-                                      variant={a.label === '删除' ? 'destructive' : 'default'}
+                              <div
+                                className={cn(
+                                  'pointer-events-none absolute right-1 flex items-center gap-0.5 opacity-0 transition-opacity duration-base group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100 max-md:pointer-events-auto max-md:opacity-100',
+                                  selected && !childShown ? 'bg-selected' : 'bg-hover',
+                                )}
+                              >
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button
+                                      aria-label={`任务操作：${item.name}`}
+                                      size="icon-xs"
+                                      variant="ghost"
                                     >
-                                      {a.label}
-                                    </DropdownMenuItem>
-                                  ))}
-                                </DropdownMenuContent>
-                              </DropdownMenu>
+                                      <Ellipsis />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent>
+                                    {actions.map((a) => (
+                                      <DropdownMenuItem
+                                        key={a.label}
+                                        onSelect={a.action}
+                                        variant={a.label === '删除' ? 'destructive' : 'default'}
+                                      >
+                                        {a.label}
+                                      </DropdownMenuItem>
+                                    ))}
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              </div>
                             </div>
                           </ContextMenuTrigger>
                           <ContextMenuContent>
@@ -201,6 +243,46 @@ function AutomationPage({
                             ))}
                           </ContextMenuContent>
                         </ContextMenu>
+                        {expandedHere && (
+                          <ul className="grid content-start gap-px pb-1">
+                            {[...sessions.values()].map((entry) => {
+                              const active =
+                                selected && run !== undefined && entry.sessionId === run.sessionId;
+                              return (
+                                <li key={entry.sessionId}>
+                                  <button
+                                    aria-current={active ? 'page' : undefined}
+                                    className={cn(
+                                      'flex h-7 w-full min-w-0 items-center gap-2 rounded-control pl-8 pr-2 text-left text-xs transition-colors duration-base',
+                                      active
+                                        ? 'bg-selected font-medium text-ink'
+                                        : 'text-ink-3 hover:bg-hover hover:text-ink-2',
+                                    )}
+                                    onClick={() => select(item.id, entry.sessionId)}
+                                  >
+                                    <span
+                                      role="img"
+                                      aria-label={statusLabels[entry.status]}
+                                      title={statusLabels[entry.status]}
+                                      className={cn(
+                                        'size-1.5 shrink-0 rounded-full',
+                                        runDot[entry.status],
+                                      )}
+                                    />
+                                    <span className="truncate">
+                                      {new Date(entry.startedAt).toLocaleString([], {
+                                        month: 'numeric',
+                                        day: 'numeric',
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                      })}
+                                    </span>
+                                  </button>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
                       </li>
                     );
                   })}
@@ -240,25 +322,6 @@ function AutomationPage({
           <p className="m-auto py-8 text-sm text-ink-3">正在加载…</p>
         ) : task ? (
           <>
-            <PanelHeader size="lg">
-              <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">
-                {task.name}
-              </h2>
-              {run && (
-                <div className="max-w-64 min-w-0">
-                  <Choice
-                    label="运行记录"
-                    quiet
-                    value={run.sessionId}
-                    options={runs.map((item) => [
-                      item.sessionId,
-                      new Date(item.startedAt).toLocaleString() + ' · ' + statusLabels[item.status],
-                    ])}
-                    change={setSessionId}
-                  />
-                </div>
-              )}
-            </PanelHeader>
             {run ? (
               <>
                 {run.error && <Alert className="m-3">{run.error}</Alert>}

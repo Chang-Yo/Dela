@@ -3,7 +3,14 @@ import { defineModule } from '../../app/module';
 import { emit, hostPorts } from '../../core/ports';
 import { errorMessage, implement } from '../../core/protocol/contract';
 import { askSession } from '../../core/agent/session/run';
-import { insertSession, preloadPi, storeModel, storeTitle } from '../../core/agent/session/store';
+import { setSessionEffort, setSessionModel } from '../../core/agent/session/commands';
+import {
+  insertSession,
+  preloadPi,
+  row,
+  storeModel,
+  storeTitle,
+} from '../../core/agent/session/store';
 import {
   type StoredNotice,
   onNotificationArrival,
@@ -32,12 +39,17 @@ function tasks(dueAt?: number): AutomationTask[] {
     enabled: number;
     nextAt: number | null;
   }[];
-  return rows.map(({ id, settings, enabled, nextAt }) => ({
-    ...(JSON.parse(settings) as TaskSettings),
-    id,
-    enabled: Boolean(enabled),
-    nextAt,
-  }));
+  return rows.map(({ id, settings, enabled, nextAt }) => {
+    // 旧任务的 settings 里没有 isolated，读取时补默认值（与新建一致）。
+    const parsed = JSON.parse(settings) as Partial<TaskSettings>;
+    return {
+      isolated: true,
+      ...parsed,
+      id,
+      enabled: Boolean(enabled),
+      nextAt,
+    } as AutomationTask;
+  });
 }
 function state() {
   const runs = db()
@@ -55,11 +67,46 @@ function taskById(id: string) {
   if (!task) throw new Error('任务不存在');
   return task;
 }
+/** 复用会话前把任务的模型设置应用上去：模型服务、模型或档位变化都从下次运行生效。
+ *  会话 effort 列存 null 即「模型默认强度」，与任务档位 null 语义一致；setSessionModel
+ *  会把档位清成 null，所以档位变化（含改回默认）统一经它重置后再补显式档位。 */
+async function applyModelSettings(sessionId: string, task: AutomationTask) {
+  const stored = row(sessionId);
+  const changed =
+    stored.provider_id !== task.providerId ||
+    stored.model !== task.model ||
+    stored.effort !== task.effort;
+  if (changed) {
+    await setSessionModel(sessionId, task.providerId, task.model);
+    if (task.effort !== null) await setSessionEffort(sessionId, task.effort);
+  }
+}
+
 function startRun(task: AutomationTask, notice?: StoredNotice, body?: string) {
+  // 共用模式续写同一会话：上次运行还没结束就跳过本次触发，避免两条指令并进同一轮。
+  if (!task.isolated) {
+    const pending = db()
+      .prepare(
+        "SELECT sessionId FROM automation_runs WHERE taskId=? AND status='running' ORDER BY startedAt DESC LIMIT 1",
+      )
+      .get(task.id) as { sessionId: string } | undefined;
+    if (pending) return publish();
+  }
   const id = randomUUID();
-  const sessionId = insertSession(null, 'automation-sessions');
-  storeModel(sessionId, task.providerId, task.model, task.effort);
-  storeTitle(sessionId, task.name);
+  const reuse = task.isolated
+    ? undefined
+    : (
+        db()
+          .prepare(
+            'SELECT sessionId FROM automation_runs WHERE taskId=? ORDER BY startedAt DESC LIMIT 1',
+          )
+          .get(task.id) as { sessionId: string } | undefined
+      )?.sessionId;
+  const sessionId = reuse ?? insertSession(null, 'automation-sessions');
+  if (!reuse) {
+    storeModel(sessionId, task.providerId, task.model, task.effort);
+    storeTitle(sessionId, task.name);
+  }
   db()
     .prepare("INSERT INTO automation_runs VALUES (?, ?, ?, ?, 'running', NULL)")
     .run(id, task.id, sessionId, Date.now());
@@ -68,6 +115,7 @@ function startRun(task: AutomationTask, notice?: StoredNotice, body?: string) {
     let error: string | null = null;
     try {
       await preloadPi();
+      if (reuse) await applyModelSettings(sessionId, task);
       await askSession(
         sessionId,
         {

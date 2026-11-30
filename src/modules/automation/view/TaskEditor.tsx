@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query';
 import type { NoticeKind } from '../../../app/module';
 import { createClient, errorMessage } from '../../../core/protocol/contract';
 import { llmModelSettings } from '../../../core/protocol/llm-models';
-import { cn } from '../../../ui/lib/cn';
 import { ChevronDown } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
 import { ModelOptions, llmClient } from '../../chat/view';
@@ -37,25 +36,22 @@ export const repeatLabels = {
   weekdays: '工作日',
   weekly: '每周',
   notification: '新通知',
-};
+} as const;
 const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
-const quietTrigger = 'bg-transparent font-normal text-ink-2 shadow-none hover:bg-hover';
-export function Choice({
+function Choice({
   label,
   value,
   options,
   change,
-  quiet = false,
 }: {
   label: string;
   value: string;
   options: [string, string][];
   change: (value: string) => void;
-  quiet?: boolean;
 }) {
   return (
     <Select value={value} onValueChange={change}>
-      <SelectTrigger aria-label={label} className={cn(quiet && quietTrigger)}>
+      <SelectTrigger aria-label={label}>
         <SelectValue placeholder="选择">{options.find(([id]) => id === value)?.[1]}</SelectValue>
       </SelectTrigger>
       <SelectContent align="end">
@@ -108,6 +104,7 @@ export function TaskEditor({
   const [effort, setEffort] = useState<string | null>(task?.effort ?? null);
   const [notify, setNotify] = useState(task?.notify ?? false);
   const [push, setPush] = useState(task?.push ?? false);
+  const [isolated, setIsolated] = useState(task?.isolated ?? true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function save() {
@@ -125,6 +122,7 @@ export function TaskEditor({
           effort: effort ?? settings?.effort ?? null,
           notify,
           push,
+          isolated,
         },
       });
       saved(task?.id ?? state.tasks[0]!.id);
@@ -310,6 +308,13 @@ export function TaskEditor({
             </SettingRow>
           </Card>
           <Card className="overflow-hidden py-0" variant="inset">
+            <SettingRow settingId="automation-isolated" title="每次运行都创建新会话">
+              <Switch
+                aria-label="每次运行都创建新会话"
+                checked={isolated}
+                onCheckedChange={setIsolated}
+              />
+            </SettingRow>
             <SettingRow settingId="automation-notify" title="发送到消息中心">
               <Switch aria-label="发送到消息中心" checked={notify} onCheckedChange={setNotify} />
             </SettingRow>
