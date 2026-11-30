@@ -46,7 +46,8 @@ function chatSessionDirectory(id: string, directory: string) {
 }
 
 function automationSessionPattern(): string {
-  return join(hostPorts().paths.storage(), 'automation-sessions', '%').replace(/[\\%_]/g, '\\$&');
+  const prefix = join(hostPorts().paths.storage(), 'automation-sessions') + sep;
+  return prefix.replace(/[\\%_]/g, '\\$&') + '%';
 }
 
 /** 会话工作目录：会话自己的 cwd 优先；为 NULL 时按项目条目解析（通用会话用工作区根）。缺失即报错。
