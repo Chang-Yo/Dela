@@ -96,6 +96,7 @@ async function renderTree(
   onSelect = vi.fn(),
   onExpand = vi.fn(),
   rootId: string | null = null,
+  query = '',
 ) {
   await act(async () =>
     renderUi(
@@ -105,7 +106,7 @@ async function renderTree(
         onAction={() => {}}
         onExpand={onExpand}
         onSelect={onSelect}
-        query=""
+        query={query}
         rootId={rootId}
         selected={null}
       />,
@@ -117,6 +118,24 @@ async function renderTree(
 
 const row = (name: string) =>
   document.querySelector<HTMLElement>(`[role="treeitem"][aria-label="${name}"]`)!;
+
+it('finds and opens a remote file whose parent directories were never expanded', async () => {
+  window.dela = { bridge: workspace.bridge } as unknown as DelaApi;
+  workspace.handlers.listRemoteDirectory = vi.fn(async () => []);
+  const searchRemote = vi.fn(async () => ({ files: ['src/deep/target.ts'], truncated: false }));
+  const searchLocal = vi.fn();
+  workspace.handlers.searchRemote = searchRemote;
+  workspace.handlers.searchLocal = searchLocal;
+  const onSelect = vi.fn();
+  await renderTree([], onSelect, vi.fn(), 'p-remote', 'deep/target');
+  await settle();
+  expect(searchRemote).toHaveBeenCalledWith({ projectId: 'p-remote', query: 'deep/target' });
+  expect(searchLocal).not.toHaveBeenCalled();
+  expect(row('src')).toBeTruthy();
+  expect(row('deep')).toBeTruthy();
+  await act(async () => row('target.ts').click());
+  expect(onSelect).toHaveBeenCalledWith('p-remote:/home/u/proj/src/deep/target.ts');
+});
 it('reads only expanded local directories and releases children when their ancestor closes', async () => {
   const project = { ...remoteProject, id: 'local', remoteId: undefined, path: 'C:/local' };
   const folder = {

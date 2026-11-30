@@ -2,7 +2,7 @@
 // 数据按请求时点重算、会随工作区过期，因此提供手动刷新而不轮询；已查看文件仅在当前面板缓存，刷新后失效。
 import { useState, type ReactNode } from 'react';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
-import { GitCompare, RefreshCw, TriangleAlert } from 'lucide-react';
+import { GitBranch, GitCompare, RefreshCw, TriangleAlert } from 'lucide-react';
 import type { FileChangeDetail } from '../../../../core/protocol/agent';
 import { chatClient } from '../client';
 import { DiffScroller, PatchDiffView } from './pierre-diff';
@@ -15,7 +15,6 @@ import { errorMessage } from '../../../../core/protocol/contract';
 const REASON_TEXT = {
   'not-git': '此目录不是 Git 仓库',
   'git-unavailable': '未找到 Git 命令，无法读取改动',
-  remote: '远程项目的改动在另一台机器上，请在远端查看',
 } as const;
 
 type ReviewDetail = Omit<FileChangeDetail, 'before' | 'after'>;
@@ -85,6 +84,15 @@ export function UncommittedReview({ sessionId }: { sessionId: string }) {
       <PanelHeader>
         <GitCompare aria-hidden className="size-4 shrink-0 text-ink-3" />
         <span className="shrink-0 text-sm font-medium">工作区改动</span>
+        {summary?.branch && (
+          <span
+            className="flex min-w-0 items-center gap-1 text-xs text-ink-3"
+            title={summary.branch}
+          >
+            <GitBranch aria-hidden className="size-3.5 shrink-0" />
+            <span className="truncate">{summary.branch}</span>
+          </span>
+        )}
         <span
           className="min-w-0 truncate text-xs text-ink-3"
           title={summary?.repositoryRoot ?? undefined}
@@ -142,7 +150,7 @@ export function UncommittedReview({ sessionId }: { sessionId: string }) {
     <div className="flex min-h-0 flex-1">
       <aside
         aria-label="改动文件列表"
-        className="w-60 shrink-0 overflow-y-auto border-r border-line py-1"
+        className="w-60 max-w-1/2 shrink-0 overflow-y-auto border-r border-line py-1"
       >
         {files.map((file) => (
           <button
@@ -170,7 +178,9 @@ export function UncommittedReview({ sessionId }: { sessionId: string }) {
         ) : detail ? (
           <>
             <div className="flex shrink-0 items-center gap-2 px-3 py-2">
-              <span className="text-sm font-medium">{basenameOf(detail.path)}</span>
+              <span className="min-w-0 truncate text-sm font-medium">
+                {basenameOf(detail.path)}
+              </span>
               <span className="shrink-0 text-xs text-ink-3">· {STATUS_TEXT[detail.status]}</span>
               {detail.note && (
                 <span className="min-w-0 truncate text-xs text-ink-3">{detail.note}</span>

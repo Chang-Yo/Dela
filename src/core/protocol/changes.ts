@@ -4,11 +4,12 @@ import type { FileChangeSummary } from './agent';
 export interface UncommittedChanges {
   /** false 时前端隐藏入口；错误与非 Git 目录通过 reason 区分。 */
   available: boolean;
-  reason: 'not-git' | 'git-unavailable' | 'remote' | null;
+  reason: 'not-git' | 'git-unavailable' | null;
   cwd: string;
   repositoryRoot: string | null;
   /** 尚无首个提交的仓库为 null，以空树作为基准。 */
   head: string | null;
+  branch?: string | null;
   warnings: string[];
   files: FileChangeSummary[];
 }

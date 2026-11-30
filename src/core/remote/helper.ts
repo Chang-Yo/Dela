@@ -7,6 +7,8 @@ import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { createConnection, createServer } from 'node:net';
 import { join } from 'node:path';
 import type { RemoteChannelState, RemoteSetupProgress, RemoteTask } from '../protocol/remote';
+import type { FileChangeDetail } from '../protocol/agent';
+import type { UncommittedChanges } from '../protocol/changes';
 import { hostPorts } from '../ports';
 import {
   exec,
@@ -20,7 +22,7 @@ import {
 } from './transport';
 
 /** 必须与 helper/main.go 的 helperVersion 一致：不匹配说明远端跑的不是这一版产物。 */
-export const HELPER_VERSION = '0.3.3';
+export const HELPER_VERSION = '0.3.4';
 const PROTOCOL_VERSION = 2;
 /** 客户端每 30 秒发一次心跳；helper 连续 1 小时收不到任何请求才退出。 */
 const HEARTBEAT_MS = 30_000;
@@ -257,6 +259,8 @@ export interface HelperSession {
     signal?: AbortSignal,
   ): Promise<HelperGlobResult>;
   search(request: HelperSearchRequest, signal?: AbortSignal): Promise<HelperSearchResult>;
+  readUncommittedChanges(cwd: string, includeFiles?: boolean): Promise<UncommittedChanges>;
+  readUncommittedFileChange(cwd: string, path: string): Promise<FileChangeDetail>;
   setWatch(id: string, paths: string[]): Promise<{ watching: number; skipped: string[] }>;
   clearWatch(id: string): Promise<void>;
   listPorts(): Promise<HelperPort[]>;
@@ -1028,6 +1032,10 @@ function createSession(channel: Channel): HelperSession {
       json<HelperGlobResult>('POST', '/v1/fs/glob', '查找文件', { path, pattern, limit }, signal),
     search: (body, signal) =>
       json<HelperSearchResult>('POST', '/v1/fs/search', '搜索', body, signal),
+    readUncommittedChanges: (cwd, includeFiles = true) =>
+      json<UncommittedChanges>('POST', '/v1/git/changes', '读取 Git 改动', { cwd, includeFiles }),
+    readUncommittedFileChange: (cwd, path) =>
+      json<FileChangeDetail>('POST', '/v1/git/file', '读取文件差异', { cwd, path }),
     async setWatch(id, paths) {
       const body = await json<{ watching?: number; skipped?: string[] }>(
         'POST',

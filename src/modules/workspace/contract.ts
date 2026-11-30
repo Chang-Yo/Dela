@@ -175,6 +175,10 @@ export const workspaceContract = defineContract(
     },
     /** 远程项目的 @ 候选：key 为远端绝对路径，title 为相对项目目录的路径。 */
     remoteReferences: { input: projectId, output: z.custom<{ key: string; title: string }[]>() },
+    searchRemote: {
+      input: z.object({ projectId, query: z.string().max(200) }),
+      output: z.object({ files: z.array(z.string()), truncated: z.boolean() }),
+    },
     openLocal: { input: entryId, output: z.void() },
     openFile: { input: entryId, output: z.void() },
     chooseDirectory: { input: z.undefined(), output: z.string() },

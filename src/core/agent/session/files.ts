@@ -1,6 +1,7 @@
 import type { UncommittedChanges } from '../../protocol/changes';
 import { hostPorts } from '../../ports';
 import * as changes from '../changes';
+import { helperSession } from '../../remote/helper';
 import { resolveSessionFile } from '../session-path';
 import { isRemoteSession, row, sessionCwd } from './store';
 
@@ -40,23 +41,18 @@ export function readSessionTurnFileChange(id: string, turnId: string, path: stri
 export function readSessionUncommittedChanges(id: string) {
   const meta = row(id);
   const cwd = sessionCwd(meta.project_id, meta.cwd);
-  if (isRemoteSession(meta))
-    return Promise.resolve({
-      available: false,
-      reason: 'remote' as const,
-      cwd,
-      repositoryRoot: null,
-      head: null,
-      warnings: [],
-      files: [],
-    });
+  const remote = meta.project_id && hostPorts().projects.remoteOf(meta.project_id);
+  if (remote) return helperSession(remote.target).readUncommittedChanges(cwd);
   return changes.readUncommittedChanges(cwd);
 }
 
 export function readSessionUncommittedFileChange(id: string, path: string) {
   const meta = row(id);
-  if (isRemoteSession(meta)) throw new Error('远程项目暂不支持变更审阅');
-  return changes.readUncommittedFileChange(sessionCwd(meta.project_id, meta.cwd), path);
+  const cwd = sessionCwd(meta.project_id, meta.cwd);
+  const remote = meta.project_id && hostPorts().projects.remoteOf(meta.project_id);
+  return remote
+    ? helperSession(remote.target).readUncommittedFileChange(cwd, path)
+    : changes.readUncommittedFileChange(cwd, path);
 }
 
 export async function uncommittedAvailability(
@@ -64,6 +60,13 @@ export async function uncommittedAvailability(
 ): Promise<Pick<UncommittedChanges, 'available' | 'reason'>> {
   const meta = row(id);
   const cwd = sessionCwd(meta.project_id, meta.cwd);
-  if (isRemoteSession(meta)) return { available: false, reason: 'remote' };
+  const remote = meta.project_id && hostPorts().projects.remoteOf(meta.project_id);
+  if (remote) {
+    const { available, reason } = await helperSession(remote.target).readUncommittedChanges(
+      cwd,
+      false,
+    );
+    return { available, reason };
+  }
   return changes.probeUncommitted(cwd);
 }
