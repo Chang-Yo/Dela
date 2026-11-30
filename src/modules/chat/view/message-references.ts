@@ -18,7 +18,6 @@ export function inlineMessageReferences(options: ChatReference[]) {
           type: 'element',
           tagName: 'dela-inline-reference',
           properties: {
-            'data-reference': options.indexOf(ref),
             title: ref.key,
             'data-kind': ref.session ? 'session' : 'file',
           },

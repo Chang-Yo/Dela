@@ -23,6 +23,6 @@ it('文件和会话引用保留在 Markdown 正文中的原位置', () => {
   root.innerHTML = html;
   expect(root.querySelector('p')?.textContent).toBe('阅读 prompt.ts 再看 理解审美偏好。');
   expect(
-    [...root.querySelectorAll('p button')].map((button) => button.getAttribute('title')),
+    [...root.querySelectorAll('p [title]')].map((reference) => reference.getAttribute('title')),
   ).toEqual(['/project/src/prompt.ts', 'session-1']);
 });

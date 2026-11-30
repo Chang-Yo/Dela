@@ -309,7 +309,6 @@ function ChatSessionView({
           onFork={subagent ? undefined : fork}
           onSidechat={subagent ? undefined : sidechatFromQuote}
           onOpenSource={onOpenSource}
-          onOpenSession={openSession}
           onSaveNote={onSaveNote}
         />
       ) : (

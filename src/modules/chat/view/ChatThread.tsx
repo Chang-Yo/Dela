@@ -71,13 +71,11 @@ function MessageImage({ id, name }: { id: string; name: string }) {
 function UserMessage({
   message,
   onOpenSource,
-  onOpenSession,
   onEdit,
   editable,
 }: {
   message: WorkspaceChat['messages'][number];
   onOpenSource: ((key: string) => void) | undefined;
-  onOpenSession: ((id: string) => void) | undefined;
   onEdit: (text: string) => void;
   editable: boolean;
 }) {
@@ -142,17 +140,7 @@ function UserMessage({
       {attachments}
       {message.comments?.length ? <MessageComments comments={message.comments} /> : null}
       {message.content || extra.length ? (
-        <UserMessageBubble
-          onClick={(event) => {
-            const button =
-              event.target instanceof Element
-                ? event.target.closest('button[data-reference]')
-                : null;
-            const index = button?.getAttribute('data-reference');
-            const ref = index != null ? options[Number(index)] : undefined;
-            if (ref) (ref.session ? onOpenSession : onOpenSource)?.(ref.key);
-          }}
-        >
+        <UserMessageBubble>
           <ChatMarkdown
             className="[&_code]:bg-transparent [&_code]:px-0 [&_pre]:bg-transparent [&_[data-streamdown=code-block]]:bg-transparent [&_[data-streamdown=code-block-header]]:bg-transparent"
             {...(options.length
@@ -171,17 +159,14 @@ function UserMessage({
             const session = 'session' in item;
             const Icon = session ? MessageSquare : FileText;
             return (
-              <button
+              <span
                 key={index}
-                type="button"
-                disabled={!item.key}
                 title={item.key ?? item.title}
-                className="me-1 inline-flex max-w-full items-baseline gap-1 align-baseline font-medium text-accent hover:underline"
-                onClick={() => item.key && (session ? onOpenSession : onOpenSource)?.(item.key)}
+                className="me-1 inline-flex max-w-full items-baseline gap-1 align-baseline font-medium"
               >
                 <Icon className="size-3.5 shrink-0 self-center" />
                 {item.title}
-              </button>
+              </span>
             );
           })}
         </UserMessageBubble>
@@ -343,7 +328,6 @@ function AssistantMessage({
 export function ChatThread({
   chat,
   onOpenSource,
-  onOpenSession,
   onSaveNote,
   onEditLast,
   onFork,
@@ -354,10 +338,7 @@ export function ChatThread({
   onSidechat?: (quote: string) => void;
   /** 回复评论落进的草稿键；默认是会话自己的草稿。 */
   draftKey?: string | null;
-  /** 点击引用来源 chip 时打开对应文档；未提供时 chip 以纯文本呈现。 */
   onOpenSource?: (key: string) => void;
-  /** 点击 # 引用的会话 chip 时打开该会话；未提供时 chip 不可点。 */
-  onOpenSession?: (id: string) => void;
   onSaveNote?: (text: string) => void;
   onEditLast?: (text: string, comments?: ChatComment[]) => void;
   onFork?: (entryId: string) => void;
@@ -524,7 +505,6 @@ export function ChatThread({
                   key={`${chat.sessionId}:${index}`}
                   message={message}
                   onOpenSource={onOpenSource}
-                  onOpenSession={onOpenSession}
                   onEdit={handleEditLast}
                   editable={index === lastUserIndex && !streaming && onEditLast !== undefined}
                 />

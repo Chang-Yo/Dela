@@ -80,15 +80,10 @@ function ChatTable({
 function InlineReference(props: Record<string, unknown>) {
   const Icon = props['data-kind'] === 'session' ? MessageSquare : FileText;
   return (
-    <button
-      type="button"
-      data-reference={Number(props['data-reference'])}
-      title={String(props.title)}
-      className="cursor-pointer font-medium text-accent hover:underline"
-    >
+    <span title={String(props.title)} className="font-medium">
       <Icon aria-hidden className="me-1 inline size-3.5 align-text-bottom" />
       {props.children as ReactNode}
-    </button>
+    </span>
   );
 }
 const chatComponents = { table: ChatTable, 'dela-inline-reference': InlineReference };
