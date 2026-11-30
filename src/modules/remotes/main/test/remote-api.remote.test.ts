@@ -26,9 +26,12 @@ import {
   writeRemoteFile,
 } from '../../../../core/remote/operations';
 import { coreSchema } from '../../../../core/data/schema';
+import { provideTestHostPorts } from '../../../../core/test/host-mock';
 import { importRemoteProject, projectLocation, workspaceModule } from '../../../workspace';
 import { remotesSchema } from '../../data/schema';
 import { parentOf, targetOf } from '../api';
+import { searchRemote } from '../../../workspace/main/actions';
+import { helperSession } from '../../../../core/remote/helper';
 
 const host = process.env.DELA_REMOTE_HOST!;
 const keyPath = process.env.DELA_REMOTE_KEY ?? null;
@@ -50,11 +53,18 @@ function createDb(): Database.Database {
 beforeAll(async () => {
   state.root = mkdtempSync(join(tmpdir(), 'dela-remote-api-'));
   state.db = createDb();
+  provideTestHostPorts({
+    database: () => state.db!,
+    paths: { userData: () => state.root, storage: () => state.root },
+  });
   const target = targetOf({ host, keyPath });
   await writeRemoteFile(target, `${testRoot}/a b.txt`, Buffer.from('hello\n'));
   await writeRemoteFile(target, `${testRoot}/sub/nested.md`, Buffer.from('nested\n'));
 }, 120_000);
-afterAll(() => rmSync(state.root, { force: true, recursive: true }));
+afterAll(() => {
+  state.db?.close();
+  rmSync(state.root, { force: true, recursive: true });
+});
 
 describe('远程项目主进程链路（真机）', () => {
   let connectionId = '';
@@ -66,7 +76,6 @@ describe('远程项目主进程链路（真机）', () => {
 
     const probe = await probeConnection({ host, keyPath });
     expect(probe.ok).toBe(true);
-    // 摘要里带系统信息（`<主机名> · <系统> <架构>`）：探活失败时这里是给用户的原因。
     expect(probe.message).toMatch(/Linux|Darwin/);
   }, 60_000);
 
@@ -121,5 +130,36 @@ describe('远程项目主进程链路（真机）', () => {
     expect(
       state.db!.prepare("SELECT count(*) AS n FROM workspace_entries WHERE kind='project'").get(),
     ).toEqual({ n: 0 });
+  });
+
+  it('按文件名或路径查找未展开的文件，并标记结果上限', async () => {
+    const connection = saveRemote({ label: '文件查找测试', host, keyPath });
+    const project = await importRemoteProject(connection.id, testRoot);
+    expect(await searchRemote(project.id, 'NESTED')).toEqual({
+      files: ['sub/nested.md'],
+      truncated: false,
+    });
+    expect(await searchRemote(project.id, 'sub')).toEqual({
+      files: ['sub/nested.md'],
+      truncated: false,
+    });
+    expect(await searchRemote(project.id, 'sub/nest')).toEqual({
+      files: ['sub/nested.md'],
+      truncated: false,
+    });
+    const helper = helperSession({ host, keyPath });
+    const created = await helper.exec(
+      'mkdir -p matches; for i in $(seq 1 202); do printf x > "matches/find-me-$i.txt"; done',
+      { cwd: testRoot },
+    );
+    expect(created.code).toBe(0);
+    try {
+      const found = await searchRemote(project.id, 'find-me-');
+      expect(found.files).toHaveLength(200);
+      expect(found.truncated).toBe(true);
+    } finally {
+      await helper.exec('rm -rf matches', { cwd: testRoot });
+      await removeRemote(connection.id);
+    }
   });
 });

@@ -32,19 +32,24 @@ interface Record {
   content: Buffer;
 }
 
-/** 一次 ssh 取回全部内容：NUL 分隔的「路径 + base64 正文」记录，用标记分段。
- *  NUL 不会出现在路径与 base64 里，所以空文件也能正确解析。 */
-function mirrorScript(home: string, remoteDir: string, ancestors: string[]): string {
+function mirrorScript(
+  home: string | null | undefined,
+  remoteDir: string,
+  ancestors: string[],
+): string {
   const sections: string[] = [`printf '${HOME_MARK}\\0%s\\0' "$HOME"`];
 
   const skillSections: { label: string; dir: string }[] = [
-    { label: `repo:${REPO_SKILL_DIR}`, dir: `${remoteDir}/${REPO_SKILL_DIR}` },
-    { label: `home:${HOME_SKILL_DIR}`, dir: `${home}/${HOME_SKILL_DIR}` },
+    { label: `repo:${REPO_SKILL_DIR}`, dir: shellQuote(`${remoteDir}/${REPO_SKILL_DIR}`) },
+    {
+      label: `home:${HOME_SKILL_DIR}`,
+      dir: home ? shellQuote(`${home}/${HOME_SKILL_DIR}`) : `"$HOME/${HOME_SKILL_DIR}"`,
+    },
   ];
   for (const { label, dir } of skillSections) {
     sections.push(
       `printf '${SKILLS_MARK}\\0%s\\0' ${shellQuote(label)}`,
-      `if [ -d ${shellQuote(dir)} ]; then (cd ${shellQuote(dir)} && find . -type f -size -${MIRROR_FILE_LIMIT} -not -path './.git/*' | LC_ALL=C sort | while IFS= read -r f; do printf '%s\\0' "$f"; base64 < "$f" | tr -d '\\n'; printf '\\0'; done); fi`,
+      `if [ -d ${dir} ]; then (cd ${dir} && find . -type f -size -${MIRROR_FILE_LIMIT} -not -path './.git/*' | LC_ALL=C sort | while IFS= read -r f; do printf '%s\\0' "$f"; base64 < "$f" | tr -d '\\n'; printf '\\0'; done); fi`,
       `printf '${END_MARK}\\0'`,
     );
   }
@@ -100,7 +105,6 @@ function parseRecords(stdout: Buffer): {
       while (index + 1 < tokens.length && !tokens[index]!.startsWith('@@')) {
         agentsFiles.push({
           path: tokens[index]!,
-          // Pi 读本地文件时会去 BOM，这里保持一致，免得远端文件头多一个看不见的字符。
           content: Buffer.from(tokens[index + 1]!, 'base64')
             .toString('utf8')
             .replace(/^\uFEFF/, ''),
@@ -148,11 +152,7 @@ export async function syncRemoteContext(input: {
   const empty: RemoteContext = { skillPaths: [], agentsFiles: [] };
   try {
     const { exec } = remoteBackend(input.target).bash;
-    const script = mirrorScript(
-      input.home ?? '$HOME',
-      input.remoteDir,
-      ancestorsOf(input.remoteDir),
-    );
+    const script = mirrorScript(input.home, input.remoteDir, ancestorsOf(input.remoteDir));
     const chunks: Buffer[] = [];
     const result = await exec(script, '/', {
       onData: (chunk) => chunks.push(chunk),

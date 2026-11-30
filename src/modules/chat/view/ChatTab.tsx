@@ -166,8 +166,7 @@ function ChatSessionView({
   const [exporting, setExporting] = useState(false);
   const sidechatOpen = useSidechats((state) => Boolean(state.views[active]));
   const sidechatFromQuote = (quote: string) => void openSidechat(active, { quote });
-  // 工作区改动入口的可见性：轻探测会话目录是否为可审阅的 Git 仓库
-  // （非仓库、缺 Git、远程项目都不显示，随聊无项目目录同样不显示）。
+  // 入口只探测仓库，打开面板后才读取改动列表。
   const { data: reviewReady = false } = useQuery({
     queryKey: ['chat-uncommitted-availability', active, projectId],
     enabled: projectId !== null && Boolean(window.dela),

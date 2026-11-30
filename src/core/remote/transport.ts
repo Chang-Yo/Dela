@@ -174,12 +174,22 @@ async function writeChunked(
 
 export function sshErrorMessage(result: ExecResult): string {
   const stderr = result.stderr.trim();
+  if (/REMOTE HOST IDENTIFICATION HAS CHANGED/i.test(stderr))
+    return '主机指纹已变化：请与服务器管理员核实后更新 known_hosts，再重新连接';
   if (/Host key verification failed/i.test(stderr))
     return '主机指纹未确认：请先在终端执行一次 ssh 连接，或把主机写入 known_hosts 后重试';
-  if (/Permission denied|no such identity|Authentication failed/i.test(stderr))
-    return '认证失败：确认公钥已加到远端 authorized_keys，或填写正确的私钥文件';
-  if (/Connection timed out|Connection refused|Could not resolve hostname/i.test(stderr))
-    return `无法连接远端：${stderr.split('\n')[0]}`;
+  if (/no such identity|Identity file .* not accessible/i.test(stderr))
+    return '私钥文件无法读取：请检查连接设置中的私钥路径和文件权限';
+  if (/Permission denied \([^\n]*\)|Authentication failed/i.test(stderr))
+    return '认证失败：请检查 SSH 用户名、公钥配置及私钥；加密私钥需先通过 ssh-add 加载';
+  if (/Permission denied|Read-only file system/i.test(stderr))
+    return `远端目录不可写或文件不可执行，请检查目录权限和挂载设置：${stderr.split('\n')[0]}`;
+  if (/Could not resolve hostname/i.test(stderr))
+    return '无法解析主机名：请检查服务器地址或 SSH 配置中的 Host 别名';
+  if (
+    /Connection timed out|Connection refused|No route to host|Network is unreachable/i.test(stderr)
+  )
+    return `无法连接远端，请检查网络、SSH 端口和服务器状态：${stderr.split('\n')[0]}`;
   return stderr || `远端命令退出码 ${result.code}`;
 }
 
