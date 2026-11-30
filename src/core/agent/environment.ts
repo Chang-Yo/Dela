@@ -89,13 +89,9 @@ export function agentEnvironment() {
           ],
           shellPath: hostPorts().paths.bash(),
           mapToolPath: remotePath,
-          // 远端会话不挂内置 skills（正文教 dela 命令，远端没有），只加载镜像里的远端技能。
+          noDefaultSkills: true,
           skillPaths: context.skillPaths,
-          globalSkillDirs: [
-            ...context.skillPaths,
-            ...globalSkillDirectories(),
-            join(piAgentDir(), 'skills'),
-          ],
+          globalSkillDirs: context.skillPaths,
           agentsFilesOverride: (base: { agentsFiles: { path: string; content: string }[] }) => ({
             agentsFiles: [...base.agentsFiles, ...context.agentsFiles],
           }),

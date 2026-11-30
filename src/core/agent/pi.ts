@@ -200,6 +200,7 @@ export interface OpenSessionInput {
   shellPath: string;
   commandPrefix?: string;
   skillPaths: string[];
+  noDefaultSkills?: boolean;
   /** 远端会话用：Pi 在本机读不到 AGENTS.md（cwd 是远端路径），由调用方注入远端内容。 */
   agentsFilesOverride?: (base: { agentsFiles: { path: string; content: string }[] }) => {
     agentsFiles: { path: string; content: string }[];
@@ -248,6 +249,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     noExtensions: true,
     noPromptTemplates: true,
     noThemes: true,
+    noSkills: input.noDefaultSkills,
     // 内联扩展不受 noExtensions 限制，由 Dela 自己提供。
     extensionFactories: [
       (api) => {

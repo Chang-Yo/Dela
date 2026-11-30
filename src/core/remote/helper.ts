@@ -814,16 +814,13 @@ class Channel {
   connect(state: 'connecting' | 'reconnecting', onProgress?: (p: RemoteSetupProgress) => void) {
     if (this.connecting) return this.connecting;
     this.setState(state);
-    this.connecting = this.run(state, onProgress).finally(() => {
+    this.connecting = this.run(onProgress).finally(() => {
       this.connecting = null;
     });
     return this.connecting;
   }
 
-  private async run(
-    state: 'connecting' | 'reconnecting',
-    onProgress?: (p: RemoteSetupProgress) => void,
-  ): Promise<void> {
+  private async run(onProgress?: (p: RemoteSetupProgress) => void): Promise<void> {
     const deadline = Date.now() + RECONNECT_WINDOW_MS;
     let backoff = RECONNECT_MIN_MS;
     for (;;) {
@@ -833,13 +830,16 @@ class Channel {
         return;
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
-        // 首次引导失败多半是确定性的（不支持的系统、noexec、认证失败），不必退避重试；
-        // 重连失败多半是网络还没恢复，在窗口内退避重试。
-        if (this.closed || state === 'connecting' || Date.now() + backoff > deadline) {
+        const retryable =
+          error instanceof HelperTransportError ||
+          /Connection (?:timed out|refused|reset|closed)|Broken pipe|No route to host|Network is unreachable|ECONNRESET|ECONNREFUSED|ETIMEDOUT|命令超时未结束|隧道未就绪/i.test(
+            reason,
+          );
+        if (this.closed || !retryable || Date.now() + backoff > deadline) {
           if (!this.closed) this.fail(reason.slice(0, 300));
           return;
         }
-        console.warn(`[remotes] ${this.target.host} 重连失败，${backoff}ms 后重试`, reason);
+        console.warn(`[remotes] ${this.target.host} 连接失败，${backoff}ms 后重试`, reason);
         await new Promise((resolve) => setTimeout(resolve, backoff));
         backoff = Math.min(backoff * 2, RECONNECT_MAX_MS);
       }

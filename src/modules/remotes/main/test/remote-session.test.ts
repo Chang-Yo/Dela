@@ -1,8 +1,5 @@
-// 远程会话的接线验证（不需要真实主机，也不发任何模型请求）：
-// 以远端 POSIX 路径作 cwd 创建 Pi 会话要能成功，并且七个工具名下的生效定义必须是
-// Dela 注入的远程版本——若同名覆盖失效，模型会拿远端路径调用 Pi 内置工具，
-// 在 Windows 上就会写到 E:\root\... 这类本地盘上，后果是静默改错文件。
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+// 用真实 Pi 验证远端工具和 Skills 接线，不调用模型或 SSH。
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve as resolveLocal } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,10 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => ({ root: '' }));
 vi.mock('electron', () => ({ app: { getPath: () => state.root, isPackaged: false } }));
 
-import { openPiSession } from '../../../../core/agent/pi';
+import { openPiSession, piAgentDir } from '../../../../core/agent/pi';
 import { remoteTools } from '../../../../core/agent/remote-tools';
 import { remoteBackend } from '../../../../core/remote/operations';
 import type { StoredLlmProvider } from '../../../../core/agent/llm-config';
+import { provideTestHostPorts } from '../../../../core/test/host-mock';
 
 const remotePath = '/root/proj';
 const provider: StoredLlmProvider = {
@@ -28,11 +26,20 @@ const provider: StoredLlmProvider = {
 
 beforeEach(() => {
   state.root = mkdtempSync(join(tmpdir(), 'dela-remote-session-'));
+  provideTestHostPorts({ paths: { userData: () => state.root, home: () => state.root } });
 });
 afterEach(() => rmSync(state.root, { force: true, recursive: true }));
 
 describe('远程会话接线', () => {
   it('cwd 用远端路径建会话，七个工具是 Dela 的远程版本且不在本地建目录', async () => {
+    const mirror = join(state.root, 'remote-skills');
+    for (const directory of [join(piAgentDir(), 'skills', 'sample'), join(mirror, 'sample')]) {
+      mkdirSync(directory, { recursive: true });
+      writeFileSync(
+        join(directory, 'SKILL.md'),
+        '---\nname: sample\ndescription: test\n---\nSkill body',
+      );
+    }
     const session = await openPiSession({
       cwd: remotePath,
       selection: { provider, model: 'test-model', effort: null },
@@ -42,8 +49,9 @@ describe('远程会话接线', () => {
         remoteBackend({ host: 'root@127.0.0.1', keyPath: null }),
       ),
       shellPath: 'C:\\Program Files\\Git\\bin\\bash.exe',
-      skillPaths: [],
-      globalSkillDirs: [],
+      noDefaultSkills: true,
+      skillPaths: [mirror],
+      globalSkillDirs: [mirror],
       disabledSkills: new Set(),
       disabledTools: [],
     });
@@ -55,6 +63,9 @@ describe('远程会话接线', () => {
       expect.arrayContaining(['read', 'write', 'edit', 'bash', 'ls', 'find', 'grep']),
     );
     expect(existsSync(resolveLocal(remotePath))).toBe(false);
+    expect(session.resourceLoader.getSkills().skills.map((skill) => skill.filePath)).toEqual([
+      join(mirror, 'sample', 'SKILL.md'),
+    ]);
     await session.dispose();
   }, 60_000);
 });

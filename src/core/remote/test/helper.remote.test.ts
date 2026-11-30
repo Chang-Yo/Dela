@@ -41,9 +41,9 @@ async function killLocalTunnels(): Promise<void> {
   const { execSync } = await import('node:child_process');
   if (process.platform === 'win32')
     execSync(
-      `powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \\"Name='ssh.exe'\\" | Where-Object { $_.CommandLine -match ' -N -L ' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"`,
+      `powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \\"Name='ssh.exe' AND ParentProcessId=${process.pid}\\" | Where-Object { $_.CommandLine -match ' -N -L ' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"`,
     );
-  else execSync(`pkill -f -- "ssh .* -N -L 127.0.0.1:" || true`);
+  else execSync(`pkill -P ${process.pid} -f -- "ssh .* -N -L 127.0.0.1:" || true`);
 }
 
 describe('helper 通道（真机）', () => {

@@ -198,7 +198,7 @@ export function watchRemote(projectId: string, paths: string[]) {
     projectId,
     target,
     root,
-    paths: wanted.includes(root) ? wanted : [root, ...wanted],
+    paths: wanted.length && !wanted.includes(root) ? [root, ...wanted] : wanted,
   });
 }
 

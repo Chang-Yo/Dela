@@ -10,6 +10,7 @@ vi.mock('electron', () => ({
 }));
 
 import type { RemoteChannelState } from '../../protocol/remote';
+import { sshErrorMessage } from '../transport';
 import {
   closeHelper,
   helperSession,
@@ -166,6 +167,32 @@ const waitFor = async (check: () => boolean, timeoutMs = 5_000) => {
 };
 
 describe('通道状态机', () => {
+  it('首次连接遇到暂时断网会退避重试并恢复', async () => {
+    failNext = 'ssh: Connection reset by peer';
+    const pending = readyHelper(target);
+    await waitFor(() => connects === 1);
+    failNext = null;
+    expect(await (await pending).list('/p')).toHaveLength(1);
+    expect(connects).toBe(2);
+  });
+
+  it.each([
+    'Permission denied (publickey).',
+    'Warning: Identity file C:/missing not accessible: No such file or directory.',
+    'Host key verification failed.',
+    'Could not resolve hostname missing-host: Name or service not known',
+    'mkdir: cannot create directory /home/u/.dela/helper: Permission denied',
+  ])('重连遇到配置或权限错误立即反馈：%s', async (stderr) => {
+    await readyHelper(target);
+    failNext = sshErrorMessage({ code: 255, stdout: Buffer.alloc(0), stderr });
+    const states: RemoteChannelState[][] = [];
+    const stop = onHelperState((snapshot) => states.push(snapshot));
+    cutTunnel();
+    await waitFor(() => states.at(-1)?.[0]?.state === 'unavailable');
+    expect(connects).toBe(2);
+    await expect(helperSession(target).list('/p')).rejects.toBeInstanceOf(HelperUnavailableError);
+    stop();
+  });
   it('会话对象跨重连不变，隧道断后请求排队等通道回来', async () => {
     const session = await readyHelper(target);
     expect(await session.list('/p')).toHaveLength(1);

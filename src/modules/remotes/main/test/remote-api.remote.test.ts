@@ -26,6 +26,7 @@ import {
   writeRemoteFile,
 } from '../../../../core/remote/operations';
 import { coreSchema } from '../../../../core/data/schema';
+import { provideTestHostPorts } from '../../../../core/test/host-mock';
 import { importRemoteProject, projectLocation, workspaceModule } from '../../../workspace';
 import { remotesSchema } from '../../data/schema';
 import { parentOf, targetOf } from '../api';
@@ -50,11 +51,18 @@ function createDb(): Database.Database {
 beforeAll(async () => {
   state.root = mkdtempSync(join(tmpdir(), 'dela-remote-api-'));
   state.db = createDb();
+  provideTestHostPorts({
+    database: () => state.db!,
+    paths: { userData: () => state.root, storage: () => state.root },
+  });
   const target = targetOf({ host, keyPath });
   await writeRemoteFile(target, `${testRoot}/a b.txt`, Buffer.from('hello\n'));
   await writeRemoteFile(target, `${testRoot}/sub/nested.md`, Buffer.from('nested\n'));
 }, 120_000);
-afterAll(() => rmSync(state.root, { force: true, recursive: true }));
+afterAll(() => {
+  state.db?.close();
+  rmSync(state.root, { force: true, recursive: true });
+});
 
 describe('远程项目主进程链路（真机）', () => {
   let connectionId = '';
@@ -66,7 +74,6 @@ describe('远程项目主进程链路（真机）', () => {
 
     const probe = await probeConnection({ host, keyPath });
     expect(probe.ok).toBe(true);
-    // 摘要里带系统信息（`<主机名> · <系统> <架构>`）：探活失败时这里是给用户的原因。
     expect(probe.message).toMatch(/Linux|Darwin/);
   }, 60_000);
 

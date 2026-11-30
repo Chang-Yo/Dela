@@ -77,6 +77,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(async () => root.unmount());
+  client.clear();
   container.remove();
   delete window.dela;
   vi.unstubAllGlobals();
@@ -230,7 +231,6 @@ it('keeps two connections on the same remote path apart', async () => {
 });
 
 it('refreshes a remote directory after the tools changed it', async () => {
-  // 远端没有文件监听：AI 新建的文件只靠这条通知才会出现在树里。
   const listRemoteDirectory = vi.fn(async ({ path }: RemoteListInput) =>
     path === '/home/u/proj'
       ? [{ name: 'src', path: '/home/u/proj/src', directory: true, size: null, modifiedAt: null }]
@@ -253,7 +253,6 @@ it('refreshes a remote directory after the tools changed it', async () => {
   });
   expect(listRemoteDirectory).toHaveBeenCalledTimes(2);
 
-  // 子目录里多了文件（写入的是父目录）：只重读那一层。
   await act(async () => {
     workspace.listeners.get('workspace:remoteChange')!('/home/u/proj/src');
     await new Promise((resolve) => setTimeout(resolve, 350));
@@ -264,11 +263,83 @@ it('refreshes a remote directory after the tools changed it', async () => {
     path: '/home/u/proj/src',
   });
 
-  // bash 的 cwd 是项目根：根这一层（以及已展开的子树）都要重读。
   await act(async () => {
+    workspace.listeners.get('workspace:remoteChange')!('/home/u/proj');
     workspace.listeners.get('workspace:remoteChange')!('/home/u/proj');
     await new Promise((resolve) => setTimeout(resolve, 350));
   });
-  expect(listRemoteDirectory).toHaveBeenCalledWith({ projectId: 'p-remote', path: '/home/u/proj' });
-  expect(listRemoteDirectory).toHaveBeenCalledTimes(5);
+  expect(listRemoteDirectory).toHaveBeenLastCalledWith({
+    projectId: 'p-remote',
+    path: '/home/u/proj',
+  });
+  expect(listRemoteDirectory).toHaveBeenCalledTimes(4);
+});
+
+it('keeps cached entries visible when a directory is reopened and refreshes them in the background', async () => {
+  const item = {
+    name: 'old.txt',
+    path: '/home/u/proj/old.txt',
+    directory: false,
+    size: 1,
+    modifiedAt: null,
+  };
+  let finish!: (items: (typeof item)[]) => void;
+  const list = vi
+    .fn()
+    .mockResolvedValueOnce([item])
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+  window.dela = { bridge: workspace.bridge } as unknown as DelaApi;
+  workspace.handlers.listRemoteDirectory = list;
+  await renderTree(['p-remote']);
+  await renderTree([]);
+  await renderTree(['p-remote']);
+  expect(row('old.txt')).toBeTruthy();
+  expect(useRemoteActivity.getState().byProject['p-remote']?.phase).toBe('ready');
+  await act(async () => finish([{ ...item, name: 'new.txt', path: '/home/u/proj/new.txt' }]));
+  await settle();
+  expect(row('new.txt')).toBeTruthy();
+  expect(row('old.txt')).toBeNull();
+});
+
+it('waits for an in-flight read and then fetches changes received during it once', async () => {
+  const item = {
+    name: 'old.txt',
+    path: '/home/u/proj/old.txt',
+    directory: false,
+    size: 1,
+    modifiedAt: null,
+  };
+  let finish!: (items: (typeof item)[]) => void;
+  const list = vi
+    .fn()
+    .mockResolvedValueOnce([item])
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    )
+    .mockResolvedValue([{ ...item, name: 'new.txt', path: '/home/u/proj/new.txt' }]);
+  window.dela = { bridge: workspace.bridge } as unknown as DelaApi;
+  workspace.handlers.listRemoteDirectory = list;
+  await renderTree(['p-remote']);
+  const change = async () =>
+    act(async () => {
+      workspace.listeners.get('workspace:remoteChange')!('/home/u/proj');
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    });
+  await change();
+  expect(list).toHaveBeenCalledTimes(2);
+  await change();
+  await change();
+  expect(list).toHaveBeenCalledTimes(2);
+  await act(async () => finish([item]));
+  await settle();
+  expect(list).toHaveBeenCalledTimes(3);
+  expect(row('new.txt')).toBeTruthy();
 });
