@@ -127,3 +127,220 @@ it('projects TrackerStatus into WebsiteTrackerCard and resolves notice link', ()
     target: { page: 'websiteTracker', subscriptionId: 'sub-1' },
   });
 });
+
+it('projects renderData into structured posts, archivePosts, groups, and coverageGaps', () => {
+  const card = toWebsiteTrackerCard(
+    {
+      subscriptionId: 'sub-2',
+      entryUrl: 'https://life.sjtu.edu.cn/',
+      siteTimezone: 'Asia/Shanghai',
+      preferenceVersionId: 'pref-1',
+      activeDigestId: 'dig-2',
+      externalLlmConsentAt: null,
+      scan: {
+        id: 'scan-2',
+        status: 'partial_acquired',
+        anchorUtc: '2026-11-28T00:00:00Z',
+        finishedAt: '2026-11-28T00:01:00Z',
+        coverage: {},
+      },
+      latestDigest: {
+        id: 'dig-2',
+        status: 'ready',
+        preferenceVersionId: 'pref-1',
+        errorCode: null,
+      },
+    },
+    {
+      id: 'dig-2',
+      subscriptionId: 'sub-2',
+      scanRunId: 'scan-2',
+      preferenceVersionId: 'pref-1',
+      modelId: 'deterministic',
+      brief: {
+        text: '近 7 天共 2 条近期更新。',
+        confirmedCount: 1,
+        uncertainCount: 0,
+        newCount: 1,
+        updatedCount: 1,
+      },
+      fullMarkdown: '# life.sjtu.edu.cn · 近期摘要',
+      citedMessageIds: ['M1', 'M2'],
+      createdAt: '2026-11-28T00:01:00Z',
+      renderData: {
+        entryUrl: 'https://life.sjtu.edu.cn/',
+        window: { start: '2026-11-26', end: '2026-11-28' },
+        coverage: {
+          failedTasks: [
+            {
+              url: 'https://life.sjtu.edu.cn/wechat/1',
+              label: '微信跳转',
+              reason: 'verification_required',
+            },
+            {
+              url: 'https://life.sjtu.edu.cn/missing',
+              label: '留学生招生',
+              reason: 'http_404',
+              httpStatus: 404,
+            },
+          ],
+        },
+        groups: [{ title: '学术动态', summary: '近期沙龙活动汇总。', itemIds: ['M1', 'M2'] }],
+        materials: [
+          {
+            id: 'M1',
+            title: '研究生奖学金公示',
+            publishedAt: '2026-11-27',
+            effectiveAt: '2026-11-27',
+            originalUrl: 'https://life.sjtu.edu.cn/news/1',
+            attachmentUrls: ['https://life.sjtu.edu.cn/files/list.pdf'],
+            contentScope: 'full_body',
+            isNew: true,
+            changes: [{ kind: 'deadline', before: '11-28', after: '11-30' }],
+            archiveOnly: false,
+            decision: { decision: 'included', summary: '公示硕士奖学金名单。', focus: true },
+          },
+          {
+            id: 'M2',
+            title: '微信公众号学术讲座',
+            publishedAt: '2026-11-26',
+            effectiveAt: '2026-11-26',
+            originalUrl: 'https://life.sjtu.edu.cn/wechat/1',
+            attachmentUrls: [],
+            contentScope: 'title_only',
+            isNew: false,
+            changes: [],
+            archiveOnly: false,
+            decision: { decision: 'included', summary: '', focus: false },
+          },
+          {
+            id: 'M3',
+            title: '两周前旧公告',
+            publishedAt: '2026-11-18',
+            effectiveAt: '2026-11-18',
+            originalUrl: 'https://life.sjtu.edu.cn/news/old',
+            attachmentUrls: [],
+            contentScope: 'full_body',
+            isNew: false,
+            changes: [],
+            archiveOnly: true,
+            decision: { decision: 'included', summary: '', focus: false },
+          },
+        ],
+      },
+    },
+  );
+
+  expect(card.digest?.newCount).toBe(1);
+  expect(card.digest?.updatedCount).toBe(1);
+  expect(card.digest?.groups).toHaveLength(1);
+  expect(card.digest?.coverageGaps).toEqual([
+    {
+      label: '留学生招生',
+      reason: 'HTTP 404',
+      url: 'https://life.sjtu.edu.cn/missing',
+    },
+  ]);
+  expect(card.digest?.posts).toMatchObject([
+    {
+      id: 'M1',
+      host: 'life.sjtu.edu.cn',
+      focus: true,
+      isNew: true,
+      changes: [{ kind: 'deadline', before: '11-28', after: '11-30' }],
+      attachmentUrls: ['https://life.sjtu.edu.cn/files/list.pdf'],
+    },
+    {
+      id: 'M2',
+      host: 'life.sjtu.edu.cn',
+      wechatAuthRequired: true,
+    },
+  ]);
+  expect(card.digest?.archivePosts).toMatchObject([
+    { id: 'M3', title: '两周前旧公告', archiveOnly: true },
+  ]);
+});
+
+it('falls back to brief items and scanMaterials when renderData is absent', () => {
+  const card = toWebsiteTrackerCard(
+    {
+      subscriptionId: 'sub-3',
+      entryUrl: 'https://me.sjtu.edu.cn/',
+      siteTimezone: 'Asia/Shanghai',
+      preferenceVersionId: 'pref-1',
+      activeDigestId: 'dig-3',
+      externalLlmConsentAt: null,
+      scan: {
+        id: 'scan-3',
+        status: 'acquired',
+        anchorUtc: '2026-11-28T00:00:00Z',
+        finishedAt: '2026-11-28T00:01:00Z',
+        coverage: {},
+      },
+      latestDigest: {
+        id: 'dig-3',
+        status: 'ready',
+        preferenceVersionId: 'pref-1',
+        errorCode: null,
+      },
+    },
+    {
+      id: 'dig-3',
+      subscriptionId: 'sub-3',
+      scanRunId: 'scan-3',
+      preferenceVersionId: 'pref-1',
+      modelId: 'deterministic',
+      brief: {
+        text: '近 3 天共 1 条已确认消息。',
+        confirmedCount: 1,
+        uncertainCount: 0,
+        items: [
+          {
+            id: 'M1',
+            title: '机械工程学院学术报告',
+            summary: '11月29日下午举行。',
+            contentScope: 'full_body',
+            fullReference: '#m1',
+          },
+        ],
+      },
+      fullMarkdown: '# 摘要',
+      citedMessageIds: ['M1'],
+      createdAt: '2026-11-28T00:01:00Z',
+    },
+    {
+      scanRunId: 'scan-3',
+      status: 'acquired',
+      finishedAt: '2026-11-28T00:01:00Z',
+      window: { start: '2026-11-26', end: '2026-11-28' },
+      coverage: {},
+      materials: [
+        {
+          key: 'n1',
+          originalUrl: 'https://me.sjtu.edu.cn/news/1',
+          payload: {
+            title: '机械工程学院学术报告',
+            publishedAt: '2026-11-28',
+            bodyText: '正文',
+            contentScope: 'full_body',
+            attachmentUrls: [],
+            isNew: true,
+            changes: [],
+          },
+        },
+      ],
+    },
+  );
+
+  expect(card.digest?.posts).toMatchObject([
+    {
+      id: 'M1',
+      host: 'me.sjtu.edu.cn',
+      title: '机械工程学院学术报告',
+      summary: '11月29日下午举行。',
+      publishedAt: '2026-11-28',
+      originalUrl: 'https://me.sjtu.edu.cn/news/1',
+      isNew: true,
+    },
+  ]);
+});

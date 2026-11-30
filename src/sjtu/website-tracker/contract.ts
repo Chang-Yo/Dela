@@ -3,6 +3,60 @@ import { defineContract } from '../../core/protocol/contract';
 
 export type WebsiteTrackerCardStatus = 'waiting' | 'scanning' | 'synced' | 'partial' | 'failed';
 
+export type WebsiteTrackerPostChangeKind =
+  | 'deadline'
+  | 'event_time'
+  | 'location'
+  | 'eligibility'
+  | 'application_method'
+  | 'attachment';
+
+export interface WebsiteTrackerPostChange {
+  readonly kind: WebsiteTrackerPostChangeKind;
+  readonly before: string;
+  readonly after: string;
+}
+
+export interface WebsiteTrackerPost {
+  readonly id: string;
+  readonly subscriptionId: string;
+  readonly host: string;
+  readonly title: string;
+  readonly publishedAt: string;
+  readonly effectiveAt: string;
+  readonly originalUrl: string;
+  readonly summary: string;
+  readonly attachmentUrls: readonly string[];
+  readonly contentScope: 'full_body' | 'partial_body' | 'title_only';
+  readonly decision: 'included' | 'uncertain';
+  readonly focus: boolean;
+  readonly isNew: boolean;
+  readonly archiveOnly: boolean;
+  readonly wechatAuthRequired: boolean;
+  readonly textChangePendingReview: boolean;
+  readonly changes: readonly WebsiteTrackerPostChange[];
+}
+
+export interface WebsiteTrackerTopicGroup {
+  readonly title: string;
+  readonly summary: string;
+  readonly itemIds: readonly string[];
+}
+
+export interface WebsiteTrackerCoverageGap {
+  readonly label: string;
+  readonly reason: string;
+  readonly url?: string;
+}
+
+export interface WebsiteTrackerAlertEvent {
+  readonly kind: 'updates' | 'auth_required' | 'consent_required';
+  readonly subscriptionId: string;
+  readonly host: string;
+  readonly title: string;
+  readonly description: string;
+}
+
 export interface WebsiteTrackerDigestView {
   readonly id: string;
   readonly scanRunId: string;
@@ -11,6 +65,14 @@ export interface WebsiteTrackerDigestView {
   readonly fullMarkdown: string;
   readonly confirmedCount: number;
   readonly uncertainCount: number;
+  readonly newCount: number;
+  readonly updatedCount: number;
+  readonly windowStart: string | null;
+  readonly windowEnd: string | null;
+  readonly posts: readonly WebsiteTrackerPost[];
+  readonly archivePosts: readonly WebsiteTrackerPost[];
+  readonly groups: readonly WebsiteTrackerTopicGroup[];
+  readonly coverageGaps: readonly WebsiteTrackerCoverageGap[];
   readonly createdAt: string;
 }
 
@@ -40,6 +102,7 @@ const entryUrl = z
 
 const cards = z.custom<readonly WebsiteTrackerCard[]>();
 const card = z.custom<WebsiteTrackerCard>();
+const alert = z.custom<WebsiteTrackerAlertEvent>();
 
 export const websiteTrackerContract = defineContract(
   'websiteTracker',
@@ -66,6 +129,7 @@ export const websiteTrackerContract = defineContract(
   },
   {
     list: cards,
+    alert,
   },
 );
 

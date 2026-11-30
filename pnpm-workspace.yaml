@@ -26,4 +26,4 @@ minimumReleaseAgeExclude:
   - '@mdream/js@2.0.1'
   - file-type@22.2.0
   - office-lite@0.1.1
-  - '@uni-watch/core@0.2.0'
+  - '@uni-watch/core@0.2.1'
