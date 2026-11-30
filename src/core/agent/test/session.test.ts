@@ -32,6 +32,15 @@ const state = vi.hoisted(() => ({
   beforeTool: undefined as (() => Promise<void> | undefined) | undefined,
 }));
 vi.mock('electron', () => ({ app: { getPath: () => state.root }, shell: {} }));
+vi.mock('../../remote/helper', async (importOriginal) => {
+  const session = {
+    readUncommittedChanges: vi.fn(async () => ({ available: true, reason: null, files: [] })),
+  };
+  return {
+    ...(await importOriginal<typeof import('../../remote/helper')>()),
+    helperSession: vi.fn(() => session),
+  };
+});
 vi.mock('../providers', () => ({
   llmProviders: () => (state.configured ? state.providers : []),
   usableLlmProviders: () =>
@@ -239,7 +248,7 @@ it('用户停止仍冻结已产生的文件，并在删除会话时清理快照'
   expect(existsSync(join(state.root, 'chat-changes', chat.sessionId!))).toBe(false);
 });
 
-it('远程会话不读取同名本地目录，接口明确返回不可用', async () => {
+it('远程会话从远端读取工作区改动，仍不记录轮次快照', async () => {
   state.configured = true;
   state.projects.set('remote-project', { name: '远程', path: '/remote/project', remote: true });
   const chat = newSession('remote-project');
@@ -250,9 +259,14 @@ it('远程会话不读取同名本地目录，接口明确返回不可用', asyn
     comments: [],
   });
   expect(await readSessionUncommittedChanges(chat.sessionId!)).toMatchObject({
-    available: false,
-    reason: 'remote',
+    available: true,
+    reason: null,
   });
+  const { helperSession } = await import('../../remote/helper');
+  expect(helperSession).toHaveBeenCalledWith(expect.objectContaining({ host: expect.any(String) }));
+  expect(
+    vi.mocked(helperSession).mock.results.at(-1)!.value.readUncommittedChanges,
+  ).toHaveBeenCalledWith('/remote/project');
   expect(await listSessionTurnChanges(chat.sessionId!)).toMatchObject([
     { state: 'unavailable', files: [] },
   ]);

@@ -78,7 +78,7 @@ it('报上集合后 helper 收到监视，change 事件推成目录变化', asyn
   expect(seen).toEqual(['/home/u/proj/src']);
 
   fake(target.host).emit({ type: 'reset', id: '*', reason: 'overflow' });
-  expect(seen).toEqual(['/home/u/proj/src', '/home/u/proj']);
+  expect(seen).toEqual(['/home/u/proj/src', '/home/u/proj', '/home/u/proj/src']);
   stop();
 });
 

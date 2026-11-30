@@ -80,7 +80,7 @@ export function RemotePortsDialog({
         <div className="grid gap-1">
           <DialogTitle className="text-sm">远端端口</DialogTitle>
           <DialogDescription>
-            远端监听中的端口；「打开」会建立一条 SSH 隧道并在浏览器访问，停止后隧道关闭。
+            选择网页服务的端口，在本机浏览器打开。「停止」只断开预览连接，不会停止远端服务。
           </DialogDescription>
         </div>
         <div className="mt-4 grid max-h-80 min-h-0 content-start gap-0.5 overflow-y-auto">
@@ -104,7 +104,7 @@ export function RemotePortsDialog({
                   <span className="shrink-0 font-mono text-xs text-ink-3 tabular-nums">
                     :{entry.port}
                   </span>
-                  {tunnel ? (
+                  {tunnel && (
                     <>
                       <span className="shrink-0 font-mono text-xs text-success tabular-nums">
                         → 127.0.0.1:{tunnel.localPort}
@@ -119,17 +119,16 @@ export function RemotePortsDialog({
                         停止
                       </Button>
                     </>
-                  ) : (
-                    <Button
-                      disabled={busyPort !== null}
-                      onClick={() => void openPort(entry.port)}
-                      size="sm"
-                      variant="secondary"
-                    >
-                      {busyPort === entry.port ? <Spinner /> : <ExternalLink />}
-                      打开
-                    </Button>
                   )}
+                  <Button
+                    disabled={busyPort !== null}
+                    onClick={() => void openPort(entry.port)}
+                    size="sm"
+                    variant="secondary"
+                  >
+                    {busyPort === entry.port ? <Spinner /> : <ExternalLink />}
+                    打开
+                  </Button>
                 </div>
               );
             })

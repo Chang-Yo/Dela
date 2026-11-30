@@ -404,10 +404,10 @@ export function WorkbenchExplorer({
           </PanelHeader>
           <div className="flex min-h-0 min-w-0 flex-1 flex-col" id="workspace-explorer">
             <SearchInput
-              aria-label="筛选已同步内容"
+              aria-label={remoteRoot ? '查找远端文件' : '筛选已同步内容'}
               className="mx-2 mb-1"
               onChange={(e) => useTreeState.getState().setQuery(e.target.value)}
-              placeholder="筛选已同步内容…"
+              placeholder={remoteRoot ? '按文件名或路径查找…' : '筛选已同步内容…'}
               value={query}
             />
             <div

@@ -44,6 +44,7 @@ import type { EntryAction } from '../workspace/entry-actions';
 import { libraryEntriesOf } from '../workspace/library-entries';
 import { remoteAccent } from '../../../modules/remotes/view';
 import { remoteTitle, useRemoteTree } from './remote-tree';
+import { remoteNodeId } from '../../../modules/remotes/contract';
 import { showToast } from '../../../ui/toast';
 import { onWorkspaceEvent, workspaceClient } from '../../../modules/workspace/view';
 import { ErrorText } from '../../../ui/error-text';
@@ -119,6 +120,12 @@ export function ProjectFileTree({
   const [localError, setLocalError] = useState<string | null>(null);
   const trimmedQuery = query.trim();
   const [term] = useDebounce(trimmedQuery, 250);
+  const remoteProject = baseEntries.find((entry) => entry.id === rootId && entry.remoteId);
+  const remoteSearch = useQuery({
+    queryKey: ['workspace', 'search-remote', rootId, term],
+    queryFn: () => workspaceClient.searchRemote({ projectId: rootId!, query: term }),
+    enabled: Boolean(remoteProject && term && window.dela),
+  });
   const search = useQuery({
     queryKey: ['workspace', 'search-local', rootId, term],
     queryFn: ({ signal }) => {
@@ -128,7 +135,7 @@ export function ProjectFileTree({
       );
       return workspaceClient.searchLocal({ rootId, query: term });
     },
-    enabled: Boolean(term) && Boolean(window.dela),
+    enabled: !remoteProject && Boolean(term) && Boolean(window.dela),
   });
   const searching = trimmedQuery !== '';
   useEffect(() => {
@@ -225,14 +232,47 @@ export function ProjectFileTree({
       accent,
     };
   });
-  const all = [...nodes, ...remote.items];
+  const remoteMatches = new Set<string>();
+  const searchNodes = new Map<string, ExplorerItem>();
+  if (remoteProject?.path && term === trimmedQuery) {
+    const base = remoteProject.path.replace(/\/+$/, '');
+    for (const file of remoteSearch.data?.files ?? []) {
+      const parts = file.split('/');
+      let parentId: string | null = null;
+      for (let index = 0; index < parts.length; index += 1) {
+        const path = `${base}/${parts.slice(0, index + 1).join('/')}`;
+        const id = remoteNodeId(remoteProject.id, path);
+        const directory = index < parts.length - 1;
+        searchNodes.set(id, {
+          id,
+          parentId,
+          name: parts[index]!,
+          container: directory,
+          readOnly: true,
+          importable: directory,
+          accent: remoteAccent(remoteProject.remoteId, 'text'),
+          title: remoteTitle(remote.destinations[remoteProject.remoteId!], path),
+        });
+        if (!directory) remoteMatches.add(id);
+        parentId = id;
+      }
+    }
+  }
+  const remoteItems = [
+    ...new Map([...remote.items, ...searchNodes.values()].map((item) => [item.id, item])).values(),
+  ];
+  const all = [...nodes, ...remoteItems];
   let filtered = all;
   let open = expanded;
   if (query.trim()) {
     const parents = new Map(all.map((node) => [node.id, node.parentId]));
     const keep = new Set(
       all
-        .filter((n) => n.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()))
+        .filter(
+          (n) =>
+            remoteMatches.has(n.id) ||
+            n.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()),
+        )
         .map((n) => n.id),
     );
     for (const id of keep) {
@@ -245,8 +285,8 @@ export function ProjectFileTree({
     filtered = all.filter((n) => keep.has(n.id));
     open = [...keep];
   }
-  const remoteIds = new Set(remote.items.map((item) => item.id));
-  const remoteDirs = new Set(remote.items.filter((item) => item.container).map((item) => item.id));
+  const remoteIds = new Set(remoteItems.map((item) => item.id));
+  const remoteDirs = new Set(remoteItems.filter((item) => item.container).map((item) => item.id));
   const rememberResult = (id: string) => {
     const result = entries.find((item) => item.id === id);
     if (!result || baseEntries.some((item) => item.id === id)) return;
@@ -326,9 +366,17 @@ export function ProjectFileTree({
       {(localError ?? (search.error ? errorMessage(search.error) : null)) && (
         <ErrorText className="px-3 py-2">{localError ?? errorMessage(search.error)}</ErrorText>
       )}
-      {searching && search.isFetching && (
+      {searching && remoteSearch.error && (
+        <ErrorText className="px-3 py-2">{errorMessage(remoteSearch.error)}</ErrorText>
+      )}
+      {searching && (search.isFetching || remoteSearch.isFetching) && (
         <p role="status" className="px-3 py-2 text-xs text-ink-3">
           正在搜索…
+        </p>
+      )}
+      {searching && term === trimmedQuery && remoteSearch.data?.truncated && (
+        <p role="status" className="px-3 py-2 text-xs text-ink-3">
+          仅显示前 200 个匹配文件，请缩小搜索范围。
         </p>
       )}
       {remote.degraded && (

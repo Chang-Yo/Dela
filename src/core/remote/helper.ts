@@ -7,6 +7,8 @@ import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { createConnection, createServer } from 'node:net';
 import { join } from 'node:path';
 import type { RemoteChannelState, RemoteSetupProgress, RemoteTask } from '../protocol/remote';
+import type { FileChangeDetail } from '../protocol/agent';
+import type { UncommittedChanges } from '../protocol/changes';
 import { hostPorts } from '../ports';
 import {
   exec,
@@ -20,7 +22,7 @@ import {
 } from './transport';
 
 /** 必须与 helper/main.go 的 helperVersion 一致：不匹配说明远端跑的不是这一版产物。 */
-export const HELPER_VERSION = '0.3.3';
+export const HELPER_VERSION = '0.3.4';
 const PROTOCOL_VERSION = 2;
 /** 客户端每 30 秒发一次心跳；helper 连续 1 小时收不到任何请求才退出。 */
 const HEARTBEAT_MS = 30_000;
@@ -155,8 +157,10 @@ async function openTunnel(target: RemoteTarget, remotePort: number): Promise<Tun
 export async function openPortTunnel(
   target: RemoteTarget,
   remotePort: number,
+  onExit: () => void,
 ): Promise<PortTunnel> {
   const tunnel = await openTunnel(target, remotePort);
+  tunnel.process.once('exit', onExit);
   let closed = false;
   return {
     localPort: tunnel.localPort,
@@ -257,6 +261,8 @@ export interface HelperSession {
     signal?: AbortSignal,
   ): Promise<HelperGlobResult>;
   search(request: HelperSearchRequest, signal?: AbortSignal): Promise<HelperSearchResult>;
+  readUncommittedChanges(cwd: string, includeFiles?: boolean): Promise<UncommittedChanges>;
+  readUncommittedFileChange(cwd: string, path: string): Promise<FileChangeDetail>;
   setWatch(id: string, paths: string[]): Promise<{ watching: number; skipped: string[] }>;
   clearWatch(id: string): Promise<void>;
   listPorts(): Promise<HelperPort[]>;
@@ -814,16 +820,13 @@ class Channel {
   connect(state: 'connecting' | 'reconnecting', onProgress?: (p: RemoteSetupProgress) => void) {
     if (this.connecting) return this.connecting;
     this.setState(state);
-    this.connecting = this.run(state, onProgress).finally(() => {
+    this.connecting = this.run(onProgress).finally(() => {
       this.connecting = null;
     });
     return this.connecting;
   }
 
-  private async run(
-    state: 'connecting' | 'reconnecting',
-    onProgress?: (p: RemoteSetupProgress) => void,
-  ): Promise<void> {
+  private async run(onProgress?: (p: RemoteSetupProgress) => void): Promise<void> {
     const deadline = Date.now() + RECONNECT_WINDOW_MS;
     let backoff = RECONNECT_MIN_MS;
     for (;;) {
@@ -833,13 +836,16 @@ class Channel {
         return;
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
-        // 首次引导失败多半是确定性的（不支持的系统、noexec、认证失败），不必退避重试；
-        // 重连失败多半是网络还没恢复，在窗口内退避重试。
-        if (this.closed || state === 'connecting' || Date.now() + backoff > deadline) {
+        const retryable =
+          error instanceof HelperTransportError ||
+          /Connection (?:timed out|refused|reset|closed)|Broken pipe|No route to host|Network is unreachable|ECONNRESET|ECONNREFUSED|ETIMEDOUT|命令超时未结束|隧道未就绪/i.test(
+            reason,
+          );
+        if (this.closed || !retryable || Date.now() + backoff > deadline) {
           if (!this.closed) this.fail(reason.slice(0, 300));
           return;
         }
-        console.warn(`[remotes] ${this.target.host} 重连失败，${backoff}ms 后重试`, reason);
+        console.warn(`[remotes] ${this.target.host} 连接失败，${backoff}ms 后重试`, reason);
         await new Promise((resolve) => setTimeout(resolve, backoff));
         backoff = Math.min(backoff * 2, RECONNECT_MAX_MS);
       }
@@ -1028,6 +1034,10 @@ function createSession(channel: Channel): HelperSession {
       json<HelperGlobResult>('POST', '/v1/fs/glob', '查找文件', { path, pattern, limit }, signal),
     search: (body, signal) =>
       json<HelperSearchResult>('POST', '/v1/fs/search', '搜索', body, signal),
+    readUncommittedChanges: (cwd, includeFiles = true) =>
+      json<UncommittedChanges>('POST', '/v1/git/changes', '读取 Git 改动', { cwd, includeFiles }),
+    readUncommittedFileChange: (cwd, path) =>
+      json<FileChangeDetail>('POST', '/v1/git/file', '读取文件差异', { cwd, path }),
     async setWatch(id, paths) {
       const body = await json<{ watching?: number; skipped?: string[] }>(
         'POST',

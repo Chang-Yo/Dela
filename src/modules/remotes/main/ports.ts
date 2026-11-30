@@ -1,7 +1,4 @@
-/**
- * 远端端口预览：端口清单来自 helper；隧道是独立 ssh 进程，不随 helper 通道重连或关闭，
- * 同一远端端口复用至显式停止或退出。
- */
+// 预览隧道独立于 helper 通道；SSH 退出时清理记录，下次打开重新连接。
 import { shell } from 'electron';
 import { openPortTunnel, helperSession, type PortTunnel } from '../../../core/remote/helper';
 import { targetKey, type RemoteTarget } from '../../../core/remote/transport';
@@ -33,7 +30,9 @@ export async function openRemotePort(target: RemoteTarget, remotePort: number): 
   const key = tunnelKey(target, remotePort);
   let entry = tunnels.get(key);
   if (!entry) {
-    const tunnel = await openPortTunnel(target, remotePort);
+    const tunnel = await openPortTunnel(target, remotePort, () => {
+      if (tunnels.get(key)?.tunnel === tunnel) tunnels.delete(key);
+    });
     entry = { key, destination: target.host, remotePort, tunnel };
     tunnels.set(key, entry);
   }

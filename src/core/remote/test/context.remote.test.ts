@@ -12,7 +12,7 @@ vi.mock('electron', () => ({
 
 import { contextMirrorRoot, syncRemoteContext, uploadSkillToRemote } from '../context';
 import { mirrorCommandText, remoteBackend, remotePath, setContextMirrors } from '../operations';
-import { shellQuote, type RemoteTarget } from '../transport';
+import { probeRemote, shellQuote, type RemoteTarget } from '../transport';
 
 const skill = (name: string, description: string, body: string) =>
   `---\nname: ${name}\ndescription: ${description}\n---\n\n${body}\n`;
@@ -116,17 +116,32 @@ describe('远端上下文镜像（真机）', () => {
     expect(Buffer.concat(chunks).toString('utf8').trim()).toBe('附属文件');
   }, 240_000);
 
-  it('未指定 home 时用远端 $HOME，缺目录不报错', async () => {
-    const context = await syncRemoteContext({
-      target,
-      key: 'live:test',
-      remoteId: 'r2',
-      projectId: 'p2',
-      remoteDir,
-    });
-    const mirror = contextMirrorRoot('r2', 'p2');
-    expect(context.skillPaths[0]).toBe(join(mirror, 'repo', '.agents', 'skills'));
-    expect(context.agentsFiles.some((file) => file.content === '暗号：菠萝\n')).toBe(true);
+  it('未指定 home 时加载远端主目录与项目的 Skills', async () => {
+    const { home: serverHome } = await probeRemote(target);
+    const name = `dela-context-home-${Date.now()}`;
+    const skillDir = `${serverHome}/.dela/skills/${name}`;
+    const content = skill(name, '主目录测试技能', 'HOME SKILL');
+    try {
+      await ops.write.writeFile(`${skillDir}/SKILL.md`, content);
+      const context = await syncRemoteContext({
+        target,
+        key: 'live:test',
+        remoteId: 'r2',
+        projectId: 'p2',
+        remoteDir,
+      });
+      const mirror = contextMirrorRoot('r2', 'p2');
+      expect(context.skillPaths).toEqual([
+        join(mirror, 'repo', '.agents', 'skills'),
+        join(mirror, 'home', '.dela', 'skills'),
+      ]);
+      expect(readFileSync(join(mirror, 'home', '.dela', 'skills', name, 'SKILL.md'), 'utf8')).toBe(
+        content,
+      );
+      expect(context.agentsFiles.some((file) => file.content === '暗号：菠萝\n')).toBe(true);
+    } finally {
+      await ops.bash.exec(`rm -rf ${shellQuote(skillDir)}`, '/', { onData: () => {} });
+    }
   }, 240_000);
 
   it('上传本地技能：逐字节一致、进 git status、同名要确认', async () => {

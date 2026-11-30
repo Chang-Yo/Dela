@@ -10,11 +10,16 @@ const state = vi.hoisted(() => ({
   root: '',
   db: null as Database.Database | null,
   locate: vi.fn(),
+  watch: vi.fn(async () => ({ watching: 0 })),
 }));
 vi.mock('electron', () => ({ app: { getPath: () => state.root }, shell: { openPath: vi.fn() } }));
 vi.mock('../../../../core/remote/operations', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../core/remote/operations')>()),
   locateRemote: state.locate,
+}));
+vi.mock('../../../../core/remote/watch', () => ({
+  watchRemoteProject: state.watch,
+  unwatchRemoteProject: vi.fn(),
 }));
 
 import { withinRemoteRoot, removeRemote, listRemotes } from '../../../remotes/main/api';
@@ -33,6 +38,7 @@ import { coreSchema } from '../../../../core/data/schema';
 import { provideTestHostPorts } from '../../../../core/test/host-mock';
 import { remotesModule } from '../../../remotes';
 import { workspaceSchema } from '../../data/schema';
+import { watchRemote } from '../actions';
 
 const remoteId = '11111111-1111-4111-8111-111111111111';
 
@@ -62,6 +68,7 @@ beforeEach(() => {
   state.db = createDb();
   provideTestHostPorts({ database: () => state.db!, projects: workspaceProjects });
   state.locate.mockReset();
+  state.watch.mockClear();
   state.locate.mockResolvedValue({ path: '/root/proj', kind: 'directory', entries: [] });
 });
 
@@ -76,6 +83,23 @@ describe('远端路径归属', () => {
 });
 
 describe('远程项目登记', () => {
+  it('监视展开目录时包含根目录，空集合完整取消监视', async () => {
+    const project = await importRemoteProject(remoteId, '/root/proj');
+    await watchRemote(project.id, ['/root/proj/src']);
+    expect(state.watch).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        projectId: project.id,
+        paths: ['/root/proj', '/root/proj/src'],
+      }),
+    );
+    await watchRemote(project.id, []);
+    expect(state.watch).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        projectId: project.id,
+        paths: [],
+      }),
+    );
+  });
   it('登记后是项目条目，路径为远端 POSIX 路径', async () => {
     const created = await importRemoteProject(remoteId, '/root/proj/');
     expect(created).toMatchObject({
