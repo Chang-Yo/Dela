@@ -327,7 +327,7 @@ function AutomationPage({
             {run ? (
               <>
                 {run.error && <Alert className="m-3">{run.error}</Alert>}
-                <ChatTab key={run.sessionId} tabId={`chat:${run.sessionId}`} groupId="automation" />
+                <ChatTab key={run.sessionId} tabId={`chat:${run.sessionId}`} />
               </>
             ) : (
               <EmptyState

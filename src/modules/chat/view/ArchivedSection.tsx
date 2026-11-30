@@ -36,11 +36,7 @@ export function ArchivedSection({ navigate }: { navigate: Navigate }) {
   );
   const entries = useWorkspaceStore((state) => state.workspace.entries);
 
-  const reload = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['chat', 'archived'] }),
-      queryClient.invalidateQueries({ queryKey: ['chat', 'session-search'] }),
-    ]);
+  const reload = () => queryClient.invalidateQueries({ queryKey: ['chat', 'archived'] });
 
   const projectName = (id: string | null) =>
     (id ? entries.find((entry) => entry.id === id)?.name : null) ?? '随聊';

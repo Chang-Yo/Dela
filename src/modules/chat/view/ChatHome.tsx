@@ -64,5 +64,5 @@ export function ChatHome({ request }: { request: HomeChatRequest | null }) {
         {error ? errorMessage(error) : '正在打开对话…'}
       </div>
     );
-  return <ChatTab key={sessionId} tabId={`chat:${sessionId}`} groupId="home" />;
+  return <ChatTab key={sessionId} tabId={`chat:${sessionId}`} />;
 }
