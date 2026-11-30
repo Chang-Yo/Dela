@@ -11,6 +11,7 @@
     "scripts/remote-smoke.ts",
     "scripts/run-ts-smoke.ts",
     "scripts/runtime-smoke.ts",
+    "scripts/uniwatch-smoke.ts",
     "scripts/verify-macos-package.ts",
     "scripts/workspace-smoke.ts",
     "src/app/main/modules.d.ts",

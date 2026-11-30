@@ -16,12 +16,11 @@ vi.mock('../../../campus', () => ({
   getCampusSession: state.getCampusSession,
 }));
 
-import { FetchError, isLoopbackBaseUrl } from '@uni-watch/core';
+import { FetchError, createTextCompletionDigestModel, isLoopbackBaseUrl } from '@uni-watch/core';
 import { CampusAuthError } from '../../../campus';
 import {
   createDelaDigestModel,
   createWebsiteCampusAuthResolver,
-  extractJsonObject,
   toWebsiteTrackerCard,
   websiteTrackerNoticeSource,
 } from '../tracker';
@@ -41,9 +40,13 @@ it('campus auth resolver enforces allowlist and maps CampusAuthError to auth_req
   ).rejects.toMatchObject({ code: 'auth_required' });
 });
 
-it('digest model adapter detects loopback vs cloud providers and extracts fenced JSON', async () => {
+it('digest model adapter falls back to undefined when unconfigured and detects loopback vs cloud', async () => {
+  const core = { createTextCompletionDigestModel, isLoopbackBaseUrl };
+
+  expect(createDelaDigestModel(core, () => [])).toBeUndefined();
+
   const localModel = createDelaDigestModel(
-    isLoopbackBaseUrl,
+    core,
     () => [
       {
         id: 'ollama',
@@ -58,8 +61,8 @@ it('digest model adapter detects loopback vs cloud providers and extracts fenced
     async () =>
       '```json\n{"items":[{"id":"M1","decision":"included","summary":"ok","focus":false}]}\n```',
   );
-  expect(localModel.isExternalCloud).toBe(false);
-  const parsed = await localModel.generate({
+  expect(localModel?.isExternalCloud).toBe(false);
+  const parsed = await localModel!.generate({
     instructions: 'test',
     preference: '',
     window: { start: '2026-11-26', end: '2026-11-28' },
@@ -69,7 +72,7 @@ it('digest model adapter detects loopback vs cloud providers and extracts fenced
     items: [{ id: 'M1', decision: 'included', summary: 'ok', focus: false }],
   });
 
-  const cloudModel = createDelaDigestModel(isLoopbackBaseUrl, () => [
+  const cloudModel = createDelaDigestModel(core, () => [
     {
       id: 'deepseek',
       name: 'DeepSeek',
@@ -80,8 +83,7 @@ it('digest model adapter detects loopback vs cloud providers and extracts fenced
       enabled: true,
     },
   ]);
-  expect(cloudModel.isExternalCloud).toBe(true);
-  expect(extractJsonObject('prefix {"ok":true} suffix')).toEqual({ ok: true });
+  expect(cloudModel?.isExternalCloud).toBe(true);
 });
 
 it('projects TrackerStatus into WebsiteTrackerCard and resolves notice link', () => {
