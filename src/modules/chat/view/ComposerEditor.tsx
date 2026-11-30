@@ -25,6 +25,7 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from '@codemirror/view';
+import { fileIconUrl } from '../../workspace/view';
 import { cn } from '../../../ui/lib/cn';
 import { codeHighlightStyle, markdownHighlightStyle } from '../../preview/view';
 import { openLightbox } from '../../../ui/lightbox';
@@ -159,7 +160,14 @@ class ReferenceIconWidget extends WidgetType {
     span.className = 'dela-ref-icon';
     span.setAttribute('aria-hidden', 'true');
     span.title = this.title;
-    span.innerHTML = this.session ? SESSION_ICON_SVG : FILE_ICON_SVG;
+    const url = this.session ? null : fileIconUrl(this.title);
+    if (url) {
+      const image = document.createElement('img');
+      image.src = url;
+      image.alt = '';
+      image.draggable = false;
+      span.append(image);
+    } else span.innerHTML = this.session ? SESSION_ICON_SVG : FILE_ICON_SVG;
     return span;
   }
 }
@@ -273,7 +281,7 @@ const composerTheme = EditorView.theme({
     color: 'var(--ink-2)',
     verticalAlign: '-0.125em',
   },
-  '.dela-ref-icon svg': { width: '1em', height: '1em' },
+  '.dela-ref-icon svg, .dela-ref-icon img': { width: '1em', height: '1em' },
 });
 
 const heroTheme = EditorView.theme({

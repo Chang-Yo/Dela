@@ -25,7 +25,7 @@ const byExt = resolveKeys(manifest.fileExtensions);
 const baseUrl = import.meta.env.DEV ? `/@fs/${__FILE_ICONS_DIR__}/` : './file-icons/';
 
 export function fileIconUrl(fileName: string): string | null {
-  const name = fileName.toLowerCase();
+  const name = fileName.split(/[\\/]/).at(-1)!.toLowerCase();
   const icon = byName.get(name) ?? suffixIconOf(name);
   return icon ? baseUrl + icon : null;
 }

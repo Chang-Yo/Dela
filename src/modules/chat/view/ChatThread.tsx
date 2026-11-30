@@ -33,6 +33,7 @@ import { useChatTabSource } from './chat-source';
 import { ReplyTrace } from './ToolTimeline';
 import { BackgroundTaskContext, type BackgroundTaskState } from './task-run';
 import { TaskNoticeStep } from './task-step';
+import { ReferenceIcon } from './ReferenceIcon';
 import { ChatMarkdown } from './markdown';
 import { ReplyCommentLayer } from './reply-comment';
 import { fetchChatMediaPreview, getChatMediaPreview } from './media';
@@ -157,14 +158,17 @@ function UserMessage({
           </ChatMarkdown>
           {extra.map((item, index) => {
             const session = 'session' in item;
-            const Icon = session ? MessageSquare : FileText;
             return (
               <span
                 key={index}
                 title={item.key ?? item.title}
                 className="me-1 inline-flex max-w-full items-baseline gap-1 align-baseline font-medium"
               >
-                <Icon className="size-3.5 shrink-0 self-center" />
+                <ReferenceIcon
+                  title={item.title}
+                  session={session}
+                  className="size-3.5 shrink-0 self-center"
+                />
                 {item.title}
               </span>
             );

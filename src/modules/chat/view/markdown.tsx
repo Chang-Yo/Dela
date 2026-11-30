@@ -1,6 +1,5 @@
 import 'katex/dist/katex.min.css';
 
-import { FileText, MessageSquare } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import { code } from '@streamdown/code';
 import { createMathPlugin } from '@streamdown/math';
@@ -12,6 +11,7 @@ import {
   type DiagramPlugin,
   type LinkSafetyConfig,
 } from 'streamdown';
+import { ReferenceIcon } from './ReferenceIcon';
 import { cn } from '../../../ui/lib/cn';
 import { mermaidConfig, renderMermaid } from '../../preview/view';
 import { useChatTabSource } from './chat-source';
@@ -78,10 +78,13 @@ function ChatTable({
 }
 
 function InlineReference(props: Record<string, unknown>) {
-  const Icon = props['data-kind'] === 'session' ? MessageSquare : FileText;
   return (
     <span title={String(props.title)} className="font-medium">
-      <Icon aria-hidden className="me-1 inline size-3.5 align-text-bottom" />
+      <ReferenceIcon
+        title={String(props.title)}
+        session={props['data-kind'] === 'session'}
+        className="me-1 inline size-3.5 align-text-bottom"
+      />
       {props.children as ReactNode}
     </span>
   );

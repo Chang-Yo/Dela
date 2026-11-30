@@ -1,4 +1,5 @@
 // 标签与工作台不在这里，仍在外壳（renderer/workbench）。
+export { fileIconUrl } from './file-icons';
 export { Explorer, type ExplorerItem, type ExplorerPending } from './explorer';
 export { onWorkspaceEvent, workspaceClient } from './client';
 export { useWorkspaceStore } from './store';

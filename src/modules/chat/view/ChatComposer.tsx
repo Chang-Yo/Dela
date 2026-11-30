@@ -1,3 +1,4 @@
+import { ReferenceIcon } from './ReferenceIcon';
 import { ModelOptions } from './ModelOptions';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -677,7 +678,11 @@ export function ChatComposer({
               <PromptInputMenuItem
                 icon={
                   menu?.kind === 'mention' ? (
-                    <FileText className="size-3.5 shrink-0 text-ink-3" />
+                    <ReferenceIcon
+                      title={'title' in item ? item.title : ''}
+                      session={false}
+                      className="size-3.5 shrink-0 text-ink-3"
+                    />
                   ) : menu?.kind === 'session' ? (
                     <MessageSquare className="size-3.5 shrink-0 text-ink-3" />
                   ) : (
