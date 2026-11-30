@@ -1,5 +1,5 @@
-// 功能入口的单一真源：侧栏、折叠后标题栏图标与设置 › 通用 的显示开关都读这里。
-// 隐藏只影响导航，能力仍在。首页固定显示，不在此列表。
+// 功能入口的单一真源：侧栏、折叠后标题栏图标与「自定义入口」浮窗都读这里。
+// 隐藏只影响导航，能力仍在。新对话不在列表里、始终显示。
 import type { ComponentType } from 'react';
 import { LibraryBig } from 'lucide-react';
 import type { NavTargets } from '../../module';
@@ -14,7 +14,12 @@ export const navEntries: Array<{
   icon: ComponentType<{ className?: string; strokeWidth?: number }>;
 }> = [{ id: 'sources', label: '资料', icon: LibraryBig }, ...pages.nav];
 
+// 资料与自动化常驻，不进「自定义入口」浮窗。
+const fixedNavEntryIds: ReadonlySet<NavEntryId> = new Set(['sources', 'automation']);
+
+export const toggleableNavEntries = navEntries.filter((entry) => !fixedNavEntryIds.has(entry.id));
+
 export function useVisibleNavEntries() {
   const hidden = usePreferences((state) => state.hiddenNavEntries);
-  return navEntries.filter((entry) => !hidden.includes(entry.id));
+  return navEntries.filter((entry) => fixedNavEntryIds.has(entry.id) || !hidden.includes(entry.id));
 }

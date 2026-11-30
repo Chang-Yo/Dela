@@ -6,7 +6,6 @@ import { useNavigationStore } from '../navigation/view';
 import { purgeRemovedEntries } from '../workbench/removed-cleanup';
 import { NewRemoteProjectDialog } from '../workspace/remote/NewRemoteProjectDialog';
 import { ArchivedSection } from '../../../modules/chat/view';
-import { NavEntriesGroup } from './sections/NavEntriesGroup';
 import { ShortcutsSection } from './sections/ShortcutsSection';
 import { WorkspaceSection } from './sections/WorkspaceSection';
 
@@ -26,7 +25,6 @@ export function SettingsPage(props: {
   return (
     <SettingsView
       {...props}
-      navEntries={<NavEntriesGroup />}
       navigate={navigate}
       onSectionChange={openSettings}
       section={section}

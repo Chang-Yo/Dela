@@ -1,5 +1,5 @@
 // 顶部功能入口与按项目分组的会话历史；会话数据与运行徽标由接入方注入。
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Button } from '../../../ui/button';
 import { useDismissOnOutsidePointer } from '../../../ui/hooks/use-dismiss-on-outside-pointer';
 import { CollapsibleChevron } from '../../../ui/collapsible';
@@ -11,6 +11,7 @@ import {
   FolderOpen,
   MoreHorizontal,
   Plus,
+  SlidersHorizontal,
   SquarePen,
   Pencil,
   Pin,
@@ -19,6 +20,8 @@ import {
   Trash2,
   List,
 } from 'lucide-react';
+import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
+import { Switch } from '../../../ui/switch';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -34,7 +37,7 @@ import { EntryDialogs, type EntryDialogRequest } from '../workspace/entry-dialog
 import { cn } from '../../../ui/lib/cn';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { remoteAccent } from '../../../modules/remotes/view';
-import { useVisibleNavEntries, type NavEntryId } from './entries';
+import { useVisibleNavEntries, toggleableNavEntries, type NavEntryId } from './entries';
 import { showToast } from '../../../ui/toast';
 import { SessionRow, type NavSessionSummary, type SessionRunBadge } from './SessionRow';
 import { usePreferences } from '../shell/preferences';
@@ -66,6 +69,41 @@ export type BusinessNavId = Exclude<NavEntryId, 'sources'>;
 const RECENT_SESSIONS = 3;
 
 const labelFade = 'transition-opacity duration-slow ease-out';
+
+function NavEntriesCustomizer({ collapsed = false }: { collapsed?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const hiddenEntries = usePreferences((state) => state.hiddenNavEntries);
+  const setEntryVisible = usePreferences((state) => state.setNavEntryVisible);
+  return (
+    <Popover onOpenChange={setOpen} open={open}>
+      <PopoverTrigger asChild>
+        <button className={navRow(false)} title="自定义入口" type="button">
+          <SlidersHorizontal className={navIcon(false)} strokeWidth={1.8} />
+          <span className={cn('truncate', labelFade, collapsed && 'opacity-0')}>自定义入口</span>
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-56" side="right">
+        {toggleableNavEntries.map((entry) => {
+          const Icon = entry.icon;
+          return (
+            <div
+              className="flex h-8 items-center gap-2.5 rounded-control px-2 text-sm text-ink-2"
+              key={entry.id}
+            >
+              <Icon className="size-4 shrink-0 text-ink-3" strokeWidth={1.8} />
+              <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+              <Switch
+                aria-label={`在导航中显示${entry.label}`}
+                checked={!hiddenEntries.includes(entry.id)}
+                onCheckedChange={(next) => setEntryVisible(entry.id, next)}
+              />
+            </div>
+          );
+        })}
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 export function ProjectSessionNav({
   sessionsByProject,
@@ -388,18 +426,20 @@ export function ProjectSessionNav({
           const Icon = item.icon;
           const active = item.id === 'sources' ? sourcesActive : item.id === activeBusinessId;
           return (
-            <button
-              aria-current={active ? 'page' : undefined}
-              className={navRow(active)}
-              key={item.id}
-              onClick={() =>
-                item.id === 'sources' ? onOpenSources?.() : onNavigateBusiness?.(item.id)
-              }
-              type="button"
-            >
-              <Icon className={navIcon(active)} strokeWidth={1.8} />
-              <span className={hidden}>{item.label}</span>
-            </button>
+            <Fragment key={item.id}>
+              <button
+                aria-current={active ? 'page' : undefined}
+                className={navRow(active)}
+                onClick={() =>
+                  item.id === 'sources' ? onOpenSources?.() : onNavigateBusiness?.(item.id)
+                }
+                type="button"
+              >
+                <Icon className={navIcon(active)} strokeWidth={1.8} />
+                <span className={hidden}>{item.label}</span>
+              </button>
+              {item.id === 'automation' && <NavEntriesCustomizer collapsed={collapsed} />}
+            </Fragment>
           );
         })}
       </nav>
