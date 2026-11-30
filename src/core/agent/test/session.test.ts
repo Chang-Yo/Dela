@@ -527,16 +527,26 @@ describe('projectMessages', () => {
 });
 
 describe('会话归属与 cwd', () => {
-  it('历史、搜索和归档隐藏自动化私有目录，存储路径可以含 LIKE 通配符', () => {
-    const storage = join(state.root, 'Dela_%');
-    provideTestHostPorts({ database: () => state.db!, paths: { storage: () => storage } });
-    const visible = insertSession(null);
-    insertSession(null, 'automation-sessions');
+  it('自动化私有目录会话与普通随聊一样进入列表、搜索和归档', () => {
+    const chat = insertSession(null);
+    const automation = insertSession(null, 'automation-sessions');
     state.db!.prepare("UPDATE sessions SET title='同名任务', message_count=1").run();
-    expect(listSessions(null, '').map(({ id }) => id)).toEqual([visible]);
-    expect(searchSessionTitles('同名任务', 10).map(({ id }) => id)).toEqual([visible]);
+    expect(
+      listSessions(null, '')
+        .map(({ id }) => id)
+        .sort(),
+    ).toEqual([chat, automation].sort());
+    expect(
+      searchSessionTitles('同名任务', 10)
+        .map(({ id }) => id)
+        .sort(),
+    ).toEqual([chat, automation].sort());
     state.db!.prepare('UPDATE sessions SET archived=1').run();
-    expect(archivedSessions().map(({ id }) => id)).toEqual([visible]);
+    expect(
+      archivedSessions()
+        .map(({ id }) => id)
+        .sort(),
+    ).toEqual([chat, automation].sort());
   });
 
   it('项目会话的 cwd 是项目目录；空会话入口每个项目只有一个', () => {

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Switch } from '../../../ui/switch';
 import { SectionHeader } from './SectionHeader';
@@ -10,7 +10,7 @@ import { UpdateControl } from '../../update/view';
 import { MagpieControl } from '../../onboarding/view';
 import { errorMessage } from '../../../core/protocol/contract';
 
-export function GeneralSection({ navEntries }: { navEntries: ReactNode }) {
+export function GeneralSection() {
   const queryClient = useQueryClient();
   // 未读到当前状态（data 为 undefined）时开关保持禁用，避免闪烁出错误的默认值。
   const openAtLogin = useQuery({
@@ -53,7 +53,6 @@ export function GeneralSection({ navEntries }: { navEntries: ReactNode }) {
           </SettingRow>
         </SettingsGroup>
       </div>
-      {navEntries}
       <MagpieControl />
       <UpdateControl />
     </div>
