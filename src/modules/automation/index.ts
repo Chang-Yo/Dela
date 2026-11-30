@@ -11,6 +11,7 @@ import {
   storeModel,
   storeTitle,
 } from '../../core/agent/session/store';
+import { registerSearchProvider } from '../search';
 import {
   type StoredNotice,
   onNotificationArrival,
@@ -26,6 +27,7 @@ import {
   type TaskSettings,
 } from './contract';
 import { nextOccurrence } from './main/schedule';
+import { automationSearch } from './main/search';
 
 const db = () => hostPorts().database();
 function tasks(dueAt?: number): AutomationTask[] {
@@ -210,11 +212,15 @@ export const automationModule = defineModule({
       id: 'automation',
       account: () => 'local',
       refresh: async () => {},
-      link: ({ sessionId }) =>
-        typeof sessionId === 'string'
-          ? { target: { page: 'chat', projectId: null, sessionId } }
-          : null,
+      link: ({ sessionId }) => {
+        if (typeof sessionId !== 'string') return null;
+        const run = db()
+          .prepare('SELECT taskId FROM automation_runs WHERE sessionId=?')
+          .get(sessionId) as { taskId: string } | undefined;
+        return run ? { target: { page: 'automation', taskId: run.taskId, sessionId } } : null;
+      },
     });
+    registerSearchProvider(automationSearch);
   },
   start() {
     db().prepare("UPDATE automation_runs SET status='stopped' WHERE status='running'").run();
