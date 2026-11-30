@@ -83,7 +83,7 @@ function ChatComposerArea({
   sessionId: string;
   hero?: boolean;
 }) {
-  const { prompt, comments = noComments } = useChatDraft(sessionId);
+  const { prompt, images = [], comments = noComments } = useChatDraft(sessionId);
   const referenceOptions = useReferenceOptions(files, chat);
   // 引用即文本：发送前从草稿文本解析 @token，附件与引用自此分开计数（附件维持上限 5）。
   const references = referenceContext(prompt, referenceOptions);
@@ -107,7 +107,8 @@ function ChatComposerArea({
         model={chat?.model ?? ''}
         modelUnavailable={chat?.modelUnavailable ?? false}
         providerId={chat?.providerId ?? null}
-        onAddAttachmentFile={chatState.addAttachmentFile}
+        draftKey={sessionId}
+        images={images}
         onAddAttachmentView={chatState.addAttachmentView}
         onChange={chatState.setPrompt}
         onEffortSelect={chatState.selectEffort}

@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import type { ImageContent } from '@earendil-works/pi-ai';
 import type { ChatAskInput } from '../../protocol/agent';
-import { parseChatBlocks, stripChatImageTokens } from '../../protocol/chat-input';
+import { readLegacyChatImages } from '../../protocol/chat-input';
 import { hostPorts } from '../../ports';
 import { readChatAttachment, readChatMediaBytes } from '../media';
 import { encodeMeta } from './projection';
@@ -25,20 +25,15 @@ export function composePrompt(
   turnId: string = randomUUID(),
   previousFiles: { id?: string; name: string; path?: string; kind?: 'document' | 'text' }[] = [],
 ) {
-  const blocks = parseChatBlocks(input.text);
-  const userText = stripChatImageTokens(input.text);
-  const images: ImageContent[] = [];
-  const imageMeta: { id: string; name: string }[] = [];
-  for (const block of blocks)
-    if (block.type === 'image') {
-      const extension = block.name.slice(block.name.lastIndexOf('.') + 1).toLowerCase();
-      images.push({
-        type: 'image',
-        mimeType: imageMime[extension] ?? 'image/png',
-        data: readChatMediaBytes(block.id).toString('base64'),
-      });
-      imageMeta.push({ id: block.id, name: block.name });
-    }
+  const content = input.images
+    ? { text: input.text, images: input.images }
+    : readLegacyChatImages(input.text);
+  const userText = content.text.trim();
+  const images: ImageContent[] = content.images.map(({ id, name }) => ({
+    type: 'image',
+    mimeType: imageMime[name.split('.').at(-1)!.toLowerCase()] ?? 'image/png',
+    data: readChatMediaBytes(id).toString('base64'),
+  }));
   const attachments = [
     ...previousFiles.filter((file) => file.path),
     ...input.attachments.map((id) => ({ id, ...readChatAttachment(id) })),
@@ -60,7 +55,7 @@ export function composePrompt(
     ...(input.materials?.length ? { materials: input.materials } : {}),
     ...(sources.length ? { sources } : {}),
     ...(sessions.length ? { sessions } : {}),
-    ...(imageMeta.length ? { images: imageMeta } : {}),
+    ...(images.length ? { images: content.images } : {}),
     ...(attachments.length
       ? {
           attachments: attachments.map(({ id, name, path, kind }) => ({

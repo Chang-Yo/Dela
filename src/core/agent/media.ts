@@ -92,7 +92,7 @@ export function stageChatMedia(name: string, bytes: Buffer): ChatMediaView {
   return { id, name, size: bytes.length, kind: 'attachment', previewUrl: null };
 }
 
-function stageFile(path: string, attachmentOnly: boolean): ChatMediaView {
+export function stageChatAttachmentPath(path: string): ChatMediaView {
   const stat = statSync(path);
   if (!stat.isFile()) throw new Error('请选择文件');
   const name = basename(path);
@@ -105,7 +105,6 @@ function stageFile(path: string, attachmentOnly: boolean): ChatMediaView {
         : CHAT_DOCUMENT_MAX_BYTES;
   if (stat.size > limit) throw new Error(`“${name}”超过 ${limit / 1024 / 1024} MiB 上限`);
   if (kind === 'image') {
-    if (attachmentOnly) throw new Error('请作为图片插入');
     return stageChatMedia(name, readFileSync(path));
   }
   if (kind === 'document') assertDocumentTool();
@@ -114,14 +113,10 @@ function stageFile(path: string, attachmentOnly: boolean): ChatMediaView {
   return { id, name, size: stat.size, kind: 'attachment', previewUrl: null };
 }
 
-export function stageChatAttachmentPath(path: string) {
-  return stageFile(path, true);
-}
-
 export function stageChatMediaFiles(paths: readonly string[]): ChatMediaView[] {
   const picked: ChatMediaView[] = [];
   try {
-    for (const path of paths) picked.push(stageFile(path, false));
+    for (const path of paths) picked.push(stageChatAttachmentPath(path));
     return picked;
   } catch (error) {
     releaseChatMedia(picked.map(({ id }) => id));

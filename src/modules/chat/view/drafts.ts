@@ -1,13 +1,13 @@
 import { create } from 'zustand';
-import type { ChatComment } from '../../../core/protocol/agent';
-import { hasChatImages } from '../../../core/protocol/chat-input';
+import { chatImageSchema, type ChatImage, type ChatComment } from '../../../core/protocol/agent';
+import { readLegacyChatImages } from '../../../core/protocol/chat-input';
 
 /** session：# 引用的同项目会话，key 是 sessionId；其余是 @ 引用的文件，key 是绝对路径。 */
 export type ChatReference = { key: string; title: string; session?: true };
 
-type ChatDraft = { prompt: string; comments?: ChatComment[] };
+type ChatDraft = { prompt: string; images?: ChatImage[]; comments?: ChatComment[] };
 
-export const emptyDraft: ChatDraft = { prompt: '' };
+export const emptyDraft: ChatDraft = { prompt: '', images: [] };
 
 const STORAGE_KEY = 'dela.session.drafts';
 const MAX_SESSIONS = 30;
@@ -26,7 +26,7 @@ export function saveChatDrafts(): void {
   const { drafts, attachmentChecks } = useChatDrafts.getState();
   if (
     [...attachmentChecks].some((check) => check()) ||
-    Object.values(drafts).some((draft) => hasChatImages(draft.prompt))
+    Object.values(drafts).some((draft) => draft.images?.length)
   ) {
     throw new Error('聊天中有尚未发送的附件或图片，请先发送或移除，再安装更新。');
   }
@@ -56,9 +56,15 @@ function loadStored(): Record<string, ChatDraft> {
           'comments' in value && Array.isArray(value.comments) && value.comments.every(isComment)
             ? value.comments
             : [];
-        drafts[key] = comments.length
-          ? { prompt: value.prompt, comments }
-          : { prompt: value.prompt };
+        const saved = 'images' in value ? chatImageSchema.array().safeParse(value.images) : null;
+        const { text, images } = saved?.success
+          ? { text: value.prompt, images: saved.data }
+          : readLegacyChatImages(value.prompt);
+        drafts[key] = {
+          prompt: text,
+          ...(saved?.success || images.length ? { images } : {}),
+          ...(comments.length ? { comments } : {}),
+        };
       }
     }
     return drafts;
@@ -96,7 +102,7 @@ export const useChatDrafts = create<{
     set((state) => {
       const drafts = prune({
         ...state.drafts,
-        [sessionId]: { ...(state.drafts[sessionId] ?? emptyDraft), ...patch },
+        [sessionId]: { ...emptyDraft, ...state.drafts[sessionId], ...patch },
       });
       store(drafts);
       return { drafts };

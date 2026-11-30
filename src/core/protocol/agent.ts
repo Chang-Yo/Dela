@@ -1,6 +1,7 @@
 // Agent 协议：桌面界面与移动端共用的唯一对外契约，只做向后兼容的新增。
 // 默认单用户：任一端都可以取消或撤回，事件推给所有端，重连时重取快照即可。
 import { z } from 'zod';
+import { CHAT_IMAGE_MAX } from './chat-input';
 import { defineContract } from './contract';
 
 /** 不兼容的改动才升主版本；握手时主版本不同就拒绝连接。 */
@@ -17,6 +18,9 @@ export const chatCommentSchema = z.object({
   comment: z.string().max(20000),
 });
 
+export const chatImageSchema = z.object({ id: uuid, name: z.string() });
+export type ChatImage = z.infer<typeof chatImageSchema>;
+
 const messageMaterials = z
   .array(
     z.object({
@@ -32,6 +36,7 @@ const messageMaterials = z
 export const chatAskInputSchema = z.object({
   text: z.string().max(20000),
   materials: messageMaterials,
+  images: z.array(chatImageSchema).max(CHAT_IMAGE_MAX).optional(),
   attachments: z.array(uuid).max(5),
   context: z.array(z.string().max(32_767)),
   contextTitles: z.array(z.string()).optional(),
@@ -51,6 +56,7 @@ export const chatMediaViewSchema = z.object({
 export const chatQueuedDraftSchema = z.object({
   text: z.string(),
   comments: z.array(chatCommentSchema),
+  images: z.array(chatImageSchema).optional(),
   attachments: z.array(chatMediaViewSchema),
 });
 

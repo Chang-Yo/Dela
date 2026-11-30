@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type {
+  ChatImage,
   ChatComment,
   ChatMediaView,
   ChatQueuedDraft,
@@ -9,11 +10,6 @@ import type {
 } from '../../../core/protocol/agent';
 import type { LlmProviderView } from '../../../core/protocol/llm';
 import { parseSessionCommand } from '../../../core/protocol/agent';
-import {
-  CHAT_ATTACHMENT_MAX,
-  hasChatImages,
-  stripChatImageTokens,
-} from '../../../core/protocol/chat-input';
 import { agentClient } from './client';
 import { showToast } from '../../../ui/toast';
 import { useChatTabSource } from './chat-source';
@@ -26,7 +22,7 @@ import {
   type ChatReference,
 } from './drafts';
 import type { ReferenceSource } from './chat-source';
-import { stageAttachmentFile, releaseChatMedia } from './media';
+import { releaseChatMedia } from './media';
 import { referenceContext, savedReferenceOptions } from './reference-tokens';
 import { openSidechat } from './sidechat-store';
 import { errorMessage } from '../../../core/protocol/contract';
@@ -39,17 +35,21 @@ export function canSendInput(
   attachmentCount = 0,
   commentCount = 0,
 ): boolean {
-  return direct
-    ? text.trim().length > 0
-    : Boolean(text.trim() || hasChatImages(text) || attachmentCount || commentCount);
+  return direct ? text.trim().length > 0 : Boolean(text.trim() || attachmentCount || commentCount);
 }
 
-/** 发送失败后是否恢复输入：消息未上屏（快照里没有这条用户消息，或快照读不到）时恢复，
- *  图片 token 留在文本里、附件暂存未被消费，可原样重发；已上屏则只报错不恢复。 */
-export function shouldRestoreDraft(fresh: WorkspaceChat | null, sentText: string): boolean {
-  if (!fresh) return true;
-  const stripped = stripChatImageTokens(sentText);
-  return !fresh.messages.some((message) => message.role === 'user' && message.content === stripped);
+export function shouldRestoreDraft(
+  fresh: Pick<WorkspaceChat, 'messages'> | null,
+  sentText: string,
+  images: ChatImage[] = [],
+): boolean {
+  return !fresh?.messages.some(
+    (message) =>
+      message.role === 'user' &&
+      message.content === sentText.trim() &&
+      (message.images?.length ?? 0) === images.length &&
+      images.every((image, index) => message.images?.[index]?.id === image.id),
+  );
 }
 
 /** 输入草稿订阅只在 composer 容器层调用：打字每键仅重渲输入区，不带动消息列表。 */
@@ -112,15 +112,7 @@ export function useChat(
   const setPrompt = (text: string) => updateDraft(sessionId, { prompt: text });
   const setComments = (comments: ChatComment[]) => updateDraft(sessionId, { comments });
 
-  const addAttachmentFile = async (file: File) => {
-    const view = await stageAttachmentFile(file, attachments.length);
-    setAttachments((current) => [...current, view]);
-  };
-
-  // 已满时抛错让调用方（选择文件路径）把上限提示显示出来；重复 id 仍静默去重。
   const addAttachmentView = (view: ChatMediaView) => {
-    if (attachments.length >= CHAT_ATTACHMENT_MAX)
-      throw new Error(`附件最多 ${CHAT_ATTACHMENT_MAX} 个`);
     setAttachments((current) =>
       current.some((item) => item.id === view.id) ? current : [...current, view],
     );
@@ -137,11 +129,17 @@ export function useChat(
     const draft = useChatDrafts.getState().drafts[sessionId] ?? emptyDraft;
     const text = draft.prompt;
     const comments = draft.comments ?? [];
-    if (!window.dela || !canSendInput(text, false, attachments.length, comments.length)) return;
+    const images = draft.images ?? [];
+    if (
+      !window.dela ||
+      !canSendInput(text, false, attachments.length + images.length, comments.length)
+    )
+      return;
     const requested = sessionId;
     const command = parseSessionCommand(text);
     if (command) {
       if (busy) setError('运行中不能执行命令，请等待当前回答完成');
+      else if (images.length) setError('命令不能附带图片，请先移除图片');
       else if (comments.length) setError('命令不能附带评论，请先移除评论');
       else await runCommand(command.name, command.args, text);
       return;
@@ -170,6 +168,7 @@ export function useChat(
       const result = await agentClient.ask({
         sessionId: requested,
         text,
+        images,
         attachments: sentAttachments.map((item) => item.id),
         context: sentReferences.map((ref) => ref.key),
         contextTitles: sentReferences.map((ref) => ref.title),
@@ -184,8 +183,8 @@ export function useChat(
         // 消息未上屏（未配置模型、引用读取失败等发生在持久化前）时恢复输入，避免重打。
         const fresh = await agentClient['open-session']({ sessionId: requested }).catch(() => null);
         if (fresh) useSessions.getState().putChat(requested, fresh);
-        if (isSessionViewed(requested) && shouldRestoreDraft(fresh, text)) {
-          updateDraft(requested, { prompt: text, comments });
+        if (isSessionViewed(requested) && shouldRestoreDraft(fresh, text, images)) {
+          updateDraft(requested, { prompt: text, comments, images });
           setAttachments(sentAttachments);
         }
       }
@@ -244,6 +243,7 @@ export function useChat(
     const current = useChatDrafts.getState().drafts[requested] ?? emptyDraft;
     updateDraft(requested, {
       prompt: [queued.text, current.prompt].filter((text) => text.trim()).join('\n\n'),
+      images: [...(queued.images ?? []), ...(current.images ?? [])],
       comments: [...queued.comments, ...(current.comments ?? [])],
     });
     if (isSessionViewed(requested)) setAttachments((list) => [...queued.attachments, ...list]);
@@ -285,6 +285,7 @@ export function useChat(
       const result = await agentClient.ask({
         sessionId: requested,
         text,
+        images: previous?.images ?? [],
         attachments: [],
         context: files.map((ref) => ref.key),
         contextTitles: files.map((ref) => ref.title),
@@ -359,7 +360,6 @@ export function useChat(
     setPrompt,
     setComments,
     attachments,
-    addAttachmentFile,
     addAttachmentView,
     removeAttachment,
     error,

@@ -28,6 +28,8 @@ import {
   stageChatMedia,
 } from '../media';
 
+import { composePrompt } from '../session/prompt';
+
 beforeEach(() => {
   provideTestHostPorts({
     paths: { userData: () => state.root },
@@ -93,4 +95,19 @@ it('拖入有路径的文件时引用原件，移除附件后原件仍可读', (
   expect(readChatAttachment(item.id).path).toBe(path);
   releaseChatMedia([item.id]);
   expect(readFileSync(path, 'utf8')).toBe('论文');
+});
+
+it('图号顺序与发给模型的图片及消息记录一致，同名图片也能区分', () => {
+  const bytes = [Buffer.from('first'), Buffer.from('second')];
+  const images = bytes.map((data) => {
+    const { id, name } = stageChatMedia('截图.png', data);
+    return { id, name };
+  });
+  const text = '比较图 2 与图 1';
+  const result = composePrompt({ text, images, attachments: [], context: [], comments: [] }, null);
+  expect(result.userText).toBe(text);
+  expect(result.images.map((image) => image.data)).toEqual(
+    bytes.map((data) => data.toString('base64')),
+  );
+  expect(result.prompt).toContain(JSON.stringify(images));
 });

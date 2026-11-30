@@ -22,9 +22,9 @@ import { ChatThread } from './ChatThread';
 import type { ReferenceEntry, ReferenceSource } from './chat-source';
 import { emptyDraft, useChatDrafts } from './drafts';
 import { referenceContext } from './reference-tokens';
-import { stageAttachmentFile, releaseChatMedia } from './media';
+import { releaseChatMedia } from './media';
 import { sidechatDraftKey, useSidechats } from './sidechat-store';
-import { canSendInput } from './use-chat';
+import { canSendInput, shouldRestoreDraft } from './use-chat';
 import { errorMessage } from '../../../core/protocol/contract';
 
 type Motion = 'enter' | 'expand' | 'collapse' | 'close' | null;
@@ -74,8 +74,16 @@ export function SidechatPanel({
   const busy = pending || view.running;
 
   const send = async () => {
-    const { prompt, comments = [] } = useChatDrafts.getState().drafts[key] ?? emptyDraft;
-    if (!window.dela || busy || !canSendInput(prompt, false, attachments.length, comments.length))
+    const {
+      prompt,
+      images = [],
+      comments = [],
+    } = useChatDrafts.getState().drafts[key] ?? emptyDraft;
+    if (
+      !window.dela ||
+      busy ||
+      !canSendInput(prompt, false, attachments.length + images.length, comments.length)
+    )
       return;
     const references = referenceContext(prompt, referenceOptions);
     const flushDrafts = async () => {
@@ -98,6 +106,7 @@ export function SidechatPanel({
         await agentClient['ask-sidechat']({
           parentId,
           text: prompt,
+          images,
           attachments: sent.map((item) => item.id),
           context: references.map((ref) => ref.key),
           contextTitles: references.map((ref) => ref.title),
@@ -107,12 +116,9 @@ export function SidechatPanel({
     } catch (e) {
       setError(errorMessage(e));
       // 旁问还没上屏就失败（附件读取、模型不可用）：恢复输入，免得重打。
-      if (
-        !useSidechats
-          .getState()
-          .views[parentId]?.messages.some((m) => m.role === 'user' && m.content === prompt)
-      ) {
-        useChatDrafts.getState().update(key, { prompt, comments });
+      const fresh = useSidechats.getState().views[parentId];
+      if (shouldRestoreDraft(fresh ?? null, prompt, images)) {
+        useChatDrafts.getState().update(key, { prompt, comments, images });
         setAttachments(sent);
       }
     }
@@ -136,11 +142,6 @@ export function SidechatPanel({
       .catch((e) =>
         showToast({ variant: 'error', title: '保留旁问失败', description: errorMessage(e) }),
       );
-  };
-
-  const addAttachmentFile = async (file: File) => {
-    const staged = await stageAttachmentFile(file, attachments.length);
-    setAttachments((current) => [...current, staged]);
   };
 
   const title = (
@@ -250,7 +251,8 @@ export function SidechatPanel({
             model={parent.model}
             modelUnavailable={parent.modelUnavailable}
             notice={error}
-            onAddAttachmentFile={addAttachmentFile}
+            draftKey={key}
+            images={draft.images ?? []}
             onAddAttachmentView={(staged) =>
               setAttachments((current) =>
                 current.some((item) => item.id === staged.id) ? current : [...current, staged],

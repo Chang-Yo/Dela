@@ -13,7 +13,6 @@ const invoke = vi.hoisted(() => {
 import { registerComposeSave } from '../../../modules/mail/view';
 import { useNoteDrafts } from '../../../modules/note/view';
 import { runUpdateAction, useUpdateState } from '../../../modules/update/view';
-import { chatImageToken } from '../../../core/protocol/chat-input';
 import { registerChatAttachmentCheck, useChatDrafts, useRuns } from '../../../modules/chat/view';
 import { useWorkbenchLayout } from '../workbench/layout-store';
 import { saveWorkspace } from './save-workspace';
@@ -113,7 +112,8 @@ it.each(['mail', 'layout', 'storage', 'attachment', 'image', 'run'])(
       useChatDrafts.setState({
         drafts: {
           session: {
-            prompt: chatImageToken('11111111-1111-4111-8111-111111111111', 'image'),
+            prompt: '',
+            images: [{ id: '11111111-1111-4111-8111-111111111111', name: 'image' }],
           },
         },
       });

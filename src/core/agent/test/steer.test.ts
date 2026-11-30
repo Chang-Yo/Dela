@@ -100,12 +100,15 @@ it('运行中发送的消息插进本轮：当前回复结束后送达模型，�
 it('停止时还没送达的插队消息连同附件、评论交回输入框，不发给模型', async () => {
   const id = newSession(null).sessionId!;
   const note = stageChatMedia('note.txt', Buffer.from('附件内容'));
+  const { id: imageId, name } = stageChatMedia('图.png', Buffer.from('image'));
+  const images = [{ id: imageId, name }];
   const comments = [{ quote: '原文', comment: '改一下' }];
   const { turn: first } = await startSlowTurn(id);
-  await askSession(id, { ...input('顺便做 B', [note.id]), comments });
+  await askSession(id, { ...input('顺便做 B', [note.id]), comments, images });
 
   expect(cancelRun(id)).toEqual({
     text: '顺便做 B',
+    images,
     comments,
     attachments: [
       { id: note.id, name: 'note.txt', size: note.size, kind: 'attachment', previewUrl: null },

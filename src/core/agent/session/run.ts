@@ -14,6 +14,7 @@ import { emit, hostPorts } from '../../ports';
 import { remoteBackend } from '../../remote/operations';
 import * as changes from '../changes';
 import { agentEnvironment } from '../environment';
+import { readLegacyChatImages } from '../../protocol/chat-input';
 import { chatAttachmentView, releaseChatAttachments } from '../media';
 import { openPiSession, rewindLastUser } from '../pi';
 import { taskTool, type SubagentResult } from '../subagent';
@@ -329,8 +330,13 @@ function takeSteers(entry: Live, run: Run) {
 
 function queuedDraft(inputs: ChatAskInput[]): ChatQueuedDraft | null {
   if (!inputs.length) return null;
+  const messages = inputs.map((input) =>
+    input.images ? { text: input.text, images: input.images } : readLegacyChatImages(input.text),
+  );
+  const images = messages.flatMap((item) => item.images);
   return {
-    text: inputs
+    ...(images.length ? { images } : {}),
+    text: messages
       .map(({ text }) => text)
       .filter((text) => text.trim())
       .join('\n\n'),

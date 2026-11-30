@@ -2,17 +2,7 @@ import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { defaultRehypePlugins } from 'streamdown';
 import { inlineMessageReferences } from './message-references';
 import { matchReferenceTokens, savedReferenceOptions } from './reference-tokens';
-import { useQuery } from '@tanstack/react-query';
-import {
-  ArrowDown,
-  Bot,
-  FileText,
-  GitBranch,
-  MessageSquare,
-  NotebookPen,
-  Package,
-  Pencil,
-} from 'lucide-react';
+import { ArrowDown, Bot, FileText, GitBranch, NotebookPen, Package, Pencil } from 'lucide-react';
 import { AssistantMessage as AssistantMessageFrame } from '../../../ui/agent/assistant-message';
 import { CompactionDivider } from '../../../ui/agent/compaction-divider';
 import { CopyAction } from '../../../ui/agent/copy-action';
@@ -25,48 +15,19 @@ import { UserMessage as UserMessageFrame, UserMessageBubble } from '../../../ui/
 import { UserMessageEditor } from '../../../ui/agent/user-message-editor';
 import { Shimmer } from '../../../ui/shimmer';
 import type { ChatComment, WorkspaceChat } from '../../../core/protocol/agent';
-import { chatImageToken } from '../../../core/protocol/chat-input';
 import { Button } from '../../../ui/button';
-import { openLightbox } from '../../../ui/lightbox';
 import { useMediaQuery } from '../../../ui/hooks/use-media-query';
 import { useChatTabSource } from './chat-source';
 import { ReplyTrace } from './ToolTimeline';
 import { BackgroundTaskContext, type BackgroundTaskState } from './task-run';
 import { TaskNoticeStep } from './task-step';
+import { MessageImage } from './MessageImage';
 import { ReferenceIcon } from './ReferenceIcon';
 import { ChatMarkdown } from './markdown';
 import { ReplyCommentLayer } from './reply-comment';
-import { fetchChatMediaPreview, getChatMediaPreview } from './media';
 import { TurnChangesCard } from './TurnChangesCard';
 
 const textAnimation = { animation: 'fadeIn', sep: 'char' } as const;
-
-function MessageImage({ id, name }: { id: string; name: string }) {
-  const { data: url } = useQuery({
-    queryKey: ['chat', 'media', id],
-    queryFn: () => fetchChatMediaPreview(id),
-    initialData: getChatMediaPreview(id),
-    staleTime: Infinity,
-  });
-  return url ? (
-    <button
-      aria-label={`放大查看 ${name || '图片'}`}
-      className="cursor-zoom-in"
-      onClick={() => openLightbox(url, name)}
-      title={name || undefined}
-      type="button"
-    >
-      <img alt={name} className="size-20 rounded-card border border-line object-cover" src={url} />
-    </button>
-  ) : (
-    <span
-      className="grid size-20 place-items-center rounded-card border border-line bg-inset text-xs text-ink-3"
-      title={name || undefined}
-    >
-      图片
-    </span>
-  );
-}
 
 /** 用户消息：编辑态在组件内部（key 随会话/索引变化时重置）。 */
 function UserMessage({
@@ -82,14 +43,9 @@ function UserMessage({
 }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(message.content);
-  // 已发送消息的正文不含图片 token；编辑重发时按原消息把图片补回尾部，原图随新消息保留。
   const confirmEdit = () => {
-    const tokens = (message.images ?? [])
-      .map((image) => chatImageToken(image.id, image.name))
-      .join('\n');
-    const next = [text.trim(), tokens].filter(Boolean).join('\n');
     setEditing(false);
-    onEdit(next);
+    onEdit(text.trim());
   };
   const options = savedReferenceOptions(message);
   const matched = new Set(matchReferenceTokens(message.content, options).map(({ ref }) => ref.key));
@@ -115,8 +71,8 @@ function UserMessage({
   ) : null;
   const images = message.images?.length ? (
     <MessageChips>
-      {message.images.map((image) => (
-        <MessageImage id={image.id} key={image.id} name={image.name} />
+      {message.images.map((image, index) => (
+        <MessageImage image={image} key={image.id} number={index + 1} />
       ))}
     </MessageChips>
   ) : null;
@@ -138,6 +94,7 @@ function UserMessage({
   }
   return (
     <UserMessageFrame>
+      {images}
       {attachments}
       {message.comments?.length ? <MessageComments comments={message.comments} /> : null}
       {message.content || extra.length ? (
@@ -175,7 +132,6 @@ function UserMessage({
           })}
         </UserMessageBubble>
       ) : null}
-      {images}
       {message.materials?.length ? (
         <MessageChips>
           {message.materials.map((item, index) => (
@@ -429,14 +385,7 @@ export function ChatThread({
   // 重试＝以最后一条用户消息原文重发（编辑重发同一路径，Pi 会话树保留失败分支）。
   const lastUser = lastUserIndex >= 0 ? messages[lastUserIndex] : undefined;
   const retry =
-    onEditLast && lastUser
-      ? () => {
-          const tokens = (lastUser.images ?? []).map((image) =>
-            chatImageToken(image.id, image.name),
-          );
-          onEditLast([lastUser.content, ...tokens].filter(Boolean).join('\n'), lastUser.comments);
-        }
-      : undefined;
+    onEditLast && lastUser ? () => onEditLast(lastUser.content, lastUser.comments) : undefined;
   const backgroundTasks: BackgroundTaskState = {
     running: new Map((chat.tasks ?? []).map((task) => [task.id, task.startedAt])),
     finished: new Map(
