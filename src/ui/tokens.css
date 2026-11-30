@@ -235,7 +235,7 @@
     'Segoe UI Symbol', 'Noto Color Emoji';
   --font-mono:
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
-    monospace;
+    'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', monospace;
 
   /* 字号只用 Tailwind 内置档位，随根字号（设置 › 外观 › 字号）缩放。
      xs、sm 的行高继承父级：密集界面由容器决定行距，base 以上沿用 Tailwind 行高比。 */
