@@ -1,5 +1,6 @@
 // 顶部功能入口与按项目分组的会话历史；会话数据与运行徽标由接入方注入。
 import { Fragment, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Button } from '../../../ui/button';
 import { useDismissOnOutsidePointer } from '../../../ui/hooks/use-dismiss-on-outside-pointer';
 import { CollapsibleChevron } from '../../../ui/collapsible';
@@ -34,6 +35,7 @@ import {
   DropdownMenuTrigger,
 } from '../../../ui/dropdown-menu';
 import { EntryDialogs, type EntryDialogRequest } from '../workspace/entry-dialogs';
+import { automationClient } from '../../../modules/automation/view';
 import { cn } from '../../../ui/lib/cn';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { remoteAccent } from '../../../modules/remotes/view';
@@ -196,6 +198,14 @@ export function ProjectSessionNav({
   // 连接取自共享缓存，取数状态由目录树写、这里读，两处说法因此一致。
   const connections = useRemoteConnections();
   const activity = useRemoteActivity((state) => state.byProject);
+  // 自动化状态快照由主进程推入同一查询键（见 query-events），runs 即定时任务的全部会话。
+  const automationState = useQuery({
+    queryKey: ['automation', 'state'],
+    queryFn: () => automationClient.state(),
+  });
+  const automationSessionIds = new Set(
+    automationState.data?.runs.map((run) => run.sessionId) ?? [],
+  );
   const [entryRequest, setEntryRequest] = useState<EntryDialogRequest | null>(null);
   const [sectionProjectId, setSectionProjectId] = useState<string | null>(null);
   const [sectionName, setSectionName] = useState('');
@@ -422,6 +432,7 @@ export function ProjectSessionNav({
                 key={session.id}
                 onDelete={onDeleteSession}
                 onOpen={onOpenSession}
+                scheduled={automationSessionIds.has(session.id)}
                 session={session}
               />
             ))}
@@ -503,6 +514,7 @@ export function ProjectSessionNav({
                       active={session.id === activeSessionId}
                       onOpen={onOpenSession}
                       onDelete={onDeleteSession}
+                      scheduled={automationSessionIds.has(session.id)}
                     />
                   )),
               )}
@@ -516,6 +528,7 @@ export function ProjectSessionNav({
                     active={session.id === activeSessionId}
                     onOpen={onOpenSession}
                     onDelete={onDeleteSession}
+                    scheduled={automationSessionIds.has(session.id)}
                   />
                 ))}
             </>
@@ -590,6 +603,7 @@ export function ProjectSessionNav({
                     onDelete={onDeleteSession}
                     onOpen={onOpenSession}
                     projectName="随聊"
+                    scheduled={automationSessionIds.has(session.id)}
                     session={session}
                   />
                 ))}

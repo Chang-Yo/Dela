@@ -29,6 +29,8 @@ import { ChatTab } from '../../chat/view';
 import type { AutomationRun, AutomationTask } from '../contract';
 import { TaskEditor, automationClient, repeatLabels } from './TaskEditor';
 
+export { automationClient };
+
 const statusLabels = { running: '运行中', completed: '已完成', failed: '失败', stopped: '已停止' };
 // 状态点与主导航会话行的运行徽标同款：运行中呼吸、成功绿、失败红、停止灰。
 const runDot = {
