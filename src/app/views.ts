@@ -11,6 +11,7 @@ import type {
   ViewDefinition,
 } from './module';
 import { mailView } from '../modules/mail/view';
+import { automationView } from '../modules/automation/view';
 import { notificationsView } from '../modules/notifications/view';
 import { todoView } from '../modules/todo/view';
 import { updateView } from '../modules/update/view';
@@ -32,9 +33,12 @@ const moduleViews = [
   jwcView,
 ];
 
+const noticeKinds = Object.assign({}, ...moduleViews.map((view) => view.notices));
+const automation = automationView(noticeKinds);
 export const views: ViewDefinition[] = [
   ...moduleViews,
-  notificationsView(Object.assign({}, ...moduleViews.map((view) => view.notices))),
+  automation,
+  notificationsView({ ...noticeKinds, ...automation.notices }),
   updateView,
 ];
 
