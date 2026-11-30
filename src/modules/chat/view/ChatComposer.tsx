@@ -1,3 +1,4 @@
+import { ModelOptions } from './ModelOptions';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -187,12 +188,6 @@ export function ChatComposer({
   });
   const providers = providerQuery.data?.filter((view) => view.enabled) ?? null;
   const providersFailed = providerQuery.isError;
-  const [focusedId, setFocusedId] = useState<string | null>(null);
-  const focused =
-    providers?.find((provider) => provider.id === focusedId) ??
-    providers?.find((provider) => provider.id === providerId) ??
-    providers?.[0] ??
-    null;
   const [effortPickerOpen, setEffortPickerOpen] = useState(false);
   // 搜索服务选择器：选中态是持久数据，挂载即读（发送首轮会重挂 composer）；配置的增删改在设置弹窗。
   const [searchPickerOpen, setSearchPickerOpen] = useState(false);
@@ -378,11 +373,6 @@ export function ChatComposer({
   const sendable = configured && !modelUnavailable && canSend;
   // 主会话运行中输入框有内容就是插队发送；旁问不插队，运行中始终是停止。
   const stoppable = busy && (sidechat || !canSend);
-
-  const openModelPicker = (open: boolean) => {
-    setModelPickerOpen(open);
-    if (open) setFocusedId(null);
-  };
 
   const openSearchPicker = (open: boolean) => {
     setSearchPickerOpen(open);
@@ -579,7 +569,7 @@ export function ChatComposer({
             />
           )}
           {configured && !sidechat && (
-            <Popover onOpenChange={openModelPicker} open={modelPickerOpen}>
+            <Popover onOpenChange={setModelPickerOpen} open={modelPickerOpen}>
               <PopoverTrigger asChild>
                 <PromptInputTrigger
                   aria-label="模型服务"
@@ -613,49 +603,15 @@ export function ChatComposer({
                     }}
                   />
                 ) : (
-                  <div className="flex gap-0.5">
-                    <PromptInputOptionList
-                      aria-label="模型服务"
-                      className="max-h-64 w-28 shrink-0 overflow-y-auto"
-                    >
-                      {providers.map((provider) => (
-                        <PromptInputOption
-                          active={provider.id === focused?.id}
-                          key={provider.id}
-                          onClick={() => setFocusedId(provider.id)}
-                        >
-                          <span className="truncate">{provider.name}</span>
-                          {provider.id === providerId && (
-                            <span
-                              aria-label="本会话使用"
-                              className="ms-auto size-1.5 shrink-0 rounded-full bg-success"
-                              title="本会话使用"
-                            />
-                          )}
-                        </PromptInputOption>
-                      ))}
-                    </PromptInputOptionList>
-                    <PromptInputOptionList
-                      aria-label="模型"
-                      className="max-h-64 min-w-0 flex-1 overflow-y-auto border-l border-line pl-1.5"
-                    >
-                      {focused?.models.map((item) => (
-                        <PromptInputOption
-                          active={focused.id === providerId && model === item}
-                          key={item}
-                          onClick={() => {
-                            setModelPickerOpen(false);
-                            onModelSelect(focused, item);
-                          }}
-                        >
-                          <span className="truncate">{item}</span>
-                          {focused.id === providerId && model === item && (
-                            <PromptInputOptionCheck />
-                          )}
-                        </PromptInputOption>
-                      ))}
-                    </PromptInputOptionList>
-                  </div>
+                  <ModelOptions
+                    providers={providers}
+                    providerId={providerId}
+                    model={model}
+                    onModelSelect={(provider, item) => {
+                      setModelPickerOpen(false);
+                      onModelSelect(provider, item);
+                    }}
+                  />
                 )}
               </PopoverContent>
             </Popover>
