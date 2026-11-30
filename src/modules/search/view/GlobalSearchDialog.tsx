@@ -9,6 +9,7 @@ import {
   MessageSquare,
   Search,
   Settings,
+  Timer,
   type LucideIcon,
 } from 'lucide-react';
 import { createClient } from '../../../core/protocol/contract';
@@ -34,6 +35,7 @@ const groupIcons: Record<SearchIcon, LucideIcon> = {
   file: FileText,
   check: CircleCheckBig,
   settings: Settings,
+  timer: Timer,
 };
 
 const listId = 'global-search-results';

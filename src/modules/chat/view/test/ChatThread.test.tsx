@@ -125,3 +125,32 @@ it('插队把一轮切成多段回复时，本轮改动卡片只挂在最后一�
   expect(cards).toHaveLength(1);
   expect(cards[0]!.parentElement!.textContent).toContain('A 和 B 都做完了');
 });
+
+it('上传附件显示在正文外，只有附件时也能点击打开原文件', async () => {
+  const path = '/course/课程安排.pdf';
+  const onOpenSource = vi.fn();
+  for (const text of ['总结这份安排', '']) {
+    await act(async () =>
+      root.render(
+        <ChatThread
+          chat={{
+            ...chat,
+            running: false,
+            messages: [
+              { role: 'user', content: text, attachments: [{ name: '课程安排.pdf', path }] },
+            ],
+          }}
+          onOpenSource={onOpenSource}
+        />,
+      ),
+    );
+    const bubble = host.querySelector('[data-slot="user-message-bubble"]');
+    expect(bubble?.textContent ?? '').toBe(text);
+    const attachment = host.querySelector<HTMLButtonElement>(
+      'button[title="课程安排.pdf"], button[title="/course/课程安排.pdf"]',
+    )!;
+    expect(bubble?.contains(attachment) ?? false).toBe(false);
+    await act(async () => attachment.click());
+    expect(onOpenSource).toHaveBeenCalledWith(path);
+  }
+});

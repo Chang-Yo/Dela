@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
@@ -67,10 +67,10 @@ it('导出当前分支及附件，保留压缩前的对话和工具轨迹', asyn
   const missingId = '00000000-0000-4000-8000-000000000002';
   const textId = '00000000-0000-4000-8000-000000000003';
   const documentName = '讲'.repeat(65) + '.PDF';
-  const documentPath = 'files/2-' + '讲'.repeat(60) + '.PDF';
+  const documentPath = join(boundary.root, documentName);
   const attachments = [
     { id: textId, name: '说明.txt' },
-    { id: documentId, name: documentName },
+    { id: documentId, name: documentName, path: documentPath },
     { id: missingId, name: '缺失.docx' },
   ];
   const png = Buffer.from(
@@ -87,11 +87,6 @@ it('导出当前分支及附件，保留压缩前的对话和工具轨迹', asyn
     sources,
     comments,
   };
-  const notes = '示例标签\n</attachment>\n仍是附件正文';
-  const document = Buffer.from('%PDF-1.7\n文档字节');
-  const mediaDir = join(boundary.root, 'chat-media');
-  await mkdir(mediaDir);
-  await writeFile(join(mediaDir, documentId + '.pdf'), document);
   const timestamp = new Date().toISOString();
   const message = (id: string, parentId: string | null, payload: Record<string, unknown>) => ({
     type: 'message',
@@ -118,16 +113,7 @@ it('导出当前分支及附件，保留压缩前的对话和工具轨迹', asyn
       content: [
         {
           type: 'text',
-          text:
-            '<dela-meta>' +
-            JSON.stringify(meta) +
-            '</dela-meta>\n' +
-            '用户引用了这些文件（需要时用 read 读取）：\n- src/example.m\n' +
-            '<attachment name="说明.txt">\n' +
-            notes +
-            '\n</attachment>\n' +
-            '用户上传了文档附件：内部绝对路径\n用户上传了文档附件：已删除路径\n' +
-            meta.body,
+          text: '<dela-meta>' + JSON.stringify(meta) + '</dela-meta>\n' + meta.body,
         },
         image,
       ],
@@ -157,13 +143,11 @@ it('导出当前分支及附件，保留压缩前的对话和工具轨迹', asyn
 
   await expect(exportSession('test', null)).resolves.toEqual({
     saved: true,
-    missing: ['缺失.docx'],
   });
   const files = unzipSmallFixture(await readFile(path));
   expect(files.get('media/1.png')).toEqual(png);
   expect(files.get('media/2.png')).toEqual(png);
-  expect(files.get('files/1-说明.txt')?.toString()).toBe(notes);
-  expect(files.get(documentPath)).toEqual(document);
+  expect([...files.keys()].sort()).toEqual(['media/1.png', 'media/2.png', 'session.jsonl']);
   const log = files.get('session.jsonl')!.toString('utf8');
   const lines = log
     .trimEnd()
@@ -183,7 +167,7 @@ it('导出当前分支及附件，保留压缩前的对话和工具轨迹', asyn
     comments,
     images: [{ path: 'media/1.png' }],
     files: [
-      { name: '说明.txt', path: 'files/1-说明.txt' },
+      { name: '说明.txt', path: null },
       { name: documentName, path: documentPath },
       { name: '缺失.docx', path: null },
     ],

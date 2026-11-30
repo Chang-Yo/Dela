@@ -1,6 +1,6 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { afterAll, beforeEach, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
@@ -18,7 +18,17 @@ vi.mock('../../capabilities/tools', () => ({
   readDisabledTools: () => new Set(state.disabled ? ['read_document'] : []),
 }));
 import { provideTestHostPorts } from '../../test/host-mock';
-import { gcChatMedia, readChatAttachment, releaseChatAttachments, stageChatMedia } from '../media';
+import {
+  gcChatMedia,
+  readChatAttachment,
+  releaseChatAttachments,
+  releaseChatMedia,
+  stageChatAttachmentPath,
+  stageChatMediaFiles,
+  stageChatMedia,
+} from '../media';
+
+import { composePrompt } from '../session/prompt';
 
 beforeEach(() => {
   provideTestHostPorts({
@@ -34,8 +44,6 @@ it('stages documents as files, retains sent files referenced by sessions, and co
   const bytes = Buffer.from([80, 75, 3, 4, 255, 0]);
   const view = stageChatMedia('PRP结项汇报_v3(1).pptx.pptx', bytes);
   const attachment = readChatAttachment(view.id);
-  expect('path' in attachment).toBe(true);
-  if (!('path' in attachment)) throw new Error('document was decoded as text');
   expect(readFileSync(attachment.path).equals(bytes)).toBe(true);
   releaseChatAttachments([view.id]);
   expect(existsSync(attachment.path)).toBe(true);
@@ -49,11 +57,57 @@ it('stages documents as files, retains sent files referenced by sessions, and co
   expect(existsSync(attachment.path)).toBe(false);
 });
 
-it('keeps text attachments in memory and refuses documents while read_document is off', () => {
+it('stages text attachments as readable files and refuses documents while read_document is off', () => {
   const view = stageChatMedia('notes.txt', Buffer.from('正文'));
-  expect(readChatAttachment(view.id)).toEqual({ name: 'notes.txt', bytes: Buffer.from('正文') });
+  expect(readFileSync(readChatAttachment(view.id).path, 'utf8')).toBe('正文');
   releaseChatAttachments([view.id]);
   expect(() => readChatAttachment(view.id)).toThrow('不存在');
   state.disabled = true;
   expect(() => stageChatMedia('file.pptx', Buffer.from('PK'))).toThrow('MinerU Token');
+});
+
+it('keeps the picked file path after the message is sent', () => {
+  const path = join(state.root, 'original.txt');
+  writeFileSync(path, '原文件');
+  const [view] = stageChatMediaFiles([path]);
+  expect(readChatAttachment(view!.id).path).toBe(path);
+  releaseChatAttachments([view!.id]);
+  expect(readFileSync(path, 'utf8')).toBe('原文件');
+});
+
+it('同名的无路径附件各自保留文件名和内容，移除一个不会影响另一个', () => {
+  const first = stageChatMedia('课程安排.txt', Buffer.from('第一版'));
+  const second = stageChatMedia('课程安排.txt', Buffer.from('第二版'));
+  const a = readChatAttachment(first.id).path;
+  const b = readChatAttachment(second.id).path;
+  expect(basename(a)).toBe('课程安排.txt');
+  expect(basename(b)).toBe('课程安排.txt');
+  expect(readFileSync(a, 'utf8')).toBe('第一版');
+  releaseChatMedia([first.id]);
+  expect(existsSync(a)).toBe(false);
+  expect(readFileSync(b, 'utf8')).toBe('第二版');
+});
+
+it('拖入有路径的文件时引用原件，移除附件后原件仍可读', () => {
+  const path = join(state.root, '课程论文.md');
+  writeFileSync(path, '论文');
+  const item = stageChatAttachmentPath(path);
+  expect(readChatAttachment(item.id).path).toBe(path);
+  releaseChatMedia([item.id]);
+  expect(readFileSync(path, 'utf8')).toBe('论文');
+});
+
+it('图号顺序与发给模型的图片及消息记录一致，同名图片也能区分', () => {
+  const bytes = [Buffer.from('first'), Buffer.from('second')];
+  const images = bytes.map((data) => {
+    const { id, name } = stageChatMedia('截图.png', data);
+    return { id, name };
+  });
+  const text = '比较图 2 与图 1';
+  const result = composePrompt({ text, images, attachments: [], context: [], comments: [] }, null);
+  expect(result.userText).toBe(text);
+  expect(result.images.map((image) => image.data)).toEqual(
+    bytes.map((data) => data.toString('base64')),
+  );
+  expect(result.prompt).toContain(JSON.stringify(images));
 });

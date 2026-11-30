@@ -114,7 +114,14 @@ import {
 } from '../session/files';
 import { projectMessages, contextUsageView, liveMessages } from '../session/projection';
 import { askSession, invalidateSessions, cancelRun } from '../session/run';
-import { preloadPi, requirePiSync } from '../session/store';
+import {
+  archivedSessions,
+  insertSession,
+  listSessions,
+  preloadPi,
+  requirePiSync,
+  searchSessionTitles,
+} from '../session/store';
 import { readChatAttachment, stageChatMedia } from '../media';
 import * as changes from '../changes';
 import { coreSchema } from '../../data/schema';
@@ -212,6 +219,21 @@ it('真实 ask 生命周期冻结文件变化并将 turnId 持久化到消息元
     available: false,
     reason: 'not-git',
   });
+});
+
+it('触发资料随模型输入发送，聊天正文只显示任务指令', async () => {
+  state.configured = true;
+  const chat = newSession(null);
+  const materials = [{ label: '触发通知', title: '课程公告', reference: 'messageId=787667' }];
+  const response = await askSession(chat.sessionId!, {
+    text: '总结这条通知',
+    materials,
+    attachments: [],
+    context: [],
+    comments: [],
+  });
+  expect(response.messages[0]).toMatchObject({ content: '总结这条通知', materials });
+  expect(state.prompts[0]).toContain('messageId=787667');
 });
 
 it('prompt 失败仍冻结此前的文件修改，不吞掉原始错误', async () => {
@@ -317,7 +339,6 @@ it('sends document-only messages as file references instead of decoding binary b
   const bytes = Buffer.from([80, 75, 3, 4, 255, 0]);
   const document = stageChatMedia('汇报.pptx.pptx', bytes);
   const attachment = readChatAttachment(document.id);
-  if (!('path' in attachment)) throw new Error('expected document file');
   const chat = newSession(null);
   const response = await askSession(chat.sessionId!, {
     text: '',
@@ -354,7 +375,7 @@ it('文档附件按会话归属判断远程：本地路径落在远程项目根�
   await ask(newSession(null).sessionId!);
   expect(state.prompts[0]).toContain('read_document 工具');
   await expect(ask(newSession('remote-project').sessionId!)).rejects.toThrow(
-    '文档附件目前只支持本机会话',
+    '本地附件目前只支持本机会话',
   );
 });
 
@@ -506,6 +527,18 @@ describe('projectMessages', () => {
 });
 
 describe('会话归属与 cwd', () => {
+  it('历史、搜索和归档隐藏自动化私有目录，存储路径可以含 LIKE 通配符', () => {
+    const storage = join(state.root, 'Dela_%');
+    provideTestHostPorts({ database: () => state.db!, paths: { storage: () => storage } });
+    const visible = insertSession(null);
+    insertSession(null, 'automation-sessions');
+    state.db!.prepare("UPDATE sessions SET title='同名任务', message_count=1").run();
+    expect(listSessions(null, '').map(({ id }) => id)).toEqual([visible]);
+    expect(searchSessionTitles('同名任务', 10).map(({ id }) => id)).toEqual([visible]);
+    state.db!.prepare('UPDATE sessions SET archived=1').run();
+    expect(archivedSessions().map(({ id }) => id)).toEqual([visible]);
+  });
+
   it('项目会话的 cwd 是项目目录；空会话入口每个项目只有一个', () => {
     state.projects.set('p1', { name: '课题', path: state.root, remote: false });
     const first = newSession('p1');

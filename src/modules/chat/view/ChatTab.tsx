@@ -83,7 +83,7 @@ function ChatComposerArea({
   sessionId: string;
   hero?: boolean;
 }) {
-  const { prompt, comments = noComments } = useChatDraft(sessionId);
+  const { prompt, images = [], comments = noComments } = useChatDraft(sessionId);
   const referenceOptions = useReferenceOptions(files, chat);
   // 引用即文本：发送前从草稿文本解析 @token，附件与引用自此分开计数（附件维持上限 5）。
   const references = referenceContext(prompt, referenceOptions);
@@ -107,7 +107,8 @@ function ChatComposerArea({
         model={chat?.model ?? ''}
         modelUnavailable={chat?.modelUnavailable ?? false}
         providerId={chat?.providerId ?? null}
-        onAddAttachmentFile={chatState.addAttachmentFile}
+        draftKey={sessionId}
+        images={images}
         onAddAttachmentView={chatState.addAttachmentView}
         onChange={chatState.setPrompt}
         onEffortSelect={chatState.selectEffort}
@@ -187,17 +188,9 @@ function ChatSessionView({
   const saveConversation = async () => {
     if (!window.dela) return;
     setExporting(true);
-    const exportSession = async () => {
-      const { saved, missing } = await chatClient.export(active);
-      if (saved)
-        showToast({
-          variant: missing.length ? 'neutral' : 'success',
-          title: missing.length ? '会话已导出，部分文件未打包' : '会话已导出',
-          description: missing.length ? missing.join('、') : undefined,
-        });
-    };
     try {
-      await exportSession();
+      const { saved } = await chatClient.export(active);
+      if (saved) showToast({ variant: 'success', title: '会话已导出' });
     } catch (error) {
       showToast({ variant: 'error', title: '会话导出失败', description: errorMessage(error) });
     }
@@ -316,7 +309,6 @@ function ChatSessionView({
           onFork={subagent ? undefined : fork}
           onSidechat={subagent ? undefined : sidechatFromQuote}
           onOpenSource={onOpenSource}
-          onOpenSession={openSession}
           onSaveNote={onSaveNote}
         />
       ) : (

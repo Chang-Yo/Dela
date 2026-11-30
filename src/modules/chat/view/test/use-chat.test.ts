@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import type { WorkspaceChat } from '../../../../core/protocol/agent';
-import { chatImageToken } from '../../../../core/protocol/chat-input';
 import { canSendInput, shouldRestoreDraft } from '../use-chat';
 
 function chatWith(userTexts: string[]): WorkspaceChat {
@@ -32,15 +31,6 @@ describe('canSendInput（可发送判定，对照旧 use-chat.send 的 canSend�
     expect(canSendInput('  ', true)).toBe(false);
     expect(canSendInput('帮我查日程', true)).toBe(true);
   });
-
-  it('常规发送允许纯图片（内联图片 token）', () => {
-    expect(canSendInput('', false)).toBe(false);
-    expect(canSendInput('   ', false)).toBe(false);
-    expect(
-      canSendInput(chatImageToken('0b2b1e28-1111-4222-8333-444455556666', 'a.png'), false),
-    ).toBe(true);
-    expect(canSendInput('正文', false)).toBe(true);
-  });
 });
 
 describe('shouldRestoreDraft（发送失败草稿恢复判定）', () => {
@@ -56,11 +46,10 @@ describe('shouldRestoreDraft（发送失败草稿恢复判定）', () => {
     expect(shouldRestoreDraft(chatWith(['上一条', '帮我整理']), '帮我整理')).toBe(false);
   });
 
-  it('带内联图片的输入按剥离 token 后的正文比对（与持久化 content 一致）', () => {
-    const token = chatImageToken('0b2b1e28-1111-4222-8333-444455556666', 'a.png');
-    const sent = `看图${token}`;
-    // 主进程持久化的 content 是剥离 token 后的正文。
-    expect(shouldRestoreDraft(chatWith(['看图']), sent)).toBe(false);
-    expect(shouldRestoreDraft(chatWith(['其他']), sent)).toBe(true);
+  it('前一条图片消息和这次失败的纯图片消息能区分', () => {
+    const snapshot = chatWith(['']);
+    snapshot.messages[0]!.images = [{ id: 'a', name: '图.png' }];
+    expect(shouldRestoreDraft(snapshot, '', [{ id: 'b', name: '图.png' }])).toBe(true);
+    expect(shouldRestoreDraft(snapshot, '', snapshot.messages[0]!.images)).toBe(false);
   });
 });

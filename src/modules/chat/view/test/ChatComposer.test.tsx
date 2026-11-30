@@ -70,7 +70,8 @@ function Harness({
         effort={null}
         effortLevels={[]}
         model="test-model"
-        onAddAttachmentFile={async () => {}}
+        draftKey="test"
+        images={[]}
         onAddAttachmentView={() => {}}
         onChange={setValue}
         onEffortSelect={() => {}}

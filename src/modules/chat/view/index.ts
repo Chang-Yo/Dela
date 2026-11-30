@@ -11,6 +11,7 @@ export {
 } from './client';
 export { ArchivedSection } from './ArchivedSection';
 export { ChatHome, type HomeChatRequest } from './ChatHome';
+export { ModelOptions } from './ModelOptions';
 export { ChatTab } from './ChatTab';
 export {
   ChatTabSourceProvider,

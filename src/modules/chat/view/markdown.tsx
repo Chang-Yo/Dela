@@ -1,6 +1,6 @@
 import 'katex/dist/katex.min.css';
 
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { code } from '@streamdown/code';
 import { createMathPlugin } from '@streamdown/math';
 import type { MermaidConfig } from '@streamdown/mermaid';
@@ -11,6 +11,7 @@ import {
   type DiagramPlugin,
   type LinkSafetyConfig,
 } from 'streamdown';
+import { ReferenceIcon } from './ReferenceIcon';
 import { cn } from '../../../ui/lib/cn';
 import { mermaidConfig, renderMermaid } from '../../preview/view';
 import { useChatTabSource } from './chat-source';
@@ -76,7 +77,19 @@ function ChatTable({
   );
 }
 
-const chatComponents = { table: ChatTable };
+function InlineReference(props: Record<string, unknown>) {
+  return (
+    <span title={String(props.title)} className="font-medium">
+      <ReferenceIcon
+        title={String(props.title)}
+        session={props['data-kind'] === 'session'}
+        className="me-1 inline size-3.5 align-text-bottom"
+      />
+      {props.children as ReactNode}
+    </span>
+  );
+}
+const chatComponents = { table: ChatTable, 'dela-inline-reference': InlineReference };
 
 // 坑：容器带 content-visibility: auto 时 grid 列会塌缩；overflow-hidden 会破坏 sticky 头部。
 // 写剪贴板依赖主进程放行 clipboard-sanitized-write，否则点击无反应。

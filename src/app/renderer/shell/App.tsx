@@ -16,7 +16,13 @@ import type { SearchHit } from '../../../modules/search/contract';
 import type { NavTarget, PageDrawer } from '../../module';
 import { pages, views } from '../../views';
 import type { NavSessionSummary } from '../navigation/ProjectSessionNav';
-import { useRuns, useSessions, updateSession, onAgentEvent } from '../../../modules/chat/view';
+import {
+  ChatTabSourceProvider,
+  useRuns,
+  useSessions,
+  updateSession,
+  onAgentEvent,
+} from '../../../modules/chat/view';
 import { closeTabEverywhere, useWorkbenchLayout } from '../workbench/layout-store';
 import { walkGroups } from '../workbench/layout-schema';
 import { importFromDialog } from '../workspace/entry-actions';
@@ -27,7 +33,7 @@ import { useNavigationStore } from '../navigation/view';
 import { useMobileDrawer } from './mobile-drawer';
 import { useNotificationCounts } from '../../../modules/notifications/view';
 import { useAppearance } from './theme';
-import { WorkbenchShell } from '../workbench/WorkbenchShell';
+import { WorkbenchShell, workbenchChatSource } from '../workbench/WorkbenchShell';
 import { errorMessage } from '../../../core/protocol/contract';
 
 /** 通用池会话不入项目树，但仍预热镜像：会话标签标题与通用聊天定位都读它。 */
@@ -64,7 +70,11 @@ function useSessionNavData(): { sessionsByProject: Record<string, NavSessionSumm
 function ModulePage({ target, drawer }: { target: NavTarget; drawer: PageDrawer | null }) {
   const Page = pages.of(target.page)!.component;
   const navigate = useNavigationStore((state) => state.navigate);
-  return <Page drawer={drawer} navigate={navigate} target={target} />;
+  return (
+    <ChatTabSourceProvider source={workbenchChatSource}>
+      <Page drawer={drawer} navigate={navigate} target={target} />
+    </ChatTabSourceProvider>
+  );
 }
 
 export default function App() {

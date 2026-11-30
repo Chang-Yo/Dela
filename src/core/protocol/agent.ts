@@ -1,6 +1,7 @@
 // Agent 协议：桌面界面与移动端共用的唯一对外契约，只做向后兼容的新增。
 // 默认单用户：任一端都可以取消或撤回，事件推给所有端，重连时重取快照即可。
 import { z } from 'zod';
+import { CHAT_IMAGE_MAX } from './chat-input';
 import { defineContract } from './contract';
 
 /** 不兼容的改动才升主版本；握手时主版本不同就拒绝连接。 */
@@ -17,11 +18,28 @@ export const chatCommentSchema = z.object({
   comment: z.string().max(20000),
 });
 
+export const chatImageSchema = z.object({ id: uuid, name: z.string() });
+export type ChatImage = z.infer<typeof chatImageSchema>;
+
+const messageMaterials = z
+  .array(
+    z.object({
+      label: z.string(),
+      title: z.string(),
+      description: z.string().optional(),
+      reference: z.string().optional(),
+    }),
+  )
+  .optional();
+
 /** 会话、附件与引用都按值传；@ 引用是本机路径，# 引用是同项目会话。 */
 export const chatAskInputSchema = z.object({
   text: z.string().max(20000),
+  materials: messageMaterials,
+  images: z.array(chatImageSchema).max(CHAT_IMAGE_MAX).optional(),
   attachments: z.array(uuid).max(5),
   context: z.array(z.string().max(32_767)),
+  contextTitles: z.array(z.string()).optional(),
   sessions: z.array(z.object({ id: uuid, title: z.string().max(500) })).optional(),
   comments: z.array(chatCommentSchema),
   replaceLastUser: z.boolean().optional(),
@@ -38,6 +56,7 @@ export const chatMediaViewSchema = z.object({
 export const chatQueuedDraftSchema = z.object({
   text: z.string(),
   comments: z.array(chatCommentSchema),
+  images: z.array(chatImageSchema).optional(),
   attachments: z.array(chatMediaViewSchema),
 });
 
@@ -105,10 +124,11 @@ export const contextUsageViewSchema = z.object({
 export const chatMessageSchema = z.object({
   role: z.enum(['user', 'assistant']),
   content: z.string(),
+  materials: messageMaterials,
   sources: z.array(z.object({ key: z.string(), title: z.string() })).optional(),
   sessions: z.array(z.object({ id: z.string(), title: z.string() })).optional(),
   images: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
-  attachments: z.array(z.object({ name: z.string() })).optional(),
+  attachments: z.array(z.object({ name: z.string(), path: z.string().optional() })).optional(),
   comments: z.array(chatCommentSchema).optional(),
   toolResults: z.array(agentToolResultSchema).optional(),
   parts: z

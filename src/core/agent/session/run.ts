@@ -14,6 +14,7 @@ import { emit, hostPorts } from '../../ports';
 import { remoteBackend } from '../../remote/operations';
 import * as changes from '../changes';
 import { agentEnvironment } from '../environment';
+import { readLegacyChatImages } from '../../protocol/chat-input';
 import { chatAttachmentView, releaseChatAttachments } from '../media';
 import { openPiSession, rewindLastUser } from '../pi';
 import { taskTool, type SubagentResult } from '../subagent';
@@ -21,6 +22,8 @@ import { backgroundTools, stopAllTasks, type TaskNotice, type TaskParent } from 
 import { live, liveSteps, type Live, type Run } from './live';
 import {
   encodeMeta,
+  splitMeta,
+  textOf,
   liveMessages,
   projectMessages,
   publish,
@@ -327,8 +330,13 @@ function takeSteers(entry: Live, run: Run) {
 
 function queuedDraft(inputs: ChatAskInput[]): ChatQueuedDraft | null {
   if (!inputs.length) return null;
+  const messages = inputs.map((input) =>
+    input.images ? { text: input.text, images: input.images } : readLegacyChatImages(input.text),
+  );
+  const images = messages.flatMap((item) => item.images);
   return {
-    text: inputs
+    ...(images.length ? { images } : {}),
+    text: messages
       .map(({ text }) => text)
       .filter((text) => text.trim())
       .join('\n\n'),
@@ -337,7 +345,11 @@ function queuedDraft(inputs: ChatAskInput[]): ChatQueuedDraft | null {
   };
 }
 
-export async function askSession(id: string, input: ChatAskInput): Promise<WorkspaceChat> {
+export async function askSession(
+  id: string,
+  input: ChatAskInput,
+  onFinish?: (status: TurnStatus) => void,
+): Promise<WorkspaceChat> {
   if (row(id).parent_id) throw new Error('子 Agent 的会话只读');
   const entry = await ensureLive(id);
   const current = entry.run;
@@ -345,27 +357,40 @@ export async function askSession(id: string, input: ChatAskInput): Promise<Works
     if (!current.finishing && !current.cancelled) return steerRun(id, entry, current, input);
     // 实例可能在轮末按新配置重建，等完从头再来。
     await current.done;
-    return askSession(id, input);
+    return askSession(id, input, onFinish);
   }
   if (entry.run) throw new Error('请等待当前回答完成');
   if (entry.session.isCompacting) throw new Error('正在压缩上下文，请稍候');
+  const lastUser = input.replaceLastUser
+    ? entry.session.sessionManager
+        .getBranch()
+        .findLast((item) => item.type === 'message' && item.message.role === 'user')
+    : undefined;
+  if (input.replaceLastUser && !lastUser) throw new Error('没有可编辑的消息');
+  const previous =
+    lastUser?.type === 'message' && lastUser.message.role === 'user'
+      ? splitMeta(textOf(lastUser.message.content)).meta
+      : undefined;
   const { prompt, userText, images, attachments, comments, turnId } = composePrompt(
-    input,
+    { ...input, materials: previous?.materials ?? input.materials },
     row(id).project_id,
+    undefined,
+    previous?.attachments,
   );
   if (row(id).title === '新对话')
     storeTitle(
       id,
       userText || comments[0]?.comment || comments[0]?.quote || attachments[0]?.name || '图片请求',
     );
-  await runTurn(
+  const result = await runTurn(
     id,
     entry,
     turnId,
     input.attachments,
     () => entry.session.prompt(prompt, images.length ? { images } : undefined),
-    input.replaceLastUser,
+    { replaceLastUser: input.replaceLastUser, notify: !onFinish },
   );
+  onFinish?.(result);
   return snapshot(id);
 }
 
@@ -379,7 +404,7 @@ async function runTurn(
   turnId: string,
   attachments: string[],
   start: () => Promise<void>,
-  replaceLastUser = false,
+  options: { replaceLastUser?: boolean; notify?: boolean } = {},
 ): Promise<TurnStatus> {
   const meta = row(id);
   const child = meta.parent_id !== null;
@@ -413,7 +438,7 @@ async function runTurn(
         },
       );
     // 只看本轮新产生的回复：扩展命令可能一条消息都不发，不能拿上一轮的结果来判本轮成败。
-    if (replaceLastUser) await rewindLastUser(entry.session);
+    if (options.replaceLastUser) await rewindLastUser(entry.session);
     const priorCount = entry.session.messages.length;
     if (run.cancelled) status = 'stopped';
     else await start();
@@ -457,7 +482,8 @@ async function runTurn(
       touch(id, entry);
       runEvent(id, status, undefined, turnId, changesError);
       publish(id);
-      if (status !== 'stopped' && !child) hostPorts().notifier.notifyRunFinished(id, status);
+      if (options.notify !== false && status !== 'stopped' && !child)
+        hostPorts().notifier.notifyRunFinished(id, status);
       if (entry.stale) disposeLive(id, entry);
     } finally {
       finishRun();

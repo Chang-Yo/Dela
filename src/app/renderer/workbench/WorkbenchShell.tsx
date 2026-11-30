@@ -133,6 +133,21 @@ const draftBase: Omit<NoteDraftSource, 'saveAsNewNote'> = {
   save: (key) => useNoteDrafts.getState().save(key),
 };
 
+export const workbenchChatSource: ChatTabSource = {
+  referenceSource,
+  replyActions: chatReplyActions,
+  navigate: (target) => useNavigationStore.getState().navigate(target),
+  workbench: {
+    open: (tab, options) => openTarget(tab, options),
+    openDocument: (key, options) =>
+      options?.aside
+        ? openTarget(documentTabId(key), { aside: true })
+        : void useNavigationStore.getState().openDocument(key),
+    close: closeTabEverywhere,
+  },
+  opensLink: opensInApp,
+};
+
 export function WorkbenchShell({ home }: { home?: boolean }) {
   const projectId = useNavigationStore((s) => (home ? null : s.projectId));
   const generalChat = useNavigationStore((s) => s.generalChat);
@@ -192,18 +207,7 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
   }, [loaded, projectId]);
 
   const chatSource: ChatTabSource = {
-    referenceSource,
-    replyActions: chatReplyActions,
-    navigate: (target) => useNavigationStore.getState().navigate(target),
-    workbench: {
-      open: (tab, options) => openTarget(tab, options),
-      openDocument: (key, options) =>
-        options?.aside
-          ? openTarget(documentTabId(key), { aside: true })
-          : void useNavigationStore.getState().openDocument(key),
-      close: closeTabEverywhere,
-    },
-    opensLink: opensInApp,
+    ...workbenchChatSource,
     onSaveNote: (text) =>
       openDialog(
         'note',

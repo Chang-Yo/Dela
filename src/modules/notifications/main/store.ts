@@ -100,10 +100,24 @@ function linkOf(source: string, href: object, id: string): NoticeLink | null {
   return noticeSources.get(source)?.link(href as Record<string, unknown>, id) ?? null;
 }
 
-/** 新到达通知的系统提醒；body 用于合并后的摘要，缺省不显示正文。 */
+let arrivalListener: ((item: StoredNotice, body: string) => void) | undefined;
+export function onNotificationArrival(listener: (item: StoredNotice, body: string) => void) {
+  arrivalListener = listener;
+  return () => {
+    arrivalListener = undefined;
+  };
+}
+
+export function announceNotification(notice: StoredNotice, body = '') {
+  arrivalListener?.(notice, body);
+}
+
 export function systemNotifyItem(notice: StoredNotice, body = ''): void {
   const link = linkOf(notice.source, notice.href, notice.id);
-  if (link) showMessageNotice(notice.id, notice.title, body, link.target);
+  if (link) {
+    announceNotification(notice, body);
+    showMessageNotice(notice.id, notice.title, body, link.target);
+  }
 }
 
 export function notificationState(sources?: readonly string[]): NotificationState {

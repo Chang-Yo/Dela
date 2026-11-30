@@ -1,4 +1,5 @@
 import type { ModuleDefinition } from './module';
+import { automationModule } from '../modules/automation';
 import { chatModule } from '../modules/chat';
 import { mailModule } from '../modules/mail';
 import { notificationsModule } from '../modules/notifications';
@@ -29,6 +30,7 @@ export const modules: ModuleDefinition[] = [
   onboardingModule,
   searchModule,
   todoModule,
+  automationModule,
   notificationsModule,
   canvasModule,
   shuiyuanModule,
