@@ -52,6 +52,7 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
   const entryId = parseNoteTabId(tabId);
   const scrollKey = `${tabId}:${groupId}`;
   const source = useNoteDraftSource();
+  const { acquire, release } = source;
   const draft = useNoteDrafts((state) => (entryId === null ? undefined : state.drafts[entryId]));
   const entries = useWorkspaceStore((state) => state.workspace.entries);
   const [failure, setFailure] = useState<{ entryId: string; message: string } | null>(null);
@@ -60,27 +61,30 @@ export function NoteTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
   const mode = useNoteViewMemory((state) => state.modes[entryId ?? ''] ?? 'live');
   const reload = (id: string) => {
     setFailure(null);
-    void source
-      .acquire(id, true)
-      .catch((cause) => setFailure({ entryId: id, message: errorMessage(cause) }));
+    void acquire(id, true).catch((cause) =>
+      setFailure({ entryId: id, message: errorMessage(cause) }),
+    );
   };
   const unsaved = draft !== undefined && (draft.saving || draft.text !== draft.saved);
 
   useEffect(() => {
     if (entryId === null) return;
-    void source
-      .acquire(entryId)
-      .catch((cause) => setFailure({ entryId, message: errorMessage(cause) }));
-    return () => void source.release(entryId);
-  }, [entryId, source]);
+    void acquire(entryId).catch((cause) => setFailure({ entryId, message: errorMessage(cause) }));
+    return () => void release(entryId);
+  }, [entryId, acquire, release]);
 
   // 笔记文件可能被外部编辑：窗口聚焦时重读磁盘；有未保存修改时不监听，避免覆盖编辑。
   useEffect(() => {
     if (entryId === null || unsaved) return;
-    const refresh = () => reload(entryId);
+    const refresh = () => {
+      setFailure(null);
+      void acquire(entryId, true).catch((cause) =>
+        setFailure({ entryId, message: errorMessage(cause) }),
+      );
+    };
     window.addEventListener('focus', refresh);
     return () => window.removeEventListener('focus', refresh);
-  }, [entryId, source, unsaved]);
+  }, [entryId, acquire, unsaved]);
 
   if (entryId === null)
     return (
