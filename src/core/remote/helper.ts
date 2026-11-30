@@ -157,8 +157,10 @@ async function openTunnel(target: RemoteTarget, remotePort: number): Promise<Tun
 export async function openPortTunnel(
   target: RemoteTarget,
   remotePort: number,
+  onExit: () => void,
 ): Promise<PortTunnel> {
   const tunnel = await openTunnel(target, remotePort);
+  tunnel.process.once('exit', onExit);
   let closed = false;
   return {
     localPort: tunnel.localPort,
