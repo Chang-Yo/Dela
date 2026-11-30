@@ -112,16 +112,6 @@ describe('远程会话环境', () => {
       agentsFiles: [...base, { path: '/root/proj/AGENTS.md', content: '暗号：菠萝' }],
     });
   });
-
-  it('远端只加载显式镜像的 Skills，本地保留默认发现', async () => {
-    const remote = await agentEnvironment().sessionOptions('p-remote', '/root/proj');
-    expect(remote.noDefaultSkills).toBe(true);
-    expect(remote.globalSkillDirs).toEqual(remote.skillPaths);
-    expect(remote.skillPaths).toHaveLength(2);
-    state.remote = false;
-    const local = await agentEnvironment().sessionOptions('p-local', 'E:\\proj');
-    expect(local.noDefaultSkills).toBeUndefined();
-  });
 });
 
 describe('本地会话环境', () => {

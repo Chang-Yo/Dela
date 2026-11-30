@@ -53,8 +53,6 @@ pnpm build:helper --all    # 同时出 linux/arm64
 | PUT    | `/v1/fs/write?path=&parents=1`      | 原子写（同目录临时文件 + rename）；`parents=1` 先建缺失的父目录 |
 | POST   | `/v1/fs/glob`                       | 按 glob 找文件（相对路径）                                      |
 | POST   | `/v1/fs/search`                     | 按正则或字面量搜内容，返回结构化的匹配与上下文行                |
-| POST   | `/v1/git/changes`                   | Git 分支与相对 HEAD 的工作区变化，包括未跟踪文件                |
-| POST   | `/v1/git/file`                      | 一个改动文件的内容与差异，大文件和二进制仅返回标记              |
 | GET    | `/v1/ports`                         | 回环与通配地址上监听的 TCP 端口（helper 自身除外，带 pid/进程） |
 | POST   | `/v1/watch`                         | 替换某个 id 的监视目录集合（不递归）                            |
 | DELETE | `/v1/watch?id=`                     | 停掉某 id 的全部监视（幂等）                                    |
@@ -64,12 +62,6 @@ pnpm build:helper --all    # 同时出 linux/arm64
 | GET    | `/v1/tasks/{id}`                    | 单个任务的快照                                                  |
 | GET    | `/v1/tasks/{id}/stream?offset=`     | SSE：从绝对字节偏移起推输出，结束时推 `exit`；流断开不影响任务  |
 | POST   | `/v1/tasks/{id}/cancel`             | 取消任务（终止整个进程组）                                      |
-
-## Git
-
-Git 接口只读，由 helper 直接调用远端 Git；本机只负责请求和展示，不通过后台任务执行 Git 查询。
-列表请求用 `cwd` 指定项目目录，可用 `includeFiles: false` 只检查可用性；详情请求另带相对于该目录的 `path`。
-文本差异限制为每侧 1 MiB，列表最多返回 10,000 个文件；超出范围时响应包含提示。
 
 ## tasks
 

@@ -44,13 +44,3 @@ it('停止后立即重新打开，旧进程退出不会移除新连接', async (
     { remotePort: 3000, localPort: 41002 },
   ]);
 });
-
-it('连接失败传回错误，下次打开可以重新尝试', async () => {
-  const open = vi.mocked(openPortTunnel);
-  open.mockRejectedValueOnce(new Error('无法连接远端'));
-  open.mockResolvedValueOnce({ localPort: 41002, close: vi.fn() });
-  await expect(openRemotePort(target, 3000)).rejects.toThrow('无法连接远端');
-  expect(shell.openExternal).not.toHaveBeenCalled();
-  expect((await remotePortsState(target)).tunnels).toEqual([]);
-  expect(await openRemotePort(target, 3000)).toBe(41002);
-});

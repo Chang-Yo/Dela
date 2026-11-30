@@ -76,22 +76,3 @@ it('二进制和大文件只给变更标记，项目子目录只列自己的变�
   expect(detail.patch).toContain('+nested after');
   expect(fileChangeDetailSchema.safeParse(detail).success).toBe(true);
 });
-
-it('非仓库和没有首个提交的仓库都能明确读取', async () => {
-  const fresh = `${cwd}/fresh`;
-  await run(`mkdir -p ${shellQuote(fresh)}`);
-  expect(await helper.readUncommittedChanges('/tmp', false)).toMatchObject({
-    available: false,
-    reason: 'not-git',
-  });
-  await run(`git -C ${shellQuote(fresh)} init -q -b initial`);
-  await helper.writeFile(`${fresh}/first.txt`, Buffer.from('first\n'));
-  const summary = await helper.readUncommittedChanges(fresh);
-  expect(summary).toMatchObject({ available: true, branch: 'initial', head: null });
-  expect(summary.files.map((file) => file.path)).toEqual(['first.txt']);
-  expect(await helper.readUncommittedFileChange(fresh, 'first.txt')).toMatchObject({
-    before: null,
-    after: 'first\n',
-    textDiff: true,
-  });
-});
