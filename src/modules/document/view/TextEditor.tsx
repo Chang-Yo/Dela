@@ -5,7 +5,16 @@ import { LanguageDescription, syntaxHighlighting } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/state';
 import type { Extension } from '@codemirror/state';
-import { EditorView, keymap, lineNumbers, placeholder } from '@codemirror/view';
+import {
+  Decoration,
+  EditorView,
+  ViewPlugin,
+  WidgetType,
+  keymap,
+  lineNumbers,
+  placeholder,
+} from '@codemirror/view';
+import type { ViewUpdate } from '@codemirror/view';
 import { search, searchKeymap } from '@codemirror/search';
 import { codeHighlightStyle, markdownHighlightStyle } from './syntax-highlight';
 import { useEditorSettings } from './editor-settings';
@@ -382,18 +391,55 @@ export function TextEditor({
   );
 }
 
+class ImageUploadWidget extends WidgetType {
+  toDOM() {
+    const element = document.createElement('span');
+    element.className = 'text-ink-3';
+    element.textContent = '正在插入图片…';
+    element.setAttribute('role', 'status');
+    return element;
+  }
+}
+
 export function markdownImageInsert(
   save: (file: File) => Promise<string>,
   onError: (error: unknown) => void,
 ): Extension {
+  const uploads = ViewPlugin.define(
+    () => ({
+      active: true,
+      positions: new Map<symbol, number>(),
+      decorations: Decoration.none,
+      destroy() {
+        this.active = false;
+      },
+      update(update: ViewUpdate) {
+        for (const [id, pos] of this.positions)
+          this.positions.set(id, update.changes.mapPos(pos, 1));
+        this.decorations = Decoration.set(
+          [...this.positions.values()].map((pos) =>
+            Decoration.widget({ widget: new ImageUploadWidget(), side: 1 }).range(pos),
+          ),
+          true,
+        );
+      },
+    }),
+    { decorations: (plugin) => plugin.decorations },
+  );
   const insert = (view: EditorView, files: File[], at: number) => {
+    if (view.state.readOnly) return false;
     const images = files.filter((file) => file.type.startsWith('image/'));
     if (!images.length) return false;
+    const id = Symbol();
+    const pending = view.plugin(uploads)!;
+    pending.positions.set(id, at);
+    view.dispatch({});
     void (async () => {
-      let pos = at;
       for (const file of images) {
         try {
           const ref = await save(file);
+          if (!pending.active) return;
+          const pos = pending.positions.get(id)!;
           // 空格与括号会截断 `(...)` 链接目标：编码写入，读取方经 decodeAssetPath 还原。
           const target = encodeURI(ref).replace(/\(/g, '%28').replace(/\)/g, '%29');
           const text = `![${file.name.replace(/[[\]\n]/g, ' ')}](${target})`;
@@ -401,29 +447,39 @@ export function markdownImageInsert(
             changes: { from: pos, insert: text },
             selection: { anchor: pos + text.length },
           });
-          pos += text.length;
         } catch (error) {
           onError(error);
         }
       }
+      if (pending.active) {
+        pending.positions.delete(id);
+        view.dispatch({});
+      }
     })();
     return true;
   };
-  return EditorView.domEventHandlers({
-    paste: (event, view) => {
-      if (!insert(view, [...(event.clipboardData?.files ?? [])], view.state.selection.main.head))
-        return false;
-      event.preventDefault();
-      return true;
-    },
-    drop: (event, view) => {
-      const at = view.posAtCoords({ x: event.clientX, y: event.clientY });
-      if (
-        !insert(view, [...(event.dataTransfer?.files ?? [])], at ?? view.state.selection.main.head)
-      )
-        return false;
-      event.preventDefault();
-      return true;
-    },
-  });
+  return [
+    uploads,
+    EditorView.domEventHandlers({
+      paste: (event, view) => {
+        if (!insert(view, [...(event.clipboardData?.files ?? [])], view.state.selection.main.head))
+          return false;
+        event.preventDefault();
+        return true;
+      },
+      drop: (event, view) => {
+        const at = view.posAtCoords({ x: event.clientX, y: event.clientY });
+        if (
+          !insert(
+            view,
+            [...(event.dataTransfer?.files ?? [])],
+            at ?? view.state.selection.main.head,
+          )
+        )
+          return false;
+        event.preventDefault();
+        return true;
+      },
+    }),
+  ];
 }

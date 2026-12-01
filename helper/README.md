@@ -33,6 +33,8 @@ pnpm build:helper          # linux/amd64，产物在 vendor/dela-helper/
 pnpm build:helper --all    # 同时出 linux/arm64
 ```
 
+产物不进入 Git。本地打包自动构建两种架构；CI 从当次源码编译后，通过工作流产物交给桌面打包任务。
+
 产物是静态二进制（`CGO_ENABLED=0`），glibc 与 musl 都能跑；升级 helper 时同时改 `helper/main.go`
 的 `helperVersion` 与 `src/core/remote/helper.ts` 的 `HELPER_VERSION` 并重新构建——两者不一致会在
 握手时判为版本不匹配，这台服务器的远程项目不可用。远端按「版本-sha8」分目录放，
@@ -51,6 +53,8 @@ pnpm build:helper --all    # 同时出 linux/arm64
 | POST   | `/v1/fs/stat`                       | 批量状态（`exists`、`directory`、`readable`、size、modifiedAt） |
 | GET    | `/v1/fs/read?path=&offset=&length=` | 片段读取（二进制安全）                                          |
 | PUT    | `/v1/fs/write?path=&parents=1`      | 原子写（同目录临时文件 + rename）；`parents=1` 先建缺失的父目录 |
+| PUT    | `/v1/fs/write?path=&exclusive=1`    | 只创建新文件，已有同名文件时拒绝覆盖                            |
+| PUT    | `/v1/fs/save-text?path=&revision=`  | 检查 SHA-256 后原地保存 UTF-8 文本，返回新 revision；上限 1 MB  |
 | POST   | `/v1/fs/glob`                       | 按 glob 找文件（相对路径）                                      |
 | POST   | `/v1/fs/search`                     | 按正则或字面量搜内容，返回结构化的匹配与上下文行                |
 | POST   | `/v1/git/changes`                   | Git 分支与相对 HEAD 的工作区变化，包括未跟踪文件                |

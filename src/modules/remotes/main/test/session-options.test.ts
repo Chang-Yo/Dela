@@ -85,7 +85,6 @@ describe('远程会话环境', () => {
         'grep',
         'ls',
         'read',
-        'read_document',
         'session_read',
         'session_search',
         'web_fetch',

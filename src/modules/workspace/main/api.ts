@@ -32,7 +32,7 @@ import {
   type WorkspaceState,
 } from '../contract';
 import { parseRemoteNodeId } from '../../remotes/contract';
-import { imageMimeOf } from '../../../core/protocol/files';
+import { imageMimeOf, pastedImageExtension } from '../../../core/protocol/files';
 import { localFileFormat, readLocalText, textRevision, writeLocalText } from './files';
 import type { DocumentContent } from '../../../core/protocol/workbench';
 
@@ -41,7 +41,6 @@ const nameSchema = z.string().trim().min(1).max(200);
 const entryColumns =
   'id, parent_id AS parentId, name, kind, source_id AS sourceId, remote_id AS remoteId, updated_at AS updatedAt';
 
-const NOTE_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
 const IMAGE_READ_MAX_BYTES = 50 * 1024 * 1024;
 
 function entryLocalPath(item: WorkspaceEntry): string {
@@ -175,13 +174,16 @@ export function saveNoteImage(id: string, name: string, bytes: Uint8Array): stri
   if (item.kind !== 'file' || localFileFormat(entryLocalPath(item)) !== 'markdown')
     throw new Error('只有 Markdown 文件可以插入图片');
   const noteDir = dirname(entryLocalPath(item));
-  if (bytes.byteLength > NOTE_IMAGE_MAX_BYTES) throw new Error('图片超过 20MB，无法保存');
-  if (!imageMimeOf(name)) throw new Error('不支持的图片格式');
-  const assets = join(noteDir, 'assets');
-  mkdirSync(assets, { recursive: true });
-  const path = availablePath(assets, name, false);
-  writeFileSync(path, bytes);
-  return relative(noteDir, path).split(sep).join('/');
+  const extension = pastedImageExtension(name, bytes);
+  for (let index = 0; ; index += 1) {
+    const filename = `image${index ? `-${index}` : ''}${extension}`;
+    try {
+      writeFileSync(join(noteDir, filename), bytes, { flag: 'wx' });
+      return filename;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+  }
 }
 
 function carryNoteAssets(fromFile: string, toFile: string, text: string): void {

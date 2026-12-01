@@ -223,7 +223,7 @@ export function TextDocument({
               <InlineButton className="ml-3" onClick={() => void save(entryId)}>
                 重试保存
               </InlineButton>
-              {saveAsNewFile && (
+              {saveAsNewFile && !parseRemoteNodeId(entryId) && (
                 <InlineButton className="ml-3" onClick={() => saveAsNewFile?.(entryId, draft.text)}>
                   另存为新文件
                 </InlineButton>

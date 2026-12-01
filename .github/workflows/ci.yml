@@ -25,7 +25,7 @@ jobs:
     outputs:
       workflows: ${{ steps.filter.outputs.workflows }}
       app: ${{ steps.filter.outputs.app == 'true' || steps.filter.outputs.common == 'true' || steps.filter.outputs.windows == 'true' || steps.filter.outputs.helper == 'true' }}
-      helper: ${{ steps.filter.outputs.helper == 'true' || steps.filter.outputs.common == 'true' }}
+      helper: ${{ steps.filter.outputs.helper == 'true' || steps.filter.outputs.common == 'true' || steps.filter.outputs.runtime == 'true' || steps.filter.outputs.windows == 'true' || steps.filter.outputs.macos == 'true' || steps.filter.outputs.archives == 'true' }}
       windows: ${{ steps.filter.outputs.common == 'true' || steps.filter.outputs.runtime == 'true' || steps.filter.outputs.helper == 'true' || steps.filter.outputs.windows == 'true' }}
       macos: ${{ steps.filter.outputs.archives == 'true' || steps.filter.outputs.common == 'true' || steps.filter.outputs.runtime == 'true' || steps.filter.outputs.helper == 'true' || steps.filter.outputs.macos == 'true' }}
       archives: ${{ steps.filter.outputs.common == 'true' || steps.filter.outputs.archives == 'true' }}
@@ -70,10 +70,8 @@ jobs:
               - '.github/workflows/helper.yml'
               - 'helper/**'
               - 'scripts/build-helper.ts'
-              - 'vendor/dela-helper/**'
             runtime:
               - 'helper/**'
-              - 'vendor/dela-helper/**'
               - 'scripts/**'
               - 'src/app/main/**'
               - 'src/core/remote/**'
@@ -109,30 +107,23 @@ jobs:
     with:
       ref: ${{ github.sha }}
 
-  # helper 被选中时 windows 与 macos 任务必须等它成功并取当次产物，
-  # 不能因为 helper 合理跳过就跳过平台任务。
+  # 桌面打包必须使用当次源码构建的 helper，仓库不保存二进制。
   windows:
     needs: [changes, test, helper]
     if: >-
       ${{ !cancelled() && needs.changes.result == 'success' && needs.test.result == 'success' &&
-          needs.changes.outputs.windows == 'true' &&
-          (needs.helper.result == 'success' ||
-           (needs.changes.outputs.helper == 'false' && needs.helper.result == 'skipped')) }}
+          needs.changes.outputs.windows == 'true' && needs.helper.result == 'success' }}
     uses: ./.github/workflows/desktop-windows.yml
     with:
-      helper: ${{ needs.changes.outputs.helper == 'true' }}
       archives: ${{ needs.changes.outputs.archives == 'true' }}
 
   macos:
     needs: [changes, helper]
     if: >-
       ${{ !cancelled() && needs.changes.result == 'success' &&
-          needs.changes.outputs.macos == 'true' &&
-          (needs.helper.result == 'success' ||
-           (needs.changes.outputs.helper == 'false' && needs.helper.result == 'skipped')) }}
+          needs.changes.outputs.macos == 'true' && needs.helper.result == 'success' }}
     uses: ./.github/workflows/desktop-macos.yml
     with:
-      helper: ${{ needs.changes.outputs.helper == 'true' }}
       archives: ${{ needs.changes.outputs.archives == 'true' }}
 
   # 始终汇总：被选中的必须成功，未选中的必须 skipped。

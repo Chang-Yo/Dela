@@ -20,7 +20,12 @@ import {
 } from './main/api';
 
 export { remoteById, remoteJoin, targetOf, withinRemoteRoot } from './main/api';
-export { readRemoteDocument, remoteDocumentMime } from './main/documents';
+export {
+  readRemoteDocument,
+  remoteDocumentMime,
+  saveRemoteDocument,
+  saveRemoteImage,
+} from './main/documents';
 export {
   closeAllPortTunnels,
   closeRemotePort,

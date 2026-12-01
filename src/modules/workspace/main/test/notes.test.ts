@@ -400,22 +400,19 @@ describe('归档文件夹', () => {
 });
 
 describe('saveNoteImage / resolveWorkspaceAsset', () => {
-  it('图片写入笔记目录 assets/，返回正斜杠相对路径，重名自动加序号', () => {
+  it('图片原样写入笔记同级目录，使用 image 名称并跳过已有序号', () => {
     const note = createWorkspaceEntry({
       parentId: null,
       name: '带图笔记.md',
       kind: 'file',
       text: '',
     });
-    expect(saveNoteImage(note.id, '截图.png', PNG)).toBe('assets/截图.png');
-    expect(saveNoteImage(note.id, '截图.png', PNG)).toBe('assets/截图 (2).png');
-    const resolved = resolveWorkspaceAsset(note.id, 'assets/截图.png');
+    expect(saveNoteImage(note.id, '截图.png', PNG)).toBe('image.png');
+    expect(saveNoteImage(note.id, '截图.png', PNG)).toBe('image-1.png');
+    const resolved = resolveWorkspaceAsset(note.id, 'image.png');
     expect(resolved.mime).toBe('image/png');
     expect(existsSync(resolved.path)).toBe(true);
-    expect(saveNoteImage(note.id, 'my pic (1).png', PNG)).toBe('assets/my pic (1).png');
-    const spaced = resolveWorkspaceAsset(note.id, 'assets/my pic (1).png');
-    expect(spaced.mime).toBe('image/png');
-    expect(existsSync(spaced.path)).toBe(true);
+    expect(readFileSync(resolved.path)).toEqual(Buffer.from(PNG));
   });
 
   it('拒绝越界路径、非图片扩展名与非 Markdown 文件', () => {
@@ -446,7 +443,8 @@ describe('笔记移动携带图片', () => {
       kind: 'file',
       text: '![图](assets/fig.png)\n',
     });
-    saveNoteImage(note.id, 'fig.png', PNG);
+    mkdirSync(join(localPathOf(folderA.id), 'assets'));
+    writeFileSync(join(localPathOf(folderA.id), 'assets', 'fig.png'), PNG);
 
     const move = updateWorkspaceEntry(note.id, { parentId: folderB.id });
     const moved = move.toPath!;
@@ -466,7 +464,8 @@ describe('笔记移动携带图片', () => {
       kind: 'file',
       text: '![x](assets/%E6%88%AA%E5%9B%BE%20%281%29.png)\n',
     });
-    saveNoteImage(note.id, '截图 (1).png', PNG);
+    mkdirSync(join(localPathOf(folderA.id), 'assets'));
+    writeFileSync(join(localPathOf(folderA.id), 'assets', '截图 (1).png'), PNG);
     const moved = updateWorkspaceEntry(note.id, { parentId: folderB.id }).toPath!;
     expect(existsSync(join(dirname(moved), 'assets', '截图 (1).png'))).toBe(true);
   });

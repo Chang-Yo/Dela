@@ -4,6 +4,7 @@ node_modules/
 out/
 dist/
 .build/
+vendor/dela-helper/
 coverage/
 # 保留对迁移前本地原生构建产物的忽略。
 native/*/build/
