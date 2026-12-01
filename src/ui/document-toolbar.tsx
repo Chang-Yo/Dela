@@ -64,7 +64,8 @@ function DocumentToolbar({
           {onModeChange && (
             <Button
               size="icon-sm"
-              variant={source ? 'secondary' : 'ghost'}
+              variant="ghost"
+              className="aria-pressed:bg-transparent"
               title={toggleLabel}
               aria-label={toggleLabel}
               aria-pressed={source}
