@@ -45,11 +45,6 @@ function chatSessionDirectory(id: string, directory: string) {
   return dir;
 }
 
-function automationSessionPattern(): string {
-  const prefix = join(hostPorts().paths.storage(), 'automation-sessions') + sep;
-  return prefix.replace(/[\\%_]/g, '\\$&') + '%';
-}
-
 /** 会话工作目录：会话自己的 cwd 优先；为 NULL 时按项目条目解析（通用会话用工作区根）。缺失即报错。
  *  远程项目的路径在远端，本地没有对应目录，因此跳过本地存在性检查。 */
 export function sessionCwd(projectId: string | null, stored: string | null): string {
@@ -214,10 +209,9 @@ export function searchSessionTitles(
     .database()
     .prepare(
       `SELECT id, project_id AS projectId, title FROM sessions WHERE parent_id IS NULL
-       AND (cwd IS NULL OR cwd NOT LIKE ? ESCAPE '\\')
        ${query ? "AND title LIKE ? ESCAPE '\\'" : ''} ORDER BY updated_at DESC LIMIT ?`,
     )
-    .all(automationSessionPattern(), ...(query ? [pattern, limit] : [limit])) as {
+    .all(...(query ? [pattern, limit] : [limit])) as {
     id: string;
     projectId: string | null;
     title: string;
@@ -242,14 +236,9 @@ export function listSessions(projectId: string | null, query: string): ChatSessi
     .database()
     .prepare(
       `SELECT ${summaryColumns} FROM sessions WHERE project_id IS ? AND archived = 0 AND message_count > 0 AND parent_id IS NULL
-       AND (cwd IS NULL OR cwd NOT LIKE ? ESCAPE '\\')
        ${query ? "AND title LIKE ? ESCAPE '\\'" : ''} ORDER BY pinned DESC, updated_at DESC LIMIT 100`,
     )
-    .all(
-      ...(query
-        ? [projectId, automationSessionPattern(), pattern]
-        : [projectId, automationSessionPattern()]),
-    )
+    .all(...(query ? [projectId, pattern] : [projectId]))
     .map((row) => toSummary(row as SummaryRow));
 }
 
@@ -258,9 +247,9 @@ export function archivedSessions(): ChatSessionSummary[] {
     .database()
     .prepare(
       `SELECT ${summaryColumns} FROM sessions WHERE archived = 1 AND parent_id IS NULL
-       AND (cwd IS NULL OR cwd NOT LIKE ? ESCAPE '\\') ORDER BY updated_at DESC`,
+       ORDER BY updated_at DESC`,
     )
-    .all(automationSessionPattern())
+    .all()
     .map((row) => toSummary(row as SummaryRow));
 }
 

@@ -36,7 +36,7 @@ import { useAppearance } from './theme';
 import { WorkbenchShell, workbenchChatSource } from '../workbench/WorkbenchShell';
 import { errorMessage } from '../../../core/protocol/contract';
 
-/** 通用池会话不入项目树，但仍预热镜像：会话标签标题与通用聊天定位都读它。 */
+/** 通用池会话进导航「对话」节，镜像同时服务会话标签标题与通用聊天定位。 */
 function useSessionNavData(): { sessionsByProject: Record<string, NavSessionSummary[]> } {
   const lists = useSessions((state) => state.lists);
   // 选择器必须返回稳定引用（useSyncExternalStore 的 getSnapshot 缓存要求），过滤放渲染期。
@@ -64,6 +64,7 @@ function useSessionNavData(): { sessionsByProject: Record<string, NavSessionSumm
   const sessionsByProject: Record<string, NavSessionSummary[]> = {};
   for (const project of projects)
     sessionsByProject[project.id] = toSummaries(lists[project.id] ?? []);
+  sessionsByProject.general = toSummaries(lists.general ?? []);
   return { sessionsByProject };
 }
 

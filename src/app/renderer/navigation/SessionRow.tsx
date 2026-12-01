@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button } from '../../../ui/button';
 import { useDismissOnOutsidePointer } from '../../../ui/hooks/use-dismiss-on-outside-pointer';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '../../../ui/hover-card';
-import { Archive, Cloud, Folder, Pin, PinOff } from 'lucide-react';
+import { Archive, Clock, Cloud, Folder, Pin, PinOff } from 'lucide-react';
 import type { RunStatus } from '../../../core/protocol/agent';
 import { cn } from '../../../ui/lib/cn';
 import { useSessionRunStatus, updateSession } from '../../../modules/chat/view';
@@ -30,6 +30,7 @@ export function SessionRow({
   session,
   projectName,
   remoteId = null,
+  scheduled = false,
   active = false,
   onOpen,
   onDelete,
@@ -37,6 +38,7 @@ export function SessionRow({
   session: NavSessionSummary;
   projectName?: string;
   remoteId?: string | null;
+  scheduled?: boolean;
   badge?: SessionRunBadge;
   active?: boolean;
   onOpen: (id: string) => void;
@@ -78,6 +80,9 @@ export function SessionRow({
             onClick={() => onOpen(session.id)}
             type="button"
           >
+            {scheduled && (
+              <Clock className="size-3 shrink-0 text-ink-3" aria-label="定时任务会话" />
+            )}
             {visual && (
               <span
                 role="img"
