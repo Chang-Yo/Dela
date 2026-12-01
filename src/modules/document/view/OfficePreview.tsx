@@ -5,14 +5,10 @@ import { renderXlsx, type XlsxInstance } from 'office-lite/xlsx';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DocumentToolbar, type DocumentToolbarSlots } from '../../../ui/document-toolbar';
 import { Button } from '../../../ui/button';
-import {
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-} from '../../../ui/dropdown-menu';
 import { ErrorText } from '../../../ui/error-text';
 import { InlineButton } from '../../../ui/inline-button';
 import { cn } from '../../../ui/lib/cn';
+import { SegmentedControl } from '../../../ui/segmented-control';
 import { errorMessage } from '../../../core/protocol/contract';
 import { pinchZoomRef } from './use-pinch-zoom';
 
@@ -132,28 +128,13 @@ export function OfficePreview({
     setActiveSheet(index);
   };
   const noun = kindNoun[kind];
-  const items =
-    sheets.length > 0 ? (
-      <>
-        <DropdownMenuLabel>工作表</DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={String(activeSheet)}
-          onValueChange={(value) => selectSheet(Number(value))}
-        >
-          {sheets.map((name, index) => (
-            <DropdownMenuRadioItem key={index} value={String(index)}>
-              {name}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </>
-    ) : undefined;
+  const sheetOptions = sheets.map((_, index) => String(index));
+  const sheetLabels = Object.fromEntries(sheets.map((name, index) => [String(index), name]));
   const actions = (
     <>
       <Button
         size="icon-sm"
         variant="ghost"
-        className="rounded-full"
         aria-label={`缩小${noun}`}
         title={`缩小${noun}`}
         onClick={() => step(-1)}
@@ -166,7 +147,6 @@ export function OfficePreview({
       <Button
         size="icon-sm"
         variant="ghost"
-        className="rounded-full"
         aria-label={`放大${noun}`}
         title={`放大${noun}`}
         onClick={() => step(1)}
@@ -176,7 +156,6 @@ export function OfficePreview({
       <Button
         size="icon-sm"
         variant="ghost"
-        className="rounded-full"
         aria-label="适合宽度"
         title="适合宽度"
         onClick={() => setZoom('fit')}
@@ -188,15 +167,13 @@ export function OfficePreview({
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       {toolbar ? (
-        toolbar({ items, actions })
+        toolbar({ actions })
       ) : (
         <DocumentToolbar
           path={[noun]}
           actions={actions}
           onReload={() => setAttempt((value) => value + 1)}
-        >
-          {items}
-        </DocumentToolbar>
+        />
       )}
       <div className="relative min-h-0 flex-1">
         <div
@@ -230,6 +207,19 @@ export function OfficePreview({
           </p>
         )}
       </div>
+      {sheets.length > 0 && (
+        <div className="flex h-9 shrink-0 items-center border-t border-line bg-surface px-2">
+          <div className="max-w-full overflow-x-auto">
+            <SegmentedControl
+              aria-label="工作表"
+              labels={sheetLabels}
+              onValueChange={(value) => selectSheet(Number(value))}
+              options={sheetOptions}
+              value={String(activeSheet)}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

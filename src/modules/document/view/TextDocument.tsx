@@ -172,7 +172,6 @@ export function TextDocument({
             <Button
               size="icon-sm"
               variant="ghost"
-              className="rounded-full"
               title="复制全文"
               aria-label="复制全文"
               onClick={() =>
@@ -191,7 +190,6 @@ export function TextDocument({
               <Button
                 size="icon-sm"
                 variant={wordWrap ? 'secondary' : 'ghost'}
-                className="rounded-full"
                 title="自动换行"
                 aria-label="自动换行"
                 aria-pressed={wordWrap}

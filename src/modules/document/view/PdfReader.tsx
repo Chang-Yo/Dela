@@ -183,7 +183,6 @@ export function PdfReader({
       <Button
         size="icon-sm"
         variant="ghost"
-        className="rounded-full"
         aria-label="缩小 PDF"
         title="缩小 PDF"
         disabled={!pageCount}
@@ -197,7 +196,6 @@ export function PdfReader({
       <Button
         size="icon-sm"
         variant="ghost"
-        className="rounded-full"
         aria-label="放大 PDF"
         title="放大 PDF"
         disabled={!pageCount}
@@ -208,7 +206,6 @@ export function PdfReader({
       <Button
         size="icon-sm"
         variant="ghost"
-        className="rounded-full"
         aria-label="适合宽度"
         title="适合宽度"
         disabled={!pageCount}

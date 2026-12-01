@@ -151,7 +151,6 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
       <Button
         size="icon-sm"
         variant="ghost"
-        className="rounded-full"
         title="复制全文"
         aria-label="复制全文"
         onClick={() =>
