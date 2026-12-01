@@ -6,6 +6,7 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  nativeTheme,
   safeStorage,
   shell,
   Tray,
@@ -231,7 +232,9 @@ async function createWindow(): Promise<void> {
     // 容得下 @ 候选菜单向上展开（256px）+ composer + 头部。
     minHeight: 600,
     show: !smokeTest && !startHidden,
-    backgroundColor: '#f7f7f8',
+    // 窗口原生底色跟随已存主题，加载期不再闪白；createWindow 在 applyTheme 之后调用，
+    // shouldUseDarkColors 已是 themeSource 解析后的值。色值对应 tokens.css 的 --surface。
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#232427' : '#ffffff',
     icon: nativeImage.createFromPath(
       join(app.getAppPath(), 'assets', `Dela_${savedIcon()}_bg.png`),
     ),
