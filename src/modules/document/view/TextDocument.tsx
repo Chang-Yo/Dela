@@ -30,6 +30,7 @@ import { Spinner } from '../../../ui/spinner';
 import { ConfirmDialog } from '../../../ui/dialog';
 import { errorMessage } from '../../../core/protocol/contract';
 import { InlineButton } from '../../../ui/inline-button';
+import type { DocumentContent } from '../../../core/protocol/workbench';
 
 const imageInsert = (entryId: string) =>
   markdownImageInsert(
@@ -51,7 +52,15 @@ function entryPath(entries: WorkspaceEntry[], id: string): string[] {
   return entry.parentId ? [...entryPath(entries, entry.parentId), entry.name] : [entry.name];
 }
 
-export function TextDocument({ entryId, groupId }: { entryId: string; groupId: string }) {
+export function TextDocument({
+  entryId,
+  groupId,
+  initialContent,
+}: {
+  entryId: string;
+  groupId: string;
+  initialContent?: DocumentContent;
+}) {
   const scrollKey = `document:${entryId}:${groupId}`;
   const { onEdit, saveAsNewFile } = useContentLoader();
   const { load, edit, save } = useDocumentDrafts.getState();
@@ -67,7 +76,7 @@ export function TextDocument({ entryId, groupId }: { entryId: string; groupId: s
   };
 
   useEffect(() => {
-    void load(entryId).catch((cause) => setError(errorMessage(cause)));
+    void load(entryId, false, initialContent).catch((cause) => setError(errorMessage(cause)));
     // 窗口重新聚焦时更新外部修改，但不覆盖尚未保存的草稿。
     const refresh = () => {
       const current = useDocumentDrafts.getState().drafts[entryId];
@@ -79,7 +88,7 @@ export function TextDocument({ entryId, groupId }: { entryId: string; groupId: s
     return () => {
       window.removeEventListener('focus', refresh);
     };
-  }, [entryId, load]);
+  }, [entryId, load, initialContent]);
 
   if (!draft)
     return (

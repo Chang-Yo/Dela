@@ -8,8 +8,8 @@ import { HtmlFrame } from '../../../ui/html-frame';
 import { showToast } from '../../../ui/toast';
 import { TextEditor } from './TextEditor';
 import { TextDocument } from './TextDocument';
-import { opensInEditor } from '../../../core/protocol/files';
-import { useWorkspaceStore, workspaceClient } from '../../workspace/view';
+import { useDocumentDrafts } from './drafts';
+import { workspaceClient } from '../../workspace/view';
 import { useContentLoader, type LoadedDocument } from './loader';
 import { documentScrollOf, rememberDocumentScroll } from './view-memory';
 import { parseDocumentTabId } from './tab-id';
@@ -57,28 +57,25 @@ function previewBranchOf(doc: LoadedDocument): DocumentPreviewBranch {
 }
 
 export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
-  const target = parseDocumentTabId(tabId);
-  const entry = useWorkspaceStore((state) =>
-    target && 'entryId' in target
-      ? state.workspace.entries.find((item) => item.id === target.entryId)
-      : undefined,
-  );
-  if (target && 'entryId' in target && !entry?.sourceId) {
-    const path = parseRemoteNodeId(target.entryId)?.path ?? entry?.name ?? target.entryId;
-    if (opensInEditor(path)) return <TextDocument entryId={target.entryId} groupId={groupId} />;
-  }
-  return <DocumentPreview tabId={tabId} groupId={groupId} />;
-}
-
-function DocumentPreview({ tabId, groupId }: { tabId: TabId; groupId: string }) {
   const loader = useContentLoader();
-  const query = useQuery({
+  const target = parseDocumentTabId(tabId);
+  const entryId = target && 'entryId' in target ? target.entryId : null;
+  const query = useQuery<LoadedDocument>({
     queryKey: ['preview', tabId],
     queryFn: () => loader.loadDocument(tabId),
-    enabled: parseDocumentTabId(tabId) !== null,
+    enabled: target !== null,
+    initialData: () => {
+      const draft = entryId ? useDocumentDrafts.getState().drafts[entryId] : undefined;
+      return draft ? { content: draft.content } : undefined;
+    },
     gcTime: 0,
   });
   const doc = query.data;
+  const textFile =
+    entryId !== null &&
+    !doc?.source &&
+    doc?.content.revision !== undefined &&
+    (doc?.content.format === 'text' || doc?.content.format === 'markdown');
   const error = query.isError && !doc && !query.isFetching ? errorMessage(query.error) : null;
   const scrollKey = `${tabId}:${groupId}`;
   const initialScroll = () => documentScrollOf(scrollKey);
@@ -94,7 +91,7 @@ function DocumentPreview({ tabId, groupId }: { tabId: TabId; groupId: string }) 
         });
     });
 
-  const watchesDisk = doc?.watchesDisk === true;
+  const watchesDisk = doc?.watchesDisk === true && !textFile;
   const reloadOnFocus = useEffectEvent(load);
   useEffect(() => {
     if (!watchesDisk) return;
@@ -105,7 +102,7 @@ function DocumentPreview({ tabId, groupId }: { tabId: TabId; groupId: string }) 
 
   const content = doc?.content;
 
-  if (!parseDocumentTabId(tabId))
+  if (!target)
     return (
       <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-6 text-sm text-ink-3">
         无效的预览标签：{tabId}
@@ -130,12 +127,13 @@ function DocumentPreview({ tabId, groupId }: { tabId: TabId; groupId: string }) 
       </div>
     );
 
+  if (textFile)
+    return <TextDocument entryId={entryId!} groupId={groupId} initialContent={content} />;
+
   const branch = previewBranchOf(doc);
   const SourceDocument = doc.source?.document;
   const bytes = content.bytes;
   const openLink = (url: string) => loader.openLink(url);
-  const target = parseDocumentTabId(tabId);
-  const entryId = target && 'entryId' in target ? target.entryId : null;
   const openInFolder =
     entryId && !parseRemoteNodeId(entryId)
       ? () => {

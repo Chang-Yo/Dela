@@ -67,7 +67,7 @@ it('外壳操作变化不重新读取，隐藏页面保留草稿，窗口聚焦�
   expect(editor?.value).toBe('正文');
 
   await render(() => {});
-  expect(load).toHaveBeenCalledExactlyOnceWith('note');
+  expect(load).toHaveBeenCalledExactlyOnceWith('note', false, undefined);
   expect(container.querySelector('textarea')).toBe(editor);
 
   await act(async () => window.dispatchEvent(new Event('focus')));

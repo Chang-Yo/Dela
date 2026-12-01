@@ -130,6 +130,20 @@ describe('draft save mutex', () => {
 });
 
 describe('draft load', () => {
+  it('uses already loaded content without another read and preserves edits on remount', async () => {
+    const { readMock } = installDela(
+      async () => content,
+      async () => 'r2',
+    );
+    const store = useDocumentDrafts.getState();
+    await store.load('loaded', false, content);
+    expect(useDocumentDrafts.getState().drafts.loaded?.text).toBe('old');
+    store.edit('loaded', 'unsaved');
+    await store.load('loaded', false, { ...content, text: 'from disk' });
+    expect(useDocumentDrafts.getState().drafts.loaded?.text).toBe('unsaved');
+    expect(readMock).not.toHaveBeenCalled();
+  });
+
   it('shares one in-flight load and reuses the existing draft on later loads', async () => {
     let pending!: (value: typeof content) => void;
     const { readMock } = installDela(
