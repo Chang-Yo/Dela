@@ -118,7 +118,7 @@ pnpm dev
 
 ## 贡献者
 
-![Contributors](https://contrib.rocks/image?repo=Chang-Yo/Dela "Contributors")
+![Contributors](https://contrib.rocks/image?repo=Chang-Yo/Dela 'Contributors')
 
 ## 许可
 

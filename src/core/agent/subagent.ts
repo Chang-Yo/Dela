@@ -2,26 +2,22 @@
  * 子 Agent（task 工具）：在父会话的目录下另开一个历史为空的会话，工具与父会话相同（不含 task），
  * 只把最终回复交回父会话。同时运行的子 Agent 数全应用合计，超出直接报错，不排队。
  */
-import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { z } from "zod";
-import type { TaskStatus, SubagentDetails } from "../protocol/agent";
-import { hostPorts } from "../ports";
-import { sessionRunning } from "./session/live";
-import { insertSubagentSession, row } from "./session/store";
-import { taskRunning, trackTask, type TaskParent } from "./tasks";
+import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
+import { z } from 'zod';
+import type { TaskStatus, SubagentDetails } from '../protocol/agent';
+import { hostPorts } from '../ports';
+import { sessionRunning } from './session/live';
+import { insertSubagentSession, row } from './session/store';
+import { taskRunning, trackTask, type TaskParent } from './tasks';
 
-const LIMIT_KEY = "subagent-limit";
+const LIMIT_KEY = 'subagent-limit';
 const SUBAGENT_LIMIT = { min: 1, max: 16, default: 4 };
-const limitSchema = z
-  .number()
-  .int()
-  .min(SUBAGENT_LIMIT.min)
-  .max(SUBAGENT_LIMIT.max);
+const limitSchema = z.number().int().min(SUBAGENT_LIMIT.min).max(SUBAGENT_LIMIT.max);
 
 export function readSubagentLimit(): number {
   const found = hostPorts()
     .database()
-    .prepare("SELECT value FROM workspace_settings WHERE key=?")
+    .prepare('SELECT value FROM workspace_settings WHERE key=?')
     .get(LIMIT_KEY) as { value: string } | undefined;
   const parsed = limitSchema.safeParse(found ? Number(found.value) : undefined);
   return parsed.success ? parsed.data : SUBAGENT_LIMIT.default;
@@ -31,13 +27,13 @@ export function setSubagentLimit(value: unknown): number {
   const limit = limitSchema.parse(value);
   hostPorts()
     .database()
-    .prepare("INSERT OR REPLACE INTO workspace_settings VALUES (?, ?)")
+    .prepare('INSERT OR REPLACE INTO workspace_settings VALUES (?, ?)')
     .run(LIMIT_KEY, String(limit));
   return limit;
 }
 
 export interface SubagentResult {
-  status: Exclude<TaskStatus, "running">;
+  status: Exclude<TaskStatus, 'running'>;
   reply: string | null;
   error?: string;
 }
@@ -62,28 +58,28 @@ export function taskTool(
   runSubagent: RunSubagent,
 ): ToolDefinition {
   return {
-    name: "task",
-    label: "task",
+    name: 'task',
+    label: 'task',
     description: DESCRIPTION,
     parameters: {
-      type: "object",
+      type: 'object',
       properties: {
         description: {
-          type: "string",
-          description: "几个字的任务名，显示给用户",
+          type: 'string',
+          description: '几个字的任务名，显示给用户',
         },
-        prompt: { type: "string", description: "交给子 Agent 的完整任务说明" },
+        prompt: { type: 'string', description: '交给子 Agent 的完整任务说明' },
         taskId: {
-          type: "string",
-          description: "续接之前派出的子 Agent；省略时新派一个",
+          type: 'string',
+          description: '续接之前派出的子 Agent；省略时新派一个',
         },
         background: {
-          type: "boolean",
-          description: "true 时在后台运行，不等它结束",
+          type: 'boolean',
+          description: 'true 时在后台运行，不等它结束',
         },
       },
-      required: ["description", "prompt"],
-    } as unknown as ToolDefinition["parameters"],
+      required: ['description', 'prompt'],
+    } as unknown as ToolDefinition['parameters'],
     async execute(
       _id,
       params: {
@@ -107,14 +103,11 @@ export function taskTool(
         } catch {
           // 不存在的 taskId 与别人的子 Agent 一样报错。
         }
-        if (owner !== parent.id)
-          throw new Error(`没有这个子 Agent：${params.taskId}`);
+        if (owner !== parent.id) throw new Error(`没有这个子 Agent：${params.taskId}`);
         if (taskRunning(params.taskId) || sessionRunning(params.taskId))
-          throw new Error("这个子 Agent 还在运行，等它结束再续接");
+          throw new Error('这个子 Agent 还在运行，等它结束再续接');
       }
-      const taskId =
-        params.taskId ??
-        insertSubagentSession(parent.id, params.description, cwd);
+      const taskId = params.taskId ?? insertSubagentSession(parent.id, params.description, cwd);
       running += 1;
       if (params.background) {
         const abort = new AbortController();
@@ -122,24 +115,22 @@ export function taskTool(
           {
             id: taskId,
             parent,
-            kind: "subagent",
+            kind: 'subagent',
             label: params.description,
             stop: () => abort.abort(),
           },
-          runSubagent(taskId, params.prompt, abort.signal).finally(
-            () => (running -= 1),
-          ),
+          runSubagent(taskId, params.prompt, abort.signal).finally(() => (running -= 1)),
         );
         return {
           content: [
             {
-              type: "text",
+              type: 'text',
               text: `taskId: ${taskId}\n\n已在后台运行。结束时会自动通知你，不需要轮询。`,
             },
           ],
           details: {
             taskId,
-            status: "running",
+            status: 'running',
             background: true,
           } satisfies SubagentDetails,
         };
@@ -148,7 +139,7 @@ export function taskTool(
         // 先交出 taskId：运行中的子 Agent 也能从父会话打开。
         onUpdate?.({
           content: [],
-          details: { taskId, status: "running" } satisfies SubagentDetails,
+          details: { taskId, status: 'running' } satisfies SubagentDetails,
         });
         const result = await runSubagent(taskId, params.prompt, signal);
         const final: SubagentDetails = {
@@ -157,15 +148,15 @@ export function taskTool(
           reply: result.reply,
         };
         const text =
-          result.status === "completed"
-            ? (result.reply ?? "（子 Agent 没有给出最终回复）")
-            : result.status === "stopped"
-              ? `子 Agent 已停止。${result.reply ? `停止前最后的回复：\n${result.reply}` : ""}`
-              : `子 Agent 执行失败：${result.error ?? "未知错误"}`;
+          result.status === 'completed'
+            ? (result.reply ?? '（子 Agent 没有给出最终回复）')
+            : result.status === 'stopped'
+              ? `子 Agent 已停止。${result.reply ? `停止前最后的回复：\n${result.reply}` : ''}`
+              : `子 Agent 执行失败：${result.error ?? '未知错误'}`;
         return {
-          content: [{ type: "text", text: `taskId: ${taskId}\n\n${text}` }],
+          content: [{ type: 'text', text: `taskId: ${taskId}\n\n${text}` }],
           details: final,
-          ...(result.status === "completed" ? {} : { isError: true }),
+          ...(result.status === 'completed' ? {} : { isError: true }),
         };
       } finally {
         running -= 1;

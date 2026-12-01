@@ -1,4 +1,4 @@
-import type Database from "better-sqlite3";
+import type Database from 'better-sqlite3';
 
 // 旧版过渡的终点：补建 v17 时启动才建的表，再把当时的各个表主人记到起点。
 const v17Tables = [
@@ -173,17 +173,17 @@ const v17Tables = [
 ];
 
 const v17Owners = [
-  "app",
-  "core",
-  "remotes",
-  "workspace",
-  "mail",
-  "notifications",
-  "todo",
-  "settings",
-  "canvas",
-  "shuiyuan",
-  "timetable",
+  'app',
+  'core',
+  'remotes',
+  'workspace',
+  'mail',
+  'notifications',
+  'todo',
+  'settings',
+  'canvas',
+  'shuiyuan',
+  'timetable',
 ];
 
 export function v17ToBaseline(db: Database.Database): void {
@@ -199,5 +199,5 @@ export function v17ToBaseline(db: Database.Database): void {
   );
   const now = new Date().toISOString();
   for (const owner of v17Owners) record.run(owner, now);
-  db.pragma("user_version = 18");
+  db.pragma('user_version = 18');
 }
