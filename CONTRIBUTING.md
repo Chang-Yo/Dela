@@ -2,7 +2,7 @@
 
 欢迎参与 Dela 的开发与维护。Dela 是面向 SJTU 用户的本地优先 Agent 桌面应用：Electron 主进程与 React 渲染进程，Agent 内核为 Pi Coding Agent，领域能力通过 `dela` 命令与 Skills 外置。数据保存在本机 SQLite，账号凭据经 Electron `safeStorage` 加密，模型服务与 MCP 配置在 `~/.dela` 下的 JSON 中，无服务端与账号系统。
 
-贡献形式包括代码、文档、测试、设计、问题反馈，以及向需要的用户介绍 Dela。开始之前，请先阅读本指南的[架构](#架构)与 [AGENTS.md](AGENTS.md)。
+贡献形式包括代码、文档、测试、设计、问题反馈，以及向需要的用户介绍 Dela。开始之前，请先阅读本指南的[架构](#架构)与 [AGENTS.md](AGENTS.md)。如果改动只用于自己的版本、不打算合回上游，见[定制指南](CUSTOMIZING.md)。
 
 ## 如何参与
 
@@ -86,7 +86,7 @@ pnpm build
 pnpm test
 ```
 
-以上四项组合为 `pnpm check`。`pnpm build` 已包含四组 tsconfig 的类型检查（main / preload / renderer / scripts），也可单独执行 `pnpm typecheck`。
+以上四项组合为 `pnpm check`。`pnpm build` 已包含五组 tsconfig 的类型检查（core / main / preload / renderer / scripts）；类型检查也可单独执行 `pnpm typecheck`。
 
 根据改动范围补充相应的冒烟或真机测试：
 
@@ -250,7 +250,7 @@ chore(release): 1.0.0
 
 ## PR 要求
 
-**提交任何 PR 之前，建议先在 Issues 或 Discussions 中说明意图。** 新功能、行为变化与架构调整必须先确认方向；即使是小修复，提前沟通也有助于避免重复工作或触及已知取舍。
+**提交 PR 之前，先在 Issues 或 Discussions 中说明意图。** 新功能、行为变化与架构调整必须先确认方向；小修复提前说明，可避免重复工作或触及已知取舍。
 
 ### 提交清单
 
@@ -272,7 +272,7 @@ chore(release): 1.0.0
 2. **实际验证。** 在可运行的真实平台上执行检查；不得声称未运行的测试已通过，也不得将推测描述为已验证。平台相关问题应如实标注验证范围。
 3. **先讨论，再提交 PR。** 未经方向确认的大规模 AI 生成改动，维护者可直接关闭。PR 应保持小而聚焦，便于逐行评审。
 4. **不得编造。** 不得虚构 API、测试结果、用户需求、issue 回复或性能数据；不确定时应明确说明并查证。
-5. **由人类回答关键问题。** [Before you start a PR](#before-you-start-a-pr) 中的四个问题必须由人类贡献者回答，AI agent 不得代为作答；缺少答案时应提问并等待。
+5. **由人类回答关键问题。** 评审中要求说明的问题必须由人类贡献者回答，AI agent 不得代为作答；缺少答案时应提问并等待。
 6. **遵守仓库规则。** AI agent 必须阅读并遵守 [AGENTS.md](AGENTS.md)，但不得编辑该文件；如被要求修改，应提醒对方自行编辑。
 7. **不修改无关内容。** 不得擅自修改、删除或提交工作区中他人的改动、未参与的文件或既有废弃代码。
 
@@ -280,7 +280,7 @@ chore(release): 1.0.0
 
 ## 发布
 
-面向维护者。tag 与 `package.json` 版本一致、`latest.yml` 与 `app-update.yml` 齐全、已公开的版本不覆盖重发，这些由 `release.yml` 检查；这里只记检查不到的事。
+面向维护者。`release.yml` 已检查 tag 与 `package.json` 版本一致、`latest.yml` 与 `app-update.yml` 齐全、已公开的版本不覆盖重发；这里只记它检查不到的事。
 
 - Rulesets 无法限制 PR 发起人或来源分支，合并前需确认指向 `main` 的 PR 由管理员发起且来自 `dev`。
 - 升版用 `pnpm version:patch`、`version:minor`、`version:major` 或 `version:bump`，它们只改 `package.json` 的版本，不建 commit 与 tag。
