@@ -100,7 +100,8 @@ export function agentEnvironment() {
             (name) => !BUILTIN_TOOL_NAMES.includes(name),
           ),
           customTools: [
-            ...webTools,
+            // read_document 依赖本机文件，接通远端资源读取前不在远端会话注册。
+            ...webTools.filter((tool) => tool.name !== 'read_document'),
             ...mcpTools(),
             ...sessionTools(projectId),
             ...(await remoteTools(cwd, remoteBackend(target))),
