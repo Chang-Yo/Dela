@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useEffectEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useEffectEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Copy } from 'lucide-react';
 
 import { Button } from '../../../ui/button';
 import { Card } from '../../../ui/card';
@@ -15,8 +16,7 @@ import { parseDocumentTabId } from './tab-id';
 import { Spinner } from '../../../ui/spinner';
 import { errorMessage } from '../../../core/protocol/contract';
 import type { TabId } from '../../../core/protocol/workbench';
-import { DocumentToolbar } from '../../../ui/document-toolbar';
-import { DropdownMenuItem } from '../../../ui/dropdown-menu';
+import { DocumentToolbar, type DocumentToolbarSlots } from '../../../ui/document-toolbar';
 import { parseRemoteNodeId } from '../../workspace/contract';
 import { MarkdownPreview } from './MarkdownPreview';
 
@@ -148,36 +148,47 @@ function DocumentPreview({ tabId, groupId }: { tabId: TabId; groupId: string }) 
           );
         }
       : undefined;
-  const toolbar = (items?: ReactNode, actions?: ReactNode) => (
+  const copyTool =
+    content.text !== undefined ? (
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        className="rounded-full"
+        title="复制全文"
+        aria-label="复制全文"
+        onClick={() =>
+          void navigator.clipboard.writeText(content.text!).catch((cause) =>
+            showToast({
+              variant: 'error',
+              title: '复制失败',
+              description: errorMessage(cause),
+            }),
+          )
+        }
+      >
+        <Copy />
+      </Button>
+    ) : null;
+  const toolbar = ({ items, actions, tools }: DocumentToolbarSlots = {}) => (
     <DocumentToolbar
       path={[content.title]}
-      align={branch === 'pdf' ? 'center' : 'end'}
       actions={actions}
+      tools={
+        <>
+          {tools}
+          {copyTool}
+        </>
+      }
       onOpenInFolder={openInFolder}
       onReload={load}
     >
       {items}
-      {content.text !== undefined && (
-        <DropdownMenuItem
-          onSelect={() =>
-            void navigator.clipboard.writeText(content.text!).catch((cause) =>
-              showToast({
-                variant: 'error',
-                title: '复制失败',
-                description: errorMessage(cause),
-              }),
-            )
-          }
-        >
-          复制全文
-        </DropdownMenuItem>
-      )}
     </DocumentToolbar>
   );
 
   return (
     <section
-      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+      className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       aria-label={`文档：${content.title}`}
     >
       {branch !== 'source' &&
@@ -224,7 +235,7 @@ function DocumentPreview({ tabId, groupId }: { tabId: TabId; groupId: string }) 
           <p className="p-4 text-sm text-ink-3">正在准备预览…</p>
         ))}
       {branch === 'image' && (
-        <div className="min-h-0 flex-1 overflow-auto p-4">
+        <div className="min-h-0 flex-1 overflow-auto p-4 pt-14">
           {bytes && (
             <img
               alt={content.title}
@@ -271,6 +282,7 @@ function DocumentPreview({ tabId, groupId }: { tabId: TabId; groupId: string }) 
           onChange={() => {}}
           onSave={() => {}}
           saveOnBlur={false}
+          topInset
           value={content.text ?? ''}
           filename={content.title}
           initialScroll={initialScroll}
@@ -279,6 +291,7 @@ function DocumentPreview({ tabId, groupId }: { tabId: TabId; groupId: string }) 
       )}
       {branch === 'markdown' && (
         <MarkdownPreview
+          className="pt-14"
           text={content.text ?? ''}
           resolveImage={(src) => src}
           initialScroll={initialScroll}

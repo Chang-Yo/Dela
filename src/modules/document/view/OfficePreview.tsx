@@ -3,9 +3,9 @@ import { renderDocx } from 'office-lite/docx';
 import { renderPptx } from 'office-lite/pptx';
 import { renderXlsx, type XlsxInstance } from 'office-lite/xlsx';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { DocumentToolbar } from '../../../ui/document-toolbar';
+import { DocumentToolbar, type DocumentToolbarSlots } from '../../../ui/document-toolbar';
+import { Button } from '../../../ui/button';
 import {
-  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -33,7 +33,7 @@ export function OfficePreview({
 }: {
   url: string;
   kind: OfficeKind;
-  toolbar?: (items: ReactNode) => ReactNode;
+  toolbar?: (slots: DocumentToolbarSlots) => ReactNode;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const workbook = useRef<XlsxInstance | null>(null);
@@ -132,45 +132,69 @@ export function OfficePreview({
     setActiveSheet(index);
   };
   const noun = kindNoun[kind];
-  const items = (
+  const items =
+    sheets.length > 0 ? (
+      <>
+        <DropdownMenuLabel>工作表</DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={String(activeSheet)}
+          onValueChange={(value) => selectSheet(Number(value))}
+        >
+          {sheets.map((name, index) => (
+            <DropdownMenuRadioItem key={index} value={String(index)}>
+              {name}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </>
+    ) : undefined;
+  const actions = (
     <>
-      <DropdownMenuLabel>缩放 {Math.round(scale * 100)}%</DropdownMenuLabel>
-      <DropdownMenuItem onSelect={() => step(-1)}>
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        className="rounded-full"
+        aria-label={`缩小${noun}`}
+        title={`缩小${noun}`}
+        onClick={() => step(-1)}
+      >
         <Minus />
-        缩小{noun}
-      </DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => step(1)}>
+      </Button>
+      <span className="min-w-10 text-center text-xs tabular-nums text-ink-2">
+        {Math.round(scale * 100)}%
+      </span>
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        className="rounded-full"
+        aria-label={`放大${noun}`}
+        title={`放大${noun}`}
+        onClick={() => step(1)}
+      >
         <Plus />
-        放大{noun}
-      </DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => setZoom('fit')}>
+      </Button>
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        className="rounded-full"
+        aria-label="适合宽度"
+        title="适合宽度"
+        onClick={() => setZoom('fit')}
+      >
         <MoveHorizontal />
-        适合宽度
-      </DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => setZoom(1)}>重置缩放到 100%</DropdownMenuItem>
-      {sheets.length > 0 && (
-        <>
-          <DropdownMenuLabel>工作表</DropdownMenuLabel>
-          <DropdownMenuRadioGroup
-            value={String(activeSheet)}
-            onValueChange={(value) => selectSheet(Number(value))}
-          >
-            {sheets.map((name, index) => (
-              <DropdownMenuRadioItem key={index} value={String(index)}>
-                {name}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </>
-      )}
+      </Button>
     </>
   );
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       {toolbar ? (
-        toolbar(items)
+        toolbar({ items, actions })
       ) : (
-        <DocumentToolbar path={[noun]} onReload={() => setAttempt((value) => value + 1)}>
+        <DocumentToolbar
+          path={[noun]}
+          actions={actions}
+          onReload={() => setAttempt((value) => value + 1)}
+        >
           {items}
         </DocumentToolbar>
       )}
@@ -193,7 +217,7 @@ export function OfficePreview({
           />
         </div>
         {error && (
-          <ErrorText size="sm" className="absolute inset-x-0 top-0 bg-surface p-3">
+          <ErrorText size="sm" className="absolute inset-x-0 top-14 bg-surface p-3">
             {noun}打开失败：{error}
             <InlineButton className="ml-2" onClick={() => setAttempt((value) => value + 1)}>
               重试
@@ -201,7 +225,7 @@ export function OfficePreview({
           </ErrorText>
         )}
         {loading && !error && (
-          <p role="status" className="absolute inset-x-0 top-0 p-3 text-sm text-ink-3">
+          <p role="status" className="absolute inset-x-0 top-14 p-3 text-sm text-ink-3">
             正在加载{noun}…
           </p>
         )}

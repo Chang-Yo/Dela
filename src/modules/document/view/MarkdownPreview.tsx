@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react';
 import { createContext, useContext } from 'react';
 import { defaultRehypePlugins, defaultUrlTransform, type UrlTransform } from 'streamdown';
+import { cn } from '../../../ui/lib/cn';
 import { Markdown } from './markdown';
 
 const ImageResolver = createContext<(src: string, alt: string) => string | null>((src) => src);
@@ -44,15 +45,17 @@ export function MarkdownPreview({
   resolveImage,
   initialScroll,
   onScroll,
+  className,
 }: {
   text: string;
   resolveImage: (src: string, alt: string) => string | null;
   initialScroll: () => number;
   onScroll: (top: number) => void;
+  className?: string;
 }) {
   return (
     <div
-      className="min-h-0 flex-1 overflow-auto"
+      className={cn('min-h-0 flex-1 overflow-auto', className)}
       ref={(element) => {
         if (element) element.scrollTop = initialScroll();
       }}

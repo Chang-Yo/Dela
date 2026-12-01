@@ -44,6 +44,8 @@ const editorTheme = EditorView.theme({
   },
   '&.cm-source-file .cm-gutters': { borderRight: '1px solid var(--line)' },
   '.cm-lineNumbers .cm-gutterElement': { minWidth: '3ch', padding: '0 0.5rem 0 0.25rem' },
+  '&.cm-top-inset .cm-scroller': { padding: '3.5rem 1.5rem 1.5rem' },
+  '&.cm-top-inset.cm-source-file .cm-scroller': { padding: '3.5rem 0 1.5rem' },
 });
 
 type ResolvedLanguage =
@@ -111,6 +113,7 @@ export function TextEditor({
   readOnly = false,
   extensions: extraExtensions = [],
   alwaysWrap = false,
+  topInset = false,
 }: {
   value: string;
   filename?: string;
@@ -129,6 +132,7 @@ export function TextEditor({
   readOnly?: boolean;
   extensions?: Extension[];
   alwaysWrap?: boolean;
+  topInset?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -221,6 +225,7 @@ export function TextEditor({
         indentWithTab,
       ]),
       editorTheme,
+      ...(topInset ? [EditorView.editorAttributes.of({ class: 'cm-top-inset' })] : []),
       syntaxHighlighting(codeHighlightStyle),
       contentAttributesConf.of(
         EditorView.contentAttributes.of({

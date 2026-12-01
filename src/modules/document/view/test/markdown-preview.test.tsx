@@ -14,12 +14,14 @@ it('本地和上传图片经调用方解析，预览禁用修改与危险图片�
       root.render(
         <MarkdownPreview
           text={
-            '# 标题\n\n- [ ] 待办\n\n![本地](assets/p.png)\n\n![上传](upload://p.png)\n\n![危险](https://example.com/unsafe.png)'
+            '# 标题\n\n- [ ] 待办\n\n![本地](assets/p.png)\n\n![上传](upload://p.png)\n\n![危险](https://example.com/unsafe.png)\n\n![矢量](data:image/svg+xml;base64,PHN2Zy8+)\n\n![网页](data:text/html;base64,PGI+PC9iPg==)'
           }
           resolveImage={(src) =>
             src === 'assets/p.png' || src === 'upload://p.png'
               ? 'dela-resource://test/p.png'
-              : 'javascript:alert(1)'
+              : src.startsWith('data:')
+                ? src
+                : 'javascript:alert(1)'
           }
           initialScroll={() => 0}
           onScroll={() => {}}
@@ -35,6 +37,8 @@ it('本地和上传图片经调用方解析，预览禁用修改与危险图片�
       'dela-resource://test/p.png',
     );
     expect(container.querySelector('img[alt="危险"]')?.getAttribute('src')).toBeNull();
+    expect(container.querySelector('img[alt="矢量"]')?.getAttribute('src')).toBeNull();
+    expect(container.querySelector('img[alt="网页"]')?.getAttribute('src')).toBeNull();
   } finally {
     await act(async () => root.unmount());
     container.remove();

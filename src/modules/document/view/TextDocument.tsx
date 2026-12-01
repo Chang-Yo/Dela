@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Copy, WrapText } from 'lucide-react';
 
 import { Button } from '../../../ui/button';
 import { showToast } from '../../../ui/toast';
@@ -11,7 +12,8 @@ import {
 } from '../../workspace/contract';
 import { useWorkspaceStore, workspaceClient } from '../../workspace/view';
 import { DocumentToolbar } from '../../../ui/document-toolbar';
-import { DropdownMenuCheckboxItem, DropdownMenuItem } from '../../../ui/dropdown-menu';
+import { DropdownMenuItem } from '../../../ui/dropdown-menu';
+import { cn } from '../../../ui/lib/cn';
 import { MarkdownPreview } from './MarkdownPreview';
 import { useEditorSettings } from './editor-settings';
 import { useContentLoader } from './loader';
@@ -137,7 +139,7 @@ export function TextDocument({ entryId, groupId }: { entryId: string; groupId: s
 
   return (
     <section
-      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+      className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       aria-label={`文件：${draft.content.title}`}
     >
       <DocumentToolbar
@@ -156,31 +158,42 @@ export function TextDocument({ entryId, groupId }: { entryId: string; groupId: s
           if (dirty) setConfirmReload(true);
           else reload();
         }}
+        tools={
+          <>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              className="rounded-full"
+              title="复制全文"
+              aria-label="复制全文"
+              onClick={() =>
+                void navigator.clipboard.writeText(draft.text).catch((cause) =>
+                  showToast({
+                    variant: 'error',
+                    title: '复制失败',
+                    description: errorMessage(cause),
+                  }),
+                )
+              }
+            >
+              <Copy />
+            </Button>
+            {(!markdown || !preview) && (
+              <Button
+                size="icon-sm"
+                variant={wordWrap ? 'secondary' : 'ghost'}
+                className="rounded-full"
+                title="自动换行"
+                aria-label="自动换行"
+                aria-pressed={wordWrap}
+                onClick={() => useEditorSettings.getState().toggleWordWrap()}
+              >
+                <WrapText />
+              </Button>
+            )}
+          </>
+        }
       >
-        <DropdownMenuItem
-          onSelect={() =>
-            void navigator.clipboard.writeText(draft.text).catch((cause) =>
-              showToast({
-                variant: 'error',
-                title: '复制失败',
-                description: errorMessage(cause),
-              }),
-            )
-          }
-        >
-          复制全文
-        </DropdownMenuItem>
-        {!preview && !readOnly && (
-          <DropdownMenuItem onSelect={() => void save(entryId)}>保存</DropdownMenuItem>
-        )}
-        {(!markdown || !preview) && (
-          <DropdownMenuCheckboxItem
-            checked={wordWrap}
-            onCheckedChange={() => useEditorSettings.getState().toggleWordWrap()}
-          >
-            自动换行
-          </DropdownMenuCheckboxItem>
-        )}
         {draft.content.dueAt && (
           <DropdownMenuItem disabled>
             截止 {new Date(draft.content.dueAt).toLocaleString('zh-CN')}
@@ -188,7 +201,10 @@ export function TextDocument({ entryId, groupId }: { entryId: string; groupId: s
         )}
       </DocumentToolbar>
       {(error || draft.error) && (
-        <div role="alert" className="shrink-0 break-words border-b px-4 py-2 text-xs text-danger">
+        <div
+          role="alert"
+          className="mt-14 shrink-0 break-words border-b px-4 py-2 text-xs text-danger"
+        >
           {error ?? draft.error}
           {error && (
             <InlineButton className="ml-3" onClick={reload}>
@@ -210,12 +226,18 @@ export function TextDocument({ entryId, groupId }: { entryId: string; groupId: s
         </div>
       )}
       {draft.content.truncated && (
-        <p className="shrink-0 border-b px-4 py-2 text-xs text-ink-3">
+        <p
+          className={cn(
+            'shrink-0 border-b px-4 py-2 text-xs text-ink-3',
+            !error && !draft.error && 'mt-14',
+          )}
+        >
           文件超过 1 MB，这里只读显示开头部分。要编辑完整内容请用外部编辑器打开。
         </p>
       )}
       {preview && markdown ? (
         <MarkdownPreview
+          className="pt-14"
           text={draft.text}
           resolveImage={(src) => {
             if (!isRelativeAssetPath(src)) return src;
@@ -234,6 +256,7 @@ export function TextDocument({ entryId, groupId }: { entryId: string; groupId: s
           editorStateKey={`document:${entryId}:${groupId}:source`}
           initialScroll={() => documentScrollOf(viewScrollKey)}
           readOnly={readOnly || preview}
+          topInset
           ariaLabel={preview ? '文件只读预览' : '文件编辑器'}
           extensions={markdown && !readOnly ? [imageInsert(entryId)] : []}
           onChange={(text) => {
