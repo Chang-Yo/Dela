@@ -110,6 +110,7 @@ pnpm dev
 | [隐私条款](docs/privacy.md)                   | 数据存放位置与联网去向             | 使用者         |
 | [更新日志](CHANGELOG.md)                      | 按版本分节的变更记录               | 贡献者         |
 | [贡献指南](CONTRIBUTING.md)                   | 环境准备、测试、提交规范与发布流程 | 贡献者（先读） |
+| [定制指南](CUSTOMIZING.md)                    | 架构、加模块、换学校、打自己的版本 | 二次开发者     |
 | [功能边界](docs/what-we-not-do.md)            | 明确不做与需先讨论的功能           | 贡献者         |
 | [安全策略](SECURITY.md)                       | 漏洞报告渠道、支持范围与安全边界   | 使用者、贡献者 |
 | [Wiki](https://github.com/Chang-Yo/Dela/wiki) | 校园接口等开发资料                 | 贡献者         |
