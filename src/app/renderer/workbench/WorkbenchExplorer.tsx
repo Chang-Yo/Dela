@@ -7,7 +7,6 @@ import {
   FileInput,
   FolderPlus,
   Globe,
-  PanelLeft,
   Plus,
   Upload,
 } from 'lucide-react';
@@ -258,9 +257,7 @@ export function WorkbenchExplorer({
         inert={!visible}
         tabIndex={-1}
         className={cn(
-          // 三级背景层次（用户裁决，勿压平）：侧栏画布 --page → 目录树 --inset
-          // 略深一档 → 内容区白(1.0)；树与白底之间靠色差分隔，不画边框线。
-          'flex min-h-0 shrink-0 flex-col overflow-hidden bg-inset transition-[width] duration-base ease-out motion-reduce:transition-none max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-drawer max-md:!w-70 max-md:max-w-[85vw] max-md:bg-surface max-md:shadow-overlay max-md:animate-drawer-left',
+          'flex min-h-0 shrink-0 flex-col overflow-hidden bg-surface transition-[width] duration-base ease-out motion-reduce:transition-none max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-drawer max-md:!w-70 max-md:max-w-[85vw] max-md:bg-surface max-md:shadow-overlay max-md:animate-drawer-left',
           resizing && 'transition-none',
           !visible && 'w-0 max-md:hidden',
         )}
@@ -273,23 +270,7 @@ export function WorkbenchExplorer({
           )}
           style={narrow ? undefined : { width: effectiveWidth }}
         >
-          <PanelHeader variant="plain">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-controls="workspace-explorer"
-              aria-expanded={visible}
-              aria-label={visible ? '收起目录' : '展开目录'}
-
-              onClick={() => {
-                if (narrow) useMobileDrawer.getState().setDrawer(null);
-                else
-                  usePreferences.getState().setPreference('workspaceSidebarCollapsed', !collapsed);
-              }}
-              title={visible ? '收起目录' : '展开目录'}
-            >
-              <PanelLeft strokeWidth={1.8} />
-            </Button>
+          <PanelHeader className="ps-10" variant="plain">
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
@@ -453,27 +434,25 @@ export function WorkbenchExplorer({
                 </>
               )}
               <div className={eyebrowClass}>文件</div>
-              {visible && (
-                <ProjectFileTree
-                  canDrop={(dragId, targetId) => !isDescendant(entries, targetId, dragId)}
-                  entries={entries}
-                  expanded={expanded}
-                  pending={pending}
-                  onAction={treeAction}
-                  onExpand={expand}
-                  onImportFiles={rootId ? importDroppedAnywhere : undefined}
-                  onMove={remoteRoot ? undefined : move}
-                  onOpenProject={openProject}
-                  onOpenToSide={openToSide}
-                  onActivate={keepDocument}
-                  libraryRoot={projectId === null ? libraryRoot : undefined}
-                  onRemoteAction={remoteAction}
-                  onSelect={selectEntry}
-                  query={query}
-                  rootId={rootId}
-                  selected={activeDocKey ?? selected}
-                />
-              )}
+              <ProjectFileTree
+                canDrop={(dragId, targetId) => !isDescendant(entries, targetId, dragId)}
+                entries={entries}
+                expanded={expanded}
+                pending={pending}
+                onAction={treeAction}
+                onExpand={expand}
+                onImportFiles={rootId ? importDroppedAnywhere : undefined}
+                onMove={remoteRoot ? undefined : move}
+                onOpenProject={openProject}
+                onOpenToSide={openToSide}
+                onActivate={keepDocument}
+                libraryRoot={projectId === null ? libraryRoot : undefined}
+                onRemoteAction={remoteAction}
+                onSelect={selectEntry}
+                query={query}
+                rootId={rootId}
+                selected={activeDocKey ?? selected}
+              />
             </div>
             <div className="shrink-0 border-t border-line">
               <button
@@ -495,23 +474,21 @@ export function WorkbenchExplorer({
                     sources.libraries.map((Library, index) => (
                       <Library archived key={index} {...libraryProps} />
                     ))}
-                  {visible && (
-                    <ProjectFileTree
-                      archived
-                      canDrop={(dragId, targetId) => !isDescendant(entries, targetId, dragId)}
-                      entries={entries}
-                      expanded={expanded}
-                      onAction={treeAction}
-                      onExpand={expand}
-                      onMove={move}
-                      onOpenProject={openProject}
-                      onOpenToSide={openToSide}
-                      onSelect={selectEntry}
-                      query={query}
-                      rootId={workspaceArchiveId}
-                      selected={activeDocKey ?? selected}
-                    />
-                  )}
+                  <ProjectFileTree
+                    archived
+                    canDrop={(dragId, targetId) => !isDescendant(entries, targetId, dragId)}
+                    entries={entries}
+                    expanded={expanded}
+                    onAction={treeAction}
+                    onExpand={expand}
+                    onMove={move}
+                    onOpenProject={openProject}
+                    onOpenToSide={openToSide}
+                    onSelect={selectEntry}
+                    query={query}
+                    rootId={workspaceArchiveId}
+                    selected={activeDocKey ?? selected}
+                  />
                 </div>
               )}
             </div>
@@ -521,8 +498,6 @@ export function WorkbenchExplorer({
       <Resizable
         className={narrow || !visible ? 'hidden' : undefined}
         label="调整目录宽度"
-        // 拖拽绑定用户偏好值与原上限：渲染宽度另有视口钳制，若把钳制值当 max，
-        // 窄窗下 min==max==value 会把拖拽完全锁死，还会把钳制值写回偏好。
         max={SIDEBAR_MAX_WIDTH}
         min={SIDEBAR_MIN_WIDTH}
         onValueChange={onValueChange}

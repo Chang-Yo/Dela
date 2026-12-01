@@ -1,7 +1,6 @@
 // 工作台目录侧栏的运行时可见性：窄屏媒体查询镜像；抽屉开合在 mobile-drawer，宽屏折叠是偏好，见 preferences。
-// 展开入口在最左上组标签栏左侧（空组由 TabGroup 锚定同一坐标），与目录本体共享此 store。
 import { create } from 'zustand';
-import { PanelLeft } from 'lucide-react';
+import { PanelLeft, PanelLeftClose } from 'lucide-react';
 import { usePreferences } from '../shell/preferences';
 import { useMobileDrawer } from '../shell/mobile-drawer';
 import { Button } from '../../../ui/button';
@@ -25,26 +24,25 @@ if (typeof window !== 'undefined') {
   });
 }
 
-export function ExplorerRevealButton({ className }: { className?: string }) {
+export function ExplorerToggleButton({ className }: { className?: string }) {
   const narrow = useExplorerState((s) => s.narrow);
   const mobileOpen = useMobileDrawer((s) => s.drawer === 'explorer');
   const collapsed = usePreferences((s) => s.workspaceSidebarCollapsed);
   const hidden = narrow ? !mobileOpen : collapsed;
-  if (!hidden) return null;
+  if (narrow && mobileOpen) return null;
   return (
     <Button
       variant="ghost"
       size="icon-sm"
-      aria-label="展开目录"
+      aria-label={hidden ? '展开目录' : '收起目录'}
       className={className}
       onClick={() => {
-        const state = useExplorerState.getState();
-        if (state.narrow) useMobileDrawer.getState().setDrawer('explorer');
-        else usePreferences.getState().setPreference('workspaceSidebarCollapsed', false);
+        if (narrow) useMobileDrawer.getState().setDrawer(mobileOpen ? null : 'explorer');
+        else usePreferences.getState().setPreference('workspaceSidebarCollapsed', !collapsed);
       }}
-      title="展开目录"
+      title={hidden ? '展开目录' : '收起目录'}
     >
-      <PanelLeft strokeWidth={1.8} />
+      {hidden ? <PanelLeft strokeWidth={1.8} /> : <PanelLeftClose strokeWidth={1.8} />}
     </Button>
   );
 }

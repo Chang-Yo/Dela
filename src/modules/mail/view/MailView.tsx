@@ -765,7 +765,7 @@ function DesktopMailView({
               />
             )}
             <Resizable
-              className={stacked ? 'hidden' : 'before:bg-line/60'}
+              className={stacked ? 'hidden' : 'bg-line/60'}
               label="调整邮件列表宽度"
               max={480}
               min={320}

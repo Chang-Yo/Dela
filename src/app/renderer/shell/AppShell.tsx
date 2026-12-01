@@ -729,12 +729,10 @@ export function AppShell({
       </aside>
       <Resizable
         className={cn(
-          'col-start-3 row-start-2 w-1 hover:before:bg-line-strong',
+          'col-start-3 row-start-2 z-10 mt-1 ml-1 -mr-px bg-transparent hover:bg-line-strong',
           (sidebarCollapsed || narrow) && 'hidden',
         )}
         label="调整侧边栏宽度"
-        // 拖拽绑定用户偏好值与原上限：渲染宽度另有视口钳制，若把钳制值当 max，
-        // 窄窗下 min==max==value 会把拖拽完全锁死，还会把钳制值写回偏好。
         max={360}
         min={200}
         onValueChange={setSidebarWidth}
