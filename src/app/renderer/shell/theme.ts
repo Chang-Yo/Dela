@@ -20,11 +20,21 @@ function initialTheme(): ThemePreference {
   return theme === 'light' || theme === 'dark' ? theme : 'system';
 }
 
+function applyThemeClass(theme: ThemePreference): void {
+  const dark =
+    theme === 'dark' ||
+    (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.classList.toggle('dark', dark);
+  document.documentElement.classList.toggle('light', !dark);
+}
+
 function initialFontSize(): number {
   const stored = Number(localStorage.getItem(fontSizeStorageKey));
   if (Number.isFinite(stored) && stored > 0) return clampFontSize(stored);
   return fontSizeDefault;
 }
+
+if (typeof window !== 'undefined') applyThemeClass(initialTheme());
 
 export function useAppearance() {
   const queryClient = useQueryClient();
@@ -44,16 +54,11 @@ export function useAppearance() {
 
   // 生效主题只由 .dark / .light 表达：跟随系统时按媒体查询解析，所有 token 走同一条路径。
   useEffect(() => {
-    const root = document.documentElement;
-    const media = window.matchMedia('(prefers-color-scheme: dark)');
-    const apply = () => {
-      const dark = theme === 'dark' || (theme === 'system' && media.matches);
-      root.classList.toggle('dark', dark);
-      root.classList.toggle('light', !dark);
-    };
-    apply();
+    applyThemeClass(theme);
     localStorage.setItem(themeStorageKey, theme);
     if (theme !== 'system') return;
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => applyThemeClass(theme);
     media.addEventListener('change', apply);
     return () => media.removeEventListener('change', apply);
   }, [theme]);

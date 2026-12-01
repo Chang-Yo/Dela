@@ -518,7 +518,14 @@ export function Explorer({
               {item.badge && <span className="text-xs tabular-nums text-ink-3">{item.badge}</span>}
               {actions && (
                 <span
-                  className="shrink-0 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 has-[[data-state=open]]:opacity-100 max-md:opacity-100"
+                  className={cn(
+                    'pointer-events-none absolute right-1 flex items-center rounded-chip opacity-0 transition-opacity duration-base',
+                    'group-hover:pointer-events-auto group-hover:opacity-100',
+                    'group-focus-within:pointer-events-auto group-focus-within:opacity-100',
+                    'has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100',
+                    'max-md:pointer-events-auto max-md:opacity-100',
+                    selected === item.id ? 'bg-selected' : 'bg-hover-strong',
+                  )}
                   onClick={(event) => event.stopPropagation()}
                 >
                   {actions(item)}

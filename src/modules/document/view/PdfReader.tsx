@@ -222,11 +222,7 @@ export function PdfReader({
       {toolbar ? (
         toolbar({ actions })
       ) : (
-        <DocumentToolbar
-          path={['PDF']}
-          actions={actions}
-          onReload={() => setAttempt((value) => value + 1)}
-        />
+        <DocumentToolbar actions={actions} onReload={() => setAttempt((value) => value + 1)} />
       )}
       <div className="relative min-h-0 flex-1">
         <div

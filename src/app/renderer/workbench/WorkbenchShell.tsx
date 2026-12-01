@@ -252,7 +252,7 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
               <ChatHome request={generalChat} />
             ) : (
               <>
-                <ExplorerToggleButton className="absolute left-2 top-1.5 z-10" />
+                <ExplorerToggleButton className="absolute left-2 top-1.5 z-overlay" />
                 <WorkbenchExplorer
                   activeDocKey={activeDocKey}
                   onAction={openDialog}

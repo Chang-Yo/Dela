@@ -76,7 +76,8 @@
     height: 10px;
     border: 2px solid transparent;
     border-radius: 50%;
-    color: var(--ink-3);
+    color: transparent;
+    transition: color var(--transition-duration-base) ease-out;
     background: center / 6px 6px no-repeat padding-box
       conic-gradient(
         from var(--arrow-angle) at 50% var(--arrow-tip),
@@ -101,6 +102,13 @@
     color: var(--ink-2);
   }
 
+  *:hover::-webkit-scrollbar-button:vertical:decrement:start:enabled,
+  *:hover::-webkit-scrollbar-button:vertical:increment:end:enabled,
+  *:focus-within::-webkit-scrollbar-button:vertical:decrement:start:enabled,
+  *:focus-within::-webkit-scrollbar-button:vertical:increment:end:enabled {
+    color: var(--ink-3);
+  }
+
   *::-webkit-scrollbar-track {
     background: transparent;
   }
@@ -108,12 +116,26 @@
   *::-webkit-scrollbar-thumb {
     border: 3px solid transparent;
     border-radius: 999px;
-    background: color-mix(in oklch, var(--ink) 22%, transparent);
+    background-color: transparent;
     background-clip: padding-box;
+    transition: background-color var(--transition-duration-base) ease-out;
+  }
+
+  *:hover::-webkit-scrollbar-thumb,
+  *:focus-within::-webkit-scrollbar-thumb {
+    background-color: color-mix(in oklch, var(--ink) 22%, transparent);
   }
 
   *::-webkit-scrollbar-thumb:hover {
     background-color: color-mix(in oklch, var(--ink) 38%, transparent);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *::-webkit-scrollbar-thumb,
+    *::-webkit-scrollbar-button:vertical:decrement:start:enabled,
+    *::-webkit-scrollbar-button:vertical:increment:end:enabled {
+      transition: none;
+    }
   }
 }
 

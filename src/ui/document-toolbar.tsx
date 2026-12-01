@@ -18,10 +18,9 @@ type DocumentToolbarSlots = {
 };
 
 const pillClass =
-  'pointer-events-auto flex max-w-full items-center gap-1 rounded-card border border-line bg-surface/80 p-1 shadow-raised transition-colors duration-base hover:bg-surface focus-within:bg-surface has-[[data-state=open]]:bg-surface';
+  'pointer-events-auto flex max-w-full items-center gap-1 rounded-control border border-line bg-surface/80 p-0.5 shadow-raised transition-colors duration-base hover:bg-surface focus-within:bg-surface has-[[data-state=open]]:bg-surface';
 
 function DocumentToolbar({
-  path,
   mode = 'preview',
   onModeChange,
   onOpenInFolder,
@@ -31,7 +30,6 @@ function DocumentToolbar({
   tools,
   children,
 }: {
-  path: string[];
   mode?: DocumentMode;
   onModeChange?: (mode: DocumentMode) => void;
   onOpenInFolder?: () => void;
@@ -46,12 +44,6 @@ function DocumentToolbar({
       data-slot="document-toolbar"
       className="pointer-events-none absolute inset-x-0 top-0 z-10 grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 py-3"
     >
-      <span
-        className="pointer-events-auto justify-self-start truncate max-w-full rounded-card border border-line bg-surface/80 px-3 py-2 text-sm text-ink-2 shadow-raised"
-        title={path.join(' / ')}
-      >
-        {path.at(-1)}
-      </span>
       {actions && (
         <div role="toolbar" aria-label="画布调整" className={pillClass}>
           {actions}
@@ -63,7 +55,7 @@ function DocumentToolbar({
           {tools}
           {onModeChange && (
             <Button
-              size="icon-sm"
+              size="icon-xs"
               variant="ghost"
               className="aria-pressed:bg-transparent"
               title={toggleLabel}
@@ -76,7 +68,7 @@ function DocumentToolbar({
           )}
           {onOpenInFolder && (
             <Button
-              size="icon-sm"
+              size="icon-xs"
               variant="ghost"
               title="在文件夹中显示"
               aria-label="在文件夹中显示"
@@ -87,7 +79,7 @@ function DocumentToolbar({
           )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button size="icon-sm" variant="ghost" title="更多" aria-label="更多文件操作">
+              <Button size="icon-xs" variant="ghost" title="更多" aria-label="更多文件操作">
                 <MoreHorizontal />
               </Button>
             </DropdownMenuTrigger>
