@@ -3,10 +3,6 @@ name: Desktop macos validation
 on:
   workflow_call:
     inputs:
-      helper:
-        description: Download helper binaries built in this run
-        required: true
-        type: boolean
       archives:
         description: Build installers instead of directory packages
         required: true
@@ -32,12 +28,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/download-artifact@v7
-        if: inputs.helper
         with:
           name: helper-linux-amd64
           path: vendor/dela-helper
       - uses: actions/download-artifact@v7
-        if: inputs.helper
         with:
           name: helper-linux-arm64
           path: vendor/dela-helper

@@ -662,7 +662,8 @@ async function bootstrap(
     const arch = helperArch(machine.trim());
     if (!arch) throw new Error(`没有 ${machine.trim()} 架构的 helper`);
     const helper = helperArtifact(arch);
-    if (!helper) throw new Error(`缺少 helper 产物：linux/${arch}`);
+    if (!helper)
+      throw new Error(`缺少 helper 产物：linux/${arch}，源码开发请先运行 pnpm build:helper --all`);
     return { helper, rg: rgArtifact(arch) };
   });
   const digest = sha256Of(readFileSync(helper));

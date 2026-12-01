@@ -37,12 +37,12 @@
 
 ## 开发环境
 
-| 工具            | 版本                               | 何时需要                 |
-| --------------- | ---------------------------------- | ------------------------ |
-| Node.js         | `.node-version`                    | 总是                     |
-| pnpm            | `package.json` 的 `packageManager` | 总是                     |
-| Git for Windows | 不固定                             | Windows 上 Agent 的 Bash |
-| Go              | `go.mod` 声明 1.22，CI 固定 1.27.2 | 只在改动 `helper/` 时    |
+| 工具            | 版本                                      | 何时需要                     |
+| --------------- | ----------------------------------------- | ---------------------------- |
+| Node.js         | `.node-version`                           | 总是                         |
+| pnpm            | `package.json` 的 `packageManager`        | 总是                         |
+| Git for Windows | 不固定                                    | Windows 上 Agent 的 Bash     |
+| Go              | `helper/go.mod` 声明 1.22，CI 固定 1.27.2 | 开发远程项目功能或本地打包时 |
 
 CI 使用上述固定版本，本地推荐与 CI 一致。`package.json` 的 `engines` 声明兼容范围，`engineStrict` 拒绝范围之外的版本。
 
@@ -67,7 +67,7 @@ pnpm dev
 
 `pnpm install` 的 `postinstall` 会下载 Electron 运行时，并在 macOS 上修正 `node-pty` 的 `spawn-helper` 可执行位。
 
-在 Windows 上，Git for Windows 是运行前提而非可选项：Agent 的 Bash 工具依赖它（内置终端跟随系统 shell，不依赖它）。macOS 使用系统 `/bin/bash` 与本机 Git/SSH，无需安装 MinGit。Go 仅与 `helper/` 有关；远端 helper 的静态二进制已入库在 `vendor/dela-helper/`，日常开发不需要 Go。
+在 Windows 上，Git for Windows 是运行前提而非可选项：Agent 的 Bash 工具依赖它（内置终端跟随系统 shell，不依赖它）。macOS 使用系统 `/bin/bash` 与本机 Git/SSH，无需安装 MinGit。仅开发本地功能无需 Go；开发远程项目功能前运行 `pnpm build:helper --all`，需要远端搜索时再运行 `pnpm fetch:remote-rg`。helper 产物保存在被 Git 忽略的 `vendor/dela-helper/`，本地 `package:dir`、`package:dist` 会自动重建两种架构，CI 使用同次运行从源码构建的产物。
 
 模型服务、搜索服务与校园服务凭据均在应用设置中配置。请勿提交 `.env`、个人数据、日志与本地工具。
 
@@ -104,7 +104,7 @@ pnpm test
 - 涉及构建、原生依赖或打包时，另跑 `pnpm smoke` 并启动打包目录。
 - 冒烟脚本使用独立测试目录与脱敏数据。除显式联网的 `agent-smoke` 外，不应向真实服务发送请求；启动应用的冒烟必须把 home 指向临时目录。
 - CI 入口为 `.github/workflows/ci.yml`，在 PR 变更及推送到 `dev`、`main` 时运行，按变更范围调用 quality、test、helper、desktop-windows 和 desktop-macos workflow，并由 `CI required` 汇总结果。普通文档只检查格式；workflow 改动额外检查 GitHub Actions 配置。CI 分步执行命令，并检查冻结锁文件安装、打包布局与打包后启动；本地 `pnpm check` 通过不代表 CI 一定通过。
-- 修改 `helper/` 后应执行 `pnpm build:helper --all`，重建 amd64 与 arm64 产物并一并提交；仅重建 amd64 会导致入库的 arm64 产物停留在旧版本。
+- 修改 `helper/` 后应执行 `pnpm build:helper --all`，验证 amd64 与 arm64 都能构建；只提交源码，二进制不入库。
 - 升级 `extraResources` 时按各目录 README 的升级步骤做（`vendor/openssh/`、`vendor/bin/`），并在打包目录里实跑：`ssh.exe -V` 与一次真实连接，rg、fd 的 `--version`。MinGit 只改 `scripts/prepare-runtime.ts` 里成对的版本与 SHA256 常量；远端 rg 的版本与 SHA256 只在 `scripts/fetch-remote-rg.ts`，二进制不入库。helper 由发布与 CI 从当次源码重建。
 
 ## 架构
@@ -167,7 +167,7 @@ Dela/
 ├─ helper/                    远程项目的 Go helper
 ├─ scripts/                   开发、冒烟、打包与校验脚本
 ├─ docs/                      条款与功能边界
-├─ vendor/                    入库的 helper 产物、rg/fd 与 Windows 兜底 OpenSSH
+├─ vendor/                    rg/fd、Windows 兜底 OpenSSH 与不入库的 helper 构建产物
 ├─ LICENSES/                  随源码分发的第三方许可证
 ├─ assets/                    图标与品牌素材
 └─ build/                     打包用图标等构建资源
