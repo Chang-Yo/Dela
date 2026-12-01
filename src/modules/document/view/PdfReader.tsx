@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import {
   AnnotationMode,
   getDocument,
@@ -9,7 +9,10 @@ import {
 import { EventBus, PDFViewer } from 'pdfjs-dist/web/pdf_viewer.mjs';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { ChevronLeft, ChevronRight, Minus, MoveHorizontal, Plus } from 'lucide-react';
+import { DocumentToolbar } from '../../../ui/document-toolbar';
 import { Button } from '../../../ui/button';
+import { Input } from '../../../ui/input';
+import { DropdownMenuItem, DropdownMenuLabel } from '../../../ui/dropdown-menu';
 import 'pdfjs-dist/web/pdf_viewer.css';
 import { ErrorText } from '../../../ui/error-text';
 import { errorMessage } from '../../../core/protocol/contract';
@@ -25,10 +28,12 @@ export function PdfReader({
   url,
   initialScroll,
   onScroll,
+  toolbar,
 }: {
   url: string;
   initialScroll: () => number;
   onScroll?: (top: number) => void;
+  toolbar?: (items: ReactNode, actions: ReactNode) => ReactNode;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const pages = useRef<HTMLDivElement>(null);
@@ -185,86 +190,106 @@ export function PdfReader({
     if (viewer.current && Number.isFinite(page) && pageCount)
       viewer.current.currentPageNumber = Math.min(pageCount, Math.max(1, Math.trunc(page)));
   };
+  const items = (
+    <>
+      <form
+        className="flex items-center gap-2 px-2 py-1 text-xs"
+        onKeyDown={(event) => event.stopPropagation()}
+        onSubmit={(event) => {
+          event.preventDefault();
+          go(Number(pageInput));
+        }}
+      >
+        <label>
+          跳转到{' '}
+          <Input
+            aria-label="PDF 页码"
+            className="w-16"
+            value={pageInput}
+            onChange={(event) => setPageInput(event.target.value)}
+          />
+        </label>
+      </form>
+      <DropdownMenuLabel>
+        第 {current} / {pageCount || '…'} 页 · {Math.round(zoom * 100)}%
+      </DropdownMenuLabel>
+      <DropdownMenuItem disabled={!pageCount || current === 1} onSelect={() => go(current - 1)}>
+        <ChevronLeft />
+        上一页
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        disabled={!pageCount || current === pageCount}
+        onSelect={() => go(current + 1)}
+      >
+        <ChevronRight />
+        下一页
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        disabled={!pageCount}
+        onSelect={() => {
+          if (viewer.current) viewer.current.currentScaleValue = '1';
+        }}
+      >
+        重置缩放到 100%
+      </DropdownMenuItem>
+    </>
+  );
+  const actions = (
+    <>
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        className="rounded-full"
+        aria-label="缩小 PDF"
+        title="缩小 PDF"
+        disabled={!pageCount}
+        onClick={() => viewer.current?.decreaseScale({ drawingDelay: DRAWING_DELAY })}
+      >
+        <Minus />
+      </Button>
+      <span className="min-w-10 text-center text-xs tabular-nums text-ink-2">
+        {Math.round(zoom * 100)}%
+      </span>
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        className="rounded-full"
+        aria-label="放大 PDF"
+        title="放大 PDF"
+        disabled={!pageCount}
+        onClick={() => viewer.current?.increaseScale({ drawingDelay: DRAWING_DELAY })}
+      >
+        <Plus />
+      </Button>
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        className="rounded-full"
+        aria-label="适合宽度"
+        title="适合宽度"
+        disabled={!pageCount}
+        onClick={() => {
+          if (viewer.current) viewer.current.currentScaleValue = 'page-width';
+        }}
+      >
+        <MoveHorizontal />
+      </Button>
+    </>
+  );
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      {/* safe 居中：放不下时对齐起点并横向滚动，否则居中溢出会把两侧按钮裁掉。 */}
-      <div className="flex shrink-0 items-center justify-center-safe gap-2 overflow-x-auto border-b px-3 py-1 text-xs">
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="上一页"
-          disabled={!pageCount || current === 1}
-          onClick={() => go(current - 1)}
+      {toolbar ? (
+        toolbar(items, actions)
+      ) : (
+        <DocumentToolbar
+          path={['PDF']}
+          align="center"
+          actions={actions}
+          onReload={() => setAttempt((value) => value + 1)}
         >
-          <ChevronLeft />
-        </Button>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            go(Number(pageInput));
-          }}
-        >
-          <input
-            aria-label="PDF 页码"
-            className="w-12 rounded border border-line bg-surface px-1 text-center"
-            value={pageInput}
-            onChange={(e) => setPageInput(e.target.value)}
-          />
-          <span className="ml-2 text-ink-3">/ {pageCount || '…'}</span>
-        </form>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="下一页"
-          disabled={!pageCount || current === pageCount}
-          onClick={() => go(current + 1)}
-        >
-          <ChevronRight />
-        </Button>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="缩小 PDF"
-          disabled={!pageCount}
-          onClick={() => viewer.current?.decreaseScale({ drawingDelay: DRAWING_DELAY })}
-        >
-          <Minus />
-        </Button>
-        <Button
-          title="重置缩放到 100%"
-          aria-label="重置缩放到 100%"
-          disabled={!pageCount}
-          className="tabular-nums"
-          onClick={() => {
-            if (viewer.current) viewer.current.currentScaleValue = '1';
-          }}
-          size="sm"
-          variant="ghost"
-        >
-          {Math.round(zoom * 100)}%
-        </Button>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          title="适合宽度"
-          aria-label="适合宽度"
-          disabled={!pageCount}
-          onClick={() => {
-            if (viewer.current) viewer.current.currentScaleValue = 'page-width';
-          }}
-        >
-          <MoveHorizontal />
-        </Button>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="放大 PDF"
-          disabled={!pageCount}
-          onClick={() => viewer.current?.increaseScale({ drawingDelay: DRAWING_DELAY })}
-        >
-          <Plus />
-        </Button>
-      </div>
+          {items}
+        </DocumentToolbar>
+      )}
       <div className="relative min-h-0 flex-1">
         <div
           ref={host}

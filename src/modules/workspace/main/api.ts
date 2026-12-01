@@ -19,7 +19,7 @@ import { locateRemote } from '../../../core/remote/operations';
 import { detachProjectSessions, projectSessionIds } from '../../../core/agent/session/store';
 import { collectWorkspaceSources, workspaceSource, type WorkspaceSource } from './sources';
 import { availablePath, diskName } from './disk-name';
-import { officeZipMime } from '../../preview';
+import { officeZipMime } from '../../document';
 import {
   workspaceArchiveId,
   workspaceEntryIdSchema,

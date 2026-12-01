@@ -66,7 +66,7 @@ beforeEach(() => {
 
 it('资料工作台里新建对话就地开标签，不跳首页、不分屏', async () => {
   useNavigationStore.setState({ view: 'workbench', projectId: null });
-  useWorkbenchLayout.getState().openTab('note:a');
+  useWorkbenchLayout.getState().openTab('document:a');
 
   await useNavigationStore.getState().newChat(null);
 

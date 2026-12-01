@@ -7,8 +7,6 @@ import { useEntryDialog } from '../workspace/entry-dialog-store';
 import { useMobileDrawer } from '../shell/mobile-drawer';
 import type { SettingsSectionId } from '../../../modules/settings/contract';
 import { useWorkspaceStore } from '../../../modules/workspace/view';
-import { formatByName, opensInEditor } from '../../../core/protocol/files';
-import { parseRemoteNodeId } from '../../../modules/remotes/contract';
 import { showToast } from '../../../ui/toast';
 import type { NavTarget, NavTargets } from '../../module';
 import { pages, views } from '../../views';
@@ -74,16 +72,8 @@ function currentProjectLive(): boolean {
   );
 }
 
-/** 本地文本文件开编辑标签，远端 Markdown 开只读的编辑标签，专用格式与资料走预览。 */
 export function documentTabId(key: string): TabId {
-  if (key.startsWith('source:')) return `preview:${key}`;
-  const remote = parseRemoteNodeId(key);
-  if (remote) return formatByName(remote.path) === 'markdown' ? `note:${key}` : `preview:${key}`;
-  const entry = useWorkspaceStore.getState().workspace.entries.find((e) => e.id === key);
-  return (entry?.kind === 'file' || (!entry && /^(?:[a-z]:[\\/]|\/)/i.test(key))) &&
-    opensInEditor(entry?.name ?? key)
-    ? `note:${key}`
-    : `preview:${key}`;
+  return `document:${key}`;
 }
 
 export const useNavigationStore = create<NavigationState>((set, get) => {

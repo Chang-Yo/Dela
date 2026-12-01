@@ -146,8 +146,8 @@ Dela/
 │  │  └─ ports.ts             宿主端口（HostPorts）
 │  ├─ ui/                     Design System（fork 自 beautiful-ui），零业务依赖
 │  │  └─ agent/               Agent 对话外观组件（消息、工具卡片、输入框）
-│  ├─ modules/                通用模块，没有交大也成立（chat、mail、note、notifications、
-│  │                          onboarding、preview、remotes、search、settings、terminal、
+│  ├─ modules/                通用模块，没有交大也成立（chat、document、mail、notifications、
+│  │                          onboarding、remotes、search、settings、terminal、
 │  │                          todo、update、workspace）
 │  ├─ sjtu/                   交大模块，离开交大就没有意义，经 register() 向通用模块登记
 │  │  ├─ campus/              校园统一身份认证会话（课表、课堂视频、水源共用）
@@ -211,6 +211,7 @@ Dela/
 - **数据归属**：会话与项目文件归桌面端 core，移动端经协议访问；待办、笔记、草稿只在桌面；学校数据由桌面端与移动端各自直连学校。跨部署单元时，重复比耦合好。
 - **数据库**：只有一个 `dela.db`。谁的表谁在 `data/schema.ts` 声明，只有表的主人写自己表的 SQL；迁移按 `YYYYMMDD-简述` 命名登记，fork 与上游不会撞号；跨模块外键只能顺着代码的依赖方向。
 - **模块协作的优先顺序**：直接调用对方的 `index.ts`；一个使用方、多个提供方时，由使用方开注册口；有多个监听方时才用事件。注册表是主进程唯一允许的模块级可变状态，只在启动时写入，不做自动扫描。
+- **文档与工作台分工**：`document` 负责文件预览、编辑、自动保存与关闭清理，CodeMirror 编辑文本，Streamdown 渲染 Markdown。`workbench` 负责标签、分栏与布局；`workspace` 负责项目、文件树与文件读写。文档的模式、滚动位置和撤销记录只在内存中保留，不另存数据库。
 - **界面状态按归属放**：后端数据只在 TanStack Query 的缓存里存一份；主进程推送的完整状态写入同名查询的缓存，增量事件流进领域 store，都只在启动时订阅一次；页面跳转只有 `navigate(target)`；外壳的接入点是视图定义里的声明式字段。
 - **不提前抽象校园**：只有交大一个样本，不建「高校兼容层」。出现第二所学校时，再从两份真实实现里提炼共性。
 - **待办是用户安排的唯一入口**：课表只显示学校课程，只读。需要同时看课程与个人安排时，由 Agent 分别读取，界面不合并。

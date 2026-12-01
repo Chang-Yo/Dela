@@ -22,7 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { Resizable } from '../../../ui/resizable';
-import { useEditorSettings } from '../../../modules/preview/view';
+import { useEditorSettings } from '../../../modules/document/view';
 import { usePreferences } from './preferences';
 import { showToast, Toaster } from '../../../ui/toast';
 import { Lightbox } from '../../../ui/lightbox';

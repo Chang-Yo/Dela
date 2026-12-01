@@ -2,8 +2,14 @@ import { Minus, MoveHorizontal, Plus } from 'lucide-react';
 import { renderDocx } from 'office-lite/docx';
 import { renderPptx } from 'office-lite/pptx';
 import { renderXlsx, type XlsxInstance } from 'office-lite/xlsx';
-import { useEffect, useRef, useState } from 'react';
-import { Button } from '../../../ui/button';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { DocumentToolbar } from '../../../ui/document-toolbar';
+import {
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+} from '../../../ui/dropdown-menu';
 import { ErrorText } from '../../../ui/error-text';
 import { InlineButton } from '../../../ui/inline-button';
 import { cn } from '../../../ui/lib/cn';
@@ -20,7 +26,15 @@ export type OfficeKind = 'docx' | 'xlsx' | 'pptx';
 
 const kindNoun: Record<OfficeKind, string> = { docx: '文档', xlsx: '表格', pptx: '演示文稿' };
 
-export function OfficePreview({ url, kind }: { url: string; kind: OfficeKind }) {
+export function OfficePreview({
+  url,
+  kind,
+  toolbar,
+}: {
+  url: string;
+  kind: OfficeKind;
+  toolbar?: (items: ReactNode) => ReactNode;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const workbook = useRef<XlsxInstance | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -118,35 +132,48 @@ export function OfficePreview({ url, kind }: { url: string; kind: OfficeKind }) 
     setActiveSheet(index);
   };
   const noun = kindNoun[kind];
+  const items = (
+    <>
+      <DropdownMenuLabel>缩放 {Math.round(scale * 100)}%</DropdownMenuLabel>
+      <DropdownMenuItem onSelect={() => step(-1)}>
+        <Minus />
+        缩小{noun}
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => step(1)}>
+        <Plus />
+        放大{noun}
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => setZoom('fit')}>
+        <MoveHorizontal />
+        适合宽度
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => setZoom(1)}>重置缩放到 100%</DropdownMenuItem>
+      {sheets.length > 0 && (
+        <>
+          <DropdownMenuLabel>工作表</DropdownMenuLabel>
+          <DropdownMenuRadioGroup
+            value={String(activeSheet)}
+            onValueChange={(value) => selectSheet(Number(value))}
+          >
+            {sheets.map((name, index) => (
+              <DropdownMenuRadioItem key={index} value={String(index)}>
+                {name}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </>
+      )}
+    </>
+  );
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center justify-center-safe gap-2 overflow-x-auto border-b px-3 py-1 text-xs">
-        <Button size="icon-sm" variant="ghost" aria-label={`缩小${noun}`} onClick={() => step(-1)}>
-          <Minus />
-        </Button>
-        <Button
-          title="重置缩放到 100%"
-          aria-label="重置缩放到 100%"
-          className="tabular-nums"
-          onClick={() => setZoom(1)}
-          size="sm"
-          variant="ghost"
-        >
-          {Math.round(scale * 100)}%
-        </Button>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          title="适合宽度"
-          aria-label="适合宽度"
-          onClick={() => setZoom('fit')}
-        >
-          <MoveHorizontal />
-        </Button>
-        <Button size="icon-sm" variant="ghost" aria-label={`放大${noun}`} onClick={() => step(1)}>
-          <Plus />
-        </Button>
-      </div>
+      {toolbar ? (
+        toolbar(items)
+      ) : (
+        <DocumentToolbar path={[noun]} onReload={() => setAttempt((value) => value + 1)}>
+          {items}
+        </DocumentToolbar>
+      )}
       <div className="relative min-h-0 flex-1">
         <div
           ref={observeScroller}
@@ -179,26 +206,6 @@ export function OfficePreview({ url, kind }: { url: string; kind: OfficeKind }) 
           </p>
         )}
       </div>
-      {sheets.length > 0 && (
-        <div
-          role="tablist"
-          aria-label="工作表"
-          className="flex shrink-0 items-center gap-1 overflow-x-auto border-t px-2 py-1"
-        >
-          {sheets.map((name, index) => (
-            <Button
-              key={index}
-              size="sm"
-              role="tab"
-              aria-selected={index === activeSheet}
-              variant={index === activeSheet ? 'secondary' : 'ghost'}
-              onClick={() => selectSheet(index)}
-            >
-              {name}
-            </Button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

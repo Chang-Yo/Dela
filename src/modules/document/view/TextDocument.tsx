@@ -1,0 +1,261 @@
+import { useEffect, useState } from 'react';
+
+import { Button } from '../../../ui/button';
+import { showToast } from '../../../ui/toast';
+import {
+  parseRemoteNodeId,
+  decodeAssetPath,
+  isRelativeAssetPath,
+  noteAssetUrl,
+  type WorkspaceEntry,
+} from '../../workspace/contract';
+import { useWorkspaceStore, workspaceClient } from '../../workspace/view';
+import { DocumentToolbar } from '../../../ui/document-toolbar';
+import { DropdownMenuCheckboxItem, DropdownMenuItem } from '../../../ui/dropdown-menu';
+import { MarkdownPreview } from './MarkdownPreview';
+import { useEditorSettings } from './editor-settings';
+import { useContentLoader } from './loader';
+import { remoteAssetUrl } from '../../remotes/contract';
+import { TextEditor, markdownImageInsert } from './TextEditor';
+import {
+  documentScrollOf,
+  rememberDocumentMode,
+  rememberDocumentScroll,
+  useDocumentViews,
+} from './view-memory';
+import { useDocumentDrafts } from './drafts';
+import { Spinner } from '../../../ui/spinner';
+import { ConfirmDialog } from '../../../ui/dialog';
+import { errorMessage } from '../../../core/protocol/contract';
+import { InlineButton } from '../../../ui/inline-button';
+
+const imageInsert = (entryId: string) =>
+  markdownImageInsert(
+    async (file) => {
+      if (!window.dela) throw new Error('仅桌面应用支持插入本地图片');
+      return workspaceClient.saveNoteImage({
+        id: entryId,
+        name: file.name,
+        bytes: new Uint8Array(await file.arrayBuffer()),
+      });
+    },
+    (cause) =>
+      showToast({ variant: 'error', title: '插入图片失败', description: errorMessage(cause) }),
+  );
+
+function entryPath(entries: WorkspaceEntry[], id: string): string[] {
+  const entry = entries.find((item) => item.id === id);
+  if (!entry) return [];
+  return entry.parentId ? [...entryPath(entries, entry.parentId), entry.name] : [entry.name];
+}
+
+export function TextDocument({ entryId, groupId }: { entryId: string; groupId: string }) {
+  const scrollKey = `document:${entryId}:${groupId}`;
+  const { onEdit, saveAsNewFile } = useContentLoader();
+  const { load, edit, save } = useDocumentDrafts.getState();
+  const draft = useDocumentDrafts((state) => state.drafts[entryId]);
+  const entries = useWorkspaceStore((state) => state.workspace.entries);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmReload, setConfirmReload] = useState(false);
+  const mode = useDocumentViews((state) => state.modes[scrollKey] ?? 'preview');
+  const wordWrap = useEditorSettings((state) => state.wordWrap);
+  const reload = () => {
+    setError(null);
+    void load(entryId, true).catch((cause) => setError(errorMessage(cause)));
+  };
+
+  useEffect(() => {
+    void load(entryId).catch((cause) => setError(errorMessage(cause)));
+    // 窗口重新聚焦时更新外部修改，但不覆盖尚未保存的草稿。
+    const refresh = () => {
+      const current = useDocumentDrafts.getState().drafts[entryId];
+      if (current && (current.saving || current.text !== current.saved)) return;
+      setError(null);
+      void load(entryId, true).catch((cause) => setError(errorMessage(cause)));
+    };
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+    };
+  }, [entryId, load]);
+
+  if (!draft)
+    return (
+      <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-6 text-sm text-ink-3">
+        {error ? (
+          <div role="alert" className="min-w-0">
+            <p className="break-words">{error}</p>
+            <Button variant="ghost" onClick={reload}>
+              重试
+            </Button>
+          </div>
+        ) : (
+          <>
+            <Spinner className="mr-2" />
+            正在打开…
+          </>
+        )}
+      </div>
+    );
+
+  if (draft.content.format !== 'markdown' && draft.content.format !== 'text')
+    return (
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-sm text-ink-3">
+        <p>“{draft.content.title}”不是 UTF-8 文本，或超过 50 MB，无法在应用内打开。</p>
+        <Button
+          variant="secondary"
+          onClick={() =>
+            void workspaceClient.openFile(entryId).catch((cause) =>
+              showToast({
+                variant: 'error',
+                title: '打开失败',
+                description: errorMessage(cause),
+              }),
+            )
+          }
+        >
+          用默认程序打开
+        </Button>
+      </div>
+    );
+  const path = entryPath(entries, entryId);
+  const markdown = draft.content.format === 'markdown';
+  const readOnly = draft.content.readOnly === true;
+  const preview = mode === 'preview';
+  const viewScrollKey = `${scrollKey}:${mode}`;
+  const dirty = draft.text !== draft.saved;
+  const openInFolder = () => {
+    if (window.dela)
+      void workspaceClient.openLocal(entryId).catch((cause) =>
+        showToast({
+          variant: 'error',
+          title: '打开所在文件夹失败',
+          description: errorMessage(cause),
+        }),
+      );
+  };
+
+  return (
+    <section
+      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+      aria-label={`文件：${draft.content.title}`}
+    >
+      <DocumentToolbar
+        path={path.length ? path : [draft.content.title]}
+        mode={mode}
+        onModeChange={(next) => rememberDocumentMode(scrollKey, next)}
+        status={
+          <span role="status" aria-live="polite" className="shrink-0 text-xs text-ink-3">
+            {draft.saving ? '保存中…' : dirty ? '未保存' : readOnly ? '只读' : null}
+          </span>
+        }
+        onOpenInFolder={
+          parseRemoteNodeId(entryId) || entryId.startsWith('source:') ? undefined : openInFolder
+        }
+        onReload={() => {
+          if (dirty) setConfirmReload(true);
+          else reload();
+        }}
+      >
+        <DropdownMenuItem
+          onSelect={() =>
+            void navigator.clipboard.writeText(draft.text).catch((cause) =>
+              showToast({
+                variant: 'error',
+                title: '复制失败',
+                description: errorMessage(cause),
+              }),
+            )
+          }
+        >
+          复制全文
+        </DropdownMenuItem>
+        {!preview && !readOnly && (
+          <DropdownMenuItem onSelect={() => void save(entryId)}>保存</DropdownMenuItem>
+        )}
+        {(!markdown || !preview) && (
+          <DropdownMenuCheckboxItem
+            checked={wordWrap}
+            onCheckedChange={() => useEditorSettings.getState().toggleWordWrap()}
+          >
+            自动换行
+          </DropdownMenuCheckboxItem>
+        )}
+        {draft.content.dueAt && (
+          <DropdownMenuItem disabled>
+            截止 {new Date(draft.content.dueAt).toLocaleString('zh-CN')}
+          </DropdownMenuItem>
+        )}
+      </DocumentToolbar>
+      {(error || draft.error) && (
+        <div role="alert" className="shrink-0 break-words border-b px-4 py-2 text-xs text-danger">
+          {error ?? draft.error}
+          {error && (
+            <InlineButton className="ml-3" onClick={reload}>
+              重试
+            </InlineButton>
+          )}
+          {draft.error && (
+            <>
+              <InlineButton className="ml-3" onClick={() => void save(entryId)}>
+                重试保存
+              </InlineButton>
+              {saveAsNewFile && (
+                <InlineButton className="ml-3" onClick={() => saveAsNewFile?.(entryId, draft.text)}>
+                  另存为新文件
+                </InlineButton>
+              )}
+            </>
+          )}
+        </div>
+      )}
+      {draft.content.truncated && (
+        <p className="shrink-0 border-b px-4 py-2 text-xs text-ink-3">
+          文件超过 1 MB，这里只读显示开头部分。要编辑完整内容请用外部编辑器打开。
+        </p>
+      )}
+      {preview && markdown ? (
+        <MarkdownPreview
+          text={draft.text}
+          resolveImage={(src) => {
+            if (!isRelativeAssetPath(src)) return src;
+            const remote = parseRemoteNodeId(entryId);
+            if (!remote) return noteAssetUrl(entryId, decodeAssetPath(src));
+            const root = entries.find((entry) => entry.id === remote.projectId)?.path ?? '/';
+            return remoteAssetUrl(remote.projectId, root, remote.path, src);
+          }}
+          initialScroll={() => documentScrollOf(viewScrollKey)}
+          onScroll={(top) => rememberDocumentScroll(viewScrollKey, top)}
+        />
+      ) : (
+        <TextEditor
+          value={draft.text}
+          filename={draft.content.title}
+          editorStateKey={`document:${entryId}:${groupId}:source`}
+          initialScroll={() => documentScrollOf(viewScrollKey)}
+          readOnly={readOnly || preview}
+          ariaLabel={preview ? '文件只读预览' : '文件编辑器'}
+          extensions={markdown && !readOnly ? [imageInsert(entryId)] : []}
+          onChange={(text) => {
+            onEdit?.(entryId);
+            edit(entryId, text);
+          }}
+          onSave={() => void save(entryId)}
+          onScroll={(top) => rememberDocumentScroll(viewScrollKey, top)}
+        />
+      )}
+      <ConfirmDialog
+        confirmLabel="重新载入"
+        description="重新载入会抛弃当前未保存的草稿，是否继续？"
+        destructive
+        onConfirm={() => {
+          setConfirmReload(false);
+          reload();
+        }}
+        onOpenChange={setConfirmReload}
+        open={confirmReload}
+        title="重新载入"
+      />
+    </section>
+  );
+}

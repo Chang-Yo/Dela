@@ -22,7 +22,7 @@ describe('布局 schema 校验', () => {
   });
 
   it('拒绝组内重复标签', () => {
-    const layout = { root: group('a', ['note:1', 'note:1']), focus: 'a', maximized: null };
+    const layout = { root: group('a', ['document:1', 'document:1']), focus: 'a', maximized: null };
     expect(parseWorkbenchLayout(layout)).toBeNull();
   });
 
@@ -31,7 +31,7 @@ describe('布局 schema 校验', () => {
       parseWorkbenchLayout({ root: group('a', ['unknown:1']), focus: 'a', maximized: null }),
     ).toBeNull();
     expect(
-      parseWorkbenchLayout({ root: group('a', ['note:']), focus: 'a', maximized: null }),
+      parseWorkbenchLayout({ root: group('a', ['document:']), focus: 'a', maximized: null }),
     ).toBeNull();
     expect(
       parseWorkbenchLayout({
@@ -50,7 +50,7 @@ describe('布局 schema 校验', () => {
   });
 
   it('拒绝活动标签不在组内', () => {
-    const layout = { root: group('a', ['note:1'], 'note:2'), focus: 'a', maximized: null };
+    const layout = { root: group('a', ['document:1'], 'document:2'), focus: 'a', maximized: null };
     expect(parseWorkbenchLayout(layout)).toBeNull();
   });
 
@@ -72,9 +72,9 @@ describe('布局 schema 校验', () => {
       root: {
         type: 'group',
         id: 'a',
-        tabs: ['note:b', 'note:a', 'note:c'],
-        active: 'note:c',
-        pinned: ['note:a', 'note:gone', 'note:a'],
+        tabs: ['document:b', 'document:a', 'document:c'],
+        active: 'document:c',
+        pinned: ['document:a', 'document:gone', 'document:a'],
       },
       focus: 'a',
       maximized: null,
@@ -82,9 +82,9 @@ describe('布局 schema 校验', () => {
     expect(parsed?.root).toEqual({
       type: 'group',
       id: 'a',
-      tabs: ['note:a', 'note:b', 'note:c'],
-      active: 'note:c',
-      pinned: ['note:a'],
+      tabs: ['document:a', 'document:b', 'document:c'],
+      active: 'document:c',
+      pinned: ['document:a'],
     });
   });
 });

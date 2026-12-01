@@ -1,17 +1,24 @@
-import { lazy, Suspense, useEffect, useEffectEvent } from 'react';
+import { lazy, Suspense, useEffect, useEffectEvent, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
 import { Button } from '../../../ui/button';
 import { Card } from '../../../ui/card';
 import { HtmlFrame } from '../../../ui/html-frame';
 import { showToast } from '../../../ui/toast';
-import { CodeViewer } from './CodeViewer';
+import { TextEditor } from './TextEditor';
+import { TextDocument } from './TextDocument';
+import { opensInEditor } from '../../../core/protocol/files';
+import { useWorkspaceStore, workspaceClient } from '../../workspace/view';
 import { useContentLoader, type LoadedDocument } from './loader';
-import { previewScrollOf, rememberPreviewScroll } from './scroll-memory';
-import { parsePreviewTabId } from './tab-id';
+import { documentScrollOf, rememberDocumentScroll } from './view-memory';
+import { parseDocumentTabId } from './tab-id';
 import { Spinner } from '../../../ui/spinner';
 import { errorMessage } from '../../../core/protocol/contract';
 import type { TabId } from '../../../core/protocol/workbench';
+import { DocumentToolbar } from '../../../ui/document-toolbar';
+import { DropdownMenuItem } from '../../../ui/dropdown-menu';
+import { parseRemoteNodeId } from '../../workspace/contract';
+import { MarkdownPreview } from './MarkdownPreview';
 
 const PdfReader = lazy(() =>
   import('./PdfReader').then((module) => ({ default: module.PdfReader })),
@@ -19,8 +26,8 @@ const PdfReader = lazy(() =>
 const OfficePreview = lazy(() =>
   import('./OfficePreview').then((module) => ({ default: module.OfficePreview })),
 );
-/** 模块来源优先于格式；本地文本文件与所有 Markdown 走 note: 标签，不进这里。 */
-export type PreviewBranch =
+/** 模块资料使用其登记的阅读器；普通文件按格式选择显示组件。 */
+export type DocumentPreviewBranch =
   | 'source'
   | 'html'
   | 'pdf'
@@ -29,9 +36,10 @@ export type PreviewBranch =
   | 'xlsx'
   | 'pptx'
   | 'text'
+  | 'markdown'
   | 'binary';
 
-function previewBranchOf(doc: LoadedDocument): PreviewBranch {
+function previewBranchOf(doc: LoadedDocument): DocumentPreviewBranch {
   if (doc.source) return 'source';
   const { format } = doc.content;
   if (
@@ -41,25 +49,40 @@ function previewBranchOf(doc: LoadedDocument): PreviewBranch {
     format === 'docx' ||
     format === 'xlsx' ||
     format === 'pptx' ||
+    format === 'markdown' ||
     format === 'binary'
   )
     return format;
   return 'text';
 }
 
-export function PreviewTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
+export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
+  const target = parseDocumentTabId(tabId);
+  const entry = useWorkspaceStore((state) =>
+    target && 'entryId' in target
+      ? state.workspace.entries.find((item) => item.id === target.entryId)
+      : undefined,
+  );
+  if (target && 'entryId' in target && !entry?.sourceId) {
+    const path = parseRemoteNodeId(target.entryId)?.path ?? entry?.name ?? target.entryId;
+    if (opensInEditor(path)) return <TextDocument entryId={target.entryId} groupId={groupId} />;
+  }
+  return <DocumentPreview tabId={tabId} groupId={groupId} />;
+}
+
+function DocumentPreview({ tabId, groupId }: { tabId: TabId; groupId: string }) {
   const loader = useContentLoader();
   const query = useQuery({
     queryKey: ['preview', tabId],
     queryFn: () => loader.loadDocument(tabId),
-    enabled: parsePreviewTabId(tabId) !== null,
+    enabled: parseDocumentTabId(tabId) !== null,
     gcTime: 0,
   });
   const doc = query.data;
   const error = query.isError && !doc && !query.isFetching ? errorMessage(query.error) : null;
   const scrollKey = `${tabId}:${groupId}`;
-  const initialScroll = () => previewScrollOf(scrollKey);
-  const onScroll = (top: number) => rememberPreviewScroll(scrollKey, top);
+  const initialScroll = () => documentScrollOf(scrollKey);
+  const onScroll = (top: number) => rememberDocumentScroll(scrollKey, top);
 
   const load = () =>
     void query.refetch().then((result) => {
@@ -82,7 +105,7 @@ export function PreviewTab({ tabId, groupId }: { tabId: TabId; groupId: string }
 
   const content = doc?.content;
 
-  if (!parsePreviewTabId(tabId))
+  if (!parseDocumentTabId(tabId))
     return (
       <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-6 text-sm text-ink-3">
         无效的预览标签：{tabId}
@@ -111,12 +134,58 @@ export function PreviewTab({ tabId, groupId }: { tabId: TabId; groupId: string }
   const SourceDocument = doc.source?.document;
   const bytes = content.bytes;
   const openLink = (url: string) => loader.openLink(url);
+  const target = parseDocumentTabId(tabId);
+  const entryId = target && 'entryId' in target ? target.entryId : null;
+  const openInFolder =
+    entryId && !parseRemoteNodeId(entryId)
+      ? () => {
+          void workspaceClient.openLocal(entryId).catch((cause) =>
+            showToast({
+              variant: 'error',
+              title: '打开所在文件夹失败',
+              description: errorMessage(cause),
+            }),
+          );
+        }
+      : undefined;
+  const toolbar = (items?: ReactNode, actions?: ReactNode) => (
+    <DocumentToolbar
+      path={[content.title]}
+      align={branch === 'pdf' ? 'center' : 'end'}
+      actions={actions}
+      onOpenInFolder={openInFolder}
+      onReload={load}
+    >
+      {items}
+      {content.text !== undefined && (
+        <DropdownMenuItem
+          onSelect={() =>
+            void navigator.clipboard.writeText(content.text!).catch((cause) =>
+              showToast({
+                variant: 'error',
+                title: '复制失败',
+                description: errorMessage(cause),
+              }),
+            )
+          }
+        >
+          复制全文
+        </DropdownMenuItem>
+      )}
+    </DocumentToolbar>
+  );
 
   return (
     <section
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       aria-label={`文档：${content.title}`}
     >
+      {branch !== 'source' &&
+        branch !== 'pdf' &&
+        branch !== 'docx' &&
+        branch !== 'xlsx' &&
+        branch !== 'pptx' &&
+        toolbar()}
       {SourceDocument && (
         <SourceDocument
           content={content}
@@ -148,6 +217,7 @@ export function PreviewTab({ tabId, groupId }: { tabId: TabId; groupId: string }
               url={content.previewUrl}
               initialScroll={initialScroll}
               onScroll={onScroll}
+              toolbar={toolbar}
             />
           </Suspense>
         ) : (
@@ -174,7 +244,12 @@ export function PreviewTab({ tabId, groupId }: { tabId: TabId; groupId: string }
       {(branch === 'docx' || branch === 'xlsx' || branch === 'pptx') &&
         (content.previewUrl ? (
           <Suspense fallback={<p className="p-4 text-sm text-ink-3">正在加载预览…</p>}>
-            <OfficePreview key={content.previewUrl} url={content.previewUrl} kind={branch} />
+            <OfficePreview
+              key={content.previewUrl}
+              url={content.previewUrl}
+              kind={branch}
+              toolbar={toolbar}
+            />
           </Suspense>
         ) : (
           <p className="p-4 text-sm text-ink-3">正在准备预览…</p>
@@ -190,9 +265,22 @@ export function PreviewTab({ tabId, groupId }: { tabId: TabId; groupId: string }
         </p>
       )}
       {branch === 'text' && (
-        <CodeViewer
+        <TextEditor
+          readOnly
+          ariaLabel="文件只读预览"
+          onChange={() => {}}
+          onSave={() => {}}
+          saveOnBlur={false}
           value={content.text ?? ''}
           filename={content.title}
+          initialScroll={initialScroll}
+          onScroll={onScroll}
+        />
+      )}
+      {branch === 'markdown' && (
+        <MarkdownPreview
+          text={content.text ?? ''}
+          resolveImage={(src) => src}
           initialScroll={initialScroll}
           onScroll={onScroll}
         />

@@ -7,7 +7,7 @@ import {
   relocateWorkspacePath,
 } from '../../../modules/workspace/contract';
 import { sources } from '../../views';
-import { useNoteDrafts } from '../../../modules/note/view';
+import { useDocumentDrafts } from '../../../modules/document/view';
 import { useWorkbenchLayout } from '../workbench/layout-store';
 import { useTreeState } from '../navigation/store';
 import { localPathsOf, workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
@@ -20,13 +20,13 @@ export async function updateEntry(
 ) {
   const item = useWorkspaceStore.getState().workspace.entries.find((entry) => entry.id === id);
   const from = item?.path ?? id;
-  for (const key of Object.keys(useNoteDrafts.getState().drafts))
+  for (const key of Object.keys(useDocumentDrafts.getState().drafts))
     if (key === from || relocateWorkspacePath(key, from, '') !== key)
-      if (!(await useNoteDrafts.getState().save(key)))
+      if (!(await useDocumentDrafts.getState().save(key)))
         throw new Error('文件尚未保存成功，请先保存后再移动或重命名');
   const result = await workspaceClient.update({ id, patch: input });
   if (result?.fromPath && result.toPath) {
-    useNoteDrafts.getState().relocatePaths(result.fromPath, result.toPath);
+    useDocumentDrafts.getState().relocatePaths(result.fromPath, result.toPath);
     useWorkbenchLayout.getState().relocatePaths(result.fromPath, result.toPath);
     const tree = useTreeState.getState();
     useTreeState.setState({
@@ -134,7 +134,7 @@ export function prefillNoteText(
     : (entries.find((e) => e.id === activeKey)?.sourceId ?? null);
   const name = sourceId ? sources.title(sourceId, client) : undefined;
   const originalUrl = activeKey
-    ? useNoteDrafts.getState().drafts[activeKey]?.content.url
+    ? useDocumentDrafts.getState().drafts[activeKey]?.content.url
     : undefined;
   const header = name ? `来源：${originalUrl ? `[${name}](${originalUrl})` : name}\n\n` : '';
   return text || header;

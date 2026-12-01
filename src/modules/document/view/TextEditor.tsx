@@ -7,8 +7,9 @@ import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/s
 import type { Extension } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers, placeholder } from '@codemirror/view';
 import { search, searchKeymap } from '@codemirror/search';
-import { codeHighlightStyle, markdownHighlightStyle, useEditorSettings } from '../../preview/view';
-import { markdownLivePreview, type ImageResolver } from './live-preview';
+import { codeHighlightStyle, markdownHighlightStyle } from './syntax-highlight';
+import { useEditorSettings } from './editor-settings';
+import { useDocumentViews, type EditorSession } from './view-memory';
 import { formatByName } from '../../../core/protocol/files';
 
 const editorTheme = EditorView.theme({
@@ -55,7 +56,6 @@ const placeholderConf = new Compartment();
 const wrappingConf = new Compartment();
 const layoutConf = new Compartment();
 const contentAttributesConf = new Compartment();
-const previewConf = new Compartment();
 const readOnlyConf = new Compartment();
 const externalSync = Annotation.define<boolean>();
 
@@ -66,11 +66,7 @@ type EditorHandlers = {
   onCursor: (cursor: { line: number; column: number }) => void;
 };
 
-type EditorSession = { state: EditorState; scrollTop: number };
-
-/* EditorState 存在 React 树外，切换标签不丢撤销历史与光标；复用的 state 带着首次挂载
-   的扩展闭包，它们经 handlers 按键找到当前组件的回调。 */
-const sessions = new Map<string, EditorSession>();
+// 切换标签保留编辑状态，回调通过当前挂载的处理函数转发。
 const noScroll = () => 0;
 const handlers = new Map<string, EditorHandlers>();
 
@@ -86,8 +82,7 @@ function replaceDocument(current: string, next: string) {
   return { from, to: currentEnd, insert: next.slice(from, nextEnd) };
 }
 
-/** 换行符跟随文件（按第一个换行判定，与 VS Code 一致）：CodeMirror 默认以 \n 拼回，
- *  CRLF 文件改一个字就整篇变 LF。 */
+// 换行符跟随文件，避免编辑一处后整篇换行变化。
 export function lineSeparatorOf(text: string): '\r\n' | '\n' {
   const first = text.indexOf('\n');
   return first > 0 && text[first - 1] === '\r' ? '\r\n' : '\n';
@@ -101,7 +96,7 @@ function languageForFilename(filename: string | undefined): ResolvedLanguage {
   return language ? { kind: 'code', language } : { kind: 'text' };
 }
 
-export function MarkdownEditor({
+export function TextEditor({
   value,
   filename,
   onChange,
@@ -113,7 +108,6 @@ export function MarkdownEditor({
   ariaLabel = '笔记编辑器',
   saveOnBlur = true,
   editorStateKey,
-  livePreview,
   readOnly = false,
   extensions: extraExtensions = [],
   alwaysWrap = false,
@@ -132,7 +126,6 @@ export function MarkdownEditor({
   saveOnBlur?: boolean;
   /** 传入后在切换标签时保留撤销历史、光标和滚动位置。每个编辑器组应使用不同值。 */
   editorStateKey?: string;
-  livePreview?: ImageResolver;
   readOnly?: boolean;
   extensions?: Extension[];
   alwaysWrap?: boolean;
@@ -181,6 +174,7 @@ export function MarkdownEditor({
     });
   };
   useEffect(() => {
+    const sessions = useDocumentViews.getState().editors;
     const initial = languageForFilename(filename);
     const persistent = editorStateKey !== undefined;
     const transient: { current?: EditorSession } = {};
@@ -193,18 +187,14 @@ export function MarkdownEditor({
           ? markdown({ base: markdownLanguage, codeLanguages: languages })
           : [],
       ),
-      previewConf.of(
-        livePreview && initial.kind === 'markdown'
-          ? markdownLivePreview(livePreview)
-          : syntaxHighlighting(markdownHighlightStyle),
-      ),
+      syntaxHighlighting(markdownHighlightStyle),
       readOnlyConf.of(EditorState.readOnly.of(readOnly)),
       ...extraExtensions,
       ...(showLineNumbers ? [lineNumbers()] : []),
       wrappingConf.of(wordWrap ? EditorView.lineWrapping : []),
       layoutConf.of(
         EditorView.editorAttributes.of({
-          class: initial.kind === 'markdown' ? '' : 'cm-source-file',
+          class: filename ? 'cm-source-file' : '',
         }),
       ),
       placeholderConf.of(placeholder(placeholderText)),
@@ -341,7 +331,7 @@ export function MarkdownEditor({
     view.current?.dispatch({
       effects: layoutConf.reconfigure(
         EditorView.editorAttributes.of({
-          class: languageForFilename(filename).kind === 'markdown' ? '' : 'cm-source-file',
+          class: filename ? 'cm-source-file' : '',
         }),
       ),
     });
@@ -385,4 +375,50 @@ export function MarkdownEditor({
       )}
     </div>
   );
+}
+
+export function markdownImageInsert(
+  save: (file: File) => Promise<string>,
+  onError: (error: unknown) => void,
+): Extension {
+  const insert = (view: EditorView, files: File[], at: number) => {
+    const images = files.filter((file) => file.type.startsWith('image/'));
+    if (!images.length) return false;
+    void (async () => {
+      let pos = at;
+      for (const file of images) {
+        try {
+          const ref = await save(file);
+          // 空格与括号会截断 `(...)` 链接目标：编码写入，读取方经 decodeAssetPath 还原。
+          const target = encodeURI(ref).replace(/\(/g, '%28').replace(/\)/g, '%29');
+          const text = `![${file.name.replace(/[[\]\n]/g, ' ')}](${target})`;
+          view.dispatch({
+            changes: { from: pos, insert: text },
+            selection: { anchor: pos + text.length },
+          });
+          pos += text.length;
+        } catch (error) {
+          onError(error);
+        }
+      }
+    })();
+    return true;
+  };
+  return EditorView.domEventHandlers({
+    paste: (event, view) => {
+      if (!insert(view, [...(event.clipboardData?.files ?? [])], view.state.selection.main.head))
+        return false;
+      event.preventDefault();
+      return true;
+    },
+    drop: (event, view) => {
+      const at = view.posAtCoords({ x: event.clientX, y: event.clientY });
+      if (
+        !insert(view, [...(event.dataTransfer?.files ?? [])], at ?? view.state.selection.main.head)
+      )
+        return false;
+      event.preventDefault();
+      return true;
+    },
+  });
 }
