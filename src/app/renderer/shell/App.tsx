@@ -26,7 +26,7 @@ import {
 import { closeTabEverywhere, useWorkbenchLayout } from '../workbench/layout-store';
 import { walkGroups } from '../workbench/layout-schema';
 import { importFromDialog } from '../workspace/entry-actions';
-import { useNoteDrafts } from '../../../modules/note/view';
+import { useDocumentDrafts } from '../../../modules/document/view';
 import { useWorkspaceStore } from '../../../modules/workspace/view';
 import { showToast } from '../../../ui/toast';
 import { useNavigationStore } from '../navigation/view';
@@ -126,9 +126,9 @@ export default function App() {
       const store = useWorkspaceStore.getState();
       // 会话终态后的后台自动刷新失败不打扰用户（浮窗只留给用户主动的动作），仅留诊断线索。
       void store.refresh().catch(console.error);
-      for (const [id, draft] of Object.entries(useNoteDrafts.getState().drafts)) {
+      for (const [id, draft] of Object.entries(useDocumentDrafts.getState().drafts)) {
         if (draft.text === draft.saved)
-          void useNoteDrafts.getState().acquire(id, true).catch(console.error);
+          void useDocumentDrafts.getState().load(id, true).catch(console.error);
       }
       // 首条消息会给会话命名：终态时重读所属池的列表镜像，标题才不陈旧。
       const lists = useSessions.getState().lists;
@@ -148,7 +148,9 @@ export default function App() {
   useEffect(() => {
     const beforeUnload = (event: BeforeUnloadEvent) => {
       if (
-        Object.values(useNoteDrafts.getState().drafts).some((draft) => draft.text !== draft.saved)
+        Object.values(useDocumentDrafts.getState().drafts).some(
+          (draft) => draft.text !== draft.saved,
+        )
       )
         event.preventDefault();
     };
@@ -189,7 +191,7 @@ export default function App() {
     const layout = useWorkbenchLayout.getState();
     const docTab = walkGroups(layout.root)
       .flatMap((group) => group.tabs)
-      .find((tab) => tab.startsWith('note:') || tab.startsWith('preview:'));
+      .find((tab) => tab.startsWith('document:'));
     if (docTab) layout.openTab(docTab);
   };
 

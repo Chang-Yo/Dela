@@ -1,28 +1,36 @@
-// 笔记草稿生命周期 store：同一文档多入口共享正文与版本，防抖与互斥语义是这份共享的关键。
-// acquire/release 以引用计数持有，最后一个引用释放时才冲盘并移除。
+// 草稿按文档保留；切换页面不释放，最后一个标签关闭时保存，失败则留在内存中供重开恢复。
 import { create } from 'zustand';
 import { parseRemoteNodeId, relocateWorkspacePath } from '../../workspace/contract';
 import { workspaceClient } from '../../workspace/view';
-import type { NoteDraft } from './draft-source';
+import type { DocumentContent } from '../../../core/protocol/workbench';
+import { forgetDocumentViews } from './view-memory';
 import { errorMessage } from '../../../core/protocol/contract';
 
+export type DocumentDraft = {
+  content: DocumentContent;
+  text: string;
+  saved: string;
+  saving: boolean;
+  error: string | null;
+};
+
 type Store = {
-  drafts: Record<string, NoteDraft>;
-  acquire: (key: string, force?: boolean) => Promise<void>;
-  release: (key: string) => Promise<boolean>;
+  drafts: Record<string, DocumentDraft>;
+  load: (key: string, force?: boolean, initialContent?: DocumentContent) => Promise<void>;
+  close: (key: string) => Promise<boolean>;
   edit: (key: string, text: string) => void;
   save: (key: string) => Promise<boolean>;
   relocatePaths: (from: string, to: string) => void;
-  /** 以下四张表是命令式句柄，不驱动渲染：在途读取、在途保存、防抖定时器、每个 key 的持有入口数。 */
+  /** 在途读写与自动保存计时器不属于页面状态。 */
   loading: Record<string, Promise<void>>;
   saving: Record<string, Promise<boolean>>;
   scheduledSaves: Record<string, ReturnType<typeof setTimeout>>;
-  refcounts: Record<string, number>;
+  openKeys: string[];
 };
 
-type HandleTable = 'loading' | 'saving' | 'scheduledSaves' | 'refcounts';
+type HandleTable = 'loading' | 'saving' | 'scheduledSaves';
 
-export const useNoteDrafts = create<Store>((set, get) => {
+export const useDocumentDrafts = create<Store>((set, get) => {
   const setHandle = <Table extends HandleTable>(
     table: Table,
     key: string,
@@ -40,9 +48,9 @@ export const useNoteDrafts = create<Store>((set, get) => {
     loading: {},
     saving: {},
     scheduledSaves: {},
-    refcounts: {},
+    openKeys: [],
     relocatePaths: (from, to) => {
-      const drafts: Record<string, NoteDraft> = {};
+      const drafts: Record<string, DocumentDraft> = {};
       for (const [key, draft] of Object.entries(get().drafts)) {
         const next = relocateWorkspacePath(key, from, to);
         drafts[next] =
@@ -56,12 +64,10 @@ export const useNoteDrafts = create<Store>((set, get) => {
                 },
               };
       }
-      set({ drafts });
+      set({ drafts, openKeys: get().openKeys.map((key) => relocateWorkspacePath(key, from, to)) });
     },
-    acquire: async (key, force = false) => {
-      // force 语义是「强制重读磁盘」而非新持有入口（NoteTab 窗口聚焦刷新、App 会话终态
-      // 刷新都复用它且无配对 release）：不计数，否则草稿被永久持有、重开时复用过期快照。
-      if (!force) setHandle('refcounts', key, (get().refcounts[key] ?? 0) + 1);
+    load: async (key, force = false, initialContent) => {
+      if (!force && !get().openKeys.includes(key)) set({ openKeys: [...get().openKeys, key] });
       if (!window.dela || (!force && get().drafts[key])) return;
       if (force && get().drafts[key]?.saving) {
         const pending = get().saving[key];
@@ -73,11 +79,14 @@ export const useNoteDrafts = create<Store>((set, get) => {
       const work = (async () => {
         const sourceId = key.startsWith('source:') ? key.slice(7) : null;
         const remote = parseRemoteNodeId(key);
-        const content = remote
-          ? await workspaceClient.readRemoteDocument(remote)
-          : sourceId
-            ? await workspaceClient.readSource(sourceId)
-            : await workspaceClient.read(key);
+        const content =
+          initialContent ??
+          (remote
+            ? await workspaceClient.readRemoteDocument(remote)
+            : sourceId
+              ? await workspaceClient.readSource(sourceId)
+              : await workspaceClient.read(key));
+        if (!get().openKeys.includes(key)) return;
         const current = get().drafts[key];
         // 刷新读取期间的新编辑不能被覆盖；确认过的重载可丢弃开始时的快照，更新的编辑总是胜出。
         if (
@@ -104,28 +113,21 @@ export const useNoteDrafts = create<Store>((set, get) => {
       setHandle('loading', key, work);
       return work;
     },
-    release: async (key) => {
-      const refs = get().refcounts[key] ?? 0;
-      if (refs > 1) {
-        setHandle('refcounts', key, refs - 1);
-        return true;
-      }
-      setHandle('refcounts', key, undefined);
+    close: async (key) => {
+      set({ openKeys: get().openKeys.filter((id) => id !== key) });
       const timer = get().scheduledSaves[key];
       if (timer) {
         clearTimeout(timer);
         setHandle('scheduledSaves', key, undefined);
       }
       const draft = get().drafts[key];
-      if (!draft) return true;
-      if (draft.saving || draft.text !== draft.saved) {
+      if (draft && (draft.saving || draft.text !== draft.saved)) {
         if (!(await get().save(key))) return false;
       }
       const current = get().drafts[key];
-      if (!current || current.saving || current.text !== current.saved) return false;
-      // 冲盘 await 期间可能被重新 acquire（切走又切回）：新持有入口在场时只冲盘不删除，
-      // 否则新入口拿不到草稿会永久停在「正在打开…」。
-      if (key in get().refcounts) return true;
+      if (current && (current.saving || current.text !== current.saved)) return false;
+      if (get().openKeys.includes(key)) return true;
+      forgetDocumentViews(key);
       set((state) => {
         const drafts = { ...state.drafts };
         delete drafts[key];

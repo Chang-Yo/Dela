@@ -11,14 +11,14 @@ const invoke = vi.hoisted(() => {
   return invoke;
 });
 import { registerComposeSave } from '../../../modules/mail/view';
-import { useNoteDrafts } from '../../../modules/note/view';
+import { useDocumentDrafts } from '../../../modules/document/view';
 import { runUpdateAction, useUpdateState } from '../../../modules/update/view';
 import { registerChatAttachmentCheck, useChatDrafts, useRuns } from '../../../modules/chat/view';
 import { useWorkbenchLayout } from '../workbench/layout-store';
 import { saveWorkspace } from './save-workspace';
 import { dismissToast, toasts } from '../../../ui/toast';
 
-const originalSave = useNoteDrafts.getState().save;
+const originalSave = useDocumentDrafts.getState().save;
 let install: Mock<() => Promise<unknown>>;
 let saveLayout: () => Promise<unknown>;
 let releases: (() => void)[];
@@ -32,7 +32,7 @@ beforeEach(() => {
     if (channel === 'update:install') return install();
     if (channel === 'workspace:saveLayout') return saveLayout();
   });
-  useNoteDrafts.setState({ drafts: {} });
+  useDocumentDrafts.setState({ drafts: {} });
   useChatDrafts.setState({ drafts: { session: { prompt: '未发送文字' } } });
   useWorkbenchLayout.setState({ ready: false });
   useUpdateState.setState({ preparingInstall: false, beforeInstall: saveWorkspace });
@@ -41,7 +41,7 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const release of releases) release();
-  useNoteDrafts.setState({ drafts: {}, save: originalSave });
+  useDocumentDrafts.setState({ drafts: {}, save: originalSave });
   useChatDrafts.setState({ drafts: {} });
   useRuns.setState({ bySession: {} });
   for (const toast of toasts()) dismissToast(toast.id);
@@ -52,15 +52,15 @@ afterEach(() => {
 
 it('保存所有文件草稿和邮件、写入聊天与布局后才安装', async () => {
   const order: string[] = [];
-  useNoteDrafts.setState({
+  useDocumentDrafts.setState({
     drafts: {
       a: { content: {} as never, text: 'a', saved: '', saving: false, error: null },
       b: { content: {} as never, text: 'b', saved: '', saving: false, error: null },
     },
     save: async (key) => {
       order.push(key);
-      const drafts = useNoteDrafts.getState().drafts;
-      useNoteDrafts.setState({
+      const drafts = useDocumentDrafts.getState().drafts;
+      useDocumentDrafts.setState({
         drafts: { ...drafts, [key]: { ...drafts[key]!, saved: drafts[key]!.text } },
       });
       return true;

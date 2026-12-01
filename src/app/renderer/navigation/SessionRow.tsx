@@ -7,7 +7,7 @@ import type { RunStatus } from '../../../core/protocol/agent';
 import { cn } from '../../../ui/lib/cn';
 import { useSessionRunStatus, updateSession } from '../../../modules/chat/view';
 import { showToast } from '../../../ui/toast';
-import { navSubRow, rowActions } from './nav-styles';
+import { navSubRow, rowActions, rowPin } from './nav-styles';
 import { errorMessage } from '../../../core/protocol/contract';
 
 export interface NavSessionSummary {
@@ -72,6 +72,17 @@ export function SessionRow({
   };
   return (
     <div className={navSubRow(active)}>
+      <Button
+        className={rowPin}
+        variant="ghost"
+        size="icon-xs"
+        disabled={busy}
+        aria-label={`${session.pinned ? '取消置顶' : '置顶'} ${title}`}
+        title={session.pinned ? '取消置顶' : '置顶'}
+        onClick={() => void change(false)}
+      >
+        {session.pinned ? <PinOff /> : <Pin />}
+      </Button>
       <HoverCard>
         <HoverCardTrigger asChild>
           <button
@@ -119,17 +130,6 @@ export function SessionRow({
         </Button>
       ) : (
         <div className={cn(rowActions, active ? 'bg-selected' : 'bg-hover')}>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            disabled={busy}
-            aria-label={`${session.pinned ? '取消置顶' : '置顶'} ${title}`}
-            title={session.pinned ? '取消置顶' : '置顶'}
-
-            onClick={() => void change(false)}
-          >
-            {session.pinned ? <PinOff /> : <Pin />}
-          </Button>
           {onDelete && (
             <Button
               variant="ghost"

@@ -2,11 +2,13 @@ import { Minus, MoveHorizontal, Plus } from 'lucide-react';
 import { renderDocx } from 'office-lite/docx';
 import { renderPptx } from 'office-lite/pptx';
 import { renderXlsx, type XlsxInstance } from 'office-lite/xlsx';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { DocumentToolbar, type DocumentToolbarSlots } from '../../../ui/document-toolbar';
 import { Button } from '../../../ui/button';
 import { ErrorText } from '../../../ui/error-text';
 import { InlineButton } from '../../../ui/inline-button';
 import { cn } from '../../../ui/lib/cn';
+import { SegmentedControl } from '../../../ui/segmented-control';
 import { errorMessage } from '../../../core/protocol/contract';
 import { pinchZoomRef } from './use-pinch-zoom';
 
@@ -20,7 +22,15 @@ export type OfficeKind = 'docx' | 'xlsx' | 'pptx';
 
 const kindNoun: Record<OfficeKind, string> = { docx: '文档', xlsx: '表格', pptx: '演示文稿' };
 
-export function OfficePreview({ url, kind }: { url: string; kind: OfficeKind }) {
+export function OfficePreview({
+  url,
+  kind,
+  toolbar,
+}: {
+  url: string;
+  kind: OfficeKind;
+  toolbar?: (slots: DocumentToolbarSlots) => ReactNode;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const workbook = useRef<XlsxInstance | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -118,35 +128,53 @@ export function OfficePreview({ url, kind }: { url: string; kind: OfficeKind }) 
     setActiveSheet(index);
   };
   const noun = kindNoun[kind];
+  const sheetOptions = sheets.map((_, index) => String(index));
+  const sheetLabels = Object.fromEntries(sheets.map((name, index) => [String(index), name]));
+  const actions = (
+    <>
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        aria-label={`缩小${noun}`}
+        title={`缩小${noun}`}
+        onClick={() => step(-1)}
+      >
+        <Minus />
+      </Button>
+      <span className="min-w-10 text-center text-xs tabular-nums text-ink-2">
+        {Math.round(scale * 100)}%
+      </span>
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        aria-label={`放大${noun}`}
+        title={`放大${noun}`}
+        onClick={() => step(1)}
+      >
+        <Plus />
+      </Button>
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        aria-label="适合宽度"
+        title="适合宽度"
+        onClick={() => setZoom('fit')}
+      >
+        <MoveHorizontal />
+      </Button>
+    </>
+  );
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center justify-center-safe gap-2 overflow-x-auto border-b px-3 py-1 text-xs">
-        <Button size="icon-sm" variant="ghost" aria-label={`缩小${noun}`} onClick={() => step(-1)}>
-          <Minus />
-        </Button>
-        <Button
-          title="重置缩放到 100%"
-          aria-label="重置缩放到 100%"
-          className="tabular-nums"
-          onClick={() => setZoom(1)}
-          size="sm"
-          variant="ghost"
-        >
-          {Math.round(scale * 100)}%
-        </Button>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          title="适合宽度"
-          aria-label="适合宽度"
-          onClick={() => setZoom('fit')}
-        >
-          <MoveHorizontal />
-        </Button>
-        <Button size="icon-sm" variant="ghost" aria-label={`放大${noun}`} onClick={() => step(1)}>
-          <Plus />
-        </Button>
-      </div>
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      {toolbar ? (
+        toolbar({ actions })
+      ) : (
+        <DocumentToolbar
+          path={[noun]}
+          actions={actions}
+          onReload={() => setAttempt((value) => value + 1)}
+        />
+      )}
       <div className="relative min-h-0 flex-1">
         <div
           ref={observeScroller}
@@ -166,7 +194,7 @@ export function OfficePreview({ url, kind }: { url: string; kind: OfficeKind }) 
           />
         </div>
         {error && (
-          <ErrorText size="sm" className="absolute inset-x-0 top-0 bg-surface p-3">
+          <ErrorText size="sm" className="absolute inset-x-0 top-14 bg-surface p-3">
             {noun}打开失败：{error}
             <InlineButton className="ml-2" onClick={() => setAttempt((value) => value + 1)}>
               重试
@@ -174,29 +202,22 @@ export function OfficePreview({ url, kind }: { url: string; kind: OfficeKind }) 
           </ErrorText>
         )}
         {loading && !error && (
-          <p role="status" className="absolute inset-x-0 top-0 p-3 text-sm text-ink-3">
+          <p role="status" className="absolute inset-x-0 top-14 p-3 text-sm text-ink-3">
             正在加载{noun}…
           </p>
         )}
       </div>
       {sheets.length > 0 && (
-        <div
-          role="tablist"
-          aria-label="工作表"
-          className="flex shrink-0 items-center gap-1 overflow-x-auto border-t px-2 py-1"
-        >
-          {sheets.map((name, index) => (
-            <Button
-              key={index}
-              size="sm"
-              role="tab"
-              aria-selected={index === activeSheet}
-              variant={index === activeSheet ? 'secondary' : 'ghost'}
-              onClick={() => selectSheet(index)}
-            >
-              {name}
-            </Button>
-          ))}
+        <div className="flex h-9 shrink-0 items-center border-t border-line bg-surface px-2">
+          <div className="max-w-full overflow-x-auto">
+            <SegmentedControl
+              aria-label="工作表"
+              labels={sheetLabels}
+              onValueChange={(value) => selectSheet(Number(value))}
+              options={sheetOptions}
+              value={String(activeSheet)}
+            />
+          </div>
         </div>
       )}
     </div>

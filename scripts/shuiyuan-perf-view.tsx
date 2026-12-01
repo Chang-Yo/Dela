@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { ContentLoaderProvider, PreviewTab } from '../src/modules/preview/view';
+import { ContentLoaderProvider, DocumentTab } from '../src/modules/document/view';
 import '../src/app/renderer/styles/globals.css';
 import { ShuiyuanSourceDoc } from '../src/sjtu/shuiyuan/view/SourceRefCard';
 import type { DocumentContent } from '../src/core/protocol/workbench';
@@ -49,7 +49,7 @@ createRoot(document.getElementById('root')!).render(
         navigate: () => true,
       }}
     >
-      <PreviewTab tabId="preview:benchmark" groupId="benchmark" />
+      <DocumentTab tabId="document:benchmark" groupId="benchmark" />
     </ContentLoaderProvider>
   </QueryClientProvider>,
 );

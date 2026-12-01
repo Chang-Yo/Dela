@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import {
   AnnotationMode,
   getDocument,
@@ -8,7 +8,8 @@ import {
 } from 'pdfjs-dist';
 import { EventBus, PDFViewer } from 'pdfjs-dist/web/pdf_viewer.mjs';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { ChevronLeft, ChevronRight, Minus, MoveHorizontal, Plus } from 'lucide-react';
+import { Minus, MoveHorizontal, Plus } from 'lucide-react';
+import { DocumentToolbar, type DocumentToolbarSlots } from '../../../ui/document-toolbar';
 import { Button } from '../../../ui/button';
 import 'pdfjs-dist/web/pdf_viewer.css';
 import { ErrorText } from '../../../ui/error-text';
@@ -25,10 +26,12 @@ export function PdfReader({
   url,
   initialScroll,
   onScroll,
+  toolbar,
 }: {
   url: string;
   initialScroll: () => number;
   onScroll?: (top: number) => void;
+  toolbar?: (slots: DocumentToolbarSlots) => ReactNode;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const pages = useRef<HTMLDivElement>(null);
@@ -38,8 +41,6 @@ export function PdfReader({
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [pageCount, setPageCount] = useState(0);
-  const [current, setCurrent] = useState(1);
-  const [pageInput, setPageInput] = useState('1');
   const [zoom, setZoom] = useState(1);
   useEffect(() => {
     let disposed = false;
@@ -93,10 +94,6 @@ export function PdfReader({
       initialized = true;
       setPageCount(instance.pagesCount);
       instance.update();
-    });
-    eventBus.on('pagechanging', ({ pageNumber }: { pageNumber: number }) => {
-      setCurrent(pageNumber);
-      setPageInput(String(pageNumber));
     });
     eventBus.on('scalechanging', ({ scale }: { scale: number }) => setZoom(scale));
     eventBus.on('updateviewarea', savePosition);
@@ -181,90 +178,56 @@ export function PdfReader({
       void task?.destroy();
     };
   }, [url, attempt]);
-  const go = (page: number) => {
-    if (viewer.current && Number.isFinite(page) && pageCount)
-      viewer.current.currentPageNumber = Math.min(pageCount, Math.max(1, Math.trunc(page)));
-  };
+  const actions = (
+    <>
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        aria-label="缩小 PDF"
+        title="缩小 PDF"
+        disabled={!pageCount}
+        onClick={() => viewer.current?.decreaseScale({ drawingDelay: DRAWING_DELAY })}
+      >
+        <Minus />
+      </Button>
+      <span className="min-w-10 text-center text-xs tabular-nums text-ink-2">
+        {Math.round(zoom * 100)}%
+      </span>
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        aria-label="放大 PDF"
+        title="放大 PDF"
+        disabled={!pageCount}
+        onClick={() => viewer.current?.increaseScale({ drawingDelay: DRAWING_DELAY })}
+      >
+        <Plus />
+      </Button>
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        aria-label="适合宽度"
+        title="适合宽度"
+        disabled={!pageCount}
+        onClick={() => {
+          if (viewer.current) viewer.current.currentScaleValue = 'page-width';
+        }}
+      >
+        <MoveHorizontal />
+      </Button>
+    </>
+  );
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      {/* safe 居中：放不下时对齐起点并横向滚动，否则居中溢出会把两侧按钮裁掉。 */}
-      <div className="flex shrink-0 items-center justify-center-safe gap-2 overflow-x-auto border-b px-3 py-1 text-xs">
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="上一页"
-          disabled={!pageCount || current === 1}
-          onClick={() => go(current - 1)}
-        >
-          <ChevronLeft />
-        </Button>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            go(Number(pageInput));
-          }}
-        >
-          <input
-            aria-label="PDF 页码"
-            className="w-12 rounded border border-line bg-surface px-1 text-center"
-            value={pageInput}
-            onChange={(e) => setPageInput(e.target.value)}
-          />
-          <span className="ml-2 text-ink-3">/ {pageCount || '…'}</span>
-        </form>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="下一页"
-          disabled={!pageCount || current === pageCount}
-          onClick={() => go(current + 1)}
-        >
-          <ChevronRight />
-        </Button>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="缩小 PDF"
-          disabled={!pageCount}
-          onClick={() => viewer.current?.decreaseScale({ drawingDelay: DRAWING_DELAY })}
-        >
-          <Minus />
-        </Button>
-        <Button
-          title="重置缩放到 100%"
-          aria-label="重置缩放到 100%"
-          disabled={!pageCount}
-          className="tabular-nums"
-          onClick={() => {
-            if (viewer.current) viewer.current.currentScaleValue = '1';
-          }}
-          size="sm"
-          variant="ghost"
-        >
-          {Math.round(zoom * 100)}%
-        </Button>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          title="适合宽度"
-          aria-label="适合宽度"
-          disabled={!pageCount}
-          onClick={() => {
-            if (viewer.current) viewer.current.currentScaleValue = 'page-width';
-          }}
-        >
-          <MoveHorizontal />
-        </Button>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="放大 PDF"
-          disabled={!pageCount}
-          onClick={() => viewer.current?.increaseScale({ drawingDelay: DRAWING_DELAY })}
-        >
-          <Plus />
-        </Button>
-      </div>
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      {toolbar ? (
+        toolbar({ actions })
+      ) : (
+        <DocumentToolbar
+          path={['PDF']}
+          actions={actions}
+          onReload={() => setAttempt((value) => value + 1)}
+        />
+      )}
       <div className="relative min-h-0 flex-1">
         <div
           ref={host}
@@ -273,7 +236,7 @@ export function PdfReader({
           <div ref={pages} className="pdfViewer dela-pdf-pages" />
         </div>
         {error && (
-          <ErrorText size="sm" className="absolute inset-x-0 top-0 bg-surface p-3">
+          <ErrorText size="sm" className="absolute inset-x-0 top-14 bg-surface p-3">
             PDF 打开失败：{error}
             <InlineButton
               className="ml-2"
@@ -288,7 +251,7 @@ export function PdfReader({
           </ErrorText>
         )}
         {!pageCount && !error && (
-          <p role="status" className="absolute inset-x-0 top-0 p-3 text-sm text-ink-3">
+          <p role="status" className="absolute inset-x-0 top-14 p-3 text-sm text-ink-3">
             正在加载 PDF…
           </p>
         )}

@@ -63,15 +63,18 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it('switches worksheets from the tab bar', async () => {
+it('switches worksheets from the bottom bar', async () => {
   const workbook = await twoSheetWorkbook();
   vi.stubGlobal(
     'fetch',
     vi.fn(async () => new Response(new Uint8Array(workbook))),
   );
   await act(async () => root.render(<OfficePreview url="dela-resource://book" kind="xlsx" />));
+  await vi.waitFor(() =>
+    expect(container.querySelector('.office-preview')!.textContent).toContain('第一页'),
+  );
   const tabs = await vi.waitFor(() => {
-    const found = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const found = [...document.querySelectorAll<HTMLButtonElement>('[aria-label="工作表"] button')];
     expect(found.map((tab) => tab.textContent)).toEqual(['甲', '乙']);
     return found;
   });
@@ -81,5 +84,5 @@ it('switches worksheets from the tab bar', async () => {
   await vi.waitFor(() =>
     expect(container.querySelector('.office-preview')!.textContent).toContain('第二页'),
   );
-  expect(tabs[1]!.getAttribute('aria-selected')).toBe('true');
+  expect(tabs[1]!.getAttribute('aria-pressed')).toBe('true');
 });

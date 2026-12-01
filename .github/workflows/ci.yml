@@ -79,7 +79,7 @@ jobs:
               - 'src/core/remote/**'
               - 'src/modules/terminal/**'
               - 'src/modules/remotes/**'
-              - 'src/modules/preview/**'
+              - 'src/modules/document/**'
               - 'src/modules/update/**'
               - 'src/app/preload/**'
               - 'vendor/bin/*'

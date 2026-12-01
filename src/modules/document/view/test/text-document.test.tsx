@@ -1,0 +1,126 @@
+// @vitest-environment jsdom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { TextDocument } from '../TextDocument';
+import { ContentLoaderProvider, type ContentLoader } from '../loader';
+import { useDocumentDrafts } from '../drafts';
+import { useDocumentViews } from '../view-memory';
+
+vi.mock('../TextEditor', () => ({
+  markdownImageInsert: () => [],
+  TextEditor: ({ value, readOnly }: { value: string; readOnly: boolean }) => (
+    <textarea readOnly={readOnly} value={value} onChange={() => {}} />
+  ),
+}));
+
+let root: Root;
+let container: HTMLDivElement;
+const loadDraft = useDocumentDrafts.getState().load;
+const loader: ContentLoader = {
+  loadDocument: vi.fn(),
+  openLink: vi.fn(),
+  navigate: vi.fn(),
+};
+
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+  useDocumentViews.setState({ modes: { 'document:note:right': 'source' }, scrolls: {} });
+  useDocumentDrafts.setState({
+    load: loadDraft,
+    drafts: {
+      note: {
+        content: { title: 'note.md', format: 'markdown', text: '正文', revision: 'r1' },
+        text: '正文',
+        saved: '正文',
+        saving: false,
+        error: null,
+      },
+    },
+    openKeys: [],
+  });
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  useDocumentDrafts.setState({ drafts: {}, openKeys: [], load: loadDraft });
+});
+
+it('外壳操作变化不重新读取，隐藏页面保留草稿，窗口聚焦只刷新已保存内容', async () => {
+  const load = vi.fn(loadDraft);
+  useDocumentDrafts.setState({ load });
+  const render = (saveAsNewFile: NonNullable<ContentLoader['saveAsNewFile']>) =>
+    act(async () => {
+      root.render(
+        <ContentLoaderProvider loader={{ ...loader, saveAsNewFile }}>
+          <TextDocument entryId="note" groupId="right" />
+        </ContentLoaderProvider>,
+      );
+    });
+
+  await render(() => {});
+  const editor = container.querySelector('textarea');
+  expect(editor?.value).toBe('正文');
+
+  await render(() => {});
+  expect(load).toHaveBeenCalledExactlyOnceWith('note', false, undefined);
+  expect(container.querySelector('textarea')).toBe(editor);
+
+  await act(async () => window.dispatchEvent(new Event('focus')));
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(load).toHaveBeenLastCalledWith('note', true);
+
+  await act(async () => {
+    useDocumentDrafts.setState((state) => ({
+      drafts: { note: { ...state.drafts.note!, text: '尚未保存的修改' } },
+    }));
+    window.dispatchEvent(new Event('focus'));
+  });
+  expect(load).toHaveBeenCalledTimes(2);
+  await act(async () => {
+    useDocumentDrafts.setState((state) => ({
+      drafts: { note: { ...state.drafts.note!, saved: '尚未保存的修改' } },
+    }));
+  });
+
+  await act(async () => root.render(null));
+  expect(useDocumentDrafts.getState().drafts.note?.text).toBe('尚未保存的修改');
+  await render(() => {});
+  expect(container.querySelector('textarea')?.value).toBe('尚未保存的修改');
+});
+
+it.each([false, true])('文本默认只读，切换复用同一编辑器（文件只读：%s）', async (readOnly) => {
+  useDocumentViews.setState({ modes: {} });
+  const store = useDocumentDrafts.getState();
+  useDocumentDrafts.setState({
+    drafts: {
+      note: {
+        ...store.drafts.note!,
+        content: { title: 'note.txt', format: 'text', readOnly },
+      },
+    },
+  });
+  await act(async () => {
+    root.render(
+      <ContentLoaderProvider loader={loader}>
+        <TextDocument entryId="note" groupId="right" />
+      </ContentLoaderProvider>,
+    );
+  });
+  const editor = container.querySelector('textarea')!;
+  expect(editor.readOnly).toBe(true);
+  await act(async () => {
+    container.querySelector<HTMLButtonElement>('[aria-label="切换到代码"]')!.click();
+  });
+  expect(container.querySelector('textarea')).toBe(editor);
+  expect(editor.readOnly).toBe(readOnly);
+  await act(async () => {
+    container.querySelector<HTMLButtonElement>('[aria-label="切换到只读预览"]')!.click();
+  });
+  expect(editor.readOnly).toBe(true);
+  expect(editor.value).toBe('正文');
+});

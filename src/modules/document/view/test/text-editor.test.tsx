@@ -3,8 +3,9 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EditorSelection, EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { MarkdownEditor, lineSeparatorOf } from '../MarkdownEditor';
+import { TextEditor, lineSeparatorOf, markdownImageInsert } from '../TextEditor';
 
 let root: Root;
 let container: HTMLDivElement;
@@ -30,7 +31,7 @@ describe('lineSeparatorOf', () => {
   });
 });
 
-describe('MarkdownEditor', () => {
+describe('TextEditor', () => {
   it.each([
     ['CRLF', '第一行\r\n第二行\r\n', '第一行\r\n第二行!\r\n'],
     ['LF', '第一行\n第二行\n', '第一行\n第二行!\n'],
@@ -38,7 +39,7 @@ describe('MarkdownEditor', () => {
     const onChange = vi.fn();
     await act(async () =>
       root.render(
-        <MarkdownEditor
+        <TextEditor
           value={original}
           filename="a.txt"
           onChange={onChange}
@@ -54,4 +55,23 @@ describe('MarkdownEditor', () => {
     await act(async () => view.dispatch({ changes: { from: at, insert: '!' } }));
     expect(onChange).toHaveBeenLastCalledWith(expected);
   });
+});
+
+it('粘贴图片：落盘后在光标处插入相对路径引用，其余正文不动', async () => {
+  const save = vi.fn(async () => 'assets/截图 1.png');
+  const state = EditorState.create({
+    doc: '前\n后',
+    selection: EditorSelection.cursor(2),
+    extensions: [markdownImageInsert(save, () => {})],
+  });
+  const view = new EditorView({ state, parent: document.body });
+  const file = new File([new Uint8Array([1])], '截图 1.png', { type: 'image/png' });
+  const event = new Event('paste', { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'clipboardData', { value: { files: [file] } });
+  view.contentDOM.dispatchEvent(event);
+  await vi.waitFor(() => expect(view!.state.sliceDoc()).toContain('!['));
+  expect(save).toHaveBeenCalledWith(file);
+  expect(event.defaultPrevented).toBe(true);
+  expect(view.state.sliceDoc()).toBe('前\n![截图 1.png](assets/%E6%88%AA%E5%9B%BE%201.png)后');
+  view.destroy();
 });

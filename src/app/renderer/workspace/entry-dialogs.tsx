@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { parseRemoteNodeId } from '../../../modules/remotes/contract';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
-import { useNoteDrafts } from '../../../modules/note/view';
+import { useDocumentDrafts } from '../../../modules/document/view';
 import { updateEntry, type EntryAction } from './entry-actions';
 import { NewRemoteProjectDialog } from './remote/NewRemoteProjectDialog';
 import { ErrorText } from '../../../ui/error-text';
@@ -47,7 +47,7 @@ export function titleOf(key: string, client: QueryClient): string {
   return (
     workspace.entries.find((e) => e.id === key)?.name ??
     (key.startsWith('source:') ? sources.title(key.slice(7), client) : undefined) ??
-    useNoteDrafts.getState().drafts[key]?.content.title ??
+    useDocumentDrafts.getState().drafts[key]?.content.title ??
     // 纯磁盘路径标签（Agent 刚产出的文件可能晚于镜像刷新）：镜像没有就直接取路径末段。
     (/[\\/]/.test(key)
       ? key.slice(Math.max(key.lastIndexOf('/'), key.lastIndexOf('\\')) + 1) || key

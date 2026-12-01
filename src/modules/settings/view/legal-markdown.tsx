@@ -1,4 +1,5 @@
-import { Streamdown, type Components } from 'streamdown';
+import type { Components } from 'streamdown';
+import { Markdown } from '../../document/view';
 import { Card } from '../../../ui/card';
 
 /**
@@ -42,14 +43,8 @@ const components: Components = {
 
 export function LegalMarkdown({ markdown }: { markdown: string }) {
   return (
-    <Streamdown
-      className="space-y-0"
-      components={components}
-      controls={false}
-      mode="static"
-      skipHtml
-    >
+    <Markdown className="space-y-0" components={components} controls={false} mode="static" skipHtml>
       {markdown}
-    </Streamdown>
+    </Markdown>
   );
 }

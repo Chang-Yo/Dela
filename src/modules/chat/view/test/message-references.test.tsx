@@ -5,7 +5,10 @@ import { expect, it, vi } from 'vitest';
 import { ChatMarkdown } from '../markdown';
 import { inlineMessageReferences } from '../message-references';
 
-vi.mock('../../../preview/view', () => ({ mermaidConfig: () => ({}), renderMermaid: vi.fn() }));
+vi.mock('../../../preview/view/mermaid', () => ({
+  mermaidConfig: () => ({}),
+  renderMermaid: vi.fn(),
+}));
 
 it('文件和会话引用保留在 Markdown 正文中的原位置', () => {
   const options = [
