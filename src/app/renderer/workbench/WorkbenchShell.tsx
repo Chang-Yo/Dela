@@ -31,6 +31,7 @@ import { ancestorChainOf, useTreeState } from '../navigation/store';
 import { useLocalReferences, useRemoteReferences } from '../navigation/remote-references';
 import { documentTabId, useNavigationStore } from '../navigation/view';
 import { currentContainerOf, WorkbenchExplorer } from './WorkbenchExplorer';
+import { ExplorerToggleButton } from './explorer-state';
 import { openTarget } from './open-target';
 import { ErrorText } from '../../../ui/error-text';
 import { chatReplyActions, opensInApp, sources } from '../../views';
@@ -251,6 +252,7 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
               <ChatHome request={generalChat} />
             ) : (
               <>
+                <ExplorerToggleButton className="absolute left-2 top-1.5 z-10" />
                 <WorkbenchExplorer
                   activeDocKey={activeDocKey}
                   onAction={openDialog}
