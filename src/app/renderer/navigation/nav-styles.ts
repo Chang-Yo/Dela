@@ -20,6 +20,5 @@ export const navSectionTitle = 'px-2 pb-1 text-xs font-medium text-ink-3';
 export const rowActions =
   'pointer-events-none absolute right-1 flex items-center gap-0.5 opacity-0 transition-opacity duration-base group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100 max-md:pointer-events-auto max-md:opacity-100';
 
-/** 行首操作位：与项目行的文件夹图标同列（icon-xs 按钮居中后图标与 size-4 文件夹图标对齐）。 */
 export const rowPin =
   'pointer-events-none absolute left-1 opacity-0 transition-opacity duration-base group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 max-md:pointer-events-auto max-md:opacity-100';

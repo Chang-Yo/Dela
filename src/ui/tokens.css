@@ -203,7 +203,6 @@
   --color-danger-tint: var(--danger-tint);
   --color-code: var(--syntax-bg);
 
-  /* shadcn 命名映射：streamdown 等按标准令牌上色的第三方组件直接落入本主题。 */
   --color-background: var(--surface);
   --color-foreground: var(--ink);
   --color-border: var(--line);

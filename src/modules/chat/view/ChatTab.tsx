@@ -81,7 +81,6 @@ function ChatComposerArea({
   files: ReferenceEntry[];
   sessionId: string;
   hero?: boolean;
-  /** 钉在消息滚动区底部的悬浮形态；外圈留白透出消息且点击穿透。 */
   sticky?: boolean;
 }) {
   const { prompt, images = [], comments = noComments } = useChatDraft(sessionId);
