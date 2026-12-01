@@ -168,7 +168,6 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
     ) : null;
   const toolbar = ({ items, actions, tools }: DocumentToolbarSlots = {}) => (
     <DocumentToolbar
-      path={[content.title]}
       actions={actions}
       tools={
         <>

@@ -8,7 +8,6 @@ import {
   decodeAssetPath,
   isRelativeAssetPath,
   noteAssetUrl,
-  type WorkspaceEntry,
 } from '../../workspace/contract';
 import { useWorkspaceStore, workspaceClient } from '../../workspace/view';
 import { DocumentToolbar } from '../../../ui/document-toolbar';
@@ -45,12 +44,6 @@ const imageInsert = (entryId: string) =>
     (cause) =>
       showToast({ variant: 'error', title: '插入图片失败', description: errorMessage(cause) }),
   );
-
-function entryPath(entries: WorkspaceEntry[], id: string): string[] {
-  const entry = entries.find((item) => item.id === id);
-  if (!entry) return [];
-  return entry.parentId ? [...entryPath(entries, entry.parentId), entry.name] : [entry.name];
-}
 
 export function TextDocument({
   entryId,
@@ -129,7 +122,6 @@ export function TextDocument({
         </Button>
       </div>
     );
-  const path = entryPath(entries, entryId);
   const markdown = draft.content.format === 'markdown';
   const readOnly = draft.content.readOnly === true;
   const preview = mode === 'preview';
@@ -152,7 +144,6 @@ export function TextDocument({
       aria-label={`文件：${draft.content.title}`}
     >
       <DocumentToolbar
-        path={path.length ? path : [draft.content.title]}
         mode={mode}
         onModeChange={(next) => rememberDocumentMode(scrollKey, next)}
         status={
