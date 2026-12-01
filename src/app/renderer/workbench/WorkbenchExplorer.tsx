@@ -54,6 +54,7 @@ import { errorMessage } from '../../../core/protocol/contract';
 
 const SIDEBAR_MIN_WIDTH = 160;
 const SIDEBAR_MAX_WIDTH = 360;
+const DRAWER_WIDTH = 280;
 
 /** 切换项目后 selected 可能仍指向上一个项目的条目：不属于当前根的一律回落到根。 */
 export function currentContainerOf(activeKey: string | null, rootId: string | null): string | null {
@@ -251,24 +252,23 @@ export function WorkbenchExplorer({
           onMouseDown={() => useMobileDrawer.getState().setDrawer(null)}
         />
       )}
-      <aside
-        ref={drawerRef}
-        aria-label="工作台目录"
-        inert={!visible}
-        tabIndex={-1}
+      <div
         className={cn(
-          'flex min-h-0 shrink-0 flex-col overflow-hidden bg-surface transition-[width] duration-base ease-out motion-reduce:transition-none max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-drawer max-md:!w-70 max-md:max-w-[85vw] max-md:bg-surface max-md:shadow-overlay max-md:animate-drawer-left',
+          'relative min-h-0 shrink-0 overflow-hidden transition-[width] duration-base ease-out motion-reduce:transition-none max-md:max-w-[85vw]',
           resizing && 'transition-none',
-          !visible && 'w-0 max-md:hidden',
         )}
-        style={narrow || collapsed ? undefined : { width: effectiveWidth }}
+        style={{ width: narrow ? (mobileOpen ? DRAWER_WIDTH : 0) : visible ? effectiveWidth : 0 }}
       >
-        <div
+        <aside
+          ref={drawerRef}
+          aria-label="工作台目录"
+          inert={!visible}
+          tabIndex={-1}
           className={cn(
-            'flex min-h-0 flex-1 flex-col transition-opacity duration-base motion-reduce:transition-none max-md:!w-full',
-            collapsed && !narrow && 'pointer-events-none opacity-0',
+            'absolute inset-y-0 left-0 flex min-h-0 flex-col bg-surface transition-opacity duration-base motion-reduce:transition-none max-md:z-drawer max-md:shadow-overlay',
+            !visible && 'pointer-events-none opacity-0',
           )}
-          style={narrow ? undefined : { width: effectiveWidth }}
+          style={{ width: narrow ? DRAWER_WIDTH : effectiveWidth }}
         >
           <PanelHeader className="ps-10" variant="plain">
             <Tooltip>
@@ -493,8 +493,8 @@ export function WorkbenchExplorer({
               )}
             </div>
           </div>
-        </div>
-      </aside>
+        </aside>
+      </div>
       <Resizable
         className={narrow || !visible ? 'hidden' : undefined}
         label="调整目录宽度"
