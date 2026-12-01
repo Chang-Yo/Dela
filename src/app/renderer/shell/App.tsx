@@ -16,7 +16,13 @@ import type { SearchHit } from '../../../modules/search/contract';
 import type { NavTarget, PageDrawer } from '../../module';
 import { pages, views } from '../../views';
 import type { NavSessionSummary } from '../navigation/ProjectSessionNav';
-import { useRuns, useSessions, updateSession, onAgentEvent } from '../../../modules/chat/view';
+import {
+  ChatTabSourceProvider,
+  useRuns,
+  useSessions,
+  updateSession,
+  onAgentEvent,
+} from '../../../modules/chat/view';
 import { closeTabEverywhere, useWorkbenchLayout } from '../workbench/layout-store';
 import { walkGroups } from '../workbench/layout-schema';
 import { importFromDialog } from '../workspace/entry-actions';
@@ -27,10 +33,10 @@ import { useNavigationStore } from '../navigation/view';
 import { useMobileDrawer } from './mobile-drawer';
 import { useNotificationCounts } from '../../../modules/notifications/view';
 import { useAppearance } from './theme';
-import { WorkbenchShell } from '../workbench/WorkbenchShell';
+import { WorkbenchShell, workbenchChatSource } from '../workbench/WorkbenchShell';
 import { errorMessage } from '../../../core/protocol/contract';
 
-/** 通用池会话不入项目树，但仍预热镜像：会话标签标题与通用聊天定位都读它。 */
+/** 通用池会话进导航「对话」节，镜像同时服务会话标签标题与通用聊天定位。 */
 function useSessionNavData(): { sessionsByProject: Record<string, NavSessionSummary[]> } {
   const lists = useSessions((state) => state.lists);
   // 选择器必须返回稳定引用（useSyncExternalStore 的 getSnapshot 缓存要求），过滤放渲染期。
@@ -58,13 +64,18 @@ function useSessionNavData(): { sessionsByProject: Record<string, NavSessionSumm
   const sessionsByProject: Record<string, NavSessionSummary[]> = {};
   for (const project of projects)
     sessionsByProject[project.id] = toSummaries(lists[project.id] ?? []);
+  sessionsByProject.general = toSummaries(lists.general ?? []);
   return { sessionsByProject };
 }
 
 function ModulePage({ target, drawer }: { target: NavTarget; drawer: PageDrawer | null }) {
   const Page = pages.of(target.page)!.component;
   const navigate = useNavigationStore((state) => state.navigate);
-  return <Page drawer={drawer} navigate={navigate} target={target} />;
+  return (
+    <ChatTabSourceProvider source={workbenchChatSource}>
+      <Page drawer={drawer} navigate={navigate} target={target} />
+    </ChatTabSourceProvider>
+  );
 }
 
 export default function App() {

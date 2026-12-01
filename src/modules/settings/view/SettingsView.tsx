@@ -22,7 +22,6 @@ type SettingsViewProps = {
   views: ViewDefinition[];
   navigate: Navigate;
   shellSections: Partial<Record<SettingsSectionId, ReactNode>>;
-  navEntries: ReactNode;
   fontSize: number;
   onFontSizeChange: (size: number) => Promise<void>;
   onThemeChange: (theme: ThemePreference) => Promise<void>;
@@ -37,7 +36,6 @@ export function SettingsView({
   views,
   navigate,
   shellSections,
-  navEntries,
   fontSize,
   onFontSizeChange,
   onThemeChange,
@@ -50,7 +48,7 @@ export function SettingsView({
       <SettingsNav onSectionChange={onSectionChange} value={section} />
       <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:none]">
         <div className="mx-auto w-full max-w-228 px-4 pb-8 pt-5 md:px-10 md:pt-8">
-          {section === 'general' && <GeneralSection navEntries={navEntries} />}
+          {section === 'general' && <GeneralSection />}
           {section === 'appearance' && (
             <AppearanceSection
               fontSize={fontSize}

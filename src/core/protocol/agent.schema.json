@@ -148,6 +148,51 @@
                   "type": "string",
                   "maxLength": 20000
                 },
+                "materials": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "reference": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "label",
+                      "title"
+                    ]
+                  }
+                },
+                "images": {
+                  "maxItems": 6,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ]
+                  }
+                },
                 "attachments": {
                   "maxItems": 5,
                   "type": "array",
@@ -162,6 +207,12 @@
                   "items": {
                     "type": "string",
                     "maxLength": 32767
+                  }
+                },
+                "contextTitles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
                   }
                 },
                 "sessions": {
@@ -570,6 +621,51 @@
                   "type": "string",
                   "maxLength": 20000
                 },
+                "materials": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "reference": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "label",
+                      "title"
+                    ]
+                  }
+                },
+                "images": {
+                  "maxItems": 6,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ]
+                  }
+                },
                 "attachments": {
                   "maxItems": 5,
                   "type": "array",
@@ -584,6 +680,12 @@
                   "items": {
                     "type": "string",
                     "maxLength": 32767
+                  }
+                },
+                "contextTitles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
                   }
                 },
                 "sessions": {
@@ -1366,6 +1468,30 @@
         "content": {
           "type": "string"
         },
+        "materials": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "reference": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "label",
+              "title"
+            ]
+          }
+        },
         "sources": {
           "type": "array",
           "items": {
@@ -1426,6 +1552,9 @@
             "type": "object",
             "properties": {
               "name": {
+                "type": "string"
+              },
+              "path": {
                 "type": "string"
               }
             },
@@ -1686,6 +1815,26 @@
             "required": [
               "quote",
               "comment"
+            ]
+          }
+        },
+        "images": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
             ]
           }
         },

@@ -26,9 +26,10 @@ export const chatContract = defineContract('chat', {
   },
   /** projectId 为 null 时归档通用会话；返回被归档的会话 id。 */
   archiveProject: { input: z.uuid().nullable(), output: z.custom<string[]>() },
-  export: { input: sessionId, output: z.custom<{ saved: boolean; missing: string[] }>() },
+  export: { input: sessionId, output: z.custom<{ saved: boolean }>() },
   /** 永久删除，只接受已归档的会话。 */
   remove: { input: sessionId, output: z.void() },
+  attachFile: { input: z.string().min(1).max(32_767), output: z.custom<ChatMediaView>() },
   pickMedia: { input: z.undefined(), output: z.custom<ChatMediaView[]>() },
   /** 由主进程按命令 schema 校验，并拒绝与会话命令同名。 */
   saveCommand: {

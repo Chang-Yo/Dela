@@ -5,6 +5,7 @@ import { onTaskNotice, onTodoChange } from '../todo';
 import { notificationsContract } from './contract';
 import { notificationsSchema } from './data/schema';
 import {
+  announceNotification,
   markAllNotificationsRead,
   markNotificationRead,
   notificationState,
@@ -18,6 +19,7 @@ import { messageAlertsEnabled, setMessageAlerts, showMessageNotice } from './mai
 export {
   deleteNotifications,
   existingNotifications,
+  onNotificationArrival,
   insertNotificationIfAbsent,
   markNotificationsRead,
   publishNotificationState,
@@ -58,6 +60,7 @@ export const notificationsModule = defineModule({
   register() {
     onTaskNotice((notice) => {
       const item = todoItem(notice);
+      announceNotification({ ...item, href: { todoId: notice.todoId } }, item.body);
       showMessageNotice(item.id, item.title, '', item.target);
     });
     onTodoChange(() => void publishNotificationState());

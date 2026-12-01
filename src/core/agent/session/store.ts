@@ -39,8 +39,8 @@ function workspaceRoot() {
   return root;
 }
 
-function chatSessionDirectory(id: string) {
-  const dir = join(hostPorts().paths.storage(), 'chat-sessions', id);
+function chatSessionDirectory(id: string, directory: string) {
+  const dir = join(hostPorts().paths.storage(), directory, id);
   mkdirSync(dir, { recursive: true });
   return dir;
 }
@@ -69,7 +69,12 @@ export type ModelChoice =
       model: string;
       effort: string | null;
     }
-  | { kind: 'ready'; selection: SessionModel; effortLevels: string[]; stored: boolean };
+  | {
+      kind: 'ready';
+      selection: SessionModel;
+      effortLevels: string[];
+      stored: boolean;
+    };
 
 function readyChoice(
   provider: StoredLlmProvider,
@@ -220,7 +225,10 @@ export function removeSession(id: string) {
 const summaryColumns =
   'id, title, pinned, project_id AS projectId, updated_at AS updatedAt, created_at AS createdAt';
 type SummaryRow = Omit<ChatSessionSummary, 'pinned'> & { pinned: number };
-const toSummary = (row: SummaryRow): ChatSessionSummary => ({ ...row, pinned: row.pinned === 1 });
+const toSummary = (row: SummaryRow): ChatSessionSummary => ({
+  ...row,
+  pinned: row.pinned === 1,
+});
 
 export function listSessions(projectId: string | null, query: string): ChatSessionSummary[] {
   const pattern = `%${query.replace(/[\\%_]/g, '\\$&')}%`;
@@ -238,7 +246,8 @@ export function archivedSessions(): ChatSessionSummary[] {
   return hostPorts()
     .database()
     .prepare(
-      `SELECT ${summaryColumns} FROM sessions WHERE archived = 1 AND parent_id IS NULL ORDER BY updated_at DESC`,
+      `SELECT ${summaryColumns} FROM sessions WHERE archived = 1 AND parent_id IS NULL
+       ORDER BY updated_at DESC`,
     )
     .all()
     .map((row) => toSummary(row as SummaryRow));
@@ -271,9 +280,9 @@ export function emptySessionId(projectId: string | null): string | undefined {
 }
 
 /** 文件在首条消息后由 Pi 写出。通用会话建自己的私有目录并写进 cwd 列，项目会话留 NULL 继续按项目目录解析。 */
-export function insertSession(projectId: string | null): string {
+export function insertSession(projectId: string | null, directory = 'chat-sessions'): string {
   const id = randomUUID();
-  const cwd = projectId !== null ? null : chatSessionDirectory(id);
+  const cwd = projectId !== null ? null : chatSessionDirectory(id, directory);
   const now = new Date().toISOString();
   hostPorts()
     .database()

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Download, GitCompare, History, MessageCircleQuestion, SquarePen } from 'lucide-react';
+import { Download, GitCompare, MessageCircleQuestion, SquarePen } from 'lucide-react';
 import type { ChatComment, ChatSessionSummary, WorkspaceChat } from '../../../core/protocol/agent';
 import { chatClient } from './client';
 import { Button } from '../../../ui/button';
@@ -8,7 +8,6 @@ import { cn } from '../../../ui/lib/cn';
 import { SubagentBanner, type SubagentStatus } from '../../../ui/agent/subagent-banner';
 import { ChatComposer } from './ChatComposer';
 import { composerContext } from './composer-context';
-import { ChatSessions } from './ChatSessions';
 import { ChatThread } from './ChatThread';
 import {
   NoReferenceEntries,
@@ -18,7 +17,7 @@ import {
 } from './chat-source';
 import { useChat, useChatDraft, type ChatReference } from './use-chat';
 import { referenceContext, sessionReferences } from './reference-tokens';
-import { poolKey, updateSession, useSessions } from './sessions';
+import { poolKey, useSessions } from './sessions';
 import { useWorkspaceStore } from '../../workspace/view';
 import { showToast } from '../../../ui/toast';
 import { reviewTabId } from './review/tab-id';
@@ -39,7 +38,7 @@ function subagentStatus(chat: WorkspaceChat): SubagentStatus {
   return last?.interrupted ? 'failed' : last?.stopped ? 'stopped' : 'completed';
 }
 
-export function ChatTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
+export function ChatTab({ tabId }: { tabId: TabId }) {
   const sessionId = parseChatTabId(tabId);
   const source = useChatTabSource();
   const projectId = useSessions((state) =>
@@ -58,7 +57,6 @@ export function ChatTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
     <ChatSessionView
       key={sessionId}
       active={sessionId}
-      home={groupId === 'home'}
       onSaveNote={source.onSaveNote}
       projectId={projectId}
       referenceSource={referenceSource}
@@ -83,7 +81,7 @@ function ChatComposerArea({
   sessionId: string;
   hero?: boolean;
 }) {
-  const { prompt, comments = noComments } = useChatDraft(sessionId);
+  const { prompt, images = [], comments = noComments } = useChatDraft(sessionId);
   const referenceOptions = useReferenceOptions(files, chat);
   // 引用即文本：发送前从草稿文本解析 @token，附件与引用自此分开计数（附件维持上限 5）。
   const references = referenceContext(prompt, referenceOptions);
@@ -107,7 +105,8 @@ function ChatComposerArea({
         model={chat?.model ?? ''}
         modelUnavailable={chat?.modelUnavailable ?? false}
         providerId={chat?.providerId ?? null}
-        onAddAttachmentFile={chatState.addAttachmentFile}
+        draftKey={sessionId}
+        images={images}
         onAddAttachmentView={chatState.addAttachmentView}
         onChange={chatState.setPrompt}
         onEffortSelect={chatState.selectEffort}
@@ -146,13 +145,11 @@ function ChatSessionView({
   active,
   projectId,
   referenceSource,
-  home,
   onSaveNote,
 }: {
   active: string;
   projectId: string | null;
   referenceSource?: ReferenceSource;
-  home: boolean;
   onSaveNote?: (text: string) => void;
 }) {
   const { navigate, workbench } = useChatTabSource();
@@ -161,7 +158,6 @@ function ChatSessionView({
   const openSession = (id: string) => navigate({ page: 'chat', projectId, sessionId: id });
   const chatState = useChat(active, referenceSource, startNewChat);
   const { chat, busy, editLast, fork } = chatState;
-  const [sessionsOpen, setSessionsOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const sidechatOpen = useSidechats((state) => Boolean(state.views[active]));
   const sidechatFromQuote = (quote: string) => void openSidechat(active, { quote });
@@ -187,17 +183,9 @@ function ChatSessionView({
   const saveConversation = async () => {
     if (!window.dela) return;
     setExporting(true);
-    const exportSession = async () => {
-      const { saved, missing } = await chatClient.export(active);
-      if (saved)
-        showToast({
-          variant: missing.length ? 'neutral' : 'success',
-          title: missing.length ? '会话已导出，部分文件未打包' : '会话已导出',
-          description: missing.length ? missing.join('、') : undefined,
-        });
-    };
     try {
-      await exportSession();
+      const { saved } = await chatClient.export(active);
+      if (saved) showToast({ variant: 'success', title: '会话已导出' });
     } catch (error) {
       showToast({ variant: 'error', title: '会话导出失败', description: errorMessage(error) });
     }
@@ -228,15 +216,6 @@ function ChatSessionView({
       className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-surface @container"
     >
       <div className="flex h-10 shrink-0 items-center gap-1 px-3">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="历史对话"
-          onClick={() => setSessionsOpen(true)}
-          title="历史对话"
-        >
-          <History />
-        </Button>
         <Button
           variant="ghost"
           size="icon-sm"
@@ -316,7 +295,6 @@ function ChatSessionView({
           onFork={subagent ? undefined : fork}
           onSidechat={subagent ? undefined : sidechatFromQuote}
           onOpenSource={onOpenSource}
-          onOpenSession={openSession}
           onSaveNote={onSaveNote}
         />
       ) : (
@@ -339,24 +317,6 @@ function ChatSessionView({
             flushReference={referenceSource?.flushReference}
           />
         ))}
-      <ChatSessions
-        currentSessionId={active}
-        onDeleteSession={(id) => {
-          void updateSession(id, { archived: true })
-            .then(() => {
-              workbench.close(`chat:${id}`);
-              if (home && useSessions.getState().homeSessionId === id)
-                navigate({ page: 'chat', projectId: null });
-            })
-            .catch((error) => {
-              showToast({ variant: 'error', title: '归档失败', description: errorMessage(error) });
-            });
-        }}
-        onOpenChange={setSessionsOpen}
-        onOpenSession={openSession}
-        open={sessionsOpen}
-        projectId={projectId}
-      />
     </div>
   );
 }

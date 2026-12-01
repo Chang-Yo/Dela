@@ -74,15 +74,6 @@ export const useSessions = create<SessionsState>((set, get) => {
   };
 });
 
-export function querySessions(
-  projectId: string | null,
-  query: string,
-): Promise<ChatSessionSummary[]> {
-  return typeof window !== 'undefined' && window.dela
-    ? agentClient['list-sessions']({ projectId, query })
-    : Promise.resolve([]);
-}
-
 onAgentEvent('session-update', ({ sessionId, chat }) => {
   useSessions.getState().putChat(sessionId, chat);
 });

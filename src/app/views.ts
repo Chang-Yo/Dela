@@ -11,6 +11,7 @@ import type {
   ViewDefinition,
 } from './module';
 import { mailView } from '../modules/mail/view';
+import { automationView } from '../modules/automation/view';
 import { notificationsView } from '../modules/notifications/view';
 import { todoView } from '../modules/todo/view';
 import { updateView } from '../modules/update/view';
@@ -32,9 +33,13 @@ const moduleViews = [
   jwcView,
 ];
 
+const noticeKinds = Object.assign({}, ...moduleViews.map((view) => view.notices));
+const automation = automationView(noticeKinds);
+// views 顺序即主导航入口顺序：自动化排在业务模块最前，紧随「资料」。
 export const views: ViewDefinition[] = [
+  automation,
   ...moduleViews,
-  notificationsView(Object.assign({}, ...moduleViews.map((view) => view.notices))),
+  notificationsView({ ...noticeKinds, ...automation.notices }),
   updateView,
 ];
 

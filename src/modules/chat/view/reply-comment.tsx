@@ -2,11 +2,8 @@
 // composer 附件条上方的评论轨道，随草稿保存，发送时作为结构化评论交给主进程拼进提示词。
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { MessageCircleQuestion, MessageSquarePlus } from 'lucide-react';
-import type { ChatComment } from '../../../core/protocol/agent';
-import { CommentChip } from '../../../ui/agent/comment-chip';
 import { CommentFloat, CommentFloatAction } from '../../../ui/agent/comment-float';
 import { CommentInput } from '../../../ui/agent/comment-input';
-import { CommentRail } from '../../../ui/agent/comment-rail';
 import { useChatDrafts } from './drafts';
 
 const EDGE_REM = 0.5;
@@ -244,28 +241,5 @@ export function ReplyCommentLayer({
         </div>
       )}
     </CommentFloat>
-  );
-}
-
-export function ReplyCommentRail({
-  comments,
-  onChange,
-}: {
-  comments: ChatComment[];
-  onChange: (comments: ChatComment[]) => void;
-}) {
-  return (
-    <CommentRail>
-      {comments.map((item, index) => (
-        <CommentChip
-          item={item}
-          key={`${index}:${item.quote}`}
-          onRemove={() => onChange(comments.filter((_, at) => at !== index))}
-          onSave={(comment) =>
-            onChange(comments.map((other, at) => (at === index ? { ...other, comment } : other)))
-          }
-        />
-      ))}
-    </CommentRail>
   );
 }

@@ -1,3 +1,5 @@
+import { ReferenceIcon } from './ReferenceIcon';
+import { ModelOptions } from './ModelOptions';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -13,7 +15,7 @@ import {
 import { cn } from '../../../ui/lib/cn';
 import type { ComposerContext } from './composer-context';
 import { ComposerContextBar } from './composer-context-bar';
-import { ReplyCommentRail } from './reply-comment';
+import { MessageComments } from '../../../ui/agent/message-comments';
 import { formatDuration } from './format-duration';
 import { openSubagent } from './tool-views';
 import { BackgroundTasks } from '../../../ui/agent/background-tasks';
@@ -40,22 +42,18 @@ import { useChatTabSource } from './chat-source';
 import type {
   BackgroundTaskView,
   ChatComment,
+  ChatImage,
   ChatMediaView,
   ContextUsageView,
 } from '../../../core/protocol/agent';
 import type { LlmProviderView } from '../../../core/protocol/llm';
 import { SESSION_COMMANDS } from '../../../core/protocol/agent';
-import {
-  CHAT_ATTACHMENT_MAX,
-  chatFileKindOfFile,
-  chatImageToken,
-  hasChatImages,
-  INLINE_IMAGE_MAX,
-  matchChatImageTokens,
-} from '../../../core/protocol/chat-input';
+import { CHAT_ATTACHMENT_MAX, CHAT_IMAGE_MAX } from '../../../core/protocol/chat-input';
 import type { ChatReference } from './use-chat';
 import { ComposerEditor, type ComposerEditorHandle } from './ComposerEditor';
-import { releaseChatMedia, setChatMediaPreview } from './media';
+import { releaseChatMedia, stageAttachmentFile } from './media';
+import { MessageImage } from './MessageImage';
+import { useChatDrafts } from './drafts';
 import {
   agentClient,
   capabilitiesClient,
@@ -115,7 +113,8 @@ export function ChatComposer({
   attachments,
   comments,
   onCommentsChange,
-  onAddAttachmentFile,
+  draftKey,
+  images,
   onAddAttachmentView,
   onRemoveAttachment,
   contextUsage = null,
@@ -159,7 +158,8 @@ export function ChatComposer({
   attachments: ChatMediaView[];
   comments: ChatComment[];
   onCommentsChange: (comments: ChatComment[]) => void;
-  onAddAttachmentFile: (file: File) => Promise<void>;
+  draftKey: string;
+  images: ChatImage[];
   onAddAttachmentView: (view: ChatMediaView) => void;
   onRemoveAttachment: (id: string) => void;
   contextUsage?: ContextUsageView | null;
@@ -187,12 +187,6 @@ export function ChatComposer({
   });
   const providers = providerQuery.data?.filter((view) => view.enabled) ?? null;
   const providersFailed = providerQuery.isError;
-  const [focusedId, setFocusedId] = useState<string | null>(null);
-  const focused =
-    providers?.find((provider) => provider.id === focusedId) ??
-    providers?.find((provider) => provider.id === providerId) ??
-    providers?.[0] ??
-    null;
   const [effortPickerOpen, setEffortPickerOpen] = useState(false);
   // 搜索服务选择器：选中态是持久数据，挂载即读（发送首轮会重挂 composer）；配置的增删改在设置弹窗。
   const [searchPickerOpen, setSearchPickerOpen] = useState(false);
@@ -274,78 +268,49 @@ export function ChatComposer({
     editorRef.current?.insertAt(caret, '@');
   };
 
-  const insertImageView = (view: ChatMediaView, pos: number) => {
-    setChatMediaPreview(view.id, view.previewUrl);
-    const token = `${chatImageToken(view.id, view.name)} `;
-    editorRef.current?.insertAt(pos, token);
-    return pos + token.length;
-  };
-
-  const addFiles = async (files: File[], pos: number) => {
-    if (!window.dela) return;
-    let insertPos = pos;
-    // 闭包里的 value 不含本轮已插入的 token，循环内自计数防止批量拖入绕过上限。
-    let imageCount = matchChatImageTokens(value).length;
-    let attachmentCount = attachments.length;
-    for (const file of files) {
-      const kind = await chatFileKindOfFile(file);
-      if (kind === 'image' && imageCount >= INLINE_IMAGE_MAX) {
-        setFileError(`最多插入 ${INLINE_IMAGE_MAX} 张图片`);
-        continue;
-      }
-      if (kind !== 'image' && attachmentCount >= CHAT_ATTACHMENT_MAX) {
-        setFileError(`附件最多 ${CHAT_ATTACHMENT_MAX} 个`);
-        continue;
-      }
-      try {
-        if (kind === 'image') {
-          const bytes = new Uint8Array(await file.arrayBuffer());
-          const view = await agentClient['stage-media']({ name: file.name, bytes });
-          insertPos = insertImageView(view, insertPos);
-          imageCount += 1;
-        } else {
-          await onAddAttachmentFile(file);
-          attachmentCount += 1;
+  const addViews = (views: ChatMediaView[]) => {
+    const store = useChatDrafts.getState();
+    let fileCount = attachments.length;
+    for (const view of views) {
+      if (view.kind === 'image') {
+        const current = useChatDrafts.getState().drafts[draftKey]?.images ?? [];
+        if (current.length >= CHAT_IMAGE_MAX) {
+          releaseChatMedia([view.id]);
+          setFileError(`图片最多 ${CHAT_IMAGE_MAX} 张`);
+          continue;
         }
-        setFileError(null);
-      } catch (e) {
-        setFileError(errorMessage(e));
+        if (view.previewUrl) queryClient.setQueryData(['chat', 'media', view.id], view.previewUrl);
+        store.update(draftKey, { images: [...current, { id: view.id, name: view.name }] });
+      } else if (fileCount < CHAT_ATTACHMENT_MAX) {
+        onAddAttachmentView(view);
+        fileCount++;
+      } else {
+        releaseChatMedia([view.id]);
+        setFileError(`附件最多 ${CHAT_ATTACHMENT_MAX} 个`);
       }
     }
   };
 
-  const pickFiles = () => {
-    if (!window.dela) return;
-    void chatClient
-      .pickMedia()
-      .then((views) => {
-        let insertPos = editorRef.current?.selectionStart() ?? value.length;
-        let imageCount = matchChatImageTokens(value).length;
-        let attachmentCount = attachments.length;
-        for (const view of views) {
-          try {
-            if (view.kind === 'image') {
-              if (imageCount >= INLINE_IMAGE_MAX) {
-                setFileError(`最多插入 ${INLINE_IMAGE_MAX} 张图片`);
-                releaseChatMedia([view.id]);
-                continue;
-              }
-              insertPos = insertImageView(view, insertPos);
-              imageCount += 1;
-            } else if (attachmentCount >= CHAT_ATTACHMENT_MAX) {
-              releaseChatMedia([view.id]);
-              setFileError(`附件最多 ${CHAT_ATTACHMENT_MAX} 个`);
-            } else {
-              onAddAttachmentView(view);
-              attachmentCount += 1;
-            }
-          } catch (error) {
-            releaseChatMedia([view.id]);
-            setFileError(errorMessage(error));
-          }
-        }
-      })
-      .catch((e) => setFileError(errorMessage(e)));
+  const addFiles = async (files: File[]) => {
+    setFileError(null);
+    const staged: ChatMediaView[] = [];
+    for (const file of files) {
+      try {
+        staged.push(await stageAttachmentFile(file));
+      } catch (error) {
+        setFileError(errorMessage(error));
+      }
+    }
+    addViews(staged);
+  };
+
+  const pickFiles = async () => {
+    setFileError(null);
+    try {
+      addViews(await chatClient.pickMedia());
+    } catch (error) {
+      setFileError(errorMessage(error));
+    }
   };
 
   const menuApi = {
@@ -370,19 +335,11 @@ export function ChatComposer({
   };
 
   const canSend =
-    value.trim().length > 0 ||
-    hasChatImages(value) ||
-    attachments.length > 0 ||
-    comments.length > 0;
+    value.trim().length > 0 || images.length > 0 || attachments.length > 0 || comments.length > 0;
 
   const sendable = configured && !modelUnavailable && canSend;
   // 主会话运行中输入框有内容就是插队发送；旁问不插队，运行中始终是停止。
   const stoppable = busy && (sidechat || !canSend);
-
-  const openModelPicker = (open: boolean) => {
-    setModelPickerOpen(open);
-    if (open) setFocusedId(null);
-  };
 
   const openSearchPicker = (open: boolean) => {
     setSearchPickerOpen(open);
@@ -430,32 +387,42 @@ export function ChatComposer({
         onDragLeave={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
         }}
-        onDrop={(event) => {
+        onDropCapture={(event) => {
           setDragging(false);
           const files = [...(event.dataTransfer?.files ?? [])];
           if (!files.length) return;
           event.preventDefault();
-          void addFiles(files, editorRef.current?.selectionStart() ?? value.length);
+          event.stopPropagation();
+          void addFiles(files);
         }}
       >
-        {(comments.length > 0 || attachments.length > 0) && (
-          <PromptInputAttachments>
+        {(comments.length > 0 || attachments.length > 0 || images.length > 0) && (
+          <PromptInputAttachments className="flex flex-wrap items-end">
+            {images.map((image, index) => (
+              <MessageImage
+                key={image.id}
+                image={image}
+                number={index + 1}
+                onRemove={() => {
+                  useChatDrafts
+                    .getState()
+                    .update(draftKey, { images: images.filter((item) => item.id !== image.id) });
+                  releaseChatMedia([image.id]);
+                }}
+              />
+            ))}
+            {attachments.map((item) => (
+              <PromptInputChip
+                detail={formatSize(item.size)}
+                icon={<FileText />}
+                key={item.id}
+                label={item.name}
+                onRemove={() => onRemoveAttachment(item.id)}
+                removeLabel={`移除附件 ${item.name}`}
+              />
+            ))}
             {comments.length > 0 && (
-              <ReplyCommentRail comments={comments} onChange={onCommentsChange} />
-            )}
-            {attachments.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {attachments.map((item) => (
-                  <PromptInputChip
-                    detail={formatSize(item.size)}
-                    icon={<FileText />}
-                    key={item.id}
-                    label={item.name}
-                    onRemove={() => onRemoveAttachment(item.id)}
-                    removeLabel={`移除附件 ${item.name}`}
-                  />
-                ))}
-              </div>
+              <MessageComments className="mb-0" comments={comments} onChange={onCommentsChange} />
             )}
           </PromptInputAttachments>
         )}
@@ -471,8 +438,7 @@ export function ChatComposer({
           }}
           onChange={onChange}
           onCaret={handleCaret}
-          onDropHandled={() => setDragging(false)}
-          onFiles={(files, pos) => void addFiles(files, pos)}
+          onFiles={addFiles}
           onSend={() => {
             if (canSend && !modelUnavailable) onSend();
           }}
@@ -579,7 +545,7 @@ export function ChatComposer({
             />
           )}
           {configured && !sidechat && (
-            <Popover onOpenChange={openModelPicker} open={modelPickerOpen}>
+            <Popover onOpenChange={setModelPickerOpen} open={modelPickerOpen}>
               <PopoverTrigger asChild>
                 <PromptInputTrigger
                   aria-label="模型服务"
@@ -613,49 +579,15 @@ export function ChatComposer({
                     }}
                   />
                 ) : (
-                  <div className="flex gap-0.5">
-                    <PromptInputOptionList
-                      aria-label="模型服务"
-                      className="max-h-64 w-28 shrink-0 overflow-y-auto"
-                    >
-                      {providers.map((provider) => (
-                        <PromptInputOption
-                          active={provider.id === focused?.id}
-                          key={provider.id}
-                          onClick={() => setFocusedId(provider.id)}
-                        >
-                          <span className="truncate">{provider.name}</span>
-                          {provider.id === providerId && (
-                            <span
-                              aria-label="本会话使用"
-                              className="ms-auto size-1.5 shrink-0 rounded-full bg-success"
-                              title="本会话使用"
-                            />
-                          )}
-                        </PromptInputOption>
-                      ))}
-                    </PromptInputOptionList>
-                    <PromptInputOptionList
-                      aria-label="模型"
-                      className="max-h-64 min-w-0 flex-1 overflow-y-auto border-l border-line pl-1.5"
-                    >
-                      {focused?.models.map((item) => (
-                        <PromptInputOption
-                          active={focused.id === providerId && model === item}
-                          key={item}
-                          onClick={() => {
-                            setModelPickerOpen(false);
-                            onModelSelect(focused, item);
-                          }}
-                        >
-                          <span className="truncate">{item}</span>
-                          {focused.id === providerId && model === item && (
-                            <PromptInputOptionCheck />
-                          )}
-                        </PromptInputOption>
-                      ))}
-                    </PromptInputOptionList>
-                  </div>
+                  <ModelOptions
+                    providers={providers}
+                    providerId={providerId}
+                    model={model}
+                    onModelSelect={(provider, item) => {
+                      setModelPickerOpen(false);
+                      onModelSelect(provider, item);
+                    }}
+                  />
                 )}
               </PopoverContent>
             </Popover>
@@ -721,7 +653,11 @@ export function ChatComposer({
               <PromptInputMenuItem
                 icon={
                   menu?.kind === 'mention' ? (
-                    <FileText className="size-3.5 shrink-0 text-ink-3" />
+                    <ReferenceIcon
+                      title={'title' in item ? item.title : ''}
+                      session={false}
+                      className="size-3.5 shrink-0 text-ink-3"
+                    />
                   ) : menu?.kind === 'session' ? (
                     <MessageSquare className="size-3.5 shrink-0 text-ink-3" />
                   ) : (

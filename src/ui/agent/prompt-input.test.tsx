@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
-import { CommentChip } from './comment-chip';
+import { MessageComments } from './message-comments';
 import { PromptInputSubmit } from './prompt-input';
 import { QueuedMessages } from './queued-messages';
 
@@ -49,13 +49,28 @@ it('排队消息：有 onWithdraw 才出现撤回按钮', async () => {
   expect(onWithdraw).toHaveBeenCalledOnce();
 });
 
-it('评论 chip：点击移除按钮触发 onRemove', async () => {
-  const onRemove = vi.fn();
-  const host = await render(
-    <CommentChip item={{ quote: '原文', comment: '评论' }} onRemove={onRemove} onSave={() => {}} />,
-  );
-  await act(async () =>
-    host.querySelector<HTMLButtonElement>('button[aria-label="移除评论"]')!.click(),
-  );
-  expect(onRemove).toHaveBeenCalledOnce();
+it('批注气泡里可以逐条编辑和移除', async () => {
+  const onChange = vi.fn();
+  const items = [
+    { quote: '第一段', comment: '原评论' },
+    { quote: '第二段', comment: '' },
+  ];
+  const host = await render(<MessageComments comments={items} onChange={onChange} />);
+  await act(async () => host.querySelector<HTMLButtonElement>('button')!.click());
+  const button = (label: string) =>
+    document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+  await act(async () => button('编辑第 1 条批注').click());
+  const field = document.querySelector('textarea')!;
+  expect(field.value).toBe('原评论');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+      field,
+      '新评论',
+    );
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => button('确认').click());
+  expect(onChange).toHaveBeenLastCalledWith([{ quote: '第一段', comment: '新评论' }, items[1]]);
+  await act(async () => button('移除第 2 条批注').click());
+  expect(onChange).toHaveBeenLastCalledWith([items[0]]);
 });

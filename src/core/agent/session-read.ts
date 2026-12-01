@@ -51,7 +51,10 @@ export function sessionTurns(branch: SessionEntry[], runningTurn?: string): Sess
       const { meta, text } = splitMeta(textOf(message.content));
       const turnId = meta.turnId ?? entry.id;
       const files = [...(meta.images ?? []), ...(meta.attachments ?? [])].map(({ name }) => name);
-      const references = (meta.sources ?? []).map(({ key }) => key);
+      const references = [
+        ...(meta.sources ?? []).map(({ key }) => key),
+        ...(meta.materials ?? []).map(({ label, title }) => label + ' · ' + title),
+      ];
       const sessions = (meta.sessions ?? []).map(({ title }) => title);
       const current = turns.at(-1)?.turn;
       if (current?.turnId === turnId) {
