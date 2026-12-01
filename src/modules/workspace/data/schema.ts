@@ -14,14 +14,28 @@ export const workspaceSchema: Schema = {
       updated_at TEXT NOT NULL
     )`,
     `CREATE INDEX IF NOT EXISTS workspace_parent ON workspace_entries(parent_id)`,
-    `INSERT OR IGNORE INTO workspace_entries (id, parent_id, name, kind, source_id, local_path, updated_at)
-      VALUES ('00000000-0000-4000-8000-000000000001', NULL, '归档', 'folder', NULL, NULL, '2026-10-07T00:00:00.000Z')`,
   ],
   migrations: {
     '20261121-rename-pending-move': (db) => {
       db.exec(
         "UPDATE workspace_settings SET key='workspace-pending-move' WHERE key='storage-move'",
       );
+    },
+    '20261202-retire-file-archive': (db) => {
+      const id = '00000000-0000-4000-8000-000000000001';
+      const folder = db
+        .prepare("SELECT local_path AS path FROM workspace_entries WHERE id=? AND kind='folder'")
+        .get(id) as { path: string | null } | undefined;
+      if (!folder) return;
+      db.prepare(
+        "UPDATE workspace_entries SET local_path=? WHERE parent_id=? AND kind='source' AND local_path IS NULL",
+      ).run(folder.path, id);
+      db.prepare('UPDATE workspace_entries SET parent_id=NULL WHERE parent_id=?').run(id);
+      db.prepare(`UPDATE workspace_settings SET value=json_set(value, '$.parentId', NULL)
+        WHERE key='workspace-pending-move' AND json_valid(value) AND json_extract(value, '$.parentId')=?`).run(
+        id,
+      );
+      db.prepare('DELETE FROM workspace_entries WHERE id=?').run(id);
     },
   },
 };

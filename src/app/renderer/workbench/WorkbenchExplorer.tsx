@@ -1,7 +1,6 @@
-// 工作台目录侧栏的装配层：项目文件树 + 同步来的资料 + 归档区；树的展开/筛选/选中态在 navigation/store。
+// 工作台目录侧栏的装配层：项目文件树 + 同步来的资料；树的展开/筛选/选中态在 navigation/store。
 import { useEffect, useRef, useState } from 'react';
 import {
-  Archive,
   ChevronsDownUp,
   FilePlus2,
   FileInput,
@@ -10,10 +9,9 @@ import {
   Plus,
   Upload,
 } from 'lucide-react';
-import { workspaceArchiveId, type WorkspaceEntry } from '../../../modules/workspace/contract';
+import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { parseRemoteNodeId } from '../../../modules/remotes/contract';
 import { Button } from '../../../ui/button';
-import { CollapsibleChevron } from '../../../ui/collapsible';
 import { PanelHeader } from '../../../ui/panel-header';
 import { SearchInput } from '../../../ui/search-input';
 import { Resizable } from '../../../ui/resizable';
@@ -34,7 +32,6 @@ import { sources } from '../../views';
 import { ancestorChainOf, useTreeState } from '../navigation/store';
 import { useNavigationStore as useAppNavigation } from '../navigation/view';
 import {
-  archiveEntry,
   importDroppedFiles,
   importFromDialog,
   isDescendant,
@@ -115,7 +112,6 @@ export function WorkbenchExplorer({
   const narrow = useExplorerState((s) => s.narrow);
   const viewportWidth = useViewportWidth();
   const drawerRef = useRef<HTMLElement>(null);
-  const [archiveOpen, setArchiveOpen] = useState(false);
 
   useEffect(() => {
     if (!narrow || !mobileOpen) return;
@@ -221,7 +217,6 @@ export function WorkbenchExplorer({
     if (action === 'note') startCreate('file', id);
     else if (action === 'folder') startCreate('folder', id);
     else if (action === 'import') importFromDialog(id);
-    else if (action === 'archive' && id) archiveEntry(id, () => setArchiveOpen(true));
     else if (action === 'promote' && id)
       promoteEntry(id, (pid) => void useAppNavigation.getState().openProject(pid));
     else onAction(action, id);
@@ -230,7 +225,6 @@ export function WorkbenchExplorer({
   // 窄屏抽屉只看 mobileOpen：忽略宽屏折叠残留，否则折叠目录后缩窗会永远打不开目录。
   const visible = narrow ? mobileOpen : !collapsed;
   const effectiveWidth = Math.min(width, Math.max(200, Math.round(viewportWidth * 0.28)));
-  const sectionClass = 'flex h-8 items-center gap-1 px-3 text-xs font-medium text-ink-3';
   const eyebrowClass = 'px-3 pt-3 pb-1 text-xs font-medium tracking-wider text-ink-3/70';
   const libraryProps = {
     query,
@@ -240,7 +234,6 @@ export function WorkbenchExplorer({
     onOpen: onOpenDocument,
     onOpenToSide,
     onLink: (key: string) => onAction('link', key),
-    onArchive: () => setArchiveOpen(true),
   };
 
   return (
@@ -429,7 +422,7 @@ export function WorkbenchExplorer({
                 <>
                   <div className={eyebrowClass}>同步</div>
                   {sources.libraries.map((Library, index) => (
-                    <Library archived={false} key={index} {...libraryProps} />
+                    <Library key={index} {...libraryProps} />
                   ))}
                 </>
               )}
@@ -453,44 +446,6 @@ export function WorkbenchExplorer({
                 rootId={rootId}
                 selected={activeDocKey ?? selected}
               />
-            </div>
-            <div className="shrink-0 border-t border-line">
-              <button
-                aria-expanded={archiveOpen || Boolean(query.trim())}
-                className={cn(
-                  sectionClass,
-                  'w-full transition-colors duration-base hover:text-ink-2',
-                )}
-                onClick={() => setArchiveOpen((value) => !value)}
-                type="button"
-              >
-                <CollapsibleChevron open={archiveOpen || Boolean(query.trim())} />
-                <Archive className="size-4" />
-                归档
-              </button>
-              {(archiveOpen || query.trim()) && (
-                <div className="max-h-56 overflow-y-auto pb-1">
-                  {projectId === null &&
-                    sources.libraries.map((Library, index) => (
-                      <Library archived key={index} {...libraryProps} />
-                    ))}
-                  <ProjectFileTree
-                    archived
-                    canDrop={(dragId, targetId) => !isDescendant(entries, targetId, dragId)}
-                    entries={entries}
-                    expanded={expanded}
-                    onAction={treeAction}
-                    onExpand={expand}
-                    onMove={move}
-                    onOpenProject={openProject}
-                    onOpenToSide={openToSide}
-                    onSelect={selectEntry}
-                    query={query}
-                    rootId={workspaceArchiveId}
-                    selected={activeDocKey ?? selected}
-                  />
-                </div>
-              )}
             </div>
           </div>
         </aside>

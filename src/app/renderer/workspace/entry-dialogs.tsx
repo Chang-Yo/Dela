@@ -28,7 +28,7 @@ export interface EntryDialogRequest {
   initialTarget?: string;
 }
 
-// promote/import/archive 由接线处直连 entry-actions，永不入弹窗。
+// promote/import 由接线处直连 entry-actions，永不入弹窗。
 const titles: Partial<Record<EntryDialogRequest['action'], string>> = {
   folder: '新建文件夹',
   project: '新建项目',
@@ -132,8 +132,7 @@ export function EntryDialogs({
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!request || !window.dela) return;
-    if (request.action === 'promote' || request.action === 'import' || request.action === 'archive')
-      return;
+    if (request.action === 'promote' || request.action === 'import') return;
     setBusy(true);
     setModalError(null);
     const save = async () => {
