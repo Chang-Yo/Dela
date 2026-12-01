@@ -167,13 +167,17 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
                   >
                     {title}
                   </span>
-                  {active && !isPinned && (
+                  {!isPinned && (
                     <Button
                       variant="ghost"
                       size="icon-2xs"
                       aria-hidden
                       aria-label="关闭标签"
-                      className="relative after:absolute after:-inset-1 after:content-['']"
+                      className={cn(
+                        'relative after:absolute after:-inset-1 after:content-[""]',
+                        !active &&
+                          'opacity-0 transition-opacity duration-base group-hover/tab:opacity-100 group-focus-within/tab:opacity-100 group-data-[state=open]/tab:opacity-100',
+                      )}
                       tabIndex={-1}
                       onClick={(event) => {
                         event.stopPropagation();
