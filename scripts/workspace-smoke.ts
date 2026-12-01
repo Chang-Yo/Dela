@@ -454,17 +454,12 @@ app
     await invoke(
       `await window.dela.bridge.invoke('mail:releaseComposeFiles', ${JSON.stringify(prepared.files.map((file: { id: string }) => file.id))});`,
     );
-    await invoke(`await document.fonts.ready;`);
     assert.equal(
       await invoke(
         `for (let i = 0; i < 50 && !document.querySelector('aside[aria-label="主导航"]'); i++) await new Promise((r) => setTimeout(r, 100));
          return Boolean(document.querySelector('main') && document.querySelector('aside[aria-label="主导航"]'));`,
       ),
       true,
-    );
-    writeFileSync(
-      join(process.cwd(), '.tools', 'agent-home.png'),
-      (await win.webContents.capturePage()).toPNG(),
     );
     await invoke(`await window.dela.bridge.invoke('workspace:remove', ${JSON.stringify(moveTo)});`);
     assert.equal((await readWorkspaceEntry(ref2.id)).format, 'html');

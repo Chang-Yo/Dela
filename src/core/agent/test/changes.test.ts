@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as fsPromises from 'node:fs/promises';
@@ -136,15 +136,35 @@ it('连续两轮的基准独立，停止与失败轮次也保留已发生的变�
   expect(await readTurnChanges(sessionId, first)).toBeNull();
 });
 
-it('轮末新增 ignore 规则不把仍存在的文件误报为删除', async () => {
-  writeFileSync(join(cwd, 'a.txt'), 'same');
-  const before = await captureDirectory(cwd);
-  writeFileSync(join(cwd, '.gitignore'), 'a.txt\n');
-  const turn = randomUUID();
-  await freezeTurnChanges(sessionId, turn, cwd, new Date().toISOString(), 'completed', before);
-  expect((await readTurnChanges(sessionId, turn))?.files.map((file) => file.path)).toEqual([
-    '.gitignore',
-  ]);
+it('轮末复用未改文件，仍能发现同大小且修改时间相同的改动', async () => {
+  const unchanged = join(cwd, 'a.txt');
+  const changed = join(cwd, 'b.txt');
+  const mtime = new Date('2026-01-01T00:00:00.000Z');
+  writeFileSync(unchanged, 'same');
+  writeFileSync(changed, 'old');
+  utimesSync(changed, mtime, mtime);
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+  try {
+    const before = await captureDirectory(cwd);
+    writeFileSync(changed, 'new');
+    utimesSync(changed, mtime, mtime);
+    writeFileSync(join(cwd, '.gitignore'), 'a.txt\n');
+    const read = vi.mocked(fsPromises.readFile);
+    read.mockClear();
+    const turn = randomUUID();
+    await freezeTurnChanges(sessionId, turn, cwd, new Date().toISOString(), 'completed', before);
+    expect(read.mock.calls.map(([path]) => path)).not.toContain(unchanged);
+    expect((await readTurnChanges(sessionId, turn))?.files.map((file) => file.path)).toEqual([
+      '.gitignore',
+      'b.txt',
+    ]);
+    expect(await readTurnFileChange(sessionId, turn, 'b.txt')).toMatchObject({
+      before: 'old',
+      after: 'new',
+    });
+  } finally {
+    clock.mockRestore();
+  }
 });
 
 it('Git 当前变更合并已暂存、未暂存、删除与未跟踪文件，不修改真实索引', async () => {

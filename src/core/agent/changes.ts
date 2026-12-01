@@ -21,6 +21,7 @@ const HASH_BYTE_LIMIT = 16 * 1024 * 1024;
 const TEXT_BYTE_LIMIT = 1024 * 1024;
 const TEXT_BUDGET = 16 * 1024 * 1024;
 const READ_BATCH = 32;
+const TIMESTAMP_MARGIN_MS = 2000;
 const excluded = new Set([
   '.git',
   'node_modules',
@@ -50,6 +51,7 @@ export interface DirectorySnapshot {
   files: Record<string, FileState>;
   unreadable: string[];
   warnings: string[];
+  stamps?: Map<string, string>;
 }
 
 interface SavedChange {
@@ -146,16 +148,19 @@ function stateOf(bytes: Buffer, budget: { remaining: number }): FileState {
   else {
     try {
       if (bytes.includes(0)) throw new Error('binary');
-      const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-      if (budget.remaining < bytes.length) state.note = '本次文本快照超过 16 MiB 预算';
-      else {
-        state.text = text;
-        budget.remaining -= bytes.length;
-      }
+      state.text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     } catch {
       state.note = '二进制或非 UTF-8 文件，不提供文本 diff';
     }
   }
+  return fitTextBudget(state, budget);
+}
+
+function fitTextBudget(state: FileState, budget: { remaining: number }): FileState {
+  if (state.text === null) return state;
+  if (budget.remaining < state.bytes)
+    return { ...state, text: null, note: '本次文本快照超过 16 MiB 预算' };
+  budget.remaining -= state.bytes;
   return state;
 }
 
@@ -163,23 +168,40 @@ function stateOf(bytes: Buffer, budget: { remaining: number }): FileState {
 async function readDisk(
   cwd: string,
   path: string,
+  snapshot?: { before?: DirectorySnapshot; stamps?: Map<string, string>; stableBefore: bigint },
 ): Promise<FileState | { content: Buffer; mode: number } | null> {
   const target = resolve(cwd, path);
   if (!inside(cwd, target)) throw new Error('路径超出工作目录');
   try {
-    const info = await lstat(target);
+    const info = await lstat(target, { bigint: true });
     if (info.isSymbolicLink() || !inside(cwd, await realpath(target)))
       throw new Error('非普通文件或符号链接，不记录内容');
     if (!info.isFile()) return null;
+    const mode = Number(info.mode & 0o777n);
     if (info.size > TEXT_BYTE_LIMIT)
       return {
-        bytes: info.size,
-        mode: info.mode & 0o777,
-        fingerprint: `metadata:${info.size}:${info.mtimeMs}`,
+        bytes: Number(info.size),
+        mode,
+        fingerprint: `metadata:${info.size}:${info.mtimeNs}`,
         text: null,
         note: '文件超过 1 MiB，仅按大小与修改时间判断变化',
       };
-    return { content: await readFile(target), mode: info.mode & 0o777 };
+    // 时间精度不足时，临近轮前扫描的写入可能共享同一个时间戳。
+    if (
+      snapshot &&
+      info.ino > 0n &&
+      info.mtimeNs > 0n &&
+      info.ctimeNs > 0n &&
+      info.mtimeNs < snapshot.stableBefore &&
+      info.ctimeNs < snapshot.stableBefore
+    ) {
+      const stamp = `${info.dev}:${info.ino}:${info.size}:${info.mode}:${info.mtimeNs}:${info.ctimeNs}`;
+      snapshot.stamps?.set(path, stamp);
+      const previous = snapshot.before?.files[path];
+      if (previous && previous.text !== null && snapshot.before?.stamps?.get(path) === stamp)
+        return previous;
+    }
+    return { content: await readFile(target), mode };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw error;
@@ -190,7 +212,8 @@ function settle(
   read: Awaited<ReturnType<typeof readDisk>>,
   budget: { remaining: number },
 ): FileState | null {
-  if (!read || !('content' in read)) return read;
+  if (!read) return null;
+  if (!('content' in read)) return fitTextBudget(read, budget);
   const state = stateOf(read.content, budget);
   state.mode = read.mode;
   return state;
@@ -206,8 +229,11 @@ async function diskState(
 
 export async function captureDirectory(
   cwd: string,
-  previousPaths: string[] = [],
+  before?: DirectorySnapshot,
 ): Promise<DirectorySnapshot> {
+  const stamps = before ? undefined : new Map<string, string>();
+  const stableBefore = BigInt(Date.now() - TIMESTAMP_MARGIN_MS) * 1_000_000n;
+  const snapshot = { before, stamps, stableBefore };
   cwd = await realpath(cwd);
   const files: Record<string, FileState> = Object.create(null);
   const unreadable: string[] = [];
@@ -215,7 +241,7 @@ export async function captureDirectory(
   const budget = { remaining: TEXT_BUDGET };
   const paths = [
     ...new Set(
-      [...(await pathsIn(cwd)), ...previousPaths].map((path) =>
+      [...(await pathsIn(cwd)), ...Object.keys(before?.files ?? {})].map((path) =>
         slash(relative(cwd, resolve(cwd, path))),
       ),
     ),
@@ -230,7 +256,7 @@ export async function captureDirectory(
   // 分批并发读取，再按路径顺序分配文本预算，结果与读取完成的先后无关。
   for (let start = 0; start < tracked.length; start += READ_BATCH) {
     const batch = tracked.slice(start, start + READ_BATCH);
-    const reads = await Promise.allSettled(batch.map((path) => readDisk(cwd, path)));
+    const reads = await Promise.allSettled(batch.map((path) => readDisk(cwd, path, snapshot)));
     batch.forEach((path, index) => {
       const read = reads[index]!;
       if (read.status === 'rejected') {
@@ -246,7 +272,7 @@ export async function captureDirectory(
     });
   }
   unreadable.push(...paths.slice(FILE_LIMIT));
-  return { files, unreadable, warnings: [...warnings] };
+  return { files, unreadable, warnings: [...warnings], stamps };
 }
 
 function changesBetween(before: DirectorySnapshot, after: DirectorySnapshot): SavedChange[] {
@@ -327,7 +353,7 @@ export async function freezeTurnChanges(
     state: TurnChanges['state'] = 'unavailable';
   if (before) {
     try {
-      const after = await captureDirectory(cwd, Object.keys(before.files));
+      const after = await captureDirectory(cwd, before);
       files = changesBetween(before, after);
       warnings = [...new Set([...warnings, ...after.warnings])];
       state = warnings.length ? 'partial' : 'complete';
