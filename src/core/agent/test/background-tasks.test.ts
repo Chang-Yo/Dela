@@ -76,6 +76,15 @@ beforeEach(async () => {
 
 afterAll(() => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
 
+it('不带 background 时仍是远程 bash：命令交给 helper，不在本机执行', async () => {
+  const pending = call('bash', { command: 'uname -s' });
+  const exec = await lastExec();
+  expect(exec).toMatchObject({ command: 'uname -s', options: { cwd } });
+  exec.options.onData!(Buffer.from('Linux\n'));
+  exec.finish({ code: 0, state: 'exited', lost: 0 });
+  expect(textOf(await pending)).toContain('Linux');
+});
+
 it('后台 bash 是 helper 任务：输出进日志，退出码映射成任务结果', async () => {
   const taskId = await start('make build');
   const exec = await lastExec();
