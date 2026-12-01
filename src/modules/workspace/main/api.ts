@@ -21,7 +21,6 @@ import { collectWorkspaceSources, workspaceSource, type WorkspaceSource } from '
 import { availablePath, diskName } from './disk-name';
 import { officeZipMime } from '../../document';
 import {
-  workspaceArchiveId,
   workspaceEntryIdSchema,
   type WorkspaceEntryUpdate,
   decodeAssetPath,
@@ -301,20 +300,7 @@ function finishMove(move: PendingMove) {
   })();
 }
 
-function ensureArchiveFolder() {
-  const db = hostPorts().database();
-  const stored = db
-    .prepare('SELECT local_path AS path FROM workspace_entries WHERE id=?')
-    .get(workspaceArchiveId) as { path: string | null } | undefined;
-  if (!stored) return;
-  if (stored.path && existsSync(stored.path)) return;
-  const path = join(containerPath(null), '归档');
-  if (!existsSync(path)) mkdirSync(path);
-  db.prepare('UPDATE workspace_entries SET local_path=? WHERE id=?').run(path, workspaceArchiveId);
-}
-
 export function prepareStorage() {
-  ensureArchiveFolder();
   const pending = setting('workspace-pending-move');
   if (pending) {
     const move: PendingMove = JSON.parse(pending);
@@ -338,7 +324,7 @@ export function getWorkspaceState(): WorkspaceState {
   const entries: WorkspaceEntry[] = [];
   const paths = new Map(
     stored
-      .filter((item) => item.kind === 'project' || item.id === workspaceArchiveId)
+      .filter((item) => item.kind === 'project')
       .filter((item) => item.path)
       .map((item) => [resolve(item.path!), item]),
   );
@@ -385,7 +371,7 @@ export function getWorkspaceState(): WorkspaceState {
   for (const item of stored.filter((item) => item.kind === 'source'))
     entries.push({ ...item, path: undefined, parentId: parentOf(item) });
   return {
-    entries: entries.filter((item) => item.id !== workspaceArchiveId),
+    entries,
     directory: hostPorts().paths.storage(),
   };
 }
@@ -594,7 +580,6 @@ export function updateWorkspaceEntry(id: string, input: unknown): WorkspaceEntry
     .strict()
     .parse(input);
   const current = entry(id);
-  if (id === workspaceArchiveId) throw new Error('归档文件夹不能修改');
   if (remoteProjectOf(id)) {
     if (parsed.parentId !== undefined || parsed.kind) throw new Error('远程项目不能移动');
     if (parsed.name !== undefined)
@@ -811,7 +796,6 @@ function assertNoChildProjects(projectId: string): void {
 
 export async function removeWorkspaceEntry(value: unknown): Promise<void> {
   const id = workspaceEntryIdSchema.parse(value);
-  if (id === workspaceArchiveId) throw new Error('归档文件夹不能移除');
   const item = entry(id);
   if (item.kind === 'project') {
     assertNoChildProjects(item.id);

@@ -1,11 +1,7 @@
-// 条目动作：归档、升级为项目、导入、拖放移动。
+// 条目动作：升级为项目、导入、拖放移动。
 // 经工作区契约写事实，并把路径变更同步到草稿、标签与文件树；UI 后续由接线方经回调决定。
 import type { QueryClient } from '@tanstack/react-query';
-import {
-  workspaceArchiveId,
-  type WorkspaceEntry,
-  relocateWorkspacePath,
-} from '../../../modules/workspace/contract';
+import { type WorkspaceEntry, relocateWorkspacePath } from '../../../modules/workspace/contract';
 import { sources } from '../../views';
 import { useDocumentDrafts } from '../../../modules/document/view';
 import { useWorkbenchLayout } from '../workbench/layout-store';
@@ -49,8 +45,7 @@ export type EntryAction =
   | 'move'
   | 'remove'
   | 'promote'
-  | 'import'
-  | 'archive';
+  | 'import';
 
 export const runEntryWork = async (work: () => Promise<void>) => {
   try {
@@ -104,14 +99,6 @@ export function importFromDialog(parentId: string | null) {
   void runEntryWork(async () => {
     await workspaceClient.importFiles(parentId);
     await useWorkspaceStore.getState().refresh();
-  });
-}
-
-export function archiveEntry(id: string, onArchived?: () => void) {
-  void runEntryWork(async () => {
-    await updateEntry(id, { parentId: workspaceArchiveId });
-    await useWorkspaceStore.getState().refresh();
-    onArchived?.();
   });
 }
 

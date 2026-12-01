@@ -47,14 +47,11 @@ export interface WorkspaceEntry {
   updatedAt: string;
 }
 
-export const workspaceArchiveId = '00000000-0000-4000-8000-000000000001';
-
 export const hiddenWorkspaceNames = new Set(['.git', '.svn', '.hg', '.DS_Store', 'Thumbs.db']);
 
 export interface WorkspaceState {
   entries: WorkspaceEntry[];
   directory: string;
-  archivePath?: string;
 }
 
 export interface WorkspaceCreateInput {

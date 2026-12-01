@@ -1,14 +1,9 @@
-import { mkdir, readdir, stat } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { basename, dirname, join, relative, resolve, isAbsolute, sep } from 'node:path';
 import { hostPorts } from '../../../core/ports';
-import { entry, prepareStorage, remoteProjectOf } from './api';
-import {
-  workspaceArchiveId,
-  hiddenWorkspaceNames,
-  type WorkspaceEntry,
-  type WorkspaceState,
-} from '../contract';
+import { entry, prepareStorage, remoteProjectOf, workspaceRootDirectory } from './api';
+import { hiddenWorkspaceNames, type WorkspaceEntry, type WorkspaceState } from '../contract';
 
 function storedEntries(): WorkspaceEntry[] {
   return hostPorts()
@@ -100,7 +95,7 @@ export async function listLocalDirectory(id: string | null): Promise<WorkspaceEn
   const parent = id ? entry(id) : null;
   if (parent && parent.kind !== 'project' && parent.kind !== 'folder')
     throw new Error('请选择目录');
-  const path = parent?.path ?? join(hostPorts().paths.storage(), 'workspace');
+  const path = parent?.path ?? workspaceRootDirectory();
   return markGitIgnored(await readDirectory(resolve(path), id, storedEntries()), path);
 }
 
@@ -139,10 +134,8 @@ export async function localEntryAncestors(id: string): Promise<WorkspaceEntry[]>
 export async function getLocalWorkspaceState(): Promise<WorkspaceState> {
   prepareStorage();
   const directory = hostPorts().paths.storage();
-  const root = join(directory, 'workspace');
+  const root = workspaceRootDirectory();
   const stored = storedEntries();
-  // prepareStorage 不保证无归档种子行的测试库已有 workspace。
-  await mkdir(root, { recursive: true });
   const entries = await markGitIgnored(await readDirectory(root, null, stored), root);
   const byPath = new Map(
     entries.filter((item) => item.path).map((item) => [resolve(item.path!), item]),
@@ -195,9 +188,8 @@ export async function getLocalWorkspaceState(): Promise<WorkspaceState> {
     if (item.path && item.kind !== 'source') await add(item.path);
   }
   return {
-    entries: entries.filter((item) => item.id !== workspaceArchiveId),
+    entries,
     directory,
-    archivePath: stored.find((item) => item.id === workspaceArchiveId)?.path,
   };
 }
 
