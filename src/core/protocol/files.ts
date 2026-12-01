@@ -14,6 +14,7 @@ export type FileFormat =
 export const TEXT_EDIT_MAX_BYTES = 1024 * 1024;
 export const TEXT_PREVIEW_MAX_BYTES = 50 * 1024 * 1024;
 export const SNIFF_BYTES = 8000;
+const PASTED_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
 
 const imageMime: Record<string, string> = {
   '.png': 'image/png',
@@ -44,6 +45,12 @@ export function extensionOf(name: string): string {
 
 export function imageMimeOf(name: string): string | undefined {
   return imageMime[extensionOf(name)];
+}
+
+export function pastedImageExtension(name: string, bytes: Uint8Array): string {
+  if (bytes.byteLength > PASTED_IMAGE_MAX_BYTES) throw new Error('图片超过 20MB，无法保存');
+  if (!imageMimeOf(name)) throw new Error('不支持的图片格式');
+  return extensionOf(name);
 }
 
 export function formatByName(name: string): FileFormat | null {

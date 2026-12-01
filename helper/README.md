@@ -53,6 +53,8 @@ pnpm build:helper --all    # 同时出 linux/arm64
 | POST   | `/v1/fs/stat`                       | 批量状态（`exists`、`directory`、`readable`、size、modifiedAt） |
 | GET    | `/v1/fs/read?path=&offset=&length=` | 片段读取（二进制安全）                                          |
 | PUT    | `/v1/fs/write?path=&parents=1`      | 原子写（同目录临时文件 + rename）；`parents=1` 先建缺失的父目录 |
+| PUT    | `/v1/fs/write?path=&exclusive=1`    | 只创建新文件，已有同名文件时拒绝覆盖                            |
+| PUT    | `/v1/fs/save-text?path=&revision=`  | 检查 SHA-256 后原地保存 UTF-8 文本，返回新 revision；上限 1 MB  |
 | POST   | `/v1/fs/glob`                       | 按 glob 找文件（相对路径）                                      |
 | POST   | `/v1/fs/search`                     | 按正则或字面量搜内容，返回结构化的匹配与上下文行                |
 | POST   | `/v1/git/changes`                   | Git 分支与相对 HEAD 的工作区变化，包括未跟踪文件                |

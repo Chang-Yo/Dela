@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
 
 vi.mock('../../../../core/remote/operations', () => ({
   statRemoteFile: vi.fn(),
@@ -22,22 +23,23 @@ const entry = (size: number, modifiedAt: number | null = 1000) => ({
 describe('远端文件预览', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('文本只读头部：小文件全文，大文件截断并说明', async () => {
+  it('小文本返回可编辑正文与内容版本，大文件截断只读', async () => {
     stat.mockResolvedValue(entry(5));
     read.mockResolvedValue(Buffer.from('hello'));
     const doc = await readRemoteDocument('p-1', target, '/home/u/proj/a.txt');
-    expect(read).toHaveBeenCalledWith(target, '/home/u/proj/a.txt', 0, 5);
+    expect(read).toHaveBeenCalledWith(target, '/home/u/proj/a.txt', 0, 1024 * 1024 + 1);
     expect(doc).toMatchObject({
       title: 'a.txt',
       format: 'text',
       text: 'hello',
-      revision: '1000-5',
+      revision: createHash('sha256').update('hello').digest('hex'),
+      readOnly: false,
     });
 
     stat.mockResolvedValue(entry(9 * 1024 * 1024, 2000));
     read.mockResolvedValue(Buffer.from('head'));
     const big = await readRemoteDocument('p-1', target, '/home/u/proj/b.txt');
-    expect(read).toHaveBeenCalledWith(target, '/home/u/proj/b.txt', 0, 1024 * 1024);
+    expect(read).toHaveBeenCalledWith(target, '/home/u/proj/b.txt', 0, 1024 * 1024 + 1);
     expect(big).toMatchObject({ text: 'head', readOnly: true, truncated: true });
     expect(big.revision).toBe('2000-9437184');
   });

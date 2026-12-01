@@ -16,7 +16,7 @@ import { workspaceContract, type WorkspaceState } from '../contract';
 import { dialog, shell } from 'electron';
 import { emit, hostPorts } from '../../../core/ports';
 import { watch, type FSWatcher } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative } from 'node:path';
+import { basename, dirname, isAbsolute, join, posix, relative } from 'node:path';
 
 const watchers = new Map<string, FSWatcher>();
 let changedTimer: ReturnType<typeof setTimeout> | undefined;
@@ -140,7 +140,7 @@ export function remoteTargetOf(projectId: string) {
 }
 
 export function remotePathIn(root: string, value: string) {
-  const path = value.replace(/\/+$/, '') || '/';
+  const path = posix.normalize(value).replace(/\/+$/, '') || '/';
   if (!withinRemoteRoot(root, path)) throw new Error('只能访问远程项目目录之内的路径');
   return path;
 }

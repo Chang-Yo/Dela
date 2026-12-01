@@ -12,9 +12,11 @@ import {
   openRemoteFile,
   openRemotePort,
   readRemoteDocument,
+  saveRemoteDocument,
+  saveRemoteImage,
   remotePortsState,
 } from '../remotes';
-import { workspaceContract } from './contract';
+import { parseRemoteNodeId, workspaceContract } from './contract';
 import { workspaceSchema } from './data/schema';
 import { registerSearchProvider } from '../search';
 import {
@@ -123,8 +125,18 @@ export const workspaceModule = defineModule({
     },
     read: readWorkspaceEntry,
     readSource: (id) => workspaceSource(id).preview(id),
-    saveNote: ({ id, text, revision }) => saveWorkspaceNote(id, text, revision),
-    saveNoteImage: ({ id, name, bytes }) => saveNoteImage(id, name, bytes),
+    saveNote: ({ id, text, revision }) => {
+      const remote = parseRemoteNodeId(id);
+      if (!remote) return saveWorkspaceNote(id, text, revision);
+      const { target, root } = remoteTargetOf(remote.projectId);
+      return saveRemoteDocument(target, remotePathIn(root, remote.path), text, revision);
+    },
+    saveNoteImage: ({ id, name, bytes }) => {
+      const remote = parseRemoteNodeId(id);
+      if (!remote) return saveNoteImage(id, name, bytes);
+      const { target, root } = remoteTargetOf(remote.projectId);
+      return saveRemoteImage(target, remotePathIn(root, remote.path), name, bytes);
+    },
     openProjectDirectory: ({ id, target }) => openProjectDirectory(id, target),
     projectBranch: projectGitBranch,
     projectBranches: projectGitBranches,

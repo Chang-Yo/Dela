@@ -1,12 +1,17 @@
-// 远端文件只读预览：字节不能整篇进内存，文本/图片只读限长片段，PDF/Office 经 dela-resource 按 Range 拉取。
+// 远端文本复用文档编辑；大文件限长只读，PDF/Office 按 Range 拉取。
+import { createHash } from 'node:crypto';
+import { posix } from 'node:path';
 import {
   TEXT_EDIT_MAX_BYTES,
   TEXT_PREVIEW_MAX_BYTES,
   formatByName,
   imageMimeOf,
   isTextContent,
+  pastedImageExtension,
 } from '../../../core/protocol/files';
 import { readRemoteRange, statRemoteFile } from '../../../core/remote/operations';
+import { helperSession } from '../../../core/remote/helper';
+import { notifyRemoteChange } from '../../../core/remote/events';
 import type { RemoteTarget } from '../../../core/remote/transport';
 import type { DocumentContent } from '../../../core/protocol/workbench';
 
@@ -68,15 +73,47 @@ export async function readRemoteDocument(
     };
   }
   if (size > TEXT_PREVIEW_MAX_BYTES) return { title, format: 'binary', revision };
-  const truncated = size > TEXT_EDIT_MAX_BYTES;
-  const bytes = await readRemoteRange(target, path, 0, Math.min(size, TEXT_EDIT_MAX_BYTES));
+  const head = await readRemoteRange(target, path, 0, TEXT_EDIT_MAX_BYTES + 1);
+  const truncated = size > TEXT_EDIT_MAX_BYTES || head.length > TEXT_EDIT_MAX_BYTES;
+  const bytes = head.subarray(0, TEXT_EDIT_MAX_BYTES);
   if (!isTextContent(bytes, truncated)) return { title, format: 'binary', revision };
   return {
     title,
     format: format === 'markdown' ? 'markdown' : 'text',
     text: truncated ? bytes.toString('utf8').replace(/\uFFFD+$/, '') : bytes.toString('utf8'),
-    readOnly: true,
+    readOnly: truncated,
     truncated: truncated || undefined,
-    revision,
+    revision: truncated ? revision : createHash('sha256').update(bytes).digest('hex'),
   };
+}
+
+export async function saveRemoteDocument(
+  target: RemoteTarget,
+  path: string,
+  text: string,
+  revision: string,
+): Promise<string> {
+  if (Buffer.byteLength(text, 'utf8') > TEXT_EDIT_MAX_BYTES)
+    throw new Error('文件超过 1 MB，无法保存');
+  const next = await helperSession(target).saveText(path, text, revision);
+  notifyRemoteChange(posix.dirname(path));
+  return next;
+}
+
+export async function saveRemoteImage(
+  target: RemoteTarget,
+  path: string,
+  name: string,
+  bytes: Uint8Array,
+): Promise<string> {
+  if (formatByName(path) !== 'markdown') throw new Error('只有 Markdown 文件可以插入图片');
+  const extension = pastedImageExtension(name, bytes);
+  const directory = posix.dirname(path);
+  const helper = helperSession(target);
+  const entries = new Set((await helper.list(directory)).map((entry) => entry.name));
+  let filename = `image${extension}`;
+  for (let index = 1; entries.has(filename); index += 1) filename = `image-${index}${extension}`;
+  await helper.writeFile(posix.join(directory, filename), Buffer.from(bytes), true);
+  notifyRemoteChange(directory);
+  return filename;
 }

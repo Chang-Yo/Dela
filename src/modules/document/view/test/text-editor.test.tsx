@@ -75,3 +75,33 @@ it('粘贴图片：落盘后在光标处插入相对路径引用，其余正文�
   expect(view.state.sliceDoc()).toBe('前\n![截图 1.png](assets/%E6%88%AA%E5%9B%BE%201.png)后');
   view.destroy();
 });
+
+it('图片上传期间继续输入，引用跟随插入位置且失败不插入链接', async () => {
+  const upload = Promise.withResolvers<string>();
+  const onError = vi.fn();
+  const save = vi.fn(() => upload.promise);
+  const view = new EditorView({
+    state: EditorState.create({
+      doc: '前后',
+      selection: EditorSelection.cursor(1),
+      extensions: [markdownImageInsert(save, onError)],
+    }),
+    parent: document.body,
+  });
+  const paste = () => {
+    const event = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', {
+      value: { files: [new File(['original'], 'x.jpg', { type: 'image/jpeg' })] },
+    });
+    view.contentDOM.dispatchEvent(event);
+  };
+  paste();
+  view.dispatch({ changes: { from: 0, insert: '新' } });
+  upload.resolve('image.jpg');
+  await vi.waitFor(() => expect(view.state.sliceDoc()).toBe('新前![x.jpg](image.jpg)后'));
+  save.mockRejectedValueOnce(new Error('断线'));
+  paste();
+  await vi.waitFor(() => expect(onError).toHaveBeenCalled());
+  expect(view.state.sliceDoc()).toBe('新前![x.jpg](image.jpg)后');
+  view.destroy();
+});

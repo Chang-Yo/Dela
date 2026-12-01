@@ -1,5 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { relocateWorkspacePath } from '../contract';
+import { relocateWorkspacePath, workspaceContract } from '../contract';
+
+it('正文与图片保存接受远端文件身份', () => {
+  const id = 'a1111111-1111-4111-8111-111111111111:/project/note.md';
+  expect(
+    workspaceContract.procedures.saveNote.input.safeParse({
+      id,
+      text: 'draft',
+      revision: 'a'.repeat(64),
+    }).success,
+  ).toBe(true);
+  expect(
+    workspaceContract.procedures.saveNoteImage.input.safeParse({
+      id,
+      name: 'image.png',
+      bytes: new Uint8Array([1]),
+    }).success,
+  ).toBe(true);
+});
 
 describe('relocateWorkspacePath', () => {
   it('移动 POSIX 子树时保留文件名中的反斜杠，不改同前缀的兄弟文件', () => {

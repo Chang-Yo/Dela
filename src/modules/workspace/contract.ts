@@ -1,5 +1,6 @@
 import type { DocumentContent } from '../../core/protocol/workbench';
 import type { RemoteDirectoryEntry, RemotePortsState } from '../remotes/contract';
+import { parseRemoteNodeId } from '../remotes/contract';
 import { workbenchLayoutSchema, type WorkbenchLayout } from './layout';
 import { z } from 'zod';
 import { defineContract } from '../../core/protocol/contract';
@@ -65,8 +66,14 @@ export interface WorkspaceCreateInput {
 }
 
 const entryId = workspaceEntryIdSchema;
-const projectId = workspaceEntryIdSchema;
 const remotePath = z.string().min(1).max(4096);
+const documentId = entryId.or(
+  z.string().refine((value) => {
+    const remote = parseRemoteNodeId(value);
+    return remote !== null && remotePath.safeParse(remote.path).success;
+  }),
+);
+const projectId = workspaceEntryIdSchema;
 const localPaths = z.array(z.string().min(1).max(32_767)).max(100);
 const port = z.number().int().min(1).max(65535);
 const entries = z.custom<WorkspaceEntry[]>();
@@ -99,7 +106,7 @@ export const workspaceContract = defineContract(
     /** 原地覆写文本文件；revision 与磁盘不一致时拒绝。 */
     saveNote: {
       input: z.object({
-        id: entryId,
+        id: documentId,
         text: z.string().max(2_000_000),
         revision: z.string().length(64),
       }),
@@ -107,7 +114,7 @@ export const workspaceContract = defineContract(
     },
     saveNoteImage: {
       input: z.object({
-        id: entryId,
+        id: documentId,
         name: z
           .string()
           .min(1)

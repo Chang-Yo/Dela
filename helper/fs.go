@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,11 +13,68 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"unicode/utf8"
 )
 
+// 与本地编辑器相同：检查正文版本后原地写入，保留权限与链接关系。
+func (s *server) handleSaveText(w http.ResponseWriter, r *http.Request) {
+	path, err := requireAbsPath(r.URL.Query().Get("path"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "bad_path", err.Error())
+		return
+	}
+	content, err := io.ReadAll(http.MaxBytesReader(w, r.Body, textEditMaxBytes))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "too_large", "文件超过 1 MB，无法保存")
+		return
+	}
+	if !utf8.Valid(content) || bytes.ContainsRune(content, 0) {
+		writeError(w, http.StatusBadRequest, "not_text", "只有 UTF-8 文本可以编辑")
+		return
+	}
+	file, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "open_failed", err.Error())
+		return
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() > textEditMaxBytes {
+		writeError(w, http.StatusBadRequest, "not_editable", "只有 1 MB 以内的普通文本文件可以编辑")
+		return
+	}
+	disk, err := io.ReadAll(io.LimitReader(file, textEditMaxBytes+1))
+	if err != nil || len(disk) > textEditMaxBytes {
+		writeError(w, http.StatusBadRequest, "read_failed", "文件读取失败或超过 1 MB")
+		return
+	}
+	revision := fmt.Sprintf("%x", sha256.Sum256(content))
+	// 响应丢失后重复提交相同正文，可以直接确认已经保存。
+	if bytes.Equal(disk, content) {
+		writeJSON(w, http.StatusOK, map[string]string{"revision": revision})
+		return
+	}
+	if fmt.Sprintf("%x", sha256.Sum256(disk)) != r.URL.Query().Get("revision") {
+		writeError(w, http.StatusConflict, "conflict", "文件已在外部修改。你的草稿仍在，请复制或重新载入后编辑。")
+		return
+	}
+	if _, err = file.WriteAt(content, 0); err == nil {
+		err = file.Truncate(int64(len(content)))
+	}
+	if err == nil {
+		err = file.Close()
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "write_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"revision": revision})
+}
+
 const (
-	statBatchLimit = 512
-	bodyLimit      = 1 << 20
+	textEditMaxBytes = 1 << 20
+	statBatchLimit   = 512
+	bodyLimit        = 1 << 20
 	// access(2) 的 R_OK；syscall 包没有导出这个常量。
 	accessRead = 4
 )
@@ -268,6 +327,14 @@ func (s *server) handleWrite(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := os.Chmod(tempName, mode); err != nil {
 		writeError(w, http.StatusInternalServerError, "chmod_failed", err.Error())
+		return
+	}
+	if r.URL.Query().Get("exclusive") == "1" {
+		if err := os.Link(tempName, path); err != nil {
+			writeError(w, http.StatusConflict, "create_failed", err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"path": path, "size": size})
 		return
 	}
 	if err := os.Rename(tempName, path); err != nil {
