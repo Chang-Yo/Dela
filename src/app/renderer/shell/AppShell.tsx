@@ -336,7 +336,7 @@ export function AppShell({
             aria-expanded={!navHidden}
             aria-label={navHidden ? '展开侧边栏' : '收起侧边栏'}
             className={cn(
-              '[-webkit-app-region:no-drag] ml-2',
+              '[-webkit-app-region:no-drag] ml-2 aria-expanded:bg-transparent',
               !navHidden && 'opacity-70 hover:opacity-100',
             )}
             onClick={() =>

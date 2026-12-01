@@ -252,7 +252,7 @@ function WebSearchView({
       )}
       <Button
         aria-expanded={showRaw}
-        className="-ml-2.5"
+        className="-ml-2.5 aria-expanded:bg-transparent"
         onClick={() => setShowRaw(!showRaw)}
         size="sm"
         variant="ghost"
