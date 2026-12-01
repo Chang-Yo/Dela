@@ -17,7 +17,7 @@ export function GroupToolbar({ group }: { group: GroupNode }) {
   const closeTabs = useWorkbenchLayout((s) => s.closeTabs);
   if (!group.active) return null;
   return (
-    <div className="flex shrink-0 items-center gap-0.5 self-end pb-1">
+    <div className="flex shrink-0 items-center gap-0.5">
       <Button
         size="icon-xs"
         variant="ghost"

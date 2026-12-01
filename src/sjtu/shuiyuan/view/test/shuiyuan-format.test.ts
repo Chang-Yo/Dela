@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { uploadMarkdown } from '../shuiyuan-format';
+import { replyPreviewMarkdown, uploadMarkdown } from '../shuiyuan-format';
+
+it('水源引用在预览中显示作者与正文', () => {
+  expect(
+    replyPreviewMarkdown('[quote="alice, post:2, topic:1"]\n**引用正文**\n[/quote]\n\n回复'),
+  ).toBe('> @alice · 第 2 楼\n> \n> **引用正文**\n\n回复');
+});
 
 const upload = (
   originalFilename: string,

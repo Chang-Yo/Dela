@@ -65,7 +65,7 @@ export function SplitNodeView({ node, path, onNewChat }: SplitNodeProps) {
         onValueChange={(next) => {
           if (dimension > 0) setRatio(path, next / dimension);
         }}
-        className="before:bg-line/60"
+        className="bg-line/60"
       />
       {node.children.slice(1).map((child, index) => (
         <div

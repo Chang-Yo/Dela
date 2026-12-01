@@ -1,4 +1,4 @@
-import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { defaultRehypePlugins } from 'streamdown';
 import { inlineMessageReferences } from './message-references';
 import { matchReferenceTokens, savedReferenceOptions } from './reference-tokens';
@@ -17,6 +17,7 @@ import { Shimmer } from '../../../ui/shimmer';
 import type { ChatComment, WorkspaceChat } from '../../../core/protocol/agent';
 import { Button } from '../../../ui/button';
 import { useMediaQuery } from '../../../ui/hooks/use-media-query';
+import { cn } from '../../../ui/lib/cn';
 import { useChatTabSource } from './chat-source';
 import { ReplyTrace } from './ToolTimeline';
 import { BackgroundTaskContext, type BackgroundTaskState } from './task-run';
@@ -174,7 +175,10 @@ const INTERRUPT_PREFIX = '本次执行中断：';
 function splitInterrupt(parts: NonNullable<WorkspaceChat['messages'][number]['parts']>) {
   const last = parts.at(-1);
   if (last?.type === 'text' && last.text.startsWith(INTERRUPT_PREFIX))
-    return { parts: parts.slice(0, -1), reason: last.text.slice(INTERRUPT_PREFIX.length) };
+    return {
+      parts: parts.slice(0, -1),
+      reason: last.text.slice(INTERRUPT_PREFIX.length),
+    };
   return { parts, reason: null };
 }
 
@@ -293,6 +297,8 @@ export function ChatThread({
   onFork,
   onSidechat,
   draftKey,
+  topInset = false,
+  footer,
 }: {
   chat: WorkspaceChat;
   onSidechat?: (quote: string) => void;
@@ -302,6 +308,8 @@ export function ChatThread({
   onSaveNote?: (text: string) => void;
   onEditLast?: (text: string, comments?: ChatComment[]) => void;
   onFork?: (entryId: string) => void;
+  topInset?: boolean;
+  footer?: ReactNode;
 }) {
   const replyDraftKey = draftKey === undefined ? chat.sessionId : draftKey;
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -420,7 +428,10 @@ export function ChatThread({
             followBottom.current = false;
         }}
       >
-        <div ref={contentRef} className="relative mx-auto w-full max-w-chat px-4 py-4">
+        <div
+          ref={contentRef}
+          className={cn('relative mx-auto w-full max-w-chat px-4 py-4', topInset && 'pt-14')}
+        >
           <BackgroundTaskContext value={backgroundTasks}>
             {/* 消息无稳定 id，key 用 sessionId:index：依赖列表 append-only（editLast 截断重发按同索引整表替换），勿在中间插入/删除。 */}
             {messages.map((message, index) =>
@@ -479,17 +490,24 @@ export function ChatThread({
             )}
           </BackgroundTaskContext>
           {chat.compacting && <CompactionDivider pending />}
+          {footer}
         </div>
       </div>
       {!atBottom && messages.length > 0 && (
         <Button
           aria-label="回到底部"
-          className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full text-ink-2 shadow-raised"
+          className={cn(
+            'absolute left-1/2 z-10 -translate-x-1/2 rounded-full text-ink-2 shadow-raised',
+            footer ? 'bottom-24' : 'bottom-3',
+          )}
           onClick={() => {
             followBottom.current = true;
             const el = scrollRef.current;
             const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            el?.scrollTo({ top: el.scrollHeight, behavior: reduced ? 'auto' : 'smooth' });
+            el?.scrollTo({
+              top: el.scrollHeight,
+              behavior: reduced ? 'auto' : 'smooth',
+            });
           }}
           size="icon-md"
           variant="outline"

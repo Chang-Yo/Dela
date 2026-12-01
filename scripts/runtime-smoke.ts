@@ -14,7 +14,7 @@ import { closeDatabase, openDatabase } from '../src/app/main/database';
 import { modules } from '../src/app/modules';
 import { provideHostPorts } from '../src/core/ports';
 import { electronPorts } from '../src/app/main/host-electron';
-import { previewModule } from '../src/modules/preview';
+import { documentModule } from '../src/modules/document';
 import { todoModule } from '../src/modules/todo';
 import { workspaceModule } from '../src/modules/workspace';
 
@@ -43,7 +43,7 @@ app.whenReady().then(async () => {
     openDatabase(modules);
     todoModule.register?.();
     workspaceModule.register?.();
-    previewModule.register?.();
+    documentModule.register?.();
     prependRuntimePath();
     const tools = join(
       root,

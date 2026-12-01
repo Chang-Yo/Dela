@@ -37,7 +37,7 @@ import {
   workspaceModule,
 } from '../src/modules/workspace';
 import { registerModuleIpc } from '../src/app/main/ipc';
-import { previewModule } from '../src/modules/preview';
+import { documentModule } from '../src/modules/document';
 import { canvasModule } from '../src/sjtu/canvas';
 import { registerAgentIpc } from '../src/app/main/agent-ipc';
 
@@ -379,7 +379,7 @@ app
     });
 
     const coreContracts = registerAgentIpc();
-    previewModule.register?.();
+    documentModule.register?.();
     workspaceModule.register?.();
     ipcMain.handle('window:get-state', () => ({ maximized: false }));
     registerModuleIpc(modules, coreContracts);
@@ -405,7 +405,12 @@ app
     assert.equal(rendererRange.text, '%PDF-');
     assert.match(rendererRange.range, /^bytes 0-4\//);
     const layout = {
-      root: { type: 'group', id: 'g1', tabs: [`note:${moved.id}`], active: `note:${moved.id}` },
+      root: {
+        type: 'group',
+        id: 'g1',
+        tabs: [`document:${moved.id}`],
+        active: `document:${moved.id}`,
+      },
       focus: 'g1',
       maximized: null,
     };

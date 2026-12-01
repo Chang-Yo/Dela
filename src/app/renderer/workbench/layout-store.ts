@@ -40,7 +40,7 @@ function notifyCapacityLimit() {
 
 /** 文件与资料是「看一眼」的内容，会话、终端、审阅一旦打开就是要留着的工作现场。 */
 export function previewable(tabId: TabId): boolean {
-  return tabId.startsWith('note:') || tabId.startsWith('preview:');
+  return tabId.startsWith('document:');
 }
 
 type Store = {
@@ -133,7 +133,7 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
 
   relocatePaths: (from, to) => {
     const remapTab = (tab: TabId): TabId => {
-      if (!tab.startsWith('note:') && !tab.startsWith('preview:')) return tab;
+      if (!tab.startsWith('document:')) return tab;
       const colon = tab.indexOf(':');
       return `${tab.slice(0, colon)}:${relocateWorkspacePath(tab.slice(colon + 1), from, to)}` as TabId;
     };
