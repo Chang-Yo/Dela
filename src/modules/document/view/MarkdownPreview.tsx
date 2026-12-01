@@ -2,7 +2,7 @@ import type { ComponentProps } from 'react';
 import { createContext, useContext } from 'react';
 import { defaultRehypePlugins, defaultUrlTransform, type UrlTransform } from 'streamdown';
 import { cn } from '../../../ui/lib/cn';
-import { Markdown } from './markdown';
+import { Markdown, codeBlockStyles } from './markdown';
 
 const ImageResolver = createContext<(src: string, alt: string) => string | null>((src) => src);
 
@@ -68,9 +68,18 @@ export function MarkdownPreview({
         <ImageResolver value={resolveImage}>
           <Markdown
             components={components}
+            controls={{
+              code: { copy: true, download: false },
+              image: false,
+              mermaid: { copy: false, download: false },
+              table: false,
+            }}
             rehypePlugins={previewPlugins}
             urlTransform={previewUrl}
-            className="space-y-4 [&_h1]:mt-4 [&_h1]:mb-6 [&_h1]:text-3xl [&_h1]:font-semibold [&_h2]:mt-8 [&_h2]:text-2xl [&_h2]:font-semibold [&_h3]:mt-6 [&_h3]:text-xl [&_h3]:font-semibold [&_p]:leading-relaxed [&_a]:text-accent-ink [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-line-strong [&_blockquote]:pl-4 [&_blockquote]:text-ink-3 [&_code]:font-mono [&_pre]:overflow-x-auto [&_img]:max-w-full [&_.katex-display]:overflow-x-auto [&_.katex-display]:overflow-y-hidden"
+            className={cn(
+              'space-y-4 [&_h1]:mt-4 [&_h1]:mb-6 [&_h1]:text-3xl [&_h1]:font-semibold [&_h2]:mt-8 [&_h2]:text-2xl [&_h2]:font-semibold [&_h3]:mt-6 [&_h3]:text-xl [&_h3]:font-semibold [&_p]:leading-relaxed [&_a]:text-accent-ink [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-line-strong [&_blockquote]:pl-4 [&_blockquote]:text-ink-3 [&_code]:font-mono [&_pre]:overflow-x-auto [&_img]:max-w-full [&_.katex-display]:overflow-x-auto [&_.katex-display]:overflow-y-hidden',
+              codeBlockStyles,
+            )}
           >
             {text}
           </Markdown>

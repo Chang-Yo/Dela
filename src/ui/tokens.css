@@ -203,6 +203,17 @@
   --color-danger-tint: var(--danger-tint);
   --color-code: var(--syntax-bg);
 
+  /* shadcn 命名映射：streamdown 等按标准令牌上色的第三方组件直接落入本主题。 */
+  --color-background: var(--surface);
+  --color-foreground: var(--ink);
+  --color-border: var(--line);
+  --color-muted: var(--inset);
+  --color-muted-foreground: var(--ink-3);
+  --color-sidebar: var(--syntax-bg);
+  --color-sidebar-border: var(--line);
+  --color-primary: var(--accent);
+  --color-primary-foreground: oklch(1 0 0);
+
   /* 不随主题变化：遮罩与视频的底色，以及压在它们上面的前景。 */
   --color-scrim: oklch(0 0 0 / 0.3);
   --color-media: oklch(0 0 0);

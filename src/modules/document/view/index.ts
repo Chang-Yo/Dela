@@ -10,7 +10,7 @@ export {
 export { useEditorSettings } from './editor-settings';
 export { mermaidConfig, renderMermaid } from './mermaid';
 export { codeHighlightStyle, markdownHighlightStyle } from './syntax-highlight';
-export { Markdown } from './markdown';
+export { Markdown, codeBlockStyles } from './markdown';
 export { MarkdownPreview } from './MarkdownPreview';
 export { TextEditor } from './TextEditor';
 export { useDocumentDrafts } from './drafts';
