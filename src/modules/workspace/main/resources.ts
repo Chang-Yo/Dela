@@ -4,7 +4,6 @@ import { workspaceEntryIdSchema } from '../contract';
 import { resourceAddressSchema, withResourceFile } from '../../../core/capabilities/resources';
 import { entry, importWorkspaceFiles, workspaceFilePath } from './api';
 import { localFileFormat, textRevision } from './files';
-import { workspaceSource } from './sources';
 import {
   TEXT_PREVIEW_MAX_BYTES,
   formatByName,
@@ -25,8 +24,6 @@ export interface ResourceContent {
 /** Agent 的资源读取不生成预览地址，也不枚举解析格式。 */
 export async function readWorkspaceResource(id: string): Promise<ResourceContent> {
   const item = entry(id);
-  if (item.kind === 'source' && item.sourceId)
-    return workspaceSource(item.sourceId).read(item.sourceId);
   if (item.kind !== 'file') throw new Error('请选择要读取的文件');
   const named = formatByName(item.path ?? item.name);
   if (named && named !== 'markdown' && named !== 'image')

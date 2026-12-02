@@ -127,9 +127,9 @@ if (smokeTest) {
   ).unref();
 }
 
-app
+const initialized = app
   .whenReady()
-  .then(() => {
+  .then(async () => {
     if (!hasSingleInstanceLock) return;
     provideHostPorts(electronPorts);
     // Windows 通知按 AppUserModelID 识别应用，开发运行也要显式设置。
@@ -192,6 +192,17 @@ app
       );
     }
     registerModuleIpc(modules, registerAgentIpc());
+    if (!smokeTest) {
+      const failures: string[] = [];
+      for (const module of modules)
+        if (module.migrateFiles) failures.push(...(await module.migrateFiles()));
+      if (failures.length)
+        void dialog.showMessageBox({
+          type: 'warning',
+          message: '部分旧资料尚未迁移，原数据已保留。下次启动将重试。',
+          detail: failures.slice(0, 8).join('\n'),
+        });
+    }
     for (const module of modules) module.register?.();
     registerSearchProvider(settingsSearch);
     gcChatMedia();
@@ -416,13 +427,10 @@ function createTray(window: BrowserWindow): void {
   tray.on('click', () => showMainWindow(window));
 }
 
-app
-  .whenReady()
-  .then(createWindow)
-  .catch((error: unknown) => {
-    console.error(error);
-    app.exit(1);
-  });
+initialized.then(createWindow).catch((error: unknown) => {
+  console.error(error);
+  app.exit(1);
+});
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });

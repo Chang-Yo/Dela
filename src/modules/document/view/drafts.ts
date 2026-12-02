@@ -77,15 +77,12 @@ export const useDocumentDrafts = create<Store>((set, get) => {
       if (pending) return pending;
       const started = get().drafts[key];
       const work = (async () => {
-        const sourceId = key.startsWith('source:') ? key.slice(7) : null;
         const remote = parseRemoteNodeId(key);
         const content =
           initialContent ??
           (remote
             ? await workspaceClient.readRemoteDocument(remote)
-            : sourceId
-              ? await workspaceClient.readSource(sourceId)
-              : await workspaceClient.read(key));
+            : await workspaceClient.read(key));
         if (!get().openKeys.includes(key)) return;
         const current = get().drafts[key];
         // 刷新读取期间的新编辑不能被覆盖；确认过的重载可丢弃开始时的快照，更新的编辑总是胜出。

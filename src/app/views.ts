@@ -1,4 +1,7 @@
 // 渲染端清单：外壳据此渲染模块的页面；去掉一行，对应页面随之消失。
+import type { DocumentContent } from '../core/protocol/workbench';
+import type { WorkspaceEntry } from '../modules/workspace/contract';
+import { canvasLibrary } from '../sjtu/canvas/view';
 import type { QueryClient } from '@tanstack/react-query';
 import type { ComponentType } from 'react';
 import type {
@@ -61,13 +64,23 @@ export const pages = {
   nav: pageEntries.flatMap(([id, page]) => (page.nav ? [{ id, ...page.nav }] : [])),
 };
 
-const sourceList = views.flatMap((view) => view.sources ?? []);
-for (const a of sourceList) {
-  const overlapping = sourceList.find((b) => a !== b && a.prefix.startsWith(b.prefix));
-  if (overlapping)
-    throw new Error(`资料前缀 ${a.prefix} 与 ${overlapping.prefix} 重叠，sourceId 无法确定归属`);
-}
+type Library = SourceDefinition & {
+  read(id: string): Promise<DocumentContent>;
+  exportToProject(id: string, parentId: string): Promise<WorkspaceEntry>;
+};
 
+const sourceList: Library[] = [canvasLibrary];
+function libraryFor(id: string) {
+  const library = sourceList.find((item) => id.startsWith(item.prefix));
+  if (!library) throw new Error('无法打开这条资料引用，请从项目文件或资料库中重新选择');
+  return library;
+}
+export function readLibrarySource(id: string) {
+  return libraryFor(id).read(id);
+}
+export function exportLibrarySource(id: string, parentId: string) {
+  return libraryFor(id).exportToProject(id, parentId);
+}
 export const sources = {
   of: (sourceId: string): SourceDefinition | undefined =>
     sourceList.find((source) => sourceId.startsWith(source.prefix)),

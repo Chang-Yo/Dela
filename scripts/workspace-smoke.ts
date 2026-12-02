@@ -38,7 +38,7 @@ import {
 } from '../src/modules/workspace';
 import { registerModuleIpc } from '../src/app/main/ipc';
 import { documentModule } from '../src/modules/document';
-import { canvasModule } from '../src/sjtu/canvas';
+import { canvasModule, exportCanvasSource } from '../src/sjtu/canvas';
 import { registerAgentIpc } from '../src/app/main/agent-ipc';
 
 const profile = mkdtempSync(join(tmpdir(), 'dela-workspace-test-'));
@@ -278,28 +278,8 @@ app
       text: '# 初稿',
     });
     const other = createWorkspaceEntry({ name: '独立项目', kind: 'project', parentId: null });
-    const ref1 = createWorkspaceEntry({
-      name: '实验要求',
-      kind: 'source',
-      sourceId: 'canvas-assignment:4',
-      parentId: child.id,
-    });
-    const ref2 = createWorkspaceEntry({
-      name: '实验要求',
-      kind: 'source',
-      sourceId: 'canvas-assignment:4',
-      parentId: other.id,
-    });
-    assert.equal(
-      createWorkspaceEntry({
-        name: '实验要求',
-        kind: 'source',
-        sourceId: 'canvas-assignment:4',
-        parentId: child.id,
-      }).id,
-      ref1.id,
-    );
-    assert.equal(ref1.sourceId, ref2.sourceId);
+    const ref2 = await exportCanvasSource('canvas-assignment:4', other.id);
+    assert.equal(ref2.kind, 'file');
     const opened = await readWorkspaceEntry(note.id);
     const revision = saveWorkspaceNote(note.id, '# 恢复测试', opened.revision!);
     // 路径笔记不落 workspace_notes 行：文件路径即条目 id。
@@ -462,7 +442,7 @@ app
       true,
     );
     await invoke(`await window.dela.bridge.invoke('workspace:remove', ${JSON.stringify(moveTo)});`);
-    assert.equal((await readWorkspaceEntry(ref2.id)).format, 'html');
+    assert.equal((await readWorkspaceEntry(ref2.id)).format, 'markdown');
     assert(existsSync(path));
     openDatabase(modules);
     assert.deepEqual(
@@ -475,7 +455,7 @@ app
     win.destroy();
     closeDatabase();
     console.log(
-      'Workspace smoke passed: pagination, partial-sync cache, shared references, download isolation, folder conversion/moves, note conflict protection, persistent workbench layout, model provider configuration and mail draft attachments.',
+      'Workspace smoke passed: pagination, partial-sync cache, independent project files, download isolation, folder conversion/moves, note conflict protection, persistent workbench layout, model provider configuration and mail draft attachments.',
     );
     app.quit();
   })

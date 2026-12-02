@@ -5,7 +5,7 @@ import { registerContextDirectory } from '../../core/agent/context-directories';
 import { registerSecretLabel } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
 import { registerNoticeSource } from '../../modules/notifications';
-import { registerPreviewHost, registerWorkspaceSource } from '../../modules/workspace';
+import { registerPreviewHost, upgradeProjectFiles } from '../../modules/workspace';
 import { registerSearchProvider } from '../../modules/search';
 import { registerSettingsSearch } from '../../modules/settings';
 import { registerTaskSource } from '../../modules/todo';
@@ -32,7 +32,6 @@ import {
 } from './main/api';
 import { canvasNoticeSource } from './main/notice-source';
 import {
-  canvasWorkspaceSource,
   canvasResourceResolver,
   exportCanvasSource,
   handleCanvasPreviewRequest,
@@ -52,6 +51,11 @@ function syncTrees() {
 export const canvasModule = defineModule({
   id: 'canvas',
   schema: canvasSchema,
+  migrateFiles: () =>
+    upgradeProjectFiles({
+      prefix: 'canvas-',
+      write: (id, parent) => exportCanvasSource(id, parent),
+    }),
   ipc: implement(canvasContract, {
     state: getCanvasState,
     preview: readCanvasSource,
@@ -79,7 +83,6 @@ export const canvasModule = defineModule({
     registerSearchProvider(courseFileSearch);
     registerTaskSource(canvasTaskSource);
     registerNoticeSource(canvasNoticeSource);
-    registerWorkspaceSource(canvasWorkspaceSource);
     registerResourceResolver('canvas', canvasResourceResolver);
     registerPreviewHost('canvas', handleCanvasPreviewRequest);
   },

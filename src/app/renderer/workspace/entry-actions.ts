@@ -115,10 +115,7 @@ export function prefillNoteText(
   text: string,
   client: QueryClient,
 ): string {
-  const entries = useWorkspaceStore.getState().workspace.entries;
-  const sourceId = activeKey?.startsWith('source:')
-    ? activeKey.slice(7)
-    : (entries.find((e) => e.id === activeKey)?.sourceId ?? null);
+  const sourceId = activeKey?.startsWith('source:') ? activeKey.slice(7) : null;
   const name = sourceId ? sources.title(sourceId, client) : undefined;
   const originalUrl = activeKey
     ? useDocumentDrafts.getState().drafts[activeKey]?.content.url

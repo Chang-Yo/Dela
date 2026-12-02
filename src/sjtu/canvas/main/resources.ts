@@ -1,6 +1,4 @@
 import { readFile } from 'node:fs/promises';
-import { hostPorts } from '../../../core/ports';
-import { CANVAS_SOURCE_PREFIX } from '../contract';
 import { z } from 'zod';
 import { extname } from 'node:path';
 import { load } from 'cheerio';
@@ -14,10 +12,9 @@ import {
   localExportDirectory,
   previewFileResponse,
   readDocument,
-  type WorkspaceSource,
   type ResourceContent,
 } from '../../../modules/workspace';
-import { cachedFile, canvasFilePath, canvasPreviewPath, getSource, readCanvasPage, readCanvasSource } from './api';
+import { cachedFile, canvasFilePath, canvasPreviewPath, getSource, readCanvasPage } from './api';
 
 // Canvas 只按 mime 认得出图片；与工作区图片同一套视觉模型可读的位图。
 const canvasImageMimes = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
@@ -37,17 +34,6 @@ export async function readCanvasResource(id: string): Promise<ResourceContent> {
     mime: cached.mime,
   };
 }
-
-export const canvasWorkspaceSource: WorkspaceSource = {
-  prefix: CANVAS_SOURCE_PREFIX,
-  validate(sourceId) {
-    if (!hostPorts().database().prepare('SELECT 1 FROM canvas_sources WHERE id=?').get(sourceId))
-      throw new Error('资料不存在，请先同步课程');
-  },
-  filePath: canvasFilePath,
-  preview: readCanvasSource,
-  read: readCanvasResource,
-};
 
 export const canvasResourceResolver: ResourceResolver<{ type: 'canvas'; id: string }> = {
   schema: z.object({ type: z.literal('canvas'), id: z.string().min(1).max(512) }).strict(),

@@ -39,8 +39,7 @@ export interface WorkspaceEntry {
   parentId: string | null;
   name: string;
   /** file 是磁盘上的任意文件，格式在打开时按内容判定（core/protocol/files）。 */
-  kind: 'folder' | 'project' | 'file' | 'source';
-  sourceId: string | null;
+  kind: 'folder' | 'project' | 'file';
   path?: string;
   /** 远程项目及其子条目标记：path 是远端 POSIX 绝对路径，本地磁盘上没有对应文件。 */
   remoteId?: string | null;
@@ -57,8 +56,7 @@ export interface WorkspaceState {
 export interface WorkspaceCreateInput {
   parentId: string | null;
   name: string;
-  kind: 'folder' | 'project' | 'file' | 'source';
-  sourceId?: string;
+  kind: 'folder' | 'project' | 'file';
   text?: string;
 }
 
@@ -98,8 +96,6 @@ export const workspaceContract = defineContract(
     },
     remove: { input: entryId, output: z.void() },
     read: { input: entryId, output: document },
-    /** 来源资料（各模块登记的资料）的正文，由认领该 sourceId 的模块读取。 */
-    readSource: { input: z.string().max(512), output: document },
     /** 原地覆写文本文件；revision 与磁盘不一致时拒绝。 */
     saveNote: {
       input: z.object({

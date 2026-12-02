@@ -27,22 +27,7 @@ it('shows the lightbox original instead of the optimized thumbnail', () => {
   );
 });
 
-it('keeps images already saved into the local snapshot', () => {
-  const local = 'dela-resource://shuiyuan-snapshot/42/0123456789abcdef0123456789abcdef.jpg';
-  const doc = render(`<a class="lightbox"><img src="${local}"></a>`);
-  expect(doc.querySelector('img')!.hasAttribute('src')).toBe(false);
-  expect(doc.querySelector('img')!.getAttribute('data-dela-zoom')).toBe(local);
-  expect(doc.querySelector('img')!.getAttribute('data-dela-lazy')).toBe(`${local}?thumbnail=1`);
-});
-
-it('holds the place of snapshot images not saved yet without loading them', () => {
-  const doc = render(
-    `<a class="lightbox" href="${upload}/original/a.jpeg">` +
-      `<img src="${upload}/original/a.jpeg" width="690" height="432" data-snapshot-pending></a>` +
-      `<img class="emoji" alt=":smile:" src="https://shuiyuan.sjtu.edu.cn/images/emoji/smile.png" data-snapshot-pending>`,
-  );
-  expect(doc.querySelectorAll('img')).toHaveLength(0);
-  expect(doc.querySelector('a.lightbox')!.hasAttribute('href')).toBe(false);
-  expect(doc.querySelector<HTMLElement>('.img-pending')!.style.aspectRatio).toBe('690 / 432');
-  expect(doc.body.textContent).toContain(':smile:');
+it('discards private snapshot URLs in forum HTML', () => {
+  const doc = render('<img src="dela-resource://shuiyuan-snapshot/42/a.jpg">');
+  expect(doc.querySelector('[src^="dela-resource://shuiyuan-snapshot"]')).toBeNull();
 });

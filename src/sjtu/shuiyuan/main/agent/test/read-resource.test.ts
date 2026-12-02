@@ -7,14 +7,13 @@ vi.mock('../../../../../modules/workspace/main/resources', async (importOriginal
 vi.mock('../../../../../modules/workspace/main/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../../modules/workspace/main/api')>()),
   workspaceFilePath: vi.fn(),
+  entry: () => ({ kind: 'file' }),
 }));
 vi.mock('../../api', () => ({
   getShuiyuanTopic: vi.fn(),
   getShuiyuanState: () => ({ connected: true }),
 }));
-vi.mock('../../snapshot-files', () => ({ readShuiyuanSnapshot: vi.fn() }));
 vi.mock('../../sources', () => ({
-  getShuiyuanSourceRef: vi.fn(),
   shuiyuanTopicUrl: (id: number) => `https://shuiyuan.sjtu.edu.cn/t/topic/${id}`,
   shuiyuanPostsHtml: (posts: { cooked: string }[]) => posts.map((post) => post.cooked).join(''),
 }));
@@ -27,8 +26,6 @@ import {
 import { shuiyuanOnlineResourceResolver } from '../../resources';
 import { registerResourceResolver } from '../../../../../core/capabilities/resources';
 import { getShuiyuanTopic } from '../../api';
-import { readShuiyuanSnapshot } from '../../snapshot-files';
-import { getShuiyuanSourceRef } from '../../sources';
 
 const readResourceTool = resourceDomain.commands.read_resource;
 registerResourceResolver('workspace', workspaceResourceResolver);
@@ -37,8 +34,7 @@ registerResourceResolver('shuiyuan-online', shuiyuanOnlineResourceResolver);
 const ref = { type: 'shuiyuan-online', id: 42 };
 beforeEach(() => vi.resetAllMocks());
 
-it('always reads online even when a local snapshot exists', async () => {
-  vi.mocked(readShuiyuanSnapshot).mockResolvedValue({ title: '本地' } as never);
+it('reads the forum and reports which floors are available', async () => {
   vi.mocked(getShuiyuanTopic).mockResolvedValue({
     title: '在线',
     posts: [{ id: 1, cooked: '<p>在线正文</p>' }],
@@ -52,14 +48,11 @@ it('always reads online even when a local snapshot exists', async () => {
     freshness: { kind: 'realtime' },
     note: expect.stringContaining('1/2'),
   });
-  expect(readShuiyuanSnapshot).not.toHaveBeenCalled();
 });
 
-it('reports online failure without silently substituting a snapshot or excerpt', async () => {
+it('reports a network error when the forum cannot be reached', async () => {
   vi.mocked(getShuiyuanTopic).mockRejectedValue(new Error('无法连接水源'));
   await expect(readResourceTool.execute({ ref })).rejects.toMatchObject({ code: 'NETWORK_ERROR' });
-  expect(readShuiyuanSnapshot).not.toHaveBeenCalled();
-  expect(getShuiyuanSourceRef).not.toHaveBeenCalled();
 });
 
 it('keeps workspace references on the local document read path', async () => {
