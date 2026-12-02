@@ -6,6 +6,7 @@
 @source '../../../../node_modules/streamdown/dist/*.js';
 @source '../../../modules';
 @source '../../../sjtu';
+@source '../../../shsmu';
 @source '../../../ui';
 
 .dela-brand-dark {

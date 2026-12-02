@@ -10,7 +10,7 @@
   },
   "overrides": [
     {
-      "files": ["src/{core,modules,sjtu,ui,app}/**"],
+      "files": ["src/{core,modules,sjtu,shsmu,ui,app}/**"],
       "rules": {
         "react/set-state-in-effect": "error",
         "react/refs": "error"
@@ -30,6 +30,10 @@
               {
                 "group": ["**/sjtu/**"],
                 "message": "只有 app 的两份清单（modules、views）可以引用交大模块：通用模块需要交大数据时开注册口。"
+              },
+              {
+                "group": ["**/shsmu/**"],
+                "message": "只有 app 的两份清单（modules、views）可以引用交医模块：通用模块需要交医数据时开注册口。"
               }
             ]
           }
@@ -86,6 +90,10 @@
               {
                 "group": ["**/sjtu/**"],
                 "message": "只有 app 的两份清单（modules、views）可以引用交大模块：通用模块需要交大数据时开注册口。"
+              },
+              {
+                "group": ["**/shsmu/**"],
+                "message": "只有 app 的两份清单（modules、views）可以引用交医模块：通用模块需要交医数据时开注册口。"
               }
             ]
           }
@@ -130,6 +138,10 @@
               {
                 "regex": "^(\\.\\./)+(agent|capabilities)(/|$)",
                 "message": "远程执行后端不能依赖 Agent：只暴露 RemoteBackend，Pi 工具适配在 core/agent/remote-tools。"
+              },
+              {
+                "group": ["**/shsmu/**"],
+                "message": "只有 app 的两份清单（modules、views）可以引用交医模块：通用模块需要交医数据时开注册口。"
               }
             ]
           }
@@ -282,6 +294,10 @@
               {
                 "group": ["**/sjtu/**"],
                 "message": "只有 app 的两份清单（modules、views）可以引用交大模块：通用模块需要交大数据时开注册口。"
+              },
+              {
+                "group": ["**/shsmu/**"],
+                "message": "只有 app 的两份清单（modules、views）可以引用交医模块：通用模块需要交医数据时开注册口。"
               }
             ]
           }
@@ -334,6 +350,10 @@
                   "../view/**"
                 ],
                 "message": "模块之间只通过对方的 index.ts 或 contract.ts 引用；主进程侧不能引用 view。"
+              },
+              {
+                "group": ["**/shsmu/**"],
+                "message": "只有 app 的两份清单（modules、views）可以引用交医模块：通用模块需要交医数据时开注册口。"
               }
             ]
           }
@@ -376,6 +396,10 @@
                   "../view/**"
                 ],
                 "message": "主进程侧不能引用 view。"
+              },
+              {
+                "group": ["**/shsmu/**"],
+                "message": "只有 app 的两份清单（modules、views）可以引用交医模块：通用模块需要交医数据时开注册口。"
               }
             ]
           }
@@ -383,7 +407,7 @@
       }
     },
     {
-      "files": ["src/sjtu/**"],
+      "files": ["src/{sjtu,shsmu}/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -396,7 +420,10 @@
                   "**/modules/*/data/**",
                   "**/sjtu/*/main/**",
                   "**/sjtu/*/view/*",
-                  "**/sjtu/*/data/**"
+                  "**/sjtu/*/data/**",
+                  "**/shsmu/*/main/**",
+                  "**/shsmu/*/view/*",
+                  "**/shsmu/*/data/**"
                 ],
                 "message": "模块之间只通过对方的 index.ts、contract.ts 或 view/index.ts 引用。"
               },
@@ -430,7 +457,7 @@
       }
     },
     {
-      "files": ["src/{modules,sjtu}/*/view/**"],
+      "files": ["src/{modules,sjtu,shsmu}/*/view/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -481,6 +508,10 @@
                   "@/**"
                 ],
                 "message": "view 不能引用本模块主进程侧，也只能经 contract.ts 或 view/index.ts 引用其他模块。"
+              },
+              {
+                "group": ["**/shsmu/**"],
+                "message": "只有 app 的两份清单（modules、views）可以引用交医模块：通用模块需要交医数据时开注册口。"
               }
             ]
           }
@@ -535,6 +566,10 @@
                   "../../../*/view/*"
                 ],
                 "message": "view 不能引用本模块主进程侧，也只能经 contract.ts 或 view/index.ts 引用其他模块。"
+              },
+              {
+                "group": ["**/shsmu/**"],
+                "message": "只有 app 的两份清单（modules、views）可以引用交医模块：通用模块需要交医数据时开注册口。"
               }
             ]
           }
@@ -575,6 +610,10 @@
               {
                 "regex": "^(\\.\\./)+(core/)?(agent|capabilities)(/|$)",
                 "message": "远程执行后端不能依赖 Agent：只暴露 RemoteBackend，Pi 工具适配在 core/agent/remote-tools。"
+              },
+              {
+                "group": ["**/shsmu/**"],
+                "message": "只有 app 的两份清单（modules、views）可以引用交医模块：通用模块需要交医数据时开注册口。"
               }
             ]
           }
@@ -593,7 +632,8 @@
                   "**/modules/*/main/**",
                   "**/modules/*/view/*",
                   "**/modules/*/data/**",
-                  "**/sjtu/*/*/**"
+                  "**/sjtu/*/*/**",
+                  "**/shsmu/*/*/**"
                 ],
                 "message": "清单只引用模块的 index.ts 或 contract.ts。"
               }

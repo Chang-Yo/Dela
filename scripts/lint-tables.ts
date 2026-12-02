@@ -8,7 +8,8 @@ const shared = new Set(['workspace_settings']);
 
 function ownerOf(file: string): string {
   const [area, name] = relative(join(root, 'src'), file).split(sep);
-  return area === 'modules' || area === 'sjtu' ? name! : area!;
+  if (area === 'modules' || area === 'sjtu') return name!;
+  return area === 'shsmu' ? `shsmu-${name}` : area!;
 }
 
 function sourceFiles(dir: string): string[] {
