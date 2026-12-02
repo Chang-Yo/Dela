@@ -7,7 +7,7 @@ vi.mock('../../api', () => ({
   syncCanvasCourses: vi.fn(),
   syncCanvasCourse: vi.fn(),
 }));
-vi.mock('../../../../../modules/workspace', () => ({ createWorkspaceEntry: vi.fn() }));
+vi.mock('../../resources', () => ({ exportCanvasSource: vi.fn() }));
 vi.mock('../../../../../modules/todo', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../../modules/todo')>()),
   getTodoState: vi.fn(),
@@ -15,7 +15,7 @@ vi.mock('../../../../../modules/todo', async (importOriginal) => ({
 vi.mock('../../actions', () => ({ publishCanvasState: vi.fn() }));
 
 import { getCanvasState, syncCanvasCourse, syncCanvasCourses } from '../../api';
-import { createWorkspaceEntry } from '../../../../../modules/workspace';
+import { exportCanvasSource } from '../../resources';
 import { getTodoState } from '../../../../../modules/todo';
 
 const state = vi.mocked(getCanvasState);
@@ -151,7 +151,7 @@ describe('search_canvas_sources', () => {
     };
     expect(result.items).toEqual([
       {
-        ref: { type: 'source', id: 'canvas-file:1' },
+        ref: { type: 'canvas', id: 'canvas-file:1' },
         title: 'slides',
         courseId: 1,
         kind: 'file',
@@ -275,13 +275,12 @@ describe('refresh_canvas_course', () => {
 describe('link_canvas_source', () => {
   const id = 'da21ec6f-71ae-414c-ae59-7618b0dac93e';
 
-  it('以 kind=source 调用业务层，返回工作区引用', async () => {
-    vi.mocked(createWorkspaceEntry).mockReturnValue({
+  it('复制课件并返回磁盘文件', async () => {
+    vi.mocked(exportCanvasSource).mockResolvedValue({
       id,
       parentId: null,
       name: 'slides',
-      kind: 'source',
-      sourceId: 'canvas-file:1',
+      kind: 'file',
       updatedAt: '2026-01-01T00:00:00Z',
     });
     await expect(
@@ -291,11 +290,6 @@ describe('link_canvas_source', () => {
         name: 'slides',
       }),
     ).resolves.toMatchObject({ ref: { type: 'workspace', id } });
-    expect(createWorkspaceEntry).toHaveBeenCalledWith({
-      parentId: id,
-      sourceId: 'canvas-file:1',
-      name: 'slides',
-      kind: 'source',
-    });
+    expect(exportCanvasSource).toHaveBeenCalledWith('canvas-file:1', id, 'slides');
   });
 });
