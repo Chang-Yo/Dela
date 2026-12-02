@@ -6,9 +6,16 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const state = vi.hoisted(() => ({ root: '', db: null as Database.Database | null }));
+const state = vi.hoisted(() => ({
+  root: '',
+  db: null as Database.Database | null,
+}));
 vi.mock('electron', () => ({
-  app: { getPath: () => state.root, getAppPath: () => process.cwd(), isPackaged: false },
+  app: {
+    getPath: () => state.root,
+    getAppPath: () => process.cwd(),
+    isPackaged: false,
+  },
   shell: { openPath: vi.fn() },
 }));
 
@@ -98,7 +105,11 @@ describe('远程项目主进程链路（真机）', () => {
 
   it('登记远端项目、列一层目录、生成 @ 候选索引', async () => {
     const project = await importRemoteProject(connectionId, testRoot, '接口测试');
-    expect(project).toMatchObject({ kind: 'project', name: '接口测试', path: testRoot });
+    expect(project).toMatchObject({
+      kind: 'project',
+      name: '接口测试',
+      path: testRoot,
+    });
     expect(projectLocation(project.id)).toEqual({
       kind: 'remote',
       remoteId: connectionId,

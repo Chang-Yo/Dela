@@ -1,6 +1,6 @@
 import type { Schema } from '../../../core/ports';
 
-// 用户把帖子添加到项目时写入一行；快照正文与图片存在 userData/shuiyuan-snapshots。
+// 旧版本保存的来源信息，升级时恢复标题和摘要。新导出直接写入项目目录。
 export const shuiyuanSchema: Schema = {
   tables: [
     `CREATE TABLE IF NOT EXISTS shuiyuan_topics (

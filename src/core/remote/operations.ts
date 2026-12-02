@@ -25,7 +25,12 @@ export async function statRemoteFile(target: RemoteTarget, path: string): Promis
   if (!stat?.exists) throw new Error(`远端文件不存在：${path}`);
   if (stat.directory) throw new Error(`这是目录，不是文件：${path}`);
   const name = path.slice(path.lastIndexOf('/') + 1);
-  return { name, directory: false, size: stat.size, modifiedAt: stat.modifiedAt };
+  return {
+    name,
+    directory: false,
+    size: stat.size,
+    modifiedAt: stat.modifiedAt,
+  };
 }
 
 export function readRemoteRange(
@@ -275,7 +280,11 @@ export function remoteBackend(target: RemoteTarget) {
   const runInBackground = async (
     command: string,
     cwd: string,
-    options: { signal: AbortSignal; timeout?: number; onData: (chunk: Buffer) => void },
+    options: {
+      signal: AbortSignal;
+      timeout?: number;
+      onData: (chunk: Buffer) => void;
+    },
   ): Promise<RemoteRunOutcome> => {
     const { signal, timeout, onData } = options;
     const helper = remote();
@@ -294,7 +303,10 @@ export function remoteBackend(target: RemoteTarget) {
       notifyRemoteChange(cwd);
       if (result.state === 'timeout') return { status: 'failed', error: `超时（${timeout} 秒）` };
       if (result.state === 'cancelled') return { status: 'stopped' };
-      return { status: result.code === 0 ? 'completed' : 'failed', exitCode: result.code };
+      return {
+        status: result.code === 0 ? 'completed' : 'failed',
+        exitCode: result.code,
+      };
     } finally {
       signal.removeEventListener('abort', cancel);
     }

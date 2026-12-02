@@ -12,8 +12,7 @@ const { api, desktop } = vi.hoisted(() => {
   const subscribe = () => () => {};
   const desktop = {
     bridge: {
-      invoke: async (channel: string, input: never) =>
-        handlers[channel.slice('workspace:'.length)]!(input),
+      invoke: async (channel: string, input: never) => handlers[channel.split(':')[1]!]!(input),
       subscribe,
     },
   } as unknown as DelaApi;
@@ -28,7 +27,7 @@ function entry(
   kind: WorkspaceEntry['kind'],
   parentId: string | null = null,
 ): WorkspaceEntry {
-  return { id, name: id, kind, parentId, sourceId: null, updatedAt: '2026-10-19' };
+  return { id, name: id, kind, parentId, updatedAt: '2026-10-19' };
 }
 
 const workspace = {
@@ -48,9 +47,10 @@ const workspace = {
 let root: Root;
 let container: HTMLDivElement;
 const create = vi.fn(async (input) => ({ ...entry('created', input.kind), ...input }));
+const exportToProject = vi.fn(async () => entry('copied.pdf', 'file'));
 const state = vi.fn(async () => workspace);
 
-Object.assign(api, { create, state });
+Object.assign(api, { create, state, exportToProject });
 const scrollIntoView = Element.prototype.scrollIntoView;
 
 beforeEach(() => {
@@ -85,7 +85,7 @@ async function render(initialTarget?: string) {
     root.render(
       <QueryClientProvider client={new QueryClient()}>
         <EntryDialogs
-          request={{ action: 'link', id: 'source:file:123', initialTarget }}
+          request={{ action: 'link', id: 'source:canvas-file:123', initialTarget }}
           onClose={() => {}}
         />
       </QueryClientProvider>,
@@ -109,11 +109,10 @@ it.each([
   await render(initialTarget);
   expect(document.querySelector('[role="combobox"]')?.textContent).toBe(parentId);
   await submit();
-  expect(create).toHaveBeenCalledExactlyOnceWith(
+  expect(exportToProject).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
-      kind: 'source',
       parentId,
-      sourceId: 'file:123',
+      sourceId: 'canvas-file:123',
     }),
   );
 });

@@ -44,9 +44,17 @@ const sent = (request: RecordedRequest) =>
     JSON.stringify(message.content),
   );
 const fileOf = (id: string) =>
-  (state.db!.prepare('SELECT file FROM sessions WHERE id=?').get(id) as { file: string }).file;
+  (
+    state.db!.prepare('SELECT file FROM sessions WHERE id=?').get(id) as {
+      file: string;
+    }
+  ).file;
 const rowCount = () =>
-  (state.db!.prepare('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n;
+  (
+    state.db!.prepare('SELECT COUNT(*) AS n FROM sessions').get() as {
+      n: number;
+    }
+  ).n;
 const sessionFiles = () => readdirSync(join(root, 'pi', 'sessions'), { recursive: true }).length;
 
 async function capture<T>(action: () => Promise<T>) {

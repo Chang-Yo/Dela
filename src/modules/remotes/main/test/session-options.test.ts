@@ -43,7 +43,9 @@ vi.mock('../../../../core/capabilities/mcp', () => ({
   mcpToolDefinitions: () => [],
   executeMcpTool: vi.fn(),
 }));
-vi.mock('../../../../core/capabilities/tools', () => ({ readDisabledTools: () => state.disabled }));
+vi.mock('../../../../core/capabilities/tools', () => ({
+  readDisabledTools: () => state.disabled,
+}));
 
 import { agentEnvironment } from '../../../../core/agent/environment';
 import { provideTestHostPorts } from '../../../../core/test/host-mock';

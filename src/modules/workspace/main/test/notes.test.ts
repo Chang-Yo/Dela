@@ -28,9 +28,7 @@ import {
   updateWorkspaceEntry,
   getWorkspaceState,
   entry,
-  workspaceFilePath,
 } from '../api';
-import { registerWorkspaceSource } from '../sources';
 import { coreSchema } from '../../../../core/data/schema';
 import { remotesModule } from '../../../remotes';
 import { workspaceSchema } from '../../data/schema';
@@ -60,7 +58,7 @@ function createDb(): Database.Database {
 function insertFileEntry(db: Database.Database, path: string, kind: 'file') {
   const id = crypto.randomUUID();
   db.prepare(
-    'INSERT INTO workspace_entries (id, parent_id, name, kind, source_id, local_path, remote_id, updated_at) VALUES (?, NULL, ?, ?, NULL, ?, NULL, ?)',
+    'INSERT INTO workspace_entries (id, parent_id, name, kind, local_path, remote_id, updated_at) VALUES (?, NULL, ?, ?, ?, NULL, ?)',
   ).run(id, path.split(/[\\/]/).pop()!, kind, path, new Date().toISOString());
   return id;
 }
@@ -77,7 +75,10 @@ beforeEach(() => {
   });
   state.root = mkdtempSync(join(tmpdir(), 'dela-notes-'));
   provideTestHostPorts({
-    paths: { documents: () => state.root, storage: () => join(state.root, 'Dela') },
+    paths: {
+      documents: () => state.root,
+      storage: () => join(state.root, 'Dela'),
+    },
     database: () => db,
   });
   db = createDb();
@@ -91,7 +92,11 @@ describe('磁盘工作区', () => {
   it('批量读取 Git 忽略规则，保留反向规则与已跟踪文件，隐藏内部元数据', async () => {
     const git = await vi.importActual<typeof import('node:child_process')>('node:child_process');
     state.execFile.mockImplementation(git.execFile);
-    const project = createWorkspaceEntry({ parentId: null, name: 'repo', kind: 'project' });
+    const project = createWorkspaceEntry({
+      parentId: null,
+      name: 'repo',
+      kind: 'project',
+    });
     const cwd = localPathOf(project.id);
     git.execFileSync('git', ['init', '--quiet', cwd]);
     writeFileSync(join(cwd, 'tracked.log'), 'tracked');
@@ -118,7 +123,11 @@ describe('磁盘工作区', () => {
     ).toBe(false);
   });
   it('目录概览不扫描项目后代，逐层加载与独立搜索保留深层文件', async () => {
-    const project = createWorkspaceEntry({ parentId: null, name: 'large', kind: 'project' });
+    const project = createWorkspaceEntry({
+      parentId: null,
+      name: 'large',
+      kind: 'project',
+    });
     const deep = join(localPathOf(project.id), 'src', 'nested');
     mkdirSync(deep, { recursive: true });
     const file = join(deep, 'needle.ts');
@@ -158,7 +167,11 @@ describe('磁盘工作区', () => {
   });
 
   it('外部创建的文件可发现、打开与保存，无需数据库条目或笔记身份', async () => {
-    const project = createWorkspaceEntry({ parentId: null, name: '磁盘项目', kind: 'project' });
+    const project = createWorkspaceEntry({
+      parentId: null,
+      name: '磁盘项目',
+      kind: 'project',
+    });
     const folder = join(localPathOf(project.id), 'shell-folder');
     mkdirSync(folder);
     const path = join(folder, 'shell.md');
@@ -206,7 +219,9 @@ describe('按内容判定格式（无扩展名白名单）', () => {
       format: 'text',
       text: 'KEY=1\n',
     });
-    expect(await readWorkspaceEntry(write('build', 'make all'))).toMatchObject({ format: 'text' });
+    expect(await readWorkspaceEntry(write('build', 'make all'))).toMatchObject({
+      format: 'text',
+    });
     const binary = await readWorkspaceEntry(write('core', Uint8Array.from([0x7f, 0x45, 0, 1])));
     expect(binary.format).toBe('binary');
     expect(binary.text).toBeUndefined();
@@ -219,7 +234,11 @@ describe('按内容判定格式（无扩展名白名单）', () => {
   it('超过 1 MB 只读头部且不可保存；超过 50 MB 不读内容', async () => {
     const big = write('big.log', 'a'.repeat(1024 * 1024 + 10));
     const content = await readWorkspaceEntry(big);
-    expect(content).toMatchObject({ format: 'text', readOnly: true, truncated: true });
+    expect(content).toMatchObject({
+      format: 'text',
+      readOnly: true,
+      truncated: true,
+    });
     expect(content.text).toHaveLength(1024 * 1024);
     expect(() => saveWorkspaceNote(big, 'x', content.revision!)).toThrow('只能只读查看');
   });
@@ -245,12 +264,25 @@ describe('移动中断后的恢复', () => {
   const pending = (from: string, to: string) =>
     db
       .prepare("INSERT OR REPLACE INTO workspace_settings VALUES ('workspace-pending-move', ?)")
-      .run(JSON.stringify({ from, to, id: to, name: '新位置', parentId: null, kind: 'folder' }));
+      .run(
+        JSON.stringify({
+          from,
+          to,
+          id: to,
+          name: '新位置',
+          parentId: null,
+          kind: 'folder',
+        }),
+      );
   const pendingMove = () =>
     db.prepare("SELECT value FROM workspace_settings WHERE key='workspace-pending-move'").get();
 
   it('磁盘已改名、数据库未提交：启动时补完移动并清除标记', () => {
-    const project = createWorkspaceEntry({ parentId: null, name: '项目', kind: 'project' });
+    const project = createWorkspaceEntry({
+      parentId: null,
+      name: '项目',
+      kind: 'project',
+    });
     const from = join(localPathOf(project.id), '旧位置');
     const to = join(localPathOf(project.id), '新位置');
     mkdirSync(to);
@@ -260,7 +292,11 @@ describe('移动中断后的恢复', () => {
   });
 
   it('磁盘尚未改名：放弃标记，原目录保留', () => {
-    const project = createWorkspaceEntry({ parentId: null, name: '项目', kind: 'project' });
+    const project = createWorkspaceEntry({
+      parentId: null,
+      name: '项目',
+      kind: 'project',
+    });
     const from = join(localPathOf(project.id), '旧位置');
     mkdirSync(from);
     pending(from, join(localPathOf(project.id), '新位置'));
@@ -270,7 +306,11 @@ describe('移动中断后的恢复', () => {
   });
 
   it('两端都在或都不在：无法判断，拒绝继续修改文件', () => {
-    const project = createWorkspaceEntry({ parentId: null, name: '项目', kind: 'project' });
+    const project = createWorkspaceEntry({
+      parentId: null,
+      name: '项目',
+      kind: 'project',
+    });
     const from = join(localPathOf(project.id), '旧位置');
     const to = join(localPathOf(project.id), '新位置');
     mkdirSync(from);
@@ -283,9 +323,21 @@ describe('移动中断后的恢复', () => {
 describe('createWorkspaceEntry', () => {
   it('文件名原样落盘，不补扩展名：无后缀与点文件都能新建', async () => {
     for (const name of ['log', '.env', 'Makefile', 'demo.cpp']) {
-      const created = createWorkspaceEntry({ parentId: null, name, kind: 'file', text: 'x' });
-      expect(created).toMatchObject({ name, kind: 'file', id: join(workspaceRoot(), name) });
-      expect(await readWorkspaceEntry(created.id)).toMatchObject({ format: 'text', text: 'x' });
+      const created = createWorkspaceEntry({
+        parentId: null,
+        name,
+        kind: 'file',
+        text: 'x',
+      });
+      expect(created).toMatchObject({
+        name,
+        kind: 'file',
+        id: join(workspaceRoot(), name),
+      });
+      expect(await readWorkspaceEntry(created.id)).toMatchObject({
+        format: 'text',
+        text: 'x',
+      });
     }
     const note = createWorkspaceEntry({
       parentId: null,
@@ -297,7 +349,11 @@ describe('createWorkspaceEntry', () => {
   });
 
   it('名称里的 / 与 \\ 是路径分隔符：逐级建文件夹，已有文件夹复用', async () => {
-    const created = createWorkspaceEntry({ parentId: null, name: 'aaa/bbb.md', kind: 'file' });
+    const created = createWorkspaceEntry({
+      parentId: null,
+      name: 'aaa/bbb.md',
+      kind: 'file',
+    });
     expect(created).toMatchObject({
       id: join(workspaceRoot(), 'aaa', 'bbb.md'),
       name: 'bbb.md',
@@ -316,7 +372,11 @@ describe('createWorkspaceEntry', () => {
     );
     expect(existsSync(join(workspaceRoot(), 'a (2).md'))).toBe(false);
     expect(() =>
-      createWorkspaceEntry({ parentId: null, name: '../escape.md', kind: 'file' }),
+      createWorkspaceEntry({
+        parentId: null,
+        name: '../escape.md',
+        kind: 'file',
+      }),
     ).toThrow('路径段');
     expect(() => createWorkspaceEntry({ parentId: null, name: 'p/./q', kind: 'folder' })).toThrow(
       '路径段',
@@ -328,9 +388,13 @@ describe('createWorkspaceEntry', () => {
   });
 
   it('source 引用行的 local_path 是容器目录去重键，不改变该目录的条目身份', () => {
-    const folder = createWorkspaceEntry({ parentId: null, name: '资料夹', kind: 'folder' });
+    const folder = createWorkspaceEntry({
+      parentId: null,
+      name: '资料夹',
+      kind: 'folder',
+    });
     db.prepare(
-      "INSERT INTO workspace_entries (id, parent_id, name, kind, source_id, local_path, remote_id, updated_at) VALUES (?, NULL, '实验要求', 'source', 'assignment:4', ?, NULL, ?)",
+      "INSERT INTO workspace_legacy_references (id, name, source_id, local_path, updated_at) VALUES (?, '实验要求','assignment:4', ?, ?)",
     ).run(crypto.randomUUID(), folder.id, new Date().toISOString());
     expect(entry(folder.id).kind).toBe('folder');
     // 同容器继续创建内容不受影响（source 行曾把容器误判成 source 而拒绝操作）。
@@ -341,32 +405,6 @@ describe('createWorkspaceEntry', () => {
       text: '',
     });
     expect(isAbsolute(note.id)).toBe(true);
-  });
-});
-
-describe('资料来源条目', () => {
-  const fake = {
-    prefix: 'fake:',
-    validate: vi.fn((sourceId: string) => {
-      if (sourceId === 'fake:missing') throw new Error('资料不存在');
-    }),
-    added: vi.fn(),
-    collect: vi.fn(async () => {}),
-    preview: vi.fn(async () => ({ title: '来源', format: 'text' as const, text: '正文' })),
-    read: vi.fn(),
-  };
-  registerWorkspaceSource(fake);
-
-  it('没有模块认领的来源（对应校园服务未启用）给出产品错误', async () => {
-    expect(() =>
-      createWorkspaceEntry({ parentId: null, name: '课件', kind: 'source', sourceId: 'file:1' }),
-    ).toThrow('该资料暂不可用');
-    const id = crypto.randomUUID();
-    db.prepare(
-      "INSERT INTO workspace_entries (id, parent_id, name, kind, source_id, local_path, remote_id, updated_at) VALUES (?, NULL, '课件', 'source', 'file:1', ?, NULL, 'now')",
-    ).run(id, workspaceRoot());
-    await expect(readWorkspaceEntry(id)).rejects.toThrow('该资料暂不可用');
-    await expect(workspaceFilePath(id)).rejects.toThrow('该资料暂不可用');
   });
 });
 
@@ -400,13 +438,24 @@ it('旧归档按普通目录展开，保留资料引用、项目会话与未完�
     }),
   );
 
+  db.exec('ALTER TABLE workspace_entries ADD COLUMN source_id TEXT');
+  db.prepare('UPDATE workspace_entries SET source_id=? WHERE id=?').run(
+    'canvas-assignment:4',
+    source,
+  );
   workspaceSchema.migrations!['20261202-retire-file-archive']!(db);
+  workspaceSchema.migrations!['20261202-retire-project-shortcuts']!(db);
+  workspaceSchema.migrations!['20261202-retire-source-ids']!(db);
+  expect(db.prepare("SELECT id FROM workspace_entries WHERE kind='source'").all()).toEqual([]);
+  expect(
+    db.prepare('SELECT local_path FROM workspace_legacy_references WHERE id=?').get(source),
+  ).toEqual({ local_path: directory });
   const state = await getLocalWorkspaceState();
   expect(state.entries).toContainEqual(
     expect.objectContaining({ id: directory, kind: 'folder', parentId: null }),
   );
   const children = await listLocalDirectory(directory);
-  for (const child of [source, project.id, moved.id, file])
+  for (const child of [project.id, moved.id, file])
     expect(children).toContainEqual(expect.objectContaining({ id: child, parentId: directory }));
   expect(readFileSync(file, 'utf8')).toBe('原文');
   expect(db.prepare("SELECT project_id FROM sessions WHERE id='s1'").pluck().get()).toBe(
@@ -432,7 +481,12 @@ describe('saveNoteImage / resolveWorkspaceAsset', () => {
   });
 
   it('拒绝越界路径、非图片扩展名与非 Markdown 文件', () => {
-    const note = createWorkspaceEntry({ parentId: null, name: '笔记.md', kind: 'file', text: '' });
+    const note = createWorkspaceEntry({
+      parentId: null,
+      name: '笔记.md',
+      kind: 'file',
+      text: '',
+    });
     expect(() => resolveWorkspaceAsset(note.id, '../逃逸.png')).toThrow('资源路径超出文档目录');
     expect(() => resolveWorkspaceAsset(note.id, 'assets/notes.txt')).toThrow('不支持的图片格式');
     expect(() => saveNoteImage(note.id, 'a.exe', PNG)).toThrow('不支持的图片格式');
@@ -451,8 +505,16 @@ describe('saveNoteImage / resolveWorkspaceAsset', () => {
 
 describe('笔记移动携带图片', () => {
   it('移动到其他目录后图片按原相对路径可用，正文不改写', () => {
-    const folderA = createWorkspaceEntry({ parentId: null, name: 'A', kind: 'folder' });
-    const folderB = createWorkspaceEntry({ parentId: null, name: 'B', kind: 'folder' });
+    const folderA = createWorkspaceEntry({
+      parentId: null,
+      name: 'A',
+      kind: 'folder',
+    });
+    const folderB = createWorkspaceEntry({
+      parentId: null,
+      name: 'B',
+      kind: 'folder',
+    });
     const note = createWorkspaceEntry({
       parentId: folderA.id,
       name: '移动笔记.md',
@@ -472,8 +534,16 @@ describe('笔记移动携带图片', () => {
   });
 
   it('URI 编码的引用（空格、括号、中文）按解码后的文件名携带', () => {
-    const folderA = createWorkspaceEntry({ parentId: null, name: 'A', kind: 'folder' });
-    const folderB = createWorkspaceEntry({ parentId: null, name: 'B', kind: 'folder' });
+    const folderA = createWorkspaceEntry({
+      parentId: null,
+      name: 'A',
+      kind: 'folder',
+    });
+    const folderB = createWorkspaceEntry({
+      parentId: null,
+      name: 'B',
+      kind: 'folder',
+    });
     const note = createWorkspaceEntry({
       parentId: folderA.id,
       name: '编码.md',
@@ -508,14 +578,21 @@ describe('saveWorkspaceNote 外部冲突', () => {
 
 describe('folder↔project 转换', () => {
   it('升格生成条目 UUID 并记录项目目录；转换伴随重命名时项目目录跟随移动，降格回到路径身份、名下会话转为随聊', () => {
-    const folder = createWorkspaceEntry({ parentId: null, name: '课题', kind: 'folder' });
+    const folder = createWorkspaceEntry({
+      parentId: null,
+      name: '课题',
+      kind: 'folder',
+    });
     expect(isAbsolute(folder.id)).toBe(true);
     const promoted = updateWorkspaceEntry(folder.id, { kind: 'project' });
     expect(promoted.id).not.toBe(folder.id);
     expect(
       db.prepare('SELECT local_path AS path FROM workspace_entries WHERE id=?').get(promoted.id),
     ).toEqual({ path: folder.id });
-    expect(entry(folder.id)).toMatchObject({ id: promoted.id, kind: 'project' });
+    expect(entry(folder.id)).toMatchObject({
+      id: promoted.id,
+      kind: 'project',
+    });
 
     updateWorkspaceEntry(promoted.id, { name: '毕业设计' });
     expect(existsSync(join(workspaceRoot(), '毕业设计'))).toBe(true);
@@ -526,7 +603,10 @@ describe('folder↔project 转换', () => {
     db.prepare(
       "INSERT INTO sessions (id, project_id, file, created_at, updated_at) VALUES ('s1', ?, 'f', 'now', 'now')",
     ).run(promoted.id);
-    const demoted = updateWorkspaceEntry(promoted.id, { name: '归档课题', kind: 'folder' });
+    const demoted = updateWorkspaceEntry(promoted.id, {
+      name: '归档课题',
+      kind: 'folder',
+    });
     expect(db.prepare("SELECT project_id FROM sessions WHERE id='s1'").pluck().get()).toBeNull();
     expect(existsSync(join(workspaceRoot(), '归档课题'))).toBe(true);
     expect(isAbsolute(demoted.id)).toBe(true);
@@ -547,35 +627,59 @@ describe('folder↔project 转换', () => {
         'INSERT INTO sessions (id, project_id, file, archived, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
       ).run(crypto.randomUUID(), project.id, '', archived, iso, iso);
     await removeWorkspaceEntry(project.id);
-    expect(db.prepare('SELECT count(*) AS n FROM sessions').get()).toEqual({ n: 0 });
+    expect(db.prepare('SELECT count(*) AS n FROM sessions').get()).toEqual({
+      n: 0,
+    });
     expect(db.prepare('SELECT count(*) AS n FROM workspace_entries').get()).toEqual({ n: 0 });
     expect(existsSync(directory)).toBe(true);
     // 重新导入同一目录得到全新身份，不接回历史。
     const reborn = linkProjectFolder(directory);
     expect(reborn.id).not.toBe(project.id);
-    expect(db.prepare('SELECT count(*) AS n FROM sessions').get()).toEqual({ n: 0 });
+    expect(db.prepare('SELECT count(*) AS n FROM sessions').get()).toEqual({
+      n: 0,
+    });
   });
 
   it('移除带子项目的父项目被拒绝，子项目登记与会话保留', async () => {
-    const parent = createWorkspaceEntry({ parentId: null, name: '课题', kind: 'project' });
-    const child = createWorkspaceEntry({ parentId: parent.id, name: '子课题', kind: 'project' });
+    const parent = createWorkspaceEntry({
+      parentId: null,
+      name: '课题',
+      kind: 'project',
+    });
+    const child = createWorkspaceEntry({
+      parentId: parent.id,
+      name: '子课题',
+      kind: 'project',
+    });
     db.prepare(
       'INSERT INTO sessions (id, project_id, file, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
     ).run(crypto.randomUUID(), child.id, '', 'now', 'now');
     await expect(removeWorkspaceEntry(parent.id)).rejects.toThrow('子课题');
     expect(entry(child.id).kind).toBe('project');
-    expect(db.prepare('SELECT count(*) AS n FROM sessions').get()).toEqual({ n: 1 });
+    expect(db.prepare('SELECT count(*) AS n FROM sessions').get()).toEqual({
+      n: 1,
+    });
   });
 
   it('降格带子项目的父项目被拒绝，子项目登记与会话保留', () => {
-    const parent = createWorkspaceEntry({ parentId: null, name: '课题', kind: 'project' });
-    const child = createWorkspaceEntry({ parentId: parent.id, name: '子课题', kind: 'project' });
+    const parent = createWorkspaceEntry({
+      parentId: null,
+      name: '课题',
+      kind: 'project',
+    });
+    const child = createWorkspaceEntry({
+      parentId: parent.id,
+      name: '子课题',
+      kind: 'project',
+    });
     db.prepare(
       'INSERT INTO sessions (id, project_id, file, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
     ).run(crypto.randomUUID(), child.id, '', 'now', 'now');
     expect(() => updateWorkspaceEntry(parent.id, { kind: 'folder' })).toThrow('子课题');
     expect(entry(child.id).kind).toBe('project');
-    expect(db.prepare('SELECT count(*) AS n FROM sessions').get()).toEqual({ n: 1 });
+    expect(db.prepare('SELECT count(*) AS n FROM sessions').get()).toEqual({
+      n: 1,
+    });
   });
 });
 
@@ -600,7 +704,9 @@ describe('导入已有文件夹作为项目', () => {
       db.prepare('SELECT local_path AS path FROM workspace_entries WHERE id=?').get(project.id),
     ).toEqual({ path: external() });
     const entries = getWorkspaceState().entries;
-    expect(entries.find((item) => item.id === project.id)).toMatchObject({ kind: 'project' });
+    expect(entries.find((item) => item.id === project.id)).toMatchObject({
+      kind: 'project',
+    });
     expect(entries.find((item) => item.id === join(external(), 'README.md'))).toMatchObject({
       parentId: project.id,
       kind: 'file',
@@ -613,4 +719,18 @@ describe('导入已有文件夹作为项目', () => {
     mkdirSync(workspaceRoot(), { recursive: true });
     expect(() => linkProjectFolder(workspaceRoot())).toThrow('工作区目录');
   });
+});
+
+it('keeps a pending workspace move recorded under the old key', () => {
+  db.prepare('INSERT INTO workspace_settings VALUES (?, ?)').run(
+    'storage-move',
+    '{"from":"a","to":"b"}',
+  );
+  workspaceSchema.migrations!['20261121-rename-pending-move']!(db);
+  expect(
+    db.prepare('SELECT value FROM workspace_settings WHERE key=?').get('workspace-pending-move'),
+  ).toEqual({ value: '{"from":"a","to":"b"}' });
+  expect(
+    db.prepare('SELECT value FROM workspace_settings WHERE key=?').get('storage-move'),
+  ).toBeUndefined();
 });

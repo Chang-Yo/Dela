@@ -48,7 +48,6 @@ it('文件树缓存释放与折叠后重新打开，都按实际格式显示 PDF
     parentId: 'project',
     name: 'Lect.01.pdf',
     kind: 'file',
-    sourceId: null,
     updatedAt: '',
   };
   const previous = useWorkspaceStore.getState();

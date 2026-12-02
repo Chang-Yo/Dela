@@ -1,6 +1,10 @@
 import type { Schema } from '../../../core/ports';
 
-// 条目身份以路径为主，只有项目与项目快捷方式建行；远程项目的 local_path 是远端 POSIX 路径。
+const legacyReferences = `CREATE TABLE IF NOT EXISTS workspace_legacy_references (
+  id TEXT PRIMARY KEY, parent_id TEXT REFERENCES workspace_entries(id) ON DELETE SET NULL,
+  name TEXT NOT NULL, source_id TEXT, local_path TEXT, updated_at TEXT NOT NULL,
+  recovered INTEGER NOT NULL DEFAULT 0, draft INTEGER NOT NULL DEFAULT 0, error TEXT
+)`;
 export const workspaceSchema: Schema = {
   tables: [
     `CREATE TABLE IF NOT EXISTS workspace_entries (
@@ -8,11 +12,11 @@ export const workspaceSchema: Schema = {
       parent_id TEXT REFERENCES workspace_entries(id) ON DELETE CASCADE,
       name TEXT NOT NULL,
       kind TEXT NOT NULL,
-      source_id TEXT,
       local_path TEXT,
       remote_id TEXT REFERENCES remotes(id) ON DELETE RESTRICT,
       updated_at TEXT NOT NULL
     )`,
+    legacyReferences,
     `CREATE INDEX IF NOT EXISTS workspace_parent ON workspace_entries(parent_id)`,
   ],
   migrations: {
@@ -36,6 +40,17 @@ export const workspaceSchema: Schema = {
         id,
       );
       db.prepare('DELETE FROM workspace_entries WHERE id=?').run(id);
+    },
+    '20261202-retire-project-shortcuts': (db) => {
+      db.exec(legacyReferences);
+      db.exec(`INSERT INTO workspace_legacy_references (id,parent_id,name,source_id,local_path,updated_at)
+        SELECT e.id,e.parent_id,e.name,e.source_id,coalesce(e.local_path,p.local_path),e.updated_at
+        FROM workspace_entries e LEFT JOIN workspace_entries p ON p.id=e.parent_id
+        WHERE e.kind='source'`);
+      db.exec("DELETE FROM workspace_entries WHERE kind='source'");
+    },
+    '20261202-retire-source-ids': (db) => {
+      db.exec('ALTER TABLE workspace_entries DROP COLUMN source_id');
     },
   },
 };

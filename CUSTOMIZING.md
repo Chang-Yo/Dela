@@ -95,15 +95,14 @@ declare module '../../app/module' {
 
 渲染进程（`src/app/renderer/main.tsx`）启动时逐个调用视图的 `start(navigate)`，外壳按 `views.ts` 装配界面。`defineView` 的声明式字段：
 
-| 字段                                       | 出现在                                             |
-| ------------------------------------------ | -------------------------------------------------- |
-| `pages` 中带 `nav` 的页面                  | 侧栏入口与「导航入口」开关，顺序即清单顺序         |
-| `settings.credentials`、`settings.storage` | 设置页「连接」与「存储」分区的行                   |
-| `onboarding`                               | 首次启动向导的一步                                 |
-| `notices`                                  | 通知中心的来源名称与图标                           |
-| `sources`                                  | 资料页、文件树图标与角标、预览正文、「添加到项目」 |
-| `chatReplyActions`                         | 助手回复下方的操作                                 |
-| `leaveGuard`、`opensLink`                  | 离开确认；聊天内链接免除外链确认                   |
+| 字段                                       | 出现在                                     |
+| ------------------------------------------ | ------------------------------------------ |
+| `pages` 中带 `nav` 的页面                  | 侧栏入口与「导航入口」开关，顺序即清单顺序 |
+| `settings.credentials`、`settings.storage` | 设置页「连接」与「存储」分区的行           |
+| `onboarding`                               | 首次启动向导的一步                         |
+| `notices`                                  | 通知中心的来源名称与图标                   |
+| `chatReplyActions`                         | 助手回复下方的操作                         |
+| `leaveGuard`、`opensLink`                  | 离开确认；聊天内链接免除外链确认           |
 
 ### 注册口
 
@@ -121,7 +120,6 @@ declare module '../../app/module' {
 | 待办的外部来源             | `registerTaskSource(source)`                               | `src/modules/todo`                   |
 | 全局搜索                   | `registerSearchProvider(provider)`                         | `src/modules/search`                 |
 | 设置搜索                   | `registerSettingsSearch({ id, section, title, keywords })` | `src/modules/settings`               |
-| 项目快捷方式与文件树预览   | `registerWorkspaceSource(source)`                          | `src/modules/workspace`              |
 | 预览协议的内容             | `registerPreviewHost(hostname, host)`                      | `src/modules/workspace`              |
 | 设置页统计与清理的缓存目录 | `registerCacheDirectory(pattern)`                          | `src/modules/settings`               |
 | 不随备份导出的数据         | `excludeFromBackup(name)`                                  | `src/modules/settings`               |
@@ -266,6 +264,8 @@ export const noticeView = defineView({
 
 `scripts/refactor-metrics.ts` 与 `.github/workflows/pr-labels.yml` 中的 `sjtu` 只影响统计与标签。
 
+模块将资料添加到本地项目时，自行获取内容并写入用户选定的目录。Canvas 课程文件复制为独立文件，水源楼层导出为 Markdown 和配套资源。通用文件树直接读取目录。
+
 登录态参考 `src/sjtu/campus`：课表、课堂视频、水源共用一个持久会话分区，Cookie 加密快照到 `userData/campus-session.bin`。校园模块的主进程侧可直接使用 Electron（此处用了 `session` 与 `safeStorage`），与 `core` 不同。
 
 通用模块不能两行删除：宿主直接引用 workspace、terminal、remotes、search、mail、settings，工作台标签引用 chat、note、preview、terminal 的视图。`docs/privacy.md` 列出数据发往交大的服务器，替换后需按自己的学校重写。
@@ -337,7 +337,6 @@ GPL-3.0-or-later：分发自己的版本时以同样许可提供对应源码，�
 | 宿主端口尚未注入                                                   | 主进程代码在没有宿主的环境中运行                                                                   | 测试用 `provideTestHostPorts`；脚本先 `provideHostPorts` |
 | 数据库由更新版本的 Dela 创建，请升级到最新版本                     | 库中有当前代码不认识的迁移名：旧构建打开新数据，或共用数据目录的构建各加了迁移                     | 用新构建打开，或改 `name`                                |
 | 数据库格式不受支持，请使用当前版本创建的数据目录                   | 库的 `user_version` 与当前版本不符                                                                 | 同上                                                     |
-| 该资料暂不可用：对应的功能未启用                                   | 没有模块认领该 `sourceId` 前缀                                                                     | `registerWorkspaceSource`；视图声明 `sources`            |
 | 无法读取 X 类型的资源：对应的功能在当前版本中未启用                | 没有模块登记该地址类型的解析器                                                                     | `registerResourceResolver`                               |
 | 资料前缀 X 与 Y 重叠，sourceId 无法确定归属                        | 两个来源的前缀互为前缀                                                                             | 换前缀（主进程与界面各检查一次）                         |
 | 模块之间只通过对方的 index.ts、contract.ts 或 view/index.ts 引用。 | 引用了其他模块的 `main/`、`data/` 内部文件，或主进程侧引用 `view/`                                 | 改用对方 `index.ts` 导出的函数                           |

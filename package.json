@@ -1,6 +1,6 @@
 {
   "name": "dela",
-  "version": "3.1.2",
+  "version": "3.2.0",
   "private": true,
   "description": "A local-first campus project workspace",
   "author": "Dela contributors",
@@ -38,7 +38,7 @@
     "smoke:runtime": "node scripts/run-ts-smoke.ts runtime-smoke",
     "smoke:desktop": "electron scripts/desktop-smoke.cjs",
     "smoke:workspace": "node scripts/run-ts-smoke.ts workspace-smoke",
-    "smoke:shuiyuan": "electron scripts/shuiyuan-smoke.cjs && electron scripts/shuiyuan-auth-smoke.cjs",
+    "smoke:shuiyuan": "electron scripts/shuiyuan-smoke.cjs && electron scripts/shuiyuan-auth-smoke.cjs && node scripts/run-ts-smoke.ts shuiyuan-upgrade-smoke",
     "smoke:remote": "node scripts/run-ts-smoke.ts remote-smoke",
     "prepare:runtime": "node scripts/prepare-runtime.ts"
   },
@@ -53,6 +53,7 @@
     "imapflow": "2.0.0",
     "node-pty": "1.1.0",
     "nodemailer": "10.0.1",
+    "turndown": "7.2.5",
     "yazl": "3.3.1",
     "zod": "4.5.4"
   },
@@ -79,6 +80,7 @@
     "@types/node": "24.9.0",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.7",
+    "@types/turndown": "5.0.6",
     "@types/yauzl": "3.4.0",
     "@types/yazl": "3.3.0",
     "@vitejs/plugin-react": "6.1.1",

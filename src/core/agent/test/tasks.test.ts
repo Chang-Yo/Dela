@@ -55,7 +55,12 @@ beforeEach(async () => {
 
 afterAll(() => {
   stopSessionTasks('parent');
-  rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  rmSync(root, {
+    recursive: true,
+    force: true,
+    maxRetries: 10,
+    retryDelay: 100,
+  });
 });
 
 it('不带 background 时就是内置 bash；带上时立即返回，结束后投递带输出末尾的通知', async () => {

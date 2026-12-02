@@ -5,11 +5,9 @@ import {
   readFileSync,
   writeFileSync,
   existsSync,
-  mkdirSync,
   renameSync,
   truncateSync,
 } from 'node:fs';
-import { createHash, randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { provideHostPorts } from '../src/core/ports';
@@ -38,7 +36,7 @@ import {
 } from '../src/modules/workspace';
 import { registerModuleIpc } from '../src/app/main/ipc';
 import { documentModule } from '../src/modules/document';
-import { canvasModule } from '../src/sjtu/canvas';
+import { canvasModule, exportCanvasSource } from '../src/sjtu/canvas';
 import { registerAgentIpc } from '../src/app/main/agent-ipc';
 
 const profile = mkdtempSync(join(tmpdir(), 'dela-workspace-test-'));
@@ -128,10 +126,8 @@ app
   .whenReady()
   .then(async () => {
     provideHostPorts(electronPorts);
-    const db = openDatabase(modules);
-    db.prepare("INSERT OR REPLACE INTO workspace_settings VALUES ('storage-directory', ?)").run(
-      join(profile, 'notes'),
-    );
+    openDatabase(modules);
+    electronPorts.paths.setStorage(join(profile, 'notes'));
     await configureCanvas('fixture-token');
     assert.equal((await syncCanvasCourses()).courses.length, 2);
     const synced = await syncCanvasCourse(1);
@@ -157,64 +153,15 @@ app
     assert.equal(first.bytes, undefined);
     assert.match(second.previewUrl ?? '', /^dela-resource:\/\/canvas\/canvas-file%3A3/);
     assert.equal(storageGets, 1);
-    const canvasKey = createHash('sha256').update('3:2026-09-01').digest('hex');
-    const cachedPath = (
-      db
-        .prepare('SELECT value FROM workspace_settings WHERE key=?')
-        .get(`canvas-file:${canvasKey}`) as { value: string }
-    ).value;
-    assert.equal(
-      cachedPath,
-      join(
-        profile,
-        'notes',
-        'courses',
-        'term-2026-fall',
-        '验证课程 [1]',
-        'files',
-        'folder-11',
-        '课件.pdf',
-      ),
-    );
+    const cached = cachedCourseFiles();
+    assert.equal(cached.length, 1);
+    const cachedPath = cached[0]!.path;
     assert.deepEqual(new Uint8Array(readFileSync(cachedPath)), pdf);
-    assert.deepEqual(
-      cachedCourseFiles().map((file) => file.path),
-      [cachedPath],
-    );
-    const oldCanvasPath = join(
-      profile,
-      'notes',
-      '课程资料',
-      '2026 秋季',
-      '验证课程 [1]',
-      '文件',
-      '第三章',
-      '课件.pdf',
-    );
-    mkdirSync(dirname(oldCanvasPath), { recursive: true });
-    renameSync(cachedPath, oldCanvasPath);
-    db.prepare('INSERT OR REPLACE INTO workspace_settings VALUES (?, ?)').run(
-      `canvas-file:${canvasKey}`,
-      oldCanvasPath,
-    );
-    await readCanvasSource('canvas-file:3');
-    assert.equal(
-      (
-        db
-          .prepare('SELECT value FROM workspace_settings WHERE key=?')
-          .get(`canvas-file:${canvasKey}`) as { value: string }
-      ).value,
-      cachedPath,
-    );
-    const largePdfId = randomUUID();
     const largePdfPath = join(profile, 'large-fixture.pdf');
     const largePdfSize = 256 * 1024 * 1024;
     writeFileSync(largePdfPath, pdf);
     truncateSync(largePdfPath, largePdfSize);
-    db.prepare(
-      'INSERT INTO workspace_entries (id, name, kind, local_path, updated_at) VALUES (?, ?, ?, ?, ?)',
-    ).run(largePdfId, 'large-fixture.pdf', 'file', largePdfPath, new Date().toISOString());
-    const largePdf = await readWorkspaceEntry(largePdfId);
+    const largePdf = await readWorkspaceEntry(largePdfPath);
     assert.equal(largePdf.format, 'pdf');
     assert.equal(largePdf.bytes, undefined);
     canvasModule.register?.();
@@ -240,13 +187,9 @@ app
           const response = await net.fetch(second.previewUrl!, { headers: { Range: 'bytes=0-4' } });
           assert.equal(response.status, 206);
           assert.equal(await response.text(), '%PDF-');
-          assert.equal(
-            (
-              db
-                .prepare('SELECT value FROM workspace_settings WHERE key=?')
-                .get(`canvas-file:${canvasKey}`) as { value: string }
-            ).value,
-            cachedPath,
+          assert.deepEqual(
+            cachedCourseFiles().map((file) => file.path),
+            [cachedPath],
           );
           assert.deepEqual(new Uint8Array(readFileSync(cachedPath)), pdf);
         }),
@@ -278,28 +221,8 @@ app
       text: '# 初稿',
     });
     const other = createWorkspaceEntry({ name: '独立项目', kind: 'project', parentId: null });
-    const ref1 = createWorkspaceEntry({
-      name: '实验要求',
-      kind: 'source',
-      sourceId: 'canvas-assignment:4',
-      parentId: child.id,
-    });
-    const ref2 = createWorkspaceEntry({
-      name: '实验要求',
-      kind: 'source',
-      sourceId: 'canvas-assignment:4',
-      parentId: other.id,
-    });
-    assert.equal(
-      createWorkspaceEntry({
-        name: '实验要求',
-        kind: 'source',
-        sourceId: 'canvas-assignment:4',
-        parentId: child.id,
-      }).id,
-      ref1.id,
-    );
-    assert.equal(ref1.sourceId, ref2.sourceId);
+    const ref2 = await exportCanvasSource('canvas-assignment:4', other.id);
+    assert.equal(ref2.kind, 'file');
     const opened = await readWorkspaceEntry(note.id);
     const revision = saveWorkspaceNote(note.id, '# 恢复测试', opened.revision!);
     // 路径笔记不落 workspace_notes 行：文件路径即条目 id。
@@ -326,7 +249,7 @@ app
     assert(!existsSync(path));
     path = join(profile, 'notes', 'workspace', '主题资料', '记录.md');
     assert.equal(readFileSync(path, 'utf8'), '# 恢复测试');
-    updateWorkspaceEntry(child.id, { name: '参考改名', parentId: other.id });
+    const movedFolder = updateWorkspaceEntry(child.id, { name: '参考改名', parentId: other.id });
     assert.equal(
       readFileSync(
         join(profile, 'notes', 'workspace', '独立项目', '参考改名', '笔记 (2).md'),
@@ -334,25 +257,6 @@ app
       ),
       '独立副本',
     );
-    // Simulate a crash after the physical rename but before the database commit.
-    const moveFrom = join(profile, 'notes', 'workspace', '独立项目', '参考改名');
-    const moveTo = join(profile, 'notes', 'workspace', '独立项目', '恢复后的参考');
-    db.prepare(
-      "INSERT OR REPLACE INTO workspace_settings VALUES ('workspace-pending-move', ?)",
-    ).run(
-      JSON.stringify({
-        from: moveFrom,
-        to: moveTo,
-        id: child.id,
-        name: '恢复后的参考',
-        parentId: other.id,
-        kind: 'folder',
-      }),
-    );
-    renameSync(moveFrom, moveTo);
-    openDatabase(modules);
-    getWorkspaceState();
-    assert(existsSync(join(moveTo, '笔记 (2).md')));
     // 越出父目录的路径段直接拒绝；Windows 保留名仍按段替换成安全名字。
     assert.throws(
       () => createWorkspaceEntry({ name: '../CON', kind: 'file', parentId: folder.id }),
@@ -461,8 +365,10 @@ app
       ),
       true,
     );
-    await invoke(`await window.dela.bridge.invoke('workspace:remove', ${JSON.stringify(moveTo)});`);
-    assert.equal((await readWorkspaceEntry(ref2.id)).format, 'html');
+    await invoke(
+      `await window.dela.bridge.invoke('workspace:remove', ${JSON.stringify(movedFolder.id)});`,
+    );
+    assert.equal((await readWorkspaceEntry(ref2.id)).format, 'markdown');
     assert(existsSync(path));
     openDatabase(modules);
     assert.deepEqual(
@@ -475,7 +381,7 @@ app
     win.destroy();
     closeDatabase();
     console.log(
-      'Workspace smoke passed: pagination, partial-sync cache, shared references, download isolation, folder conversion/moves, note conflict protection, persistent workbench layout, model provider configuration and mail draft attachments.',
+      'Workspace smoke passed: pagination, partial-sync cache, independent project files, download isolation, folder conversion/moves, note conflict protection, persistent workbench layout, model provider configuration and mail draft attachments.',
     );
     app.quit();
   })

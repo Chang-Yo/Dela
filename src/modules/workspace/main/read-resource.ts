@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { workspaceEntryIdSchema } from '../contract';
 import { workspaceFilePath } from './api';
 import { readWorkspaceResource, type ResourceContent } from './resources';
-import { workspaceSource } from './sources';
 import type { CommandDomain } from '../../../core/capabilities/commands';
 import {
   resourceAddressGuide,
@@ -92,24 +91,10 @@ async function readResource(input: unknown) {
 
 export const workspaceResourceResolver: ResourceResolver<{ type: 'workspace'; id: string }> = {
   schema: z.object({ type: z.literal('workspace'), id: workspaceEntryIdSchema }).strict(),
-  description:
-    '{"type":"workspace","id":"<条目 id 或绝对路径>"}：项目里的文件、笔记与快捷方式，快捷方式读其所指的资料',
+  description: '{"type":"workspace","id":"<条目 id 或绝对路径>"}：项目里的普通文件与笔记',
   read: async (ref, offset, limit) =>
     readDocument(ref, await readWorkspaceResource(ref.id), offset, limit),
   path: (ref) => workspaceFilePath(ref.id),
-};
-
-/** 项目快捷方式所指的资料，未加入项目时也能按同一 id 读取，交给认领该 id 的模块。 */
-export const sourceResourceResolver: ResourceResolver<{ type: 'source'; id: string }> = {
-  schema: z.object({ type: z.literal('source'), id: z.string().min(1).max(512) }).strict(),
-  description: '{"type":"source","id":"<资料 id>"}：尚未加入项目、只在搜索结果等处出现的资料',
-  read: async (ref, offset, limit) =>
-    readDocument(ref, await workspaceSource(ref.id).read(ref.id), offset, limit),
-  async path(ref) {
-    const source = workspaceSource(ref.id);
-    if (!source.filePath) throw new Error('该资料没有对应的文件');
-    return source.filePath(ref.id);
-  },
 };
 
 export const resourceDomain = {

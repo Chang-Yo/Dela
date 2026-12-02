@@ -34,7 +34,11 @@ const state = vi.hoisted(() => ({
 vi.mock('electron', () => ({ app: { getPath: () => state.root }, shell: {} }));
 vi.mock('../../remote/helper', async (importOriginal) => {
   const session = {
-    readUncommittedChanges: vi.fn(async () => ({ available: true, reason: null, files: [] })),
+    readUncommittedChanges: vi.fn(async () => ({
+      available: true,
+      reason: null,
+      files: [],
+    })),
   };
   return {
     ...(await importOriginal<typeof import('../../remote/helper')>()),
@@ -48,7 +52,10 @@ vi.mock('../providers', () => ({
 }));
 vi.mock('../pi', () => ({
   loadPi: () => import('@earendil-works/pi-coding-agent'),
-  resolveModel: async ({ model }: { model: string }) => ({ model, thinking: 'off' }),
+  resolveModel: async ({ model }: { model: string }) => ({
+    model,
+    thinking: 'off',
+  }),
   openPiSession: async (input: { beforeTool?: () => Promise<void> | undefined }) => {
     state.beforeTool = input.beforeTool;
     return {
@@ -63,7 +70,11 @@ vi.mock('../pi', () => ({
       },
       sessionManager: {
         getBranch: () =>
-          state.messages.map((message, index) => ({ type: 'message', id: `e${index}`, message })),
+          state.messages.map((message, index) => ({
+            type: 'message',
+            id: `e${index}`,
+            message,
+          })),
         buildSessionProjection: () => ({ messages: state.messages }),
       },
       get isCompacting() {
@@ -82,7 +93,11 @@ vi.mock('../pi', () => ({
       getSteeringMessages: () => [],
       prompt: async (text: string) => {
         state.prompts.push(text);
-        state.messages.push({ role: 'user', content: text, timestamp: Date.now() });
+        state.messages.push({
+          role: 'user',
+          content: text,
+          timestamp: Date.now(),
+        });
         await state.onPrompt?.();
       },
     };
@@ -232,7 +247,10 @@ it('触发资料随模型输入发送，聊天正文只显示任务指令', asyn
     context: [],
     comments: [],
   });
-  expect(response.messages[0]).toMatchObject({ content: '总结这条通知', materials });
+  expect(response.messages[0]).toMatchObject({
+    content: '总结这条通知',
+    materials,
+  });
   expect(state.prompts[0]).toContain('messageId=787667');
 });
 
@@ -245,7 +263,12 @@ it('prompt 失败仍冻结此前的文件修改，不吞掉原始错误', async 
     throw new Error('model failed');
   };
   await expect(
-    askSession(chat.sessionId!, { text: '尝试', attachments: [], context: [], comments: [] }),
+    askSession(chat.sessionId!, {
+      text: '尝试',
+      attachments: [],
+      context: [],
+      comments: [],
+    }),
   ).rejects.toThrow('model failed');
   expect(await listSessionTurnChanges(chat.sessionId!)).toMatchObject([
     { runStatus: 'failed', files: [{ path: 'partial.txt', status: 'added' }] },
@@ -260,7 +283,12 @@ it('用户停止仍冻结已产生的文件，并在删除会话时清理快照'
     writeFileSync(join(chat.cwd!, 'stopped.txt'), 'partial');
     cancelRun(chat.sessionId!);
   };
-  await askSession(chat.sessionId!, { text: '停止', attachments: [], context: [], comments: [] });
+  await askSession(chat.sessionId!, {
+    text: '停止',
+    attachments: [],
+    context: [],
+    comments: [],
+  });
   const [turn] = await listSessionTurnChanges(chat.sessionId!);
   expect(turn).toMatchObject({
     runStatus: 'stopped',
@@ -272,7 +300,11 @@ it('用户停止仍冻结已产生的文件，并在删除会话时清理快照'
 
 it('远程会话从远端读取工作区改动，仍不记录轮次快照', async () => {
   state.configured = true;
-  state.projects.set('remote-project', { name: '远程', path: '/remote/project', remote: true });
+  state.projects.set('remote-project', {
+    name: '远程',
+    path: '/remote/project',
+    remote: true,
+  });
   const chat = newSession('remote-project');
   await askSession(chat.sessionId!, {
     text: '读取远程',
@@ -329,7 +361,12 @@ it('模型请求不等目录快照，工具执行前才等它拍完', async () =
     finishCapture();
     await tool;
   };
-  await askSession(chat.sessionId!, { text: '改文件', attachments: [], context: [], comments: [] });
+  await askSession(chat.sessionId!, {
+    text: '改文件',
+    attachments: [],
+    context: [],
+    comments: [],
+  });
   expect(toolReleased).toBe(true);
   expect(await listSessionTurnChanges(chat.sessionId!)).toMatchObject([{ state: 'complete' }]);
 });
@@ -396,7 +433,11 @@ it('只带回复评论也能发送：评论进 prompt，历史消息还原为结
     '<comment>\n<quote>\n复杂度是 O(n²)\n</quote>\n为什么不是 O(n log n)？\n</comment>',
   );
   expect(state.prompts[0]).toContain('<comment>\n<quote>\n用哈希表\n</quote>\n\n</comment>');
-  expect(response.messages[0]).toMatchObject({ role: 'user', content: '', comments });
+  expect(response.messages[0]).toMatchObject({
+    role: 'user',
+    content: '',
+    comments,
+  });
 });
 
 it('# 引用的会话只把 id 交给模型，由它按需 session_read；历史消息带回引用', async () => {
@@ -439,7 +480,12 @@ describe('projectMessages', () => {
       { role: 'user', content: '改一下 a.txt', timestamp: 10 },
       assistant([
         { type: 'thinking', thinking: '先读文件' },
-        { type: 'toolCall', id: 't1', name: 'read', arguments: { path: 'a.txt' } },
+        {
+          type: 'toolCall',
+          id: 't1',
+          name: 'read',
+          arguments: { path: 'a.txt' },
+        },
       ]),
       {
         role: 'toolResult',
@@ -449,11 +495,18 @@ describe('projectMessages', () => {
         isError: false,
         timestamp: 30,
       },
-      assistant([{ type: 'text', text: '改好了' }], { stopReason: 'stop', timestamp: 40 }),
+      assistant([{ type: 'text', text: '改好了' }], {
+        stopReason: 'stop',
+        timestamp: 40,
+      }),
     ] as AgentMessage[];
     const [user, reply] = projectMessages(messages);
     expect(user).toMatchObject({ role: 'user', content: '改一下 a.txt' });
-    expect(reply).toMatchObject({ role: 'assistant', content: '改好了', startedAt: 10 });
+    expect(reply).toMatchObject({
+      role: 'assistant',
+      content: '改好了',
+      startedAt: 10,
+    });
     expect(reply!.parts!.map((part) => part.type)).toEqual(['reasoning', 'tools', 'text']);
     expect(reply!.toolResults![0]).toMatchObject({
       name: 'read',
@@ -466,7 +519,14 @@ describe('projectMessages', () => {
   it('工具结果里的图片本体透传到 output.image，供轨迹预览', () => {
     const messages = [
       { role: 'user', content: '读一下 05.jpg', timestamp: 10 },
-      assistant([{ type: 'toolCall', id: 't1', name: 'read', arguments: { path: '05.jpg' } }]),
+      assistant([
+        {
+          type: 'toolCall',
+          id: 't1',
+          name: 'read',
+          arguments: { path: '05.jpg' },
+        },
+      ]),
       {
         role: 'toolResult',
         toolCallId: 't1',
@@ -504,7 +564,11 @@ describe('projectMessages', () => {
       >[0];
     manager.appendMessage({ role: 'user', content: '第一问', timestamp: 1 });
     manager.appendMessage(answer('一'));
-    const kept = manager.appendMessage({ role: 'user', content: '第二问', timestamp: 3 });
+    const kept = manager.appendMessage({
+      role: 'user',
+      content: '第二问',
+      timestamp: 3,
+    });
     manager.appendMessage(answer('二'));
     manager.appendCompaction('摘要', kept, 1000);
     manager.appendMessage({ role: 'user', content: '第三问', timestamp: 5 });
@@ -602,14 +666,22 @@ describe('会话归属与 cwd', () => {
   });
 
   it('项目目录不存在时拒绝新建会话，不回退到其他目录', () => {
-    state.projects.set('p2', { name: '丢失', path: join(state.root, 'missing'), remote: false });
+    state.projects.set('p2', {
+      name: '丢失',
+      path: join(state.root, 'missing'),
+      remote: false,
+    });
     expect(() => newSession('p2')).toThrow('项目目录不存在');
   });
 });
 
 describe('会话命令', () => {
   const titleOf = (id: string) =>
-    (state.db!.prepare('SELECT title FROM sessions WHERE id=?').get(id) as { title: string }).title;
+    (
+      state.db!.prepare('SELECT title FROM sessions WHERE id=?').get(id) as {
+        title: string;
+      }
+    ).title;
 
   it('/name 改过的标题，首条消息不再覆盖', async () => {
     state.configured = true;
@@ -627,7 +699,12 @@ describe('会话命令', () => {
   it('/reload 结束当前实例并立刻按新配置重建；没配模型时只结束', async () => {
     state.configured = true;
     const chat = newSession(null);
-    await askSession(chat.sessionId!, { text: '你好', attachments: [], context: [], comments: [] });
+    await askSession(chat.sessionId!, {
+      text: '你好',
+      attachments: [],
+      context: [],
+      comments: [],
+    });
     expect(state.opened).toBe(1);
     await runSessionCommand(chat.sessionId!, 'reload', '');
     expect(state.disposed).toBe(1);
@@ -705,7 +782,12 @@ describe('会话命令', () => {
     invalidateSessions();
     expect(state.disposed).toBe(0);
     await expect(
-      askSession(chat.sessionId!, { text: '插一句', attachments: [], context: [], comments: [] }),
+      askSession(chat.sessionId!, {
+        text: '插一句',
+        attachments: [],
+        context: [],
+        comments: [],
+      }),
     ).rejects.toThrow('正在压缩上下文');
     finish();
     await compact;
@@ -729,7 +811,10 @@ describe('上下文用量', () => {
       percent: 15,
       estimated: true,
     });
-    expect(contextUsageView(stats(null) as never)).toMatchObject({ tokens: null, percent: null });
+    expect(contextUsageView(stats(null) as never)).toMatchObject({
+      tokens: null,
+      percent: null,
+    });
     const actual = contextUsageView(stats(50_000) as never, 30_000);
     expect(actual).toMatchObject({ tokens: 50_000, percent: 25 });
     expect(actual?.estimated).toBeUndefined();
@@ -778,11 +863,18 @@ describe('会话级模型', () => {
     invalidateSessions();
     state.providers.push({ ...state.providers[0]!, id: 'p2', name: 'other' });
     state.providers[0]!.enabled = false;
-    expect(openSession(id)).toMatchObject({ providerId: 'p1', model: 'm', modelUnavailable: true });
+    expect(openSession(id)).toMatchObject({
+      providerId: 'p1',
+      model: 'm',
+      modelUnavailable: true,
+    });
     await expect(ask(id)).rejects.toThrow('另选模型');
     await expect(setSessionModel(id, 'p1', 'm')).rejects.toThrow('已停用');
     await setSessionModel(id, 'p2', 'm');
     await ask(id);
-    expect(openSession(id)).toMatchObject({ providerId: 'p2', modelUnavailable: false });
+    expect(openSession(id)).toMatchObject({
+      providerId: 'p2',
+      modelUnavailable: false,
+    });
   });
 });

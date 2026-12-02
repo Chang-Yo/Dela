@@ -64,16 +64,30 @@ export function taskTool(
     parameters: {
       type: 'object',
       properties: {
-        description: { type: 'string', description: '几个字的任务名，显示给用户' },
+        description: {
+          type: 'string',
+          description: '几个字的任务名，显示给用户',
+        },
         prompt: { type: 'string', description: '交给子 Agent 的完整任务说明' },
-        taskId: { type: 'string', description: '续接之前派出的子 Agent；省略时新派一个' },
-        background: { type: 'boolean', description: 'true 时在后台运行，不等它结束' },
+        taskId: {
+          type: 'string',
+          description: '续接之前派出的子 Agent；省略时新派一个',
+        },
+        background: {
+          type: 'boolean',
+          description: 'true 时在后台运行，不等它结束',
+        },
       },
       required: ['description', 'prompt'],
     } as unknown as ToolDefinition['parameters'],
     async execute(
       _id,
-      params: { description: string; prompt: string; taskId?: string; background?: boolean },
+      params: {
+        description: string;
+        prompt: string;
+        taskId?: string;
+        background?: boolean;
+      },
       signal,
       onUpdate,
     ) {
@@ -128,7 +142,11 @@ export function taskTool(
           details: { taskId, status: 'running' } satisfies SubagentDetails,
         });
         const result = await runSubagent(taskId, params.prompt, signal);
-        const final: SubagentDetails = { taskId, status: result.status, reply: result.reply };
+        const final: SubagentDetails = {
+          taskId,
+          status: result.status,
+          reply: result.reply,
+        };
         const text =
           result.status === 'completed'
             ? (result.reply ?? '（子 Agent 没有给出最终回复）')

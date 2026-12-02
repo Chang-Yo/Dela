@@ -1,3 +1,5 @@
+import type { DocumentContent } from '../../core/protocol/workbench';
+import { workspaceEntryIdSchema, type WorkspaceEntry } from '../../modules/workspace/contract';
 import { z } from 'zod';
 import { defineContract } from '../../core/protocol/contract';
 
@@ -95,6 +97,11 @@ const sourceId = z.string().max(512);
 export const canvasContract = defineContract(
   'canvas',
   {
+    preview: { input: sourceId, output: z.custom<DocumentContent>() },
+    exportToProject: {
+      input: z.object({ sourceId, parentId: workspaceEntryIdSchema.nullable() }),
+      output: z.custom<WorkspaceEntry>(),
+    },
     state: { input: z.undefined(), output: state },
     connect: { input: z.string().trim().min(1), output: state },
     disconnect: { input: z.undefined(), output: state },

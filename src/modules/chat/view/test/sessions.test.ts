@@ -21,6 +21,7 @@ const { invoke, listeners } = vi.hoisted(() => {
             return () => {};
           },
         },
+        onQueue: () => () => {},
       },
     },
   });

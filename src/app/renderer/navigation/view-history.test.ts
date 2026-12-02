@@ -9,7 +9,6 @@ const project: WorkspaceEntry = {
   parentId: null,
   name: 'ChangYo',
   kind: 'project',
-  sourceId: null,
   path: 'D:/code/ChangYo',
   updatedAt: '2026-10-09T00:00:00.000Z',
 };

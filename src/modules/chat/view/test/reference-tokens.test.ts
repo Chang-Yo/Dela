@@ -68,13 +68,12 @@ describe('referenceCandidates（@ 候选范围）', () => {
   const entry = (
     id: string,
     path: string,
-    kind: WorkspaceEntry['kind'] = 'source',
+    kind: WorkspaceEntry['kind'] = 'file',
   ): WorkspaceEntry => ({
     id,
     parentId: null,
     name: path.split('/').pop()!,
     kind,
-    sourceId: null,
     path,
     updatedAt: '2026-10-09T00:00:00.000Z',
   });
@@ -163,7 +162,6 @@ describe('referenceCandidates（通用池并入资料根目录）', () => {
     parentId: null,
     name: path.split('/').pop()!,
     kind,
-    sourceId: null,
     path,
     updatedAt: '2026-10-09T00:00:00.000Z',
   });

@@ -27,7 +27,6 @@ import {
   type ExplorerPending,
   useWorkspaceStore,
 } from '../../../modules/workspace/view';
-import { sources } from '../../views';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -207,16 +206,13 @@ export function ProjectFileTree({
   );
   const nodes: ExplorerItem[] = visible.map((e) => {
     const accent = e.remoteId ? remoteAccent(e.remoteId, 'text') : undefined;
-    const source = e.kind === 'source' && e.sourceId ? sources.of(e.sourceId) : undefined;
-    const Badge = source?.badge;
     return {
       id: e.id,
       parentId: e.parentId === rootId ? null : e.parentId,
       name: e.name,
       project: e.kind === 'project',
       container: e.kind === 'folder' || e.kind === 'project',
-      icon: source?.icon ?? (e.remoteId ? Cloud : undefined),
-      badge: Badge && <Badge sourceId={e.sourceId!} />,
+      icon: e.remoteId ? Cloud : undefined,
       title:
         e.remoteId && e.path ? remoteTitle(remote.destinations[e.remoteId], e.path) : undefined,
       readOnly: Boolean(e.remoteId),

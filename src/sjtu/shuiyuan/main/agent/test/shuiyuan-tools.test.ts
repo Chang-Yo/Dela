@@ -1,10 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type {
-  ShuiyuanPost,
-  ShuiyuanSourceRef,
-  ShuiyuanTopicDetail,
-  ShuiyuanTopicSummary,
-} from '../../../contract';
+import type { ShuiyuanPost, ShuiyuanTopicDetail, ShuiyuanTopicSummary } from '../../../contract';
 import type { WorkspaceEntry } from '../../../../../modules/workspace/contract';
 import { shuiyuanDomain } from '../index';
 
@@ -15,11 +10,9 @@ vi.mock('../../api', () => ({
   loadShuiyuanPosts: vi.fn(),
 }));
 vi.mock('../../sources', () => ({
-  addShuiyuanSourceRef: vi.fn(),
   shuiyuanTopicUrl: (id: number) => `https://shuiyuan.sjtu.edu.cn/t/topic/${id}`,
 }));
-import { addShuiyuanSourceRef } from '../../sources';
-vi.mock('../../../../../modules/workspace', () => ({ createWorkspaceEntry: vi.fn() }));
+vi.mock('../../export', () => ({ exportShuiyuanTopic: vi.fn() }));
 
 import {
   getShuiyuanState,
@@ -27,14 +20,13 @@ import {
   listShuiyuanTopics,
   loadShuiyuanPosts,
 } from '../../api';
-import { createWorkspaceEntry } from '../../../../../modules/workspace';
+import { exportShuiyuanTopic } from '../../export';
 
 const state = vi.mocked(getShuiyuanState);
 const listTopics = vi.mocked(listShuiyuanTopics);
 const getTopic = vi.mocked(getShuiyuanTopic);
 const loadPosts = vi.mocked(loadShuiyuanPosts);
-const addSourceRef = vi.mocked(addShuiyuanSourceRef);
-const createEntry = vi.mocked(createWorkspaceEntry);
+const createEntry = vi.mocked(exportShuiyuanTopic);
 
 function summary(id: number, title: string): ShuiyuanTopicSummary {
   return {
@@ -206,41 +198,22 @@ describe('read_shuiyuan_topic → read_shuiyuan_posts continuation chain', () =>
 });
 
 describe('link_shuiyuan_topic', () => {
-  const sourceRef: ShuiyuanSourceRef = {
-    topicId: 42,
-    title: '长帖',
-    url: 'https://shuiyuan.sjtu.edu.cn/t/topic/42',
-    excerpt: '摘要',
-    categoryName: '开发调优',
-    author: 'alice',
-    postsCount: 60,
-    addedAt: '2026-09-29T00:00:00.000Z',
-    snapshot: null,
-  };
-
-  it('writes the source ref row and a workspace source entry', async () => {
-    addSourceRef.mockResolvedValue(sourceRef);
+  it('returns the exported Markdown file', async () => {
     const entry = {
       id: '6f4b2d2a-1111-4222-8333-444455556666',
       parentId: null,
       name: '长帖',
-      kind: 'source',
-      sourceId: 'shuiyuan-topic:42',
+      kind: 'file',
+      sourceId: null,
       noteId: null,
       updatedAt: '2026-09-29T00:00:00.000Z',
     } as WorkspaceEntry;
-    createEntry.mockReturnValue(entry);
+    createEntry.mockResolvedValue(entry);
     const result = await shuiyuanDomain.commands.link_shuiyuan_topic.execute({
       topicId: 42,
       parentId: '0e2f6f5e-1234-4abc-8ef0-1234567890ab',
     });
-    expect(addSourceRef).toHaveBeenCalledWith(42);
-    expect(createEntry).toHaveBeenCalledWith({
-      parentId: '0e2f6f5e-1234-4abc-8ef0-1234567890ab',
-      name: '长帖',
-      kind: 'source',
-      sourceId: 'shuiyuan-topic:42',
-    });
+    expect(createEntry).toHaveBeenCalledWith(42, '0e2f6f5e-1234-4abc-8ef0-1234567890ab');
     expect(result).toMatchObject({
       ref: { type: 'workspace', id: entry.id },
       onlineRef: { type: 'shuiyuan-online', id: 42 },

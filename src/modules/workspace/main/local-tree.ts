@@ -10,7 +10,7 @@ function storedEntries(): WorkspaceEntry[] {
     .database()
     .prepare(
       `SELECT id, parent_id AS parentId, name, kind,
-    source_id AS sourceId, local_path AS path, remote_id AS remoteId,
+    local_path AS path, remote_id AS remoteId,
     updated_at AS updatedAt FROM workspace_entries`,
     )
     .all() as WorkspaceEntry[];
@@ -22,7 +22,7 @@ function within(root: string, path: string) {
 }
 
 async function markGitIgnored(entries: WorkspaceEntry[], cwd: string) {
-  const files = entries.filter((item) => item.path && !item.remoteId && item.kind !== 'source');
+  const files = entries.filter((item) => item.path && !item.remoteId);
   if (!files.length) return entries;
   const input = files.map((item) => item.path!.replaceAll('\\', '/')).join('\0') + '\0';
   const ignored = await new Promise<Set<string>>((done) => {
@@ -59,9 +59,7 @@ async function markGitIgnored(entries: WorkspaceEntry[], cwd: string) {
 
 async function readDirectory(path: string, parentId: string | null, stored: WorkspaceEntry[]) {
   const identities = new Map(
-    stored
-      .filter((item) => item.path && item.kind !== 'source' && !item.remoteId)
-      .map((item) => [resolve(item.path!), item]),
+    stored.filter((item) => item.path && !item.remoteId).map((item) => [resolve(item.path!), item]),
   );
   const children = await readdir(path, { withFileTypes: true });
   const entries: WorkspaceEntry[] = [];
@@ -75,16 +73,9 @@ async function readDirectory(path: string, parentId: string | null, stored: Work
       parentId,
       name: child.name,
       kind: child.isDirectory() ? (identity?.kind ?? 'folder') : 'file',
-      sourceId: null,
       path: file,
       updatedAt: identity?.updatedAt ?? '',
     });
-  }
-  for (const item of stored) {
-    if (item.kind !== 'source') continue;
-    const container = item.path ?? stored.find((parent) => parent.id === item.parentId)?.path;
-    if ((container && resolve(container) === path) || (!container && item.parentId === parentId))
-      entries.push({ ...item, path: undefined, parentId });
   }
   return entries;
 }
@@ -141,9 +132,7 @@ export async function getLocalWorkspaceState(): Promise<WorkspaceState> {
     entries.filter((item) => item.path).map((item) => [resolve(item.path!), item]),
   );
   const identities = new Map(
-    stored
-      .filter((item) => item.path && item.kind !== 'source' && !item.remoteId)
-      .map((item) => [resolve(item.path!), item]),
+    stored.filter((item) => item.path && !item.remoteId).map((item) => [resolve(item.path!), item]),
   );
   const add = async (path: string): Promise<WorkspaceEntry | null> => {
     path = resolve(path);
@@ -172,7 +161,6 @@ export async function getLocalWorkspaceState(): Promise<WorkspaceState> {
       parentId: parent?.id ?? null,
       name: basename(path),
       kind: info.isDirectory() ? (identity?.kind ?? 'folder') : 'file',
-      sourceId: null,
       path,
       updatedAt: identity?.updatedAt ?? '',
     };
@@ -185,7 +173,7 @@ export async function getLocalWorkspaceState(): Promise<WorkspaceState> {
       entries.push({ ...item, parentId: null });
       continue;
     }
-    if (item.path && item.kind !== 'source') await add(item.path);
+    if (item.path) await add(item.path);
   }
   return {
     entries,

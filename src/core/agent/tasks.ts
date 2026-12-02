@@ -77,7 +77,9 @@ function logDir() {
 }
 
 export function trackTask(
-  task: Omit<BackgroundTask, 'startedAt' | 'status' | 'tail' | 'settled'> & { tail?: string },
+  task: Omit<BackgroundTask, 'startedAt' | 'status' | 'tail' | 'settled'> & {
+    tail?: string;
+  },
   done: Promise<TaskOutcome>,
 ) {
   const entry: BackgroundTask = {
@@ -93,7 +95,11 @@ export function trackTask(
       .then((outcome) => {
         if (entry.stoppedBy && outcome.status !== 'completed')
           outcome = { ...outcome, status: 'stopped' };
-        Object.assign(entry, { status: outcome.status, outcome, finishedAt: Date.now() });
+        Object.assign(entry, {
+          status: outcome.status,
+          outcome,
+          finishedAt: Date.now(),
+        });
         // 父会话正在归档或删除：不投递，也不推快照（删除后会话已不存在）。
         if (entry.stoppedBy === 'session') return;
         entry.parent.publish();
@@ -202,7 +208,11 @@ function killTree(pid: number) {
 
 export type BashRunner = (
   command: string,
-  options: { signal: AbortSignal; timeout?: number; onData: (chunk: Buffer) => void },
+  options: {
+    signal: AbortSignal;
+    timeout?: number;
+    onData: (chunk: Buffer) => void;
+  },
 ) => Promise<TaskOutcome>;
 
 function localBash(
@@ -248,7 +258,11 @@ function localBash(
         child.stderr?.destroy();
         if (outcome) resolve(outcome);
         else if (timedOut) resolve({ status: 'failed', error: `超时（${timeout} 秒）` });
-        else resolve({ status: exitCode === 0 ? 'completed' : 'failed', exitCode });
+        else
+          resolve({
+            status: exitCode === 0 ? 'completed' : 'failed',
+            exitCode,
+          });
       };
       // 退出后管道可能还被不在进程树里的后代攥着（Windows 上 Git Bash 的后台进程），close 不会来：
       // 与 Pi 的 bash 一样，shell 退出后管道静默一小段时间就算结束。
@@ -284,7 +298,14 @@ function startBash(
     if (task) task.tail = (task.tail + chunk.toString()).slice(-TAIL_CHARS);
   };
   trackTask(
-    { id, parent, kind: 'bash', label: command, stop: () => abort.abort(), log },
+    {
+      id,
+      parent,
+      kind: 'bash',
+      label: command,
+      stop: () => abort.abort(),
+      log,
+    },
     run(command, { signal: abort.signal, timeout, onData }).finally(() =>
       finished(file.end(), { cleanup: true }),
     ),
@@ -328,7 +349,9 @@ export async function backgroundTools(
   const bash = remote
     ? pi.createBashToolDefinition(cwd, { operations: remote.bash })
     : pi.createBashToolDefinition(cwd, { shellPath, commandPrefix });
-  const schema = bash.parameters as unknown as { properties: Record<string, unknown> };
+  const schema = bash.parameters as unknown as {
+    properties: Record<string, unknown>;
+  };
   return [
     {
       ...bash,
@@ -357,7 +380,10 @@ export async function backgroundTools(
         const id = startBash(parent, params.command, params.timeout, run);
         return {
           ...text(`已在后台运行（taskId: ${id}）。结束时会自动通知你，不需要轮询。`),
-          details: { taskId: id, background: true } satisfies BackgroundBashDetails,
+          details: {
+            taskId: id,
+            background: true,
+          } satisfies BackgroundBashDetails,
         };
       },
     } as ToolDefinition,

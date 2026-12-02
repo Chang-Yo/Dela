@@ -1,3 +1,4 @@
+import { readLibrarySource } from '../../views';
 import { useEffect, type ReactNode } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
@@ -214,10 +215,9 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
             watchesDisk: false,
           };
         entry = entries.find((e) => e.id === entryId);
-        sourceId = entry?.sourceId ?? null;
       }
       const content: DocumentContent = sourceId
-        ? await workspaceClient.readSource(sourceId)
+        ? await readLibrarySource(sourceId)
         : await workspaceClient.read(entryId!);
       const document = sourceId ? sources.of(sourceId)?.document : undefined;
       return {

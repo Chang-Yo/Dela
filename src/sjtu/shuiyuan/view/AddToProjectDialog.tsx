@@ -5,7 +5,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { errorMessage } from '../../../core/protocol/contract';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import { showToast } from '../../../ui/toast';
-import { SHUIYUAN_SOURCE_PREFIX } from '../contract';
 import { shuiyuanClient } from './use-shuiyuan';
 import {
   Dialog,
@@ -15,8 +14,6 @@ import {
   DialogClose,
 } from '../../../ui/dialog';
 import { Field } from '../../../ui/field';
-
-const LARGE_TOPIC_POSTS = 1000;
 
 /** Radix Select 的 Item 不接受空串值，「我的内容」（根）用哨兵表示。 */
 const ROOT_SELECT_VALUE = '__root__';
@@ -45,15 +42,6 @@ export function AddToProjectDialog({
     setBusy(true);
     setErrorLocal(null);
     const addToProject = async () => {
-      const ref = await shuiyuanClient.addSourceRef(topicId);
-      if (
-        ref.snapshot?.status !== 'done' &&
-        (ref.postsCount ?? 0) > LARGE_TOPIC_POSTS &&
-        !window.confirm(
-          `该帖子有 ${ref.postsCount} 楼，保存快照（含原图）需要较长时间并占用较多磁盘空间。继续添加？`,
-        )
-      )
-        return;
       let parentId: string | null = target || null;
       if (target === '__new__') {
         if (!name.trim()) throw new Error('请填写项目名称');
@@ -65,19 +53,16 @@ export function AddToProjectDialog({
           })
         ).id;
       }
-      await workspaceClient.create({
-        name: topicTitle,
+      const file = await shuiyuanClient.exportToProject({
+        topicId,
         parentId,
-        kind: 'source',
-        sourceId: `${SHUIYUAN_SOURCE_PREFIX}${topicId}`,
       });
       await refresh();
-      if (ref.snapshot?.status !== 'done')
-        showToast({
-          variant: 'neutral',
-          title: '正在保存快照',
-          description: '完成后可在项目中查看全部楼层',
-        });
+      showToast({
+        variant: 'success',
+        title: '已导出 Markdown',
+        description: file.name,
+      });
       onClose();
       setTarget('');
       setName('');
@@ -90,16 +75,18 @@ export function AddToProjectDialog({
     setBusy(false);
   };
 
-  const containers = entries.filter((entry) => entry.kind === 'folder' || entry.kind === 'project');
+  const containers = entries.filter(
+    (entry) => !entry.remoteId && (entry.kind === 'folder' || entry.kind === 'project'),
+  );
 
   return (
-    <Dialog onOpenChange={(next) => (next ? undefined : onClose())} open={open}>
+    <Dialog onOpenChange={(next) => (next || busy ? undefined : onClose())} open={open}>
       <DialogContent scroll>
         <div className="flex items-start justify-between gap-4">
           <div>
-            <DialogTitle>添加到项目</DialogTitle>
+            <DialogTitle>导出到项目</DialogTitle>
             <DialogDescription>
-              引用「{topicTitle || '该帖子'}」并在本地保存全帖快照（含原图），原帖保持在水源不变。
+              将「{topicTitle || '该帖子'}」的可见楼层导出为 Markdown 和配套资料。
             </DialogDescription>
           </div>
           <DialogClose />
@@ -138,7 +125,7 @@ export function AddToProjectDialog({
           {error ? <p className="text-xs text-danger">{error}</p> : null}
           <div className="flex justify-end">
             <Button disabled={busy} type="submit">
-              {busy ? '添加中…' : '添加'}
+              {busy ? '导出中…' : '导出'}
             </Button>
           </div>
         </form>

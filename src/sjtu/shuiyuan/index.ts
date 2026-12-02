@@ -1,4 +1,4 @@
-// 水源社区：阅读、通知与帖子快照；水源链接在应用内打开。
+// 水源社区：阅读、通知与帖子导出；水源链接在应用内打开。
 import { shell, type WebContents } from 'electron';
 import { defineModule } from '../../app/module';
 import { registerCommandDomain } from '../../core/capabilities/commands';
@@ -11,9 +11,11 @@ import {
   registerCacheDirectory,
   registerSettingsSearch,
 } from '../../modules/settings';
-import { registerPreviewHost, registerWorkspaceSource } from '../../modules/workspace';
+import { registerPreviewHost } from '../../modules/workspace';
 import { shuiyuanContract } from './contract';
 import { shuiyuanSchema } from './data/schema';
+import { migrateShuiyuanSnapshots } from './data/legacy-export';
+import { exportShuiyuanTopic } from './main/export';
 import { shuiyuanDomain } from './main/agent';
 import {
   bindShuiyuan,
@@ -39,20 +41,14 @@ import {
 import { openShuiyuanLinkInApp } from './main/links';
 import { handleShuiyuanMediaRequest } from './main/media';
 import { shuiyuanNoticeSource } from './main/notice-source';
-import { shuiyuanOnlineResourceResolver, shuiyuanWorkspaceSource } from './main/resources';
-import { refreshShuiyuanSnapshot, resumeShuiyuanSnapshots } from './main/snapshot';
-import { handleShuiyuanSnapshotRequest, snapshotDirectoryName } from './main/snapshot-files';
-import {
-  addShuiyuanSourceRef,
-  getShuiyuanSourceRef,
-  readShuiyuanSnapshotPostCount,
-  readShuiyuanSourcePage,
-  shuiyuanTopicUrl,
-} from './main/sources';
+import { shuiyuanOnlineResourceResolver } from './main/resources';
+import { snapshotDirectoryName } from './data/snapshot-files';
+import { shuiyuanTopicUrl } from './main/api';
 
 export const shuiyuanModule = defineModule({
   id: 'shuiyuan',
   schema: shuiyuanSchema,
+  migrateFiles: migrateShuiyuanSnapshots,
   ipc: implement(shuiyuanContract, {
     state: () => getShuiyuanState(),
     startAuth: () => startShuiyuanAuth(hostPorts().workspaceClient() as WebContents),
@@ -74,11 +70,7 @@ export const shuiyuanModule = defineModule({
     message: ({ to, title, raw }) => createShuiyuanMessage(to, title, raw),
     setBookmarked: ({ topicId, on }) => setShuiyuanBookmarked(topicId, on),
     setLiked: ({ postId, liked }) => setShuiyuanLiked(postId, liked),
-    addSourceRef: (topicId) => addShuiyuanSourceRef(topicId),
-    sourceRef: (topicId) => getShuiyuanSourceRef(topicId),
-    snapshotPage: ({ topicId, page }) => readShuiyuanSourcePage(topicId, page),
-    snapshotPostCount: (topicId) => readShuiyuanSnapshotPostCount(topicId),
-    refreshSnapshot: (topicId) => refreshShuiyuanSnapshot(topicId),
+    exportToProject: ({ topicId, parentId }) => exportShuiyuanTopic(topicId, parentId),
     openInBrowser: (topicId) => shell.openExternal(shuiyuanTopicUrl(topicId)),
   }),
   register() {
@@ -91,18 +83,11 @@ export const shuiyuanModule = defineModule({
     registerSecretLabel('shuiyuan-key', '水源凭据');
     registerCommandDomain(shuiyuanDomain);
     registerNoticeSource(shuiyuanNoticeSource);
-    registerWorkspaceSource(shuiyuanWorkspaceSource);
     registerResourceResolver('shuiyuan-online', shuiyuanOnlineResourceResolver);
     registerPreviewHost('shuiyuan', handleShuiyuanMediaRequest);
-    registerPreviewHost('shuiyuan-snapshot', (_request, url) => handleShuiyuanSnapshotRequest(url));
-    // 备份只保留水源引用；快照和本机密钥不导出，恢复后尝试重新保存。
+    // 升级生成的项目文件按普通文件备份。旧密文和本机专用的密钥留在原设备。
     excludeFromBackup(snapshotDirectoryName);
     registerCacheDirectory(new RegExp(`^${snapshotDirectoryName}/\\d+(?:\\.partial)?/thumbnails$`));
-  },
-  start() {
-    void resumeShuiyuanSnapshots().catch((error: unknown) =>
-      console.error('Shuiyuan snapshot resume failed', error),
-    );
   },
   openLink: openShuiyuanLinkInApp,
 });

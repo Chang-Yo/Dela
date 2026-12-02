@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { createCipheriv, createHash, randomBytes } from 'node:crypto';
 import {
   existsSync,
   mkdtempSync,
@@ -7,30 +8,28 @@ import {
   mkdirSync,
   writeFileSync,
   readFileSync,
-  cpSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { provideTestHostPorts } from '../../../../core/test/host-mock';
-
+import { remotesModule } from '../../../../modules/remotes';
+import { getWorkspaceState, workspaceModule } from '../../../../modules/workspace';
+import { shuiyuanSchema } from '../../data/schema';
+import { getShuiyuanTopic, loadShuiyuanPosts } from '../api';
+import { exportShuiyuanTopic } from '../export';
+import { exportLegacySnapshot, migrateShuiyuanSnapshots } from '../../data/legacy-export';
+import { safeStorage } from 'electron';
 let userData = '';
 vi.mock('electron', () => ({
   app: { getPath: () => userData },
+  nativeImage: {},
   BrowserWindow: { getAllWindows: () => [] },
-  nativeImage: {
-    createFromBuffer: vi.fn(() => ({
-      isEmpty: () => false,
-      getSize: () => ({ width: 4000, height: 3000 }),
-      resize: () => ({ toJPEG: () => Buffer.from('thumbnail') }),
-    })),
-  },
   safeStorage: {
     isEncryptionAvailable: vi.fn(() => true),
-    encryptString: vi.fn((value: string) => Buffer.from(`sealed:${value}`)),
-    decryptString: vi.fn((value: Buffer) => {
-      if (!value.toString().startsWith('sealed:')) throw new Error('wrong machine');
-      return value.toString().slice(7);
+    decryptString: vi.fn((v: Buffer) => {
+      if (!v.toString().startsWith('sealed:')) throw new Error('密钥不可读');
+      return v.toString().slice(7);
     }),
   },
 }));
@@ -43,6 +42,7 @@ vi.mock('../../../../core/ports', async (importOriginal) => ({
 }));
 vi.mock('../../../../modules/notifications', () => ({ systemNotifyToast: vi.fn() }));
 vi.mock('../api', () => ({
+  shuiyuanTopicUrl: (id: number) => 'https://shuiyuan.sjtu.edu.cn/t/topic/' + id,
   SHUIYUAN_ORIGIN: 'https://shuiyuan.sjtu.edu.cn',
   getShuiyuanTopic: vi.fn(),
   loadShuiyuanPosts: vi.fn(),
@@ -51,23 +51,6 @@ vi.mock('../budget', () => ({
   waitForShuiyuanBackgroundSlot: async () => {},
   noteShuiyuanResponse: () => {},
 }));
-
-import { nativeImage, safeStorage } from 'electron';
-import { systemNotifyToast } from '../../../../modules/notifications';
-import { remotesModule } from '../../../../modules/remotes';
-import { workspaceModule } from '../../../../modules/workspace';
-import { shuiyuanSchema } from '../../data/schema';
-import { getShuiyuanTopic, loadShuiyuanPosts } from '../api';
-import { collectShuiyuanSnapshots, queueShuiyuanSnapshot } from '../snapshot';
-import {
-  encryptSnapshotBytes,
-  decryptSnapshotBytes,
-  writeSnapshotBytes,
-  readShuiyuanSnapshot,
-  findShuiyuanSnapshot,
-  readShuiyuanSnapshotPage,
-  handleShuiyuanSnapshotRequest,
-} from '../snapshot-files';
 
 const site = 'https://shuiyuan.sjtu.edu.cn';
 const original = `${site}/secure-uploads/original/4X/a/b/c/abc.jpeg`;
@@ -104,23 +87,6 @@ function image(type = 'image/jpeg') {
   return new Response('bytes', { headers: { 'content-type': type } });
 }
 
-// Windows CI 的慢 runner 上，整条快照流程会超过 waitFor 默认的 1 秒
-const WAIT = { timeout: 5000 };
-
-async function saved(topicId = 42): Promise<string> {
-  await vi.waitFor(() => {
-    const row = db
-      .prepare('SELECT snapshot_status FROM shuiyuan_topics WHERE topic_id = ?')
-      .get(topicId) as { snapshot_status: string };
-    expect(row.snapshot_status).not.toBe('saving');
-  }, WAIT);
-  return (
-    db.prepare('SELECT snapshot_status FROM shuiyuan_topics WHERE topic_id = ?').get(topicId) as {
-      snapshot_status: string;
-    }
-  ).snapshot_status;
-}
-
 beforeEach(() => {
   userData = mkdtempSync(join(tmpdir(), 'dela-snapshot-'));
   db = new Database(':memory:');
@@ -130,247 +96,164 @@ beforeEach(() => {
     ...workspaceModule.schema!.tables,
   ])
     db.exec(table);
+  db.exec(
+    'CREATE TABLE IF NOT EXISTS workspace_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL)',
+  );
   db.exec(`
     INSERT INTO shuiyuan_topics (topic_id, title, url, added_at)
       VALUES (42, '长帖', 'https://shuiyuan.sjtu.edu.cn/t/42', 'now');
-    INSERT INTO workspace_entries (id, name, kind, source_id, updated_at)
-      VALUES ('e1', '长帖', 'source', 'shuiyuan-topic:42', 'now');
+    INSERT INTO workspace_legacy_references (id, name, source_id, updated_at)
+      VALUES ('10000000-0000-4000-8000-000000000001', '长帖', 'shuiyuan-topic:42', 'now');
   `);
-  provideTestHostPorts({ database: () => db });
+  provideTestHostPorts({ database: () => db, paths: { storage: () => userData } });
   fetch = vi.fn(async () => image());
   vi.stubGlobal('fetch', fetch);
 });
 
-it('deduplicates thumbnail generation and keeps original bytes for the lightbox', async () => {
-  const dir = join(userData, 'shuiyuan-snapshots', '42', 'images');
-  mkdirSync(dir, { recursive: true });
-  const file = '0123456789abcdef0123456789abcdef.jpg';
-  await writeSnapshotBytes(join(dir, file), 'original');
-  const url = new URL(`dela-resource://shuiyuan-snapshot/42/${file}?thumbnail=1`);
-  const results = await Promise.all([
-    handleShuiyuanSnapshotRequest(url),
-    handleShuiyuanSnapshotRequest(url),
-  ]);
-  expect(await results[0]!.text()).toBe('thumbnail');
-  expect(await results[1]!.text()).toBe('thumbnail');
-  expect(nativeImage.createFromBuffer).toHaveBeenCalledTimes(1);
-  await handleShuiyuanSnapshotRequest(url);
-  expect(nativeImage.createFromBuffer).toHaveBeenCalledTimes(1);
-  expect(results[0]!.headers.get('cache-control')).toBe('no-store');
-  expect(readFileSync(join(dir, file)).includes(Buffer.from('original'))).toBe(false);
-  const thumbnail = readFileSync(join(dir, '..', 'thumbnails', file));
-  expect(thumbnail.includes(Buffer.from('thumbnail'))).toBe(false);
-  expect(decryptSnapshotBytes(thumbnail).toString()).toBe('thumbnail');
-  url.search = '';
-  expect(await (await handleShuiyuanSnapshotRequest(url)).text()).toBe('original');
-});
-
 afterEach(() => {
-  vi.unstubAllGlobals();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
+  db.close();
   rmSync(userData, { recursive: true, force: true });
 });
 
-it('saves every post, loading the rest of the stream 100 ids at a time', async () => {
-  mockTopic(Array.from({ length: 250 }, (_, index) => post(index + 1)));
-
-  queueShuiyuanSnapshot(42);
-
-  expect(await saved()).toBe('done');
-  expect(
-    vi.mocked(loadShuiyuanPosts).mock.calls.map(([, ids]) => (ids as number[]).length),
-  ).toEqual([100, 100, 30]);
-  const snapshot = (await readShuiyuanSnapshot(42))!;
-  expect(snapshot.posts.map((item) => item.postNumber)).toEqual(
-    Array.from({ length: 250 }, (_, index) => index + 1),
-  );
-  const row = db.prepare('SELECT snapshot_at FROM shuiyuan_topics').get() as {
-    snapshot_at: string;
-  };
-  expect(row.snapshot_at).toBe(snapshot.savedAt);
-  expect(existsSync(join(userData, 'shuiyuan-snapshots', '42.partial'))).toBe(false);
-});
-
-it('stores originals locally, drops avatars and keeps failed external images online', async () => {
-  const emoji = `${site}/images/emoji/twitter/smile.png?v=12`;
-  const external = 'https://example.com/a.png';
-  mockTopic([
-    post(
-      1,
-      `${lightbox}<img class="avatar" src="/user_avatar/shuiyuan.sjtu.edu.cn/u/48/1.png">` +
-        `<img class="emoji" src="${emoji}"><img src="${external}">`,
-    ),
-    post(2, lightbox),
-  ]);
-  fetch.mockImplementation(async (url: URL) =>
-    url.href === external ? new Response('nope', { status: 404 }) : image(),
-  );
-
-  queueShuiyuanSnapshot(42);
-
-  expect(await saved()).toBe('done');
-  const calls = fetch.mock.calls.map(([url, init]) => [
-    (url as URL).href,
-    Boolean((init as RequestInit).headers && 'User-Api-Key' in (init as RequestInit).headers!),
-  ]);
-  expect(calls).toEqual([
-    [original, true],
-    [emoji, false],
-    [external, false],
-  ]);
-  const [first, second] = (await readShuiyuanSnapshot(42))!.posts;
-  expect(first!.cooked).not.toContain('avatar');
-  expect(first!.cooked).not.toContain('srcset');
-  expect(first!.cooked).not.toContain(`href="${original}"`);
-  expect(first!.cooked).toMatch(/src="dela-resource:\/\/shuiyuan-snapshot\/42\/[0-9a-f]{32}\.jpg"/);
-  expect(first!.cooked).toContain(`src="${external}"`);
-  expect(second!.cooked).toMatch(/dela-resource:\/\/shuiyuan-snapshot\/42\//);
-  expect(readdirSync(join(userData, 'shuiyuan-snapshots', '42', 'images'))).toHaveLength(2);
-});
-
-it('writes a readable draft with pending images before the images are saved', async () => {
-  mockTopic([post(1, lightbox), post(2)]);
-  let release!: () => void;
-  const blocked = new Promise<void>((resolve) => (release = resolve));
-  fetch.mockImplementation(async () => {
-    await blocked;
-    return image();
-  });
-
-  queueShuiyuanSnapshot(42);
-
-  const draft = await vi.waitFor(async () => {
-    const value = await readShuiyuanSnapshot(42);
-    expect(value).not.toBeNull();
-    return value!;
-  }, WAIT);
-  expect(draft.posts).toHaveLength(2);
-  const partial = join(userData, 'shuiyuan-snapshots', '42.partial');
-  expect(readFileSync(join(partial, 'page-0.json')).includes(Buffer.from(original))).toBe(false);
-  const records = readFileSync(join(partial, 'posts.ndjson'), 'utf8').trim().split('\n');
-  expect(records.join('').includes('cooked')).toBe(false);
-  expect(
-    JSON.parse(decryptSnapshotBytes(Buffer.from(records[0]!, 'base64')).toString()).cooked,
-  ).toContain(original);
-  expect(draft.posts[0]!.cooked).toContain('data-snapshot-pending');
-  expect(await readShuiyuanSnapshot(42)).toMatchObject({ draft: true });
-
-  release();
-  expect(await saved()).toBe('done');
-  expect((await readShuiyuanSnapshot(42))!.posts[0]!.cooked).not.toContain('data-snapshot-pending');
-});
-
-it('fails when the site is unreachable and resumes without refetching saved images', async () => {
-  const second = `${site}/secure-uploads/original/4X/d/e/f/def.png`;
-  mockTopic([post(1, lightbox), post(2, `<img src="${second}">`)]);
-  fetch.mockImplementation(async (url: URL) => {
-    if (url.href === second) throw new TypeError('fetch failed');
-    return image();
-  });
-
-  queueShuiyuanSnapshot(42);
-
-  expect(await saved()).toBe('failed');
-  expect(systemNotifyToast).toHaveBeenCalledOnce();
-  expect(await readShuiyuanSnapshot(42)).toMatchObject({ draft: true });
-
-  fetch.mockClear();
-  fetch.mockImplementation(async () => image('image/png'));
-  queueShuiyuanSnapshot(42);
-
-  expect(await saved()).toBe('done');
-  expect(fetch.mock.calls.map(([url]) => (url as URL).href)).toEqual([second]);
-});
-
-it('prefers the completed snapshot over a newer draft for all local readers', async () => {
+function legacyFixture() {
   const root = join(userData, 'shuiyuan-snapshots');
-  for (const [name, title] of [
-    ['42', '已保存'],
-    ['42.partial', '草稿'],
-  ]) {
-    const dir = join(root, name!);
-    mkdirSync(dir, { recursive: true });
-    await writeSnapshotBytes(
-      join(dir, 'index.json'),
-      JSON.stringify({ title, savedAt: '2026-11-04', postCount: 1, pageSize: 10 }),
+  const dir = join(root, '42'),
+    hash = '0123456789abcdef0123456789abcdef.jpg';
+  mkdirSync(join(dir, 'images'), { recursive: true });
+  const key = randomBytes(32);
+  writeFileSync(join(root, 'key.bin'), 'sealed:' + key.toString('base64'));
+  const seal = (text: string) => {
+    const header = Buffer.from('DELA-SNAPSHOT-1'),
+      nonce = randomBytes(12),
+      cipher = createCipheriv('aes-256-gcm', key, nonce);
+    cipher.setAAD(header);
+    const body = Buffer.concat([cipher.update(text), cipher.final()]);
+    return Buffer.concat([header, nonce, cipher.getAuthTag(), body]);
+  };
+  writeFileSync(
+    join(dir, 'index.json'),
+    seal(JSON.stringify({ title: '长帖', savedAt: '2026-11-01', postCount: 1, pageSize: 10 })),
+  );
+  writeFileSync(
+    join(dir, 'page-0.json'),
+    seal(
+      JSON.stringify([post(1, '<img src="dela-resource://shuiyuan-snapshot/42/' + hash + '">')]),
+    ),
+  );
+  writeFileSync(join(dir, 'images', hash), seal('bytes'));
+  return { root, dir, seal };
+}
+
+it('exports paginated online posts and attachments without using snapshot encryption', async () => {
+  mockTopic(
+    [post(1, lightbox), post(2, '<a class="attachment" href="/secure-uploads/guide.pdf">讲义</a>')],
+    1,
+  );
+  fetch
+    .mockResolvedValueOnce(image())
+    .mockResolvedValueOnce(
+      new Response('%PDF-1.5', { headers: { 'content-type': 'application/pdf' } }),
     );
-    await writeSnapshotBytes(join(dir, 'page-0.json'), JSON.stringify([post(1, title)]));
-  }
-  expect(await readShuiyuanSnapshot(42)).toMatchObject({ title: '已保存', draft: false });
-  expect((await findShuiyuanSnapshot(42))?.index.title).toBe('已保存');
-  expect((await readShuiyuanSnapshotPage(42, 0))[0]?.cooked).toBe('已保存');
-  rmSync(join(root, '42'), { recursive: true });
-  expect(await readShuiyuanSnapshot(42)).toMatchObject({ title: '草稿', draft: true });
-  expect((await readShuiyuanSnapshotPage(42, 0))[0]?.cooked).toBe('草稿');
+  const file = await exportShuiyuanTopic(42, null);
+  const body = readFileSync(file.path!, 'utf8');
+  expect(body).toContain('## 第 2 楼');
+  for (const match of body.matchAll(/\((shuiyuan-42-[^)]*)\)/g))
+    expect(existsSync(join(userData, 'workspace', match[1]!))).toBe(true);
+  expect(body).toContain('.pdf)');
+  expect(body).toContain('.jpg)');
+  expect(existsSync(join(userData, 'shuiyuan-snapshots'))).toBe(false);
+  expect(safeStorage.isEncryptionAvailable).not.toHaveBeenCalled();
+  expect(safeStorage.decryptString).not.toHaveBeenCalled();
 });
 
-it('collects snapshots of topics no longer in any project', async () => {
+it('exports an encrypted snapshot offline and preserves an edited project copy on repeat', async () => {
   mockTopic([post(1, lightbox)]);
-  queueShuiyuanSnapshot(42);
-  expect(await saved()).toBe('done');
-
-  db.exec('DELETE FROM workspace_entries');
-  await collectShuiyuanSnapshots();
-
-  expect(existsSync(join(userData, 'shuiyuan-snapshots', '42'))).toBe(false);
-  expect(db.prepare('SELECT snapshot_status, snapshot_at FROM shuiyuan_topics').get()).toEqual({
-    snapshot_status: null,
-    snapshot_at: null,
-  });
+  legacyFixture();
+  vi.clearAllMocks();
+  const file = await exportLegacySnapshot(42, null);
+  const body = readFileSync(file.path!, 'utf8');
+  const link = body.match(/\((shuiyuan-42-[^)]*\.jpg)\)/);
+  expect(readFileSync(join(userData, 'workspace', link![1]!), 'utf8')).toBe('bytes');
+  writeFileSync(file.path!, '我的修改');
+  expect((await exportLegacySnapshot(42, null)).id).not.toBe(file.id);
+  expect(readFileSync(file.path!, 'utf8')).toBe('我的修改');
+  expect(fetch).not.toHaveBeenCalled();
+  expect(getShuiyuanTopic).not.toHaveBeenCalled();
+  expect(existsSync(join(userData, 'shuiyuan-snapshots', '42', 'index.json'))).toBe(true);
 });
 
-it('uses random nonces and rejects tampered ciphertext', () => {
-  const first = encryptSnapshotBytes('正文');
-  const second = encryptSnapshotBytes('正文');
-  expect(first.equals(second)).toBe(false);
-  expect(decryptSnapshotBytes(first).toString()).toBe('正文');
-  first[first.length - 1] = first[first.length - 1]! ^ 1;
-  expect(() => decryptSnapshotBytes(first)).toThrow('无法解密');
+it('does not publish incomplete exports if downloading a later asset fails', async () => {
+  mockTopic([post(1, lightbox), post(2, '<img src="/secure-uploads/another.jpg">')]);
+  fetch.mockResolvedValueOnce(image()).mockRejectedValueOnce(new Error('网络断开'));
+  await expect(exportShuiyuanTopic(42, null)).rejects.toThrow('网络断开');
+  expect(readdirSync(join(userData, 'workspace'))).toEqual([]);
 });
 
-it('keeps the key through collection and reads it again after restarting', async () => {
-  mockTopic([post(1)]);
-  queueShuiyuanSnapshot(42);
-  expect(await saved()).toBe('done');
-  const key = readFileSync(join(userData, 'shuiyuan-snapshots', 'key.bin'));
-  await collectShuiyuanSnapshots();
-  vi.resetModules();
-  const reopened = await import('../snapshot-files');
-  expect((await reopened.readShuiyuanSnapshot(42))?.posts).toHaveLength(1);
-  expect(readFileSync(join(userData, 'shuiyuan-snapshots', 'key.bin'))).toEqual(key);
+it('migrates both the saved version and an unindexed NDJSON draft once as ordinary project files', async () => {
+  const { root, seal } = legacyFixture();
+  const partial = join(root, '42.partial');
+  mkdirSync(join(partial, 'images'), { recursive: true });
+  const hash = createHash('sha256').update(original).digest('hex').slice(0, 32);
+  writeFileSync(join(partial, 'images', hash + '.jpg'), seal('draft image'));
+  writeFileSync(
+    join(partial, 'posts.ndjson'),
+    seal(JSON.stringify(post(3, '未完成的楼层' + lightbox))).toString('base64') + '\n',
+  );
+  expect(await migrateShuiyuanSnapshots()).toEqual([]);
+  const paths = getWorkspaceState()
+    .entries.filter((item) => item.path?.endsWith('.md'))
+    .map((item) => item.path!);
+  expect(paths).toHaveLength(2);
+  const draft = paths.find((path) => readFileSync(path, 'utf8').includes('未完成的楼层'))!;
+  const asset = readFileSync(draft, 'utf8').match(/\((shuiyuan-42-[^)]*\.jpg)\)/);
+  expect(readFileSync(join(dirname(draft), asset![1]!), 'utf8')).toBe('draft image');
+  writeFileSync(paths[0]!, '用户编辑');
+  expect(await migrateShuiyuanSnapshots()).toEqual([]);
+  expect(readFileSync(paths[0]!, 'utf8')).toBe('用户编辑');
+  expect(fetch).not.toHaveBeenCalled();
 });
 
-it.each(['missing', 'unreadable'])(
-  'rebuilds snapshots after a %s key without reusing old images',
-  async (failure) => {
-    mockTopic([post(1, lightbox)]);
-    queueShuiyuanSnapshot(42);
-    expect(await saved()).toBe('done');
-    const root = join(userData, 'shuiyuan-snapshots');
-    const keyPath = join(root, 'key.bin');
-    const key = readFileSync(keyPath);
-    cpSync(join(root, '42'), join(root, '42.partial'), { recursive: true });
-    writeFileSync(
-      join(root, '42.partial', 'posts.ndjson'),
-      `${encryptSnapshotBytes(JSON.stringify(post(1, lightbox))).toString('base64')}\n`,
-    );
-    if (failure === 'missing') rmSync(keyPath);
-    else writeFileSync(keyPath, 'unreadable');
-    vi.resetModules();
-    const files = await import('../snapshot-files');
-    expect(await files.readShuiyuanSnapshot(42)).toBeNull();
-    expect(readFileSync(keyPath)).not.toEqual(key);
-    fetch.mockClear();
-    const tasks = await import('../snapshot');
-    tasks.ensureShuiyuanSnapshot(42);
-    expect(await saved()).toBe('done');
-    expect(fetch).toHaveBeenCalledOnce();
-    expect((await files.readShuiyuanSnapshot(42))?.posts).toHaveLength(1);
-  },
-);
+it('writes independent copies for two projects that shared a source', async () => {
+  legacyFixture();
+  const first = join(userData, 'first'),
+    second = join(userData, 'second');
+  for (const path of [first, second]) mkdirSync(path);
+  db.prepare('UPDATE workspace_legacy_references SET local_path=?').run(first);
+  db.prepare(
+    'INSERT INTO workspace_legacy_references(id,name,source_id,local_path,updated_at) VALUES(?,?,?,?,?)',
+  ).run('10000000-0000-4000-8000-000000000002', '长帖', 'shuiyuan-topic:42', second, 'now');
+  expect(await migrateShuiyuanSnapshots()).toEqual([]);
+  const file = join('长帖（升级副本）', '长帖.md');
+  writeFileSync(join(first, file), '编辑第一份', { flag: 'r+' });
+  expect(readFileSync(join(second, file), 'utf8')).toContain('第 1 楼');
+});
 
-it('does not write plaintext when secure storage is unavailable', () => {
-  vi.mocked(safeStorage.isEncryptionAvailable).mockReturnValueOnce(false);
-  expect(() => encryptSnapshotBytes('正文')).toThrow('安全存储不可用');
-  expect(existsSync(join(userData, 'shuiyuan-snapshots', 'key.bin'))).toBe(false);
+it('retains the reference and sealed file until a previously unreadable key can be used', async () => {
+  const { root, dir } = legacyFixture(),
+    key = join(root, 'key.bin'),
+    original = readFileSync(key);
+  writeFileSync(key, 'unreadable');
+  expect(await migrateShuiyuanSnapshots()).toHaveLength(1);
+  expect(db.prepare('SELECT count(*) n FROM workspace_legacy_references').get()).toEqual({ n: 1 });
+  expect(existsSync(join(dir, 'page-0.json'))).toBe(true);
+  expect(readFileSync(key, 'utf8')).toBe('unreadable');
+  writeFileSync(key, original);
+  expect(await migrateShuiyuanSnapshots()).toEqual([]);
+});
+
+it('retries a pending export alongside an existing copy without overwriting user edits', async () => {
+  legacyFixture();
+  const parent = join(userData, 'workspace');
+  const previous = join(parent, '长帖（升级副本）', '长帖.md');
+  mkdirSync(dirname(previous), { recursive: true });
+  writeFileSync(previous, '我的修改');
+
+  expect(await migrateShuiyuanSnapshots()).toEqual([]);
+  expect(readFileSync(previous, 'utf8')).toBe('我的修改');
+  expect(readFileSync(join(parent, '长帖（升级副本） (2)', '长帖.md'), 'utf8')).toContain(
+    '第 1 楼',
+  );
+  expect(db.prepare('SELECT count(*) n FROM workspace_legacy_references').get()).toEqual({ n: 0 });
 });

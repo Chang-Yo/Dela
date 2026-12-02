@@ -58,3 +58,13 @@ export async function handleShuiyuanMediaRequest(request: Request): Promise<Resp
   }
   return new Response(null, { status: 404 });
 }
+
+export const imageExtensions: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+  'image/avif': 'avif',
+  'image/svg+xml': 'svg',
+  'image/bmp': 'bmp',
+};
