@@ -234,19 +234,11 @@ interface LessonRow {
   links: string;
 }
 
-export function listShsmuLessons(input?: Partial<ShsmuTerm>): ShsmuLesson[] {
-  const term = resolveTerm(input);
-  const rows = hostPorts()
-    .database()
-    .prepare(
-      `SELECT id, school_year, semester, class_date, course_name, topic, content, teacher,
-              start_time, end_time, links
-       FROM shsmu_timetable_lessons
-       WHERE school_year = ? AND semester = ?
-       ORDER BY class_date, start_time, course_name`,
-    )
-    .all(term.schoolYear, term.semester) as LessonRow[];
-  return rows.map((row) => ({
+const LESSON_COLUMNS = `id, school_year, semester, class_date, course_name, topic, content,
+       teacher, start_time, end_time, links`;
+
+function toLesson(row: LessonRow): ShsmuLesson {
+  return {
     id: row.id,
     schoolYear: row.school_year,
     semester: row.semester,
@@ -258,7 +250,54 @@ export function listShsmuLessons(input?: Partial<ShsmuTerm>): ShsmuLesson[] {
     startTime: row.start_time,
     endTime: row.end_time,
     links: z.array(z.object({ title: z.string(), url: z.string() })).parse(JSON.parse(row.links)),
-  }));
+  };
+}
+
+export function listShsmuLessons(input?: Partial<ShsmuTerm>): ShsmuLesson[] {
+  const term = resolveTerm(input);
+  const rows = hostPorts()
+    .database()
+    .prepare(
+      `SELECT ${LESSON_COLUMNS}
+       FROM shsmu_timetable_lessons
+       WHERE school_year = ? AND semester = ?
+       ORDER BY class_date, start_time, course_name`,
+    )
+    .all(term.schoolYear, term.semester) as LessonRow[];
+  return rows.map(toLesson);
+}
+
+/** 只读本地缓存，按日期区间查课；缺同步记录时用 warnings 告诉调用方数据不完整。 */
+export function queryShsmuSchedule(
+  input: { startDate: string; endDate: string } & Partial<ShsmuTerm>,
+) {
+  const term = resolveTerm(input);
+  const rows = hostPorts()
+    .database()
+    .prepare(
+      `SELECT ${LESSON_COLUMNS}
+       FROM shsmu_timetable_lessons
+       WHERE school_year = ? AND semester = ? AND class_date BETWEEN ? AND ?
+       ORDER BY class_date, start_time, course_name`,
+    )
+    .all(term.schoolYear, term.semester, input.startDate, input.endDate) as LessonRow[];
+  const state = getShsmuTimetableState(term);
+  const bounds = termBounds(term);
+  const warnings: string[] = [];
+  if (!state.lastSyncedAt) warnings.push('该学期课表尚未同步，请提示用户到交医课表页面点击同步');
+  if (input.startDate < bounds.start || input.endDate > bounds.end) {
+    warnings.push('查询范围超出该学期，范围外的日期没有课表数据');
+  }
+  return {
+    ...term,
+    timezone: 'Asia/Shanghai',
+    items: rows.map(toLesson),
+    coverage: {
+      syncedAt: state.lastSyncedAt,
+      complete: state.lastSyncedAt !== null && warnings.length === 0,
+      warnings,
+    },
+  };
 }
 
 export async function syncShsmuTimetable(input?: Partial<ShsmuTerm>) {
