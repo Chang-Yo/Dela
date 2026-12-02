@@ -45,7 +45,7 @@ function DocumentToolbar({
       className="pointer-events-none absolute inset-x-0 top-0 z-10 grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 py-3"
     >
       {actions && (
-        <div role="toolbar" aria-label="画布调整" className={pillClass}>
+        <div role="toolbar" aria-label="画布调整" className={`col-start-2 ${pillClass}`}>
           {actions}
         </div>
       )}

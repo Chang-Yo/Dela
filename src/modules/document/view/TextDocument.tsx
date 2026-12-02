@@ -19,9 +19,9 @@ import { useContentLoader } from './loader';
 import { remoteAssetUrl } from '../../remotes/contract';
 import { TextEditor, markdownImageInsert } from './TextEditor';
 import {
-  documentScrollOf,
+  documentFractionOf,
+  rememberDocumentFraction,
   rememberDocumentMode,
-  rememberDocumentScroll,
   useDocumentViews,
 } from './view-memory';
 import { useDocumentDrafts } from './drafts';
@@ -125,7 +125,11 @@ export function TextDocument({
   const markdown = draft.content.format === 'markdown';
   const readOnly = draft.content.readOnly === true;
   const preview = mode === 'preview';
-  const viewScrollKey = `${scrollKey}:${mode}`;
+  // 阅读位置按可滚动深度的比例记在预览与编辑器共用的 scrollKey 上，切换模式时互相换算。
+  const initialScroll = (scroller: HTMLElement) =>
+    documentFractionOf(scrollKey) * (scroller.scrollHeight - scroller.clientHeight);
+  const onScroll = (_top: number, fraction: number) =>
+    rememberDocumentFraction(scrollKey, fraction);
   const dirty = draft.text !== draft.saved;
   const openInFolder = () => {
     if (window.dela)
@@ -244,15 +248,15 @@ export function TextDocument({
             const root = entries.find((entry) => entry.id === remote.projectId)?.path ?? '/';
             return remoteAssetUrl(remote.projectId, root, remote.path, src);
           }}
-          initialScroll={() => documentScrollOf(viewScrollKey)}
-          onScroll={(top) => rememberDocumentScroll(viewScrollKey, top)}
+          initialScroll={initialScroll}
+          onScroll={onScroll}
         />
       ) : (
         <TextEditor
           value={draft.text}
           filename={draft.content.title}
           editorStateKey={`document:${entryId}:${groupId}:source`}
-          initialScroll={() => documentScrollOf(viewScrollKey)}
+          initialScroll={initialScroll}
           readOnly={readOnly || preview}
           topInset
           ariaLabel={preview ? '文件只读预览' : '文件编辑器'}
@@ -262,7 +266,7 @@ export function TextDocument({
             edit(entryId, text);
           }}
           onSave={() => void save(entryId)}
-          onScroll={(top) => rememberDocumentScroll(viewScrollKey, top)}
+          onScroll={onScroll}
         />
       )}
       <ConfirmDialog

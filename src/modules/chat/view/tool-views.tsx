@@ -168,13 +168,19 @@ function ImageView({ result }: { result: AgentToolResult }) {
   const path = inputText(result, 'path');
   const src = `data:${image.mimeType};base64,${image.data}`;
   return (
-    <img
-      alt={path}
-      className="max-h-80 w-auto max-w-full cursor-zoom-in rounded-card border border-line bg-surface object-contain"
-      onClick={() => openLightbox(src, path)}
-      src={src}
+    <button
+      type="button"
       title={path || undefined}
-    />
+      aria-label={path ? `查看图片 · ${path}` : '查看图片'}
+      className="block max-w-full cursor-zoom-in rounded-card"
+      onClick={() => openLightbox(src, path)}
+    >
+      <img
+        alt={path}
+        className="max-h-80 max-w-full rounded-card border border-line bg-surface object-contain"
+        src={src}
+      />
+    </button>
   );
 }
 
