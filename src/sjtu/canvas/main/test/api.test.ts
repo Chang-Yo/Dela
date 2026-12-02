@@ -1,8 +1,8 @@
-// 课程同步的「通知与讨论」：讨论列表不含公告，公告须经 only_announcements 单独并入。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 const state = vi.hoisted(() => ({ root: '' }));
 
@@ -15,7 +15,7 @@ vi.mock('../credentials', () => ({
 import { closeDatabase, getDatabase, openDatabase } from '../../../../app/main/database';
 import { provideTestHostPorts } from '../../../../core/test/host-mock';
 import { canvasSchema } from '../../data/schema';
-import { syncCanvasCourse } from '../api';
+import { cachedCourseFiles, canvasFilePath, syncCanvasCourse } from '../api';
 
 const course = {
   id: 1,
@@ -56,7 +56,10 @@ function stubCanvas(topics: unknown[], announcements: unknown[]) {
 
 beforeEach(() => {
   state.root = mkdtempSync(join(tmpdir(), 'dela-canvas-'));
-  provideTestHostPorts({ database: getDatabase });
+  provideTestHostPorts({
+    database: getDatabase,
+    paths: { userData: () => state.root, storage: () => state.root },
+  });
   openDatabase([{ id: 'canvas', schema: canvasSchema }])
     .prepare('INSERT INTO canvas_courses(id, data, items) VALUES (?, ?, ?)')
     .run(1, JSON.stringify(course), '[]');
@@ -89,4 +92,66 @@ describe('syncCanvasCourse discussions', () => {
       .get('canvas-discussion:1:900') as { data: string };
     expect(JSON.parse(stored.data)).toMatchObject({ title: '期中考试安排', courseId: 1 });
   });
+});
+
+it('opens a course file from the old cache directory offline and updates its location', async () => {
+  const source = {
+    id: 'canvas-file:3',
+    courseId: 1,
+    fileId: 3,
+    kind: 'file',
+    title: '课件.pdf',
+    updatedAt: '2026-09-01',
+  };
+  const old = join(
+    state.root,
+    '课程资料',
+    '2026 秋',
+    '操作系统 [1]',
+    '文件',
+    '第三章',
+    source.title,
+  );
+  mkdirSync(dirname(old), { recursive: true });
+  writeFileSync(old, '%PDF-1.4 fixture');
+  const db = getDatabase();
+  const items = [
+    { id: '1:files', parentId: null, courseId: 1, name: '文件', kind: 'folder' },
+    { id: 'folder:11', parentId: '1:files', courseId: 1, name: '第三章', kind: 'folder' },
+    {
+      id: source.id,
+      parentId: 'folder:11',
+      courseId: 1,
+      name: source.title,
+      kind: 'file',
+      sourceId: source.id,
+    },
+  ];
+  db.prepare('UPDATE canvas_courses SET items=? WHERE id=?').run(JSON.stringify(items), 1);
+  db.prepare('INSERT INTO canvas_sources (id, course_id, data) VALUES (?, ?, ?)').run(
+    source.id,
+    1,
+    JSON.stringify(source),
+  );
+  const hash = createHash('sha256').update('3:2026-09-01').digest('hex');
+  db.prepare('INSERT INTO workspace_settings VALUES (?, ?)').run('canvas-file:' + hash, old);
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+
+  const path = await canvasFilePath(source.id);
+  expect(path).toBe(
+    join(
+      state.root,
+      'courses',
+      'term-2026-fall',
+      '操作系统 [1]',
+      'files',
+      'folder-11',
+      source.title,
+    ),
+  );
+  expect(readFileSync(path, 'utf8')).toBe('%PDF-1.4 fixture');
+  expect(existsSync(old)).toBe(false);
+  expect(cachedCourseFiles().map((file) => file.path)).toEqual([path]);
+  expect(fetch).not.toHaveBeenCalled();
 });

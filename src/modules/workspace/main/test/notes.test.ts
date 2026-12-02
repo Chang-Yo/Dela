@@ -597,3 +597,17 @@ describe('导入已有文件夹作为项目', () => {
     expect(() => linkProjectFolder(workspaceRoot())).toThrow('工作区目录');
   });
 });
+
+it('keeps a pending workspace move recorded under the old key', () => {
+  db.prepare('INSERT INTO workspace_settings VALUES (?, ?)').run(
+    'storage-move',
+    '{"from":"a","to":"b"}',
+  );
+  workspaceSchema.migrations!['20261121-rename-pending-move']!(db);
+  expect(
+    db.prepare('SELECT value FROM workspace_settings WHERE key=?').get('workspace-pending-move'),
+  ).toEqual({ value: '{"from":"a","to":"b"}' });
+  expect(
+    db.prepare('SELECT value FROM workspace_settings WHERE key=?').get('storage-move'),
+  ).toBeUndefined();
+});
