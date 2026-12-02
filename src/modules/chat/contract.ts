@@ -29,6 +29,7 @@ export const chatContract = defineContract('chat', {
   export: { input: sessionId, output: z.custom<{ saved: boolean }>() },
   /** 永久删除，只接受已归档的会话。 */
   remove: { input: sessionId, output: z.void() },
+  readOriginalImageBase64: { input: z.uuid(), output: z.string() },
   attachFile: { input: z.string().min(1).max(32_767), output: z.custom<ChatMediaView>() },
   pickMedia: { input: z.undefined(), output: z.custom<ChatMediaView[]>() },
   /** 由主进程按命令 schema 校验，并拒绝与会话命令同名。 */

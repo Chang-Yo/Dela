@@ -1,6 +1,10 @@
 import { defineModule } from '../../app/module';
 import { deleteChatCommand, saveChatCommand } from '../../core/agent/chat-commands';
-import { stageChatAttachmentPath, stageChatMediaFiles } from '../../core/agent/media';
+import {
+  readChatMediaBytes,
+  stageChatAttachmentPath,
+  stageChatMediaFiles,
+} from '../../core/agent/media';
 import {
   archiveProjectSessions,
   deleteSession,
@@ -41,6 +45,7 @@ export const chatModule = defineModule({
         throw new Error('请先归档，再从设置中永久删除');
       await deleteSession(id);
     }),
+    readOriginalImageBase64: (id) => readChatMediaBytes(id).toString('base64'),
     attachFile: stageChatAttachmentPath,
     pickMedia: async () => {
       const owner = hostPorts().workspaceClient();
