@@ -25,8 +25,6 @@ export function SourcesTree({
   onOpenToSide,
   selected,
   query,
-  archived,
-  onArchive,
   onLink,
 }: LibraryProps) {
   const queryClient = useQueryClient();
@@ -41,37 +39,27 @@ export function SourcesTree({
   if (bySource) nodes.push({ id: 'canvas', parentId: null, name: 'Canvas', container: true });
   const terms = [...new Set(canvas.courses.map((c) => c.term))].sort(compareCanvasTerms);
   const latestTerm = latestTermOf(canvas.courses);
-  const archivedTerms = new Set(
-    terms.filter((term) => term === '未标注学期' || term !== latestTerm),
-  );
-  const visibleTerms = terms.filter((term) => archivedTerms.has(term) === archived);
-  for (const term of visibleTerms)
+  const group = bySource ? 'canvas' : null;
+  const archive = 'canvas:archive';
+  if (canvas.courses.some((course) => course.archived || course.term !== latestTerm))
+    nodes.push({ id: archive, parentId: group, name: '往期与归档课程', container: true });
+  for (const term of terms)
     nodes.push({
       id: `term:${term}`,
-      parentId: bySource ? 'canvas' : null,
+      parentId: term === latestTerm ? group : archive,
       name: term,
       container: true,
     });
   // 「文件」根目录连同课程内子文件夹一并展示：模块没收录的文件只有这里能看到；
   // 与模块重复引用的是同一 source，打开与下载仍走同一条路。
   for (const course of canvas.courses)
-    if (!course.archived)
-      nodes.push({
-        id: `course:${course.id}`,
-        parentId: `term:${course.term}`,
-        name: course.name,
-        container: true,
-        badge: loading.includes(course.id) ? '…' : course.error ? '!' : undefined,
-      });
-  if (archived)
-    for (const course of canvas.courses)
-      if (course.archived)
-        nodes.push({
-          id: `course:${course.id}`,
-          parentId: bySource ? 'canvas' : null,
-          name: course.name,
-          container: true,
-        });
+    nodes.push({
+      id: `course:${course.id}`,
+      parentId: course.archived ? archive : `term:${course.term}`,
+      name: course.name,
+      container: true,
+      badge: loading.includes(course.id) ? '…' : !course.archived && course.error ? '!' : undefined,
+    });
   for (const item of canvas.items)
     nodes.push({
       id: item.id,
@@ -114,7 +102,7 @@ export function SourcesTree({
       const courseId = Number(id.slice(7));
       const course = canvas.courses.find((c) => c.id === courseId);
       // 已归档课程不再自动同步（令牌可能已失效），需要时可手动恢复归档后再同步。
-      if (course && !course.archived && !course.syncedAt) void sync(courseId);
+      if (canvas.connected && course && !course.archived && !course.syncedAt) void sync(courseId);
     }
   };
   return (
@@ -231,7 +219,7 @@ export function SourcesTree({
           description={
             confirmCourse.archived
               ? '课程将恢复到原学期目录。'
-              : '归档后将移入「归档」区，不再自动同步该课程，也不再提示同步错误。'
+              : '课程将移入「往期与归档课程」，并停止自动同步。'
           }
           onConfirm={() => {
             const wasArchived = confirmCourse.archived;
@@ -240,7 +228,7 @@ export function SourcesTree({
               .archiveCourse({ id: confirmCourse.id, archived: !wasArchived })
               .then((state) => {
                 queryClient.setQueryData(stateKey, state);
-                if (!wasArchived) onArchive();
+                if (!wasArchived) onExpand(archive, true);
               })
               .catch((cause) =>
                 showToast({

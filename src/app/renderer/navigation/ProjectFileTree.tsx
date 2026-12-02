@@ -1,6 +1,5 @@
 // 条目动作与远端上传/下载都经 props 交给接线方；远端条目只读，不参与内部拖拽与移动。
 import {
-  Archive,
   Cloud,
   Download,
   Ellipsis,
@@ -21,18 +20,13 @@ import {
 import { useEffect, useId, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDebounce } from 'use-debounce';
-import {
-  workspaceArchiveId,
-  type WorkspaceEntry,
-  hiddenWorkspaceNames,
-} from '../../../modules/workspace/contract';
+import { type WorkspaceEntry, hiddenWorkspaceNames } from '../../../modules/workspace/contract';
 import {
   Explorer,
   type ExplorerItem,
   type ExplorerPending,
   useWorkspaceStore,
 } from '../../../modules/workspace/view';
-import { sources } from '../../views';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -90,7 +84,6 @@ export function ProjectFileTree({
   libraryRoot,
   query,
   excludeIds = emptyExcludedIds,
-  archived = false,
   pending,
   onActivate,
 }: {
@@ -110,7 +103,6 @@ export function ProjectFileTree({
   libraryRoot?: string;
   query: string;
   excludeIds?: string[];
-  archived?: boolean;
   pending?: ExplorerPending | null;
   onActivate?: (id: string) => void;
 }) {
@@ -174,7 +166,6 @@ export function ProjectFileTree({
         (item.kind === 'folder' || item.kind === 'project'),
     )
     .map((item) => item.id);
-  if (rootId === workspaceArchiveId) directoryIds.push(rootId);
   const directoriesKey = directoryIds.sort().join('\0');
   const owner = useId();
   useEffect(() => {
@@ -215,16 +206,13 @@ export function ProjectFileTree({
   );
   const nodes: ExplorerItem[] = visible.map((e) => {
     const accent = e.remoteId ? remoteAccent(e.remoteId, 'text') : undefined;
-    const source = e.kind === 'source' && e.sourceId ? sources.of(e.sourceId) : undefined;
-    const Badge = source?.badge;
     return {
       id: e.id,
       parentId: e.parentId === rootId ? null : e.parentId,
       name: e.name,
       project: e.kind === 'project',
       container: e.kind === 'folder' || e.kind === 'project',
-      icon: source?.icon ?? (e.remoteId ? Cloud : undefined),
-      badge: Badge && <Badge sourceId={e.sourceId!} />,
+      icon: e.remoteId ? Cloud : undefined,
       title:
         e.remoteId && e.path ? remoteTitle(remote.destinations[e.remoteId], e.path) : undefined,
       readOnly: Boolean(e.remoteId),
@@ -497,18 +485,10 @@ export function ProjectFileTree({
                   重命名
                 </DropdownMenuItem>
                 {!item.readOnly && (
-                  <>
-                    <DropdownMenuItem onSelect={() => onAction('move', item.id)}>
-                      <FolderInput />
-                      移动到…
-                    </DropdownMenuItem>
-                    {!archived && (
-                      <DropdownMenuItem onSelect={() => onAction('archive', item.id)}>
-                        <Archive />
-                        归档
-                      </DropdownMenuItem>
-                    )}
-                  </>
+                  <DropdownMenuItem onSelect={() => onAction('move', item.id)}>
+                    <FolderInput />
+                    移动到…
+                  </DropdownMenuItem>
                 )}
                 <DropdownMenuItem
                   variant="destructive"

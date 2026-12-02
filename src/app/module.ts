@@ -20,6 +20,8 @@ export interface ModuleDefinition {
   id: string;
   /** 本模块的表与迁移，由宿主建表并记在模块 id 名下。 */
   schema?: Schema;
+  /** 数据库打开后迁移本模块的旧文件，返回需要在下次启动重试的错误。 */
+  migrateFiles?(): Promise<string[]>;
   ipc?: Implementation;
   /** 应用就绪后、窗口创建前调用：登记 IPC、命令域与各类注册口。冒烟测试同样调用。 */
   register?(): void;
@@ -79,7 +81,6 @@ export interface ViewDefinition {
   };
   /** 首启向导中本模块的一步，完成或跳过后调用 onDone。 */
   onboarding?: ComponentType<{ onDone: () => void }>;
-  sources?: SourceDefinition;
   /** 每次跳转前调用；要先确认（例如写信未保存）时返回 false，确认后由本模块调用 proceed 重试。 */
   leaveGuard?(proceed: () => void): boolean;
   /** 本模块会在应用内打开的链接，聊天里点击时免去外链确认。 */
@@ -92,7 +93,6 @@ export interface ViewDefinition {
 export type ChatReplyActions = ComponentType<{ tools: readonly AgentToolResult[] }>;
 
 export interface LibraryProps {
-  archived: boolean;
   query: string;
   expanded: string[];
   onExpand(id: string, open: boolean): void;
@@ -101,11 +101,9 @@ export interface LibraryProps {
   onOpen(key: string): void;
   onOpenToSide(key: string): void;
   onLink(key: string): void;
-  /** 有资料移入归档后调用，展开归档区。 */
-  onArchive(): void;
 }
 
-/** sourceId 以 prefix 开头的资料都归本模块；前缀与主进程登记的相同，不同模块之间不能重叠。 */
+/** 工作台资料库的列表、预览和会话引用入口。 */
 export interface SourceDefinition {
   prefix: string;
   icon?: ComponentType<{ className?: string; strokeWidth?: number }>;
@@ -116,7 +114,7 @@ export interface SourceDefinition {
   title?(sourceId: string, client: QueryClient): string | undefined;
   /** 预览正文里的链接若指向已同步的资料，返回它的 sourceId，改在标签页打开。 */
   fromLink?(url: string, client: QueryClient): string | undefined;
-  /** 资料页（通用工作台）里本模块的一组资料；归档区以 archived 再渲染一次。 */
+  /** 资料页（通用工作台）里本模块的一组资料。 */
   library?: ComponentType<LibraryProps>;
   /** 通用池会话的 @ 引用候选：path 为本地绝对路径，title 为展示路径。 */
   references?: {

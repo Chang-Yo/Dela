@@ -11,6 +11,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import { provideTestHostPorts } from '../../../../core/test/host-mock';
+import { closeDatabase, openDatabase } from '../../database';
+import { v17ToBaseline } from '../v17tobaseline';
 import { runMigrations, UnsupportedDataVersionError } from '..';
 
 // 明文「加密」：只验证迁移读写的内容，不依赖系统钥匙串。
@@ -675,4 +678,32 @@ it('v16→v17：截止改为三选一的时间，课表日程并入个人待办�
     db.prepare("SELECT name FROM sqlite_master WHERE name = 'calendar_events'").get(),
   ).toBeUndefined();
   db.close();
+});
+
+it('keeps the configured storage directory when the 3.0 database enters the module migration system', () => {
+  provideTestHostPorts({ paths: { userData: () => userData, home: () => userData } });
+  const old = new Database(dbPath());
+  try {
+    v17ToBaseline(old);
+    old.exec(
+      "INSERT INTO workspace_settings VALUES ('directory', 'custom-folder'), ('theme', 'dark')",
+    );
+  } finally {
+    old.close();
+  }
+  try {
+    const db = openDatabase([]);
+    expect(
+      db
+        .prepare(
+          "SELECT key, value FROM workspace_settings WHERE key IN ('storage-directory', 'directory', 'theme') ORDER BY key",
+        )
+        .all(),
+    ).toEqual([
+      { key: 'storage-directory', value: 'custom-folder' },
+      { key: 'theme', value: 'dark' },
+    ]);
+  } finally {
+    closeDatabase();
+  }
 });

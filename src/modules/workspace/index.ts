@@ -1,4 +1,4 @@
-// 工作区：项目与资料条目、本地与远程目录树、文件读写和工作台布局；资料来源与预览协议对其他模块开注册口。
+// 工作区：项目与资料条目、本地与远程目录树、文件读写和工作台布局；其他模块可提供预览协议。
 import { defineModule } from '../../app/module';
 import { invalidateSessions } from '../../core/agent/session/run';
 import { registerCommandDomain } from '../../core/capabilities/commands';
@@ -12,9 +12,11 @@ import {
   openRemoteFile,
   openRemotePort,
   readRemoteDocument,
+  saveRemoteDocument,
+  saveRemoteImage,
   remotePortsState,
 } from '../remotes';
-import { workspaceContract } from './contract';
+import { parseRemoteNodeId, workspaceContract } from './contract';
 import { workspaceSchema } from './data/schema';
 import { registerSearchProvider } from '../search';
 import {
@@ -56,12 +58,7 @@ import {
   projectGitCheckout,
 } from './main/project';
 import { chatSearch, projectSearch } from './main/search';
-import {
-  resourceDomain,
-  sourceResourceResolver,
-  workspaceResourceResolver,
-} from './main/read-resource';
-import { workspaceSource } from './main/sources';
+import { resourceDomain, workspaceResourceResolver } from './main/read-resource';
 
 export {
   createWorkspaceEntry,
@@ -70,13 +67,13 @@ export {
   idSchema,
   importRemoteProject,
   importWorkspaceFiles,
+  localExportDirectory,
   projectLocation,
   readWorkspaceEntry,
   remoteProjectIds,
   remoteProjectOf,
   removeWorkspaceEntry,
   saveWorkspaceNote,
-  sourceIdsWithPrefix,
   updateWorkspaceEntry,
   workspaceFilePath,
   workspaceProjects,
@@ -99,7 +96,6 @@ export {
   registerPreviewProtocol,
   registerPreviewScheme,
 } from './main/preview';
-export { registerWorkspaceSource, workspaceSource, type WorkspaceSource } from './main/sources';
 
 export const workspaceModule = defineModule({
   id: 'workspace',
@@ -122,9 +118,18 @@ export const workspaceModule = defineModule({
       invalidateSessions();
     },
     read: readWorkspaceEntry,
-    readSource: (id) => workspaceSource(id).preview(id),
-    saveNote: ({ id, text, revision }) => saveWorkspaceNote(id, text, revision),
-    saveNoteImage: ({ id, name, bytes }) => saveNoteImage(id, name, bytes),
+    saveNote: ({ id, text, revision }) => {
+      const remote = parseRemoteNodeId(id);
+      if (!remote) return saveWorkspaceNote(id, text, revision);
+      const { target, root } = remoteTargetOf(remote.projectId);
+      return saveRemoteDocument(target, remotePathIn(root, remote.path), text, revision);
+    },
+    saveNoteImage: ({ id, name, bytes }) => {
+      const remote = parseRemoteNodeId(id);
+      if (!remote) return saveNoteImage(id, name, bytes);
+      const { target, root } = remoteTargetOf(remote.projectId);
+      return saveRemoteImage(target, remotePathIn(root, remote.path), name, bytes);
+    },
     openProjectDirectory: ({ id, target }) => openProjectDirectory(id, target),
     projectBranch: projectGitBranch,
     projectBranches: projectGitBranches,
@@ -176,10 +181,11 @@ export const workspaceModule = defineModule({
     registerCommandDomain(resourceDomain);
     registerCommandDomain(workspaceDomain);
     registerResourceResolver('workspace', workspaceResourceResolver);
-    registerResourceResolver('source', sourceResourceResolver);
     registerContextDirectory({ id: 'workspace', label: '资料', directory: workspaceRootDirectory });
     registerSearchProvider(projectSearch);
     registerSearchProvider(chatSearch);
     onRemoteChange((path) => emit(workspaceContract, 'remoteChange', path));
   },
 });
+
+export { upgradeProjectFiles } from './data/upgrade-project-files';

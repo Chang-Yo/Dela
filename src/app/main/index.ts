@@ -6,6 +6,7 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  nativeTheme,
   safeStorage,
   shell,
   Tray,
@@ -126,9 +127,9 @@ if (smokeTest) {
   ).unref();
 }
 
-app
+const initialized = app
   .whenReady()
-  .then(() => {
+  .then(async () => {
     if (!hasSingleInstanceLock) return;
     provideHostPorts(electronPorts);
     // Windows 通知按 AppUserModelID 识别应用，开发运行也要显式设置。
@@ -191,6 +192,17 @@ app
       );
     }
     registerModuleIpc(modules, registerAgentIpc());
+    if (!smokeTest) {
+      const failures: string[] = [];
+      for (const module of modules)
+        if (module.migrateFiles) failures.push(...(await module.migrateFiles()));
+      if (failures.length)
+        void dialog.showMessageBox({
+          type: 'warning',
+          message: '部分旧资料尚未迁移，原数据已保留。下次启动将重试。',
+          detail: failures.slice(0, 8).join('\n'),
+        });
+    }
     for (const module of modules) module.register?.();
     registerSearchProvider(settingsSearch);
     gcChatMedia();
@@ -231,7 +243,9 @@ async function createWindow(): Promise<void> {
     // 容得下 @ 候选菜单向上展开（256px）+ composer + 头部。
     minHeight: 600,
     show: !smokeTest && !startHidden,
-    backgroundColor: '#f7f7f8',
+    // 窗口原生底色跟随已存主题，加载期不再闪白；createWindow 在 applyTheme 之后调用，
+    // shouldUseDarkColors 已是 themeSource 解析后的值。色值对应 tokens.css 的 --surface。
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#232427' : '#ffffff',
     icon: nativeImage.createFromPath(
       join(app.getAppPath(), 'assets', `Dela_${savedIcon()}_bg.png`),
     ),
@@ -413,13 +427,10 @@ function createTray(window: BrowserWindow): void {
   tray.on('click', () => showMainWindow(window));
 }
 
-app
-  .whenReady()
-  .then(createWindow)
-  .catch((error: unknown) => {
-    console.error(error);
-    app.exit(1);
-  });
+initialized.then(createWindow).catch((error: unknown) => {
+  console.error(error);
+  app.exit(1);
+});
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });

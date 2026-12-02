@@ -1,12 +1,8 @@
+import { readLibrarySource } from '../../views';
 import { useEffect, type ReactNode } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
-import {
-  type WorkspaceEntry,
-  decodeAssetPath,
-  isRelativeAssetPath,
-  noteAssetUrl,
-} from '../../../modules/workspace/contract';
-import { parseRemoteNodeId, remoteAssetUrl } from '../../../modules/remotes/contract';
+import type { WorkspaceEntry } from '../../../modules/workspace/contract';
+import { parseRemoteNodeId } from '../../../modules/remotes/contract';
 import type { DocumentContent, TabId } from '../../../core/protocol/workbench';
 import {
   ChatTabSourceProvider,
@@ -18,16 +14,12 @@ import {
   referenceEntryCandidates,
 } from '../../../modules/chat/view';
 import {
-  NoteDraftSourceProvider,
-  useNoteDrafts,
-  type NoteDraftSource,
-} from '../../../modules/note/view';
-import {
+  useDocumentDrafts,
   ContentLoaderProvider,
-  parsePreviewTabId,
+  parseDocumentTabId,
   type ContentLoader,
   type LoadedDocument,
-} from '../../../modules/preview/view';
+} from '../../../modules/document/view';
 import { closeTabEverywhere, useWorkbenchLayout } from './layout-store';
 import { useShortcuts } from '../shell/shortcuts';
 import { walkGroups } from './layout-schema';
@@ -40,6 +32,7 @@ import { ancestorChainOf, useTreeState } from '../navigation/store';
 import { useLocalReferences, useRemoteReferences } from '../navigation/remote-references';
 import { documentTabId, useNavigationStore } from '../navigation/view';
 import { currentContainerOf, WorkbenchExplorer } from './WorkbenchExplorer';
+import { ExplorerToggleButton } from './explorer-state';
 import { openTarget } from './open-target';
 import { ErrorText } from '../../../ui/error-text';
 import { chatReplyActions, opensInApp, sources } from '../../views';
@@ -47,8 +40,7 @@ import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/v
 
 function tabDocumentKey(tabId: TabId | null): string | null {
   if (!tabId) return null;
-  if (tabId.startsWith('preview:')) return tabId.slice('preview:'.length);
-  if (tabId.startsWith('note:')) return tabId.slice('note:'.length);
+  if (tabId.startsWith('document:')) return tabId.slice('document:'.length);
   return null;
 }
 
@@ -109,28 +101,9 @@ function ReferenceEntries({
 const referenceSource: ReferenceSource = {
   Entries: ReferenceEntries,
   flushReference: async (key) => {
-    if (!(await useNoteDrafts.getState().save(key)))
+    if (!(await useDocumentDrafts.getState().save(key)))
       throw new Error('引用的笔记尚未保存成功，请先保存或移除该引用');
   },
-};
-
-const draftBase: Omit<NoteDraftSource, 'saveAsNewNote'> = {
-  resolveImage: (entryId, src) => {
-    if (!isRelativeAssetPath(src)) return src;
-    const remote = parseRemoteNodeId(entryId);
-    if (!remote) return noteAssetUrl(entryId, decodeAssetPath(src));
-    const root =
-      useWorkspaceStore.getState().workspace.entries.find((e) => e.id === remote.projectId)?.path ??
-      '/';
-    return remoteAssetUrl(remote.projectId, root, remote.path, src);
-  },
-  acquire: (key, force) => useNoteDrafts.getState().acquire(key, force),
-  release: (key) => useNoteDrafts.getState().release(key),
-  edit: (key, text) => {
-    useWorkbenchLayout.getState().keepTab(`note:${key}`);
-    useNoteDrafts.getState().edit(key, text);
-  },
-  save: (key) => useNoteDrafts.getState().save(key),
 };
 
 export const workbenchChatSource: ChatTabSource = {
@@ -216,19 +189,16 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
       ),
   };
 
-  const draftSource: NoteDraftSource = {
-    ...draftBase,
-    saveAsNewNote: (entryId, text) =>
+  const loader: ContentLoader = {
+    onEdit: (key) => useWorkbenchLayout.getState().keepTab(`document:${key}`),
+    saveAsNewFile: (entryId, text) =>
       openDialog(
         'note',
         currentContainerOf(useTreeState.getState().selected ?? activeDocKey, rootId),
         prefillNoteText(entryId, text, queryClient),
       ),
-  };
-
-  const loader: ContentLoader = {
     loadDocument: async (tabKey: TabId): Promise<LoadedDocument> => {
-      const target = parsePreviewTabId(tabKey);
+      const target = parseDocumentTabId(tabKey);
       if (!target) throw new Error('无效的预览标签');
       if (!window.dela) throw new Error('文件预览仅在桌面端可用');
       const entries = useWorkspaceStore.getState().workspace.entries;
@@ -245,10 +215,9 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
             watchesDisk: false,
           };
         entry = entries.find((e) => e.id === entryId);
-        sourceId = entry?.sourceId ?? null;
       }
       const content: DocumentContent = sourceId
-        ? await workspaceClient.readSource(sourceId)
+        ? await readLibrarySource(sourceId)
         : await workspaceClient.read(entryId!);
       const document = sourceId ? sources.of(sourceId)?.document : undefined;
       return {
@@ -271,41 +240,40 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
 
   return (
     <ChatTabSourceProvider source={chatSource}>
-      <NoteDraftSourceProvider source={draftSource}>
-        <ContentLoaderProvider loader={loader}>
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            {workspaceError && (
-              <ErrorText size="sm" className="px-4 py-2">
-                {workspaceError}
-              </ErrorText>
+      <ContentLoaderProvider loader={loader}>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {workspaceError && (
+            <ErrorText size="sm" className="px-4 py-2">
+              {workspaceError}
+            </ErrorText>
+          )}
+          <div className="relative flex min-h-0 flex-1">
+            {home ? (
+              <ChatHome request={generalChat} />
+            ) : (
+              <>
+                <ExplorerToggleButton className="absolute left-2 top-1.5 z-overlay" />
+                <WorkbenchExplorer
+                  activeDocKey={activeDocKey}
+                  onAction={openDialog}
+                  onCreated={onCreated}
+                  onOpenDocument={(key) => void useNavigationStore.getState().openDocument(key)}
+                  onOpenToSide={(key) => openTarget(documentTabId(key), { aside: true })}
+                  projectId={projectId}
+                />
+                <Workbench bindings={bindings} onNewChat={newChatInCurrentPool} />
+              </>
             )}
-            <div className="relative flex min-h-0 flex-1">
-              {home ? (
-                <ChatHome request={generalChat} />
-              ) : (
-                <>
-                  <WorkbenchExplorer
-                    activeDocKey={activeDocKey}
-                    onAction={openDialog}
-                    onCreated={onCreated}
-                    onOpenDocument={(key) => void useNavigationStore.getState().openDocument(key)}
-                    onOpenToSide={(key) => openTarget(documentTabId(key), { aside: true })}
-                    projectId={projectId}
-                  />
-                  <Workbench bindings={bindings} onNewChat={newChatInCurrentPool} />
-                </>
-              )}
-            </div>
-            <EntryDialogs
-              onClose={() => useEntryDialog.getState().close()}
-              onCreated={onCreated}
-              onOpenProject={(id) => void useNavigationStore.getState().openProject(id)}
-              onRemoved={onRemoved}
-              request={dialog}
-            />
           </div>
-        </ContentLoaderProvider>
-      </NoteDraftSourceProvider>
+          <EntryDialogs
+            onClose={() => useEntryDialog.getState().close()}
+            onCreated={onCreated}
+            onOpenProject={(id) => void useNavigationStore.getState().openProject(id)}
+            onRemoved={onRemoved}
+            request={dialog}
+          />
+        </div>
+      </ContentLoaderProvider>
     </ChatTabSourceProvider>
   );
 }

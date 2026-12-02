@@ -1,7 +1,7 @@
 // 条目树镜像。视图持久化在 workbench 布局，笔记草稿生命周期在 note 模块。
 import { create } from 'zustand';
 import { errorMessage } from '../../../core/protocol/contract';
-import { workspaceArchiveId, type WorkspaceEntry, type WorkspaceState } from '../contract';
+import type { WorkspaceEntry, WorkspaceState } from '../contract';
 import { onWorkspaceEvent, workspaceClient } from './client';
 
 type Store = {
@@ -44,12 +44,8 @@ function mergeDirectories(
   previous: WorkspaceState,
 ): WorkspaceState {
   const old = new Map(previous.entries.map((item) => [item.id, item]));
-  const entries = new Map(
-    overview.entries
-      .filter((item) => item.id !== workspaceArchiveId)
-      .map((item) => [item.id, item]),
-  );
-  const pending = [...entries.keys(), workspaceArchiveId];
+  const entries = new Map(overview.entries.map((item) => [item.id, item]));
+  const pending = [...entries.keys()];
   const seen = new Set<string>();
   while (pending.length) {
     const id = pending.pop()!;
@@ -191,11 +187,7 @@ export const useWorkspaceStore = create<Store>((set, get) => ({
           ...Object.keys(get().directoryRequests),
         ])) {
           const item = get().workspace.entries.find((entry) => entry.id === id);
-          const path =
-            item?.path ??
-            (id === workspaceArchiveId
-              ? (overview.archivePath ?? `${overview.directory}/workspace/归档`)
-              : id);
+          const path = item?.path ?? id;
           if (all || changes.some((change) => affected(path, change))) {
             try {
               await get().ensureDirectory(id, true);

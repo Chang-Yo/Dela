@@ -26,7 +26,6 @@ export function CanvasLibrary(props: LibraryProps) {
   const [open, setOpen] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [dialog, setDialog] = useState<'connect' | 'export' | null>(null);
-  if (props.archived) return <SourcesTree {...props} />;
 
   const expanded = open || Boolean(props.query.trim());
   const refresh = async () => {
@@ -106,22 +105,15 @@ export function CanvasLibrary(props: LibraryProps) {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {expanded &&
-        (canvas.connected ? (
-          <SourcesTree {...props} />
-        ) : (
-          <div className="px-4 py-3 text-xs text-ink-3">
-            <p>连接 Canvas，查看课程资料。</p>
-            <Button
-              className="mt-3"
-              onClick={() => setDialog('connect')}
-              size="sm"
-              variant="outline"
-            >
-              连接 Canvas
-            </Button>
-          </div>
-        ))}
+      {expanded && (canvas.connected || canvas.courses.length > 0) && <SourcesTree {...props} />}
+      {expanded && !canvas.connected && (
+        <div className="px-4 py-3 text-xs text-ink-3">
+          <p>连接 Canvas，查看课程资料。</p>
+          <Button className="mt-3" onClick={() => setDialog('connect')} size="sm" variant="outline">
+            连接 Canvas
+          </Button>
+        </div>
+      )}
       {dialog === 'connect' && <CanvasConnectDialog onClose={() => setDialog(null)} />}
       {dialog === 'export' && <CanvasExportDialog onClose={() => setDialog(null)} />}
     </>

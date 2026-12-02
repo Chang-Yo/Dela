@@ -72,6 +72,7 @@ function ChatComposerArea({
   files,
   sessionId,
   hero = false,
+  sticky = false,
 }: {
   /** 会话快照；IPC 返回前为 null，模型信息按空值降级。 */
   chat: WorkspaceChat | null;
@@ -80,6 +81,7 @@ function ChatComposerArea({
   files: ReferenceEntry[];
   sessionId: string;
   hero?: boolean;
+  sticky?: boolean;
 }) {
   const { prompt, images = [], comments = noComments } = useChatDraft(sessionId);
   const referenceOptions = useReferenceOptions(files, chat);
@@ -90,40 +92,49 @@ function ChatComposerArea({
     (state) => state.workspace.entries.find((entry) => entry.id === projectId) ?? null,
   );
   const context = composerContext(chat, project, chatState.busy);
+  const composer = (
+    <ChatComposer
+      hero={hero}
+      attachments={chatState.attachments}
+      comments={comments}
+      onCommentsChange={chatState.setComments}
+      busy={chatState.busy}
+      configured={Boolean(chat?.configured)}
+      context={context}
+      effort={chat?.effort ?? null}
+      effortLevels={chat?.effortLevels ?? []}
+      model={chat?.model ?? ''}
+      modelUnavailable={chat?.modelUnavailable ?? false}
+      providerId={chat?.providerId ?? null}
+      draftKey={sessionId}
+      images={images}
+      onAddAttachmentView={chatState.addAttachmentView}
+      onChange={chatState.setPrompt}
+      onEffortSelect={chatState.selectEffort}
+      onModelSelect={chatState.selectModel}
+      onRemoveAttachment={chatState.removeAttachment}
+      contextUsage={chat?.contextUsage ?? null}
+      onSend={() => void chatState.send(references)}
+      onStop={chatState.stop}
+      queued={chat?.queued}
+      onWithdrawQueued={chatState.withdrawQueued}
+      tasks={chat?.tasks}
+      onStopTask={chatState.stopTask}
+      referenceOptions={referenceOptions}
+      notice={error}
+      onDismissNotice={chatState.clearError}
+      value={prompt}
+    />
+  );
+  if (sticky)
+    return (
+      <div className="pointer-events-none sticky bottom-0 z-10 w-full p-3">
+        <div className="pointer-events-auto">{composer}</div>
+      </div>
+    );
   return (
     <div className={cn('mx-auto w-full shrink-0 p-3', hero ? 'max-w-3xl' : 'max-w-chat')}>
-      <ChatComposer
-        hero={hero}
-        attachments={chatState.attachments}
-        comments={comments}
-        onCommentsChange={chatState.setComments}
-        busy={chatState.busy}
-        configured={Boolean(chat?.configured)}
-        context={context}
-        effort={chat?.effort ?? null}
-        effortLevels={chat?.effortLevels ?? []}
-        model={chat?.model ?? ''}
-        modelUnavailable={chat?.modelUnavailable ?? false}
-        providerId={chat?.providerId ?? null}
-        draftKey={sessionId}
-        images={images}
-        onAddAttachmentView={chatState.addAttachmentView}
-        onChange={chatState.setPrompt}
-        onEffortSelect={chatState.selectEffort}
-        onModelSelect={chatState.selectModel}
-        onRemoveAttachment={chatState.removeAttachment}
-        contextUsage={chat?.contextUsage ?? null}
-        onSend={() => void chatState.send(references)}
-        onStop={chatState.stop}
-        queued={chat?.queued}
-        onWithdrawQueued={chatState.withdrawQueued}
-        tasks={chat?.tasks}
-        onStopTask={chatState.stopTask}
-        referenceOptions={referenceOptions}
-        notice={error}
-        onDismissNotice={chatState.clearError}
-        value={prompt}
-      />
+      {composer}
     </div>
   );
 }
@@ -215,10 +226,11 @@ function ChatSessionView({
       aria-label="对话"
       className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-surface @container"
     >
-      <div className="flex h-10 shrink-0 items-center gap-1 px-3">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-10 items-center gap-1 px-3">
         <Button
           variant="ghost"
           size="icon-sm"
+          className="pointer-events-auto"
           aria-label="新对话"
           onClick={startNewChat}
           title="新对话"
@@ -229,6 +241,7 @@ function ChatSessionView({
           <Button
             variant="ghost"
             size="icon-sm"
+            className="pointer-events-auto"
             aria-label="工作区改动"
             onClick={() =>
               workbench.open(reviewTabId({ kind: 'uncommitted', sessionId: active }), {
@@ -241,10 +254,23 @@ function ChatSessionView({
           </Button>
         )}
         <div className="flex-1" />
+        {conversation && !sidechatOpen && !subagent && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="pointer-events-auto"
+            aria-label="旁问"
+            onClick={() => void openSidechat(active)}
+            title="旁问：带着当前对话顺便问一句（/btw）"
+          >
+            <MessageCircleQuestion />
+          </Button>
+        )}
         {chat && chat.messages.length > 0 && (
           <Button
             variant="ghost"
             size="icon-sm"
+            className="pointer-events-auto"
             aria-label="导出会话"
             disabled={busy || chat.running || chat.compacting || exporting}
             onClick={() => void saveConversation()}
@@ -253,22 +279,11 @@ function ChatSessionView({
             <Download />
           </Button>
         )}
-        {conversation && !sidechatOpen && !subagent && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="旁问"
-            onClick={() => void openSidechat(active)}
-            title="旁问：带着当前对话顺便问一句（/btw）"
-          >
-            <MessageCircleQuestion />
-          </Button>
-        )}
       </div>
       {subagent && (
         <SubagentBanner
           backLabel="父会话"
-          className="mx-auto w-full max-w-chat shrink-0 px-4 pb-1"
+          className="mx-auto mt-10 w-full max-w-chat shrink-0 px-4 pb-1"
           onBack={() => openSession(subagent.parentId)}
           onStop={chatState.stop}
           status={subagentStatus(chat)}
@@ -277,7 +292,7 @@ function ChatSessionView({
       )}
       {/* chat 在 IPC 返回前为 null，需等它就位再判定，否则已配置用户每次进会话都闪现 Key 表单。 */}
       {chat && !chat.configured && (
-        <div className="flex items-center gap-2 px-3 text-xs text-ink-3">
+        <div className="mt-10 flex items-center gap-2 px-3 text-xs text-ink-3">
           <span>配置模型服务后即可开始对话</span>
           <Button
             size="sm"
@@ -291,6 +306,21 @@ function ChatSessionView({
       {conversation ? (
         <ChatThread
           chat={chat}
+          topInset
+          footer={
+            conversation && !subagent
+              ? withReferences((files) => (
+                  <ChatComposerArea
+                    sticky
+                    chat={chat}
+                    chatState={chatState}
+                    error={chatState.error}
+                    files={files}
+                    sessionId={active}
+                  />
+                ))
+              : undefined
+          }
           onEditLast={subagent ? undefined : editLast}
           onFork={subagent ? undefined : fork}
           onSidechat={subagent ? undefined : sidechatFromQuote}
@@ -298,7 +328,7 @@ function ChatSessionView({
           onSaveNote={onSaveNote}
         />
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-10">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-10 pt-10">
           <div className="my-auto">
             <h1 className="mb-6 text-center text-3xl font-semibold tracking-tight @max-[400px]:text-2xl">
               现在想聊些什么？
@@ -307,7 +337,6 @@ function ChatSessionView({
           </div>
         </div>
       )}
-      {conversation && !subagent && composer(false)}
       {sidechatOpen &&
         withReferences((files) => (
           <SidechatPanel

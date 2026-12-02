@@ -3,18 +3,18 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { beforeAll, expect, test, vi } from 'vitest';
 import type { SubagentDetails } from '../../protocol/agent';
 import type { StoredLlmProvider } from '../llm-config';
-import { mockFrames, type MockOpenAiServer, type RecordedRequest } from './mock-openai-server';
+import { mockFrames, type RecordedRequest } from './mock-openai-server';
 
-const root = mkdtempSync(join(tmpdir(), 'dela-subagent-'));
 const state = vi.hoisted(() => ({
+  root: '',
   db: null as Database.Database | null,
   provider: null as StoredLlmProvider | null,
 }));
 vi.mock('electron', () => ({
-  app: { getPath: () => root },
+  app: { getPath: () => state.root },
 }));
 vi.mock('../providers', () => ({
   llmProviders: () => (state.provider ? [state.provider] : []),
@@ -41,6 +41,7 @@ import {
   updateSessionVisibility,
 } from '../session/commands';
 import { askSession, cancelRun, shutdownSessions } from '../session/run';
+import { live } from '../session/live';
 import { listSessions, preloadPi } from '../session/store';
 import { provideTestHostPorts } from '../../test/host-mock';
 import {
@@ -50,8 +51,6 @@ import {
   startMockModel,
   stopMockModel,
 } from '../../test/mock-model';
-
-provideTestHostPorts({ database: () => state.db! });
 
 const taskCalls = (...calls: object[]) => ({
   kind: 'sse' as const,
@@ -82,25 +81,32 @@ const taskResults = (parentId: string) =>
     .messages.flatMap((message) => message.parts ?? [])
     .flatMap((part) => (part.type === 'tools' ? part.results : []))
     .filter((result) => result.name === 'task');
-let server: MockOpenAiServer;
-const recorded = () => recordRequests(server);
+beforeAll(preloadPi);
 
-beforeAll(async () => {
+const it = test.extend('server', async ({ onTestFinished }) => {
+  const root = mkdtempSync(join(tmpdir(), 'dela-subagent-'));
   const mock = await startMockModel();
-  server = mock.server;
+  state.root = root;
   state.provider = mock.provider;
   state.db = mock.db;
-  await preloadPi();
+  provideTestHostPorts({
+    database: () => mock.db,
+    paths: { storage: () => root, userData: () => root },
+  });
+  onTestFinished(async () => {
+    const turns = Array.from(live.values(), (entry) => entry.run?.done);
+    await shutdownSessions(1000);
+    await Promise.all(turns);
+    await stopMockModel(mock, root);
+  });
+  return mock.server;
 });
 
-afterAll(async () => {
-  await shutdownSessions(1000);
-  await stopMockModel({ server, db: state.db }, root);
-});
-
-it('子 Agent 历史为空、没有 task 工具，只把最终回复交回父会话；续接时保留它自己的对话', async () => {
+it('子 Agent 历史为空、没有 task 工具，只把最终回复交回父会话；续接时保留它自己的对话', async ({
+  server,
+}) => {
   const parent = newSession(null).sessionId!;
-  const { requests, stop } = recorded();
+  const { requests, stop } = recordRequests(server);
   server.enqueue(taskCalls({ description: '整理笔记', prompt: '列出第三章要点' }));
   server.enqueue(reply('要点：极限、连续'));
   server.enqueue(reply('已整理'));
@@ -127,7 +133,7 @@ it('子 Agent 历史为空、没有 task 工具，只把最终回复交回父会
   expect(listSessions(null, '').map(({ id }) => id)).not.toContain(child);
   await expect(askSession(child!, input('直接问子会话'))).rejects.toThrow('只读');
 
-  const resumed = recorded();
+  const resumed = recordRequests(server);
   server.enqueue(taskCalls({ description: '追问', prompt: '再补充例题', taskId: child }));
   server.enqueue(reply('例题：洛必达'));
   server.enqueue(reply('补充好了'));
@@ -136,7 +142,7 @@ it('子 Agent 历史为空、没有 task 工具，只把最终回复交回父会
   expect(JSON.stringify(resumed.requests[1]!.body)).toContain('要点：极限、连续');
   expect(children(parent)).toEqual([child]);
 
-  const foreign = recorded();
+  const foreign = recordRequests(server);
   server.enqueue(taskCalls({ description: '乱续', prompt: '…', taskId: 'not-a-task' }));
   server.enqueue(reply('知道了'));
   await askSession(parent, input('续接一个不存在的'));
@@ -144,7 +150,7 @@ it('子 Agent 历史为空、没有 task 工具，只把最终回复交回父会
   expect(JSON.stringify(foreign.requests[1]!.body)).toContain('没有这个子 Agent');
 });
 
-it('父会话停止时连带中止子 Agent，子会话保留并记为停止', async () => {
+it('父会话停止时连带中止子 Agent，子会话保留并记为停止', async ({ server }) => {
   const parent = newSession(null).sessionId!;
   server.enqueue(taskCalls({ description: '慢任务', prompt: '慢慢做' }));
   server.enqueue(reply('做到一半', 3000));
@@ -173,7 +179,9 @@ it('父会话停止时连带中止子 Agent，子会话保留并记为停止', a
   });
 });
 
-it('后台子 Agent 立即返回并占用并发名额，结束时把最终回复作为通知交回父会话', async () => {
+it('后台子 Agent 立即返回并占用并发名额，结束时把最终回复作为通知交回父会话', async ({
+  server,
+}) => {
   state
     .db!.prepare("INSERT OR REPLACE INTO workspace_settings VALUES ('subagent-limit', '1')")
     .run();
@@ -212,7 +220,6 @@ it('后台子 Agent 立即返回并占用并发名额，结束时把最终回复
     timeout: 10_000,
   });
   stop();
-  state.db!.prepare("DELETE FROM workspace_settings WHERE key='subagent-limit'").run();
 
   expect(JSON.stringify(parentRequests[3]!.body)).toContain('整理完了：三点');
   const [child] = children(parent);
@@ -231,7 +238,7 @@ it('后台子 Agent 立即返回并占用并发名额，结束时把最终回复
   });
 });
 
-it('归档父会话时子会话一并归档，删除时一并删除', async () => {
+it('归档父会话时子会话一并归档，删除时一并删除', async ({ server }) => {
   const parent = newSession(null).sessionId!;
   server.enqueue(taskCalls({ description: '随手', prompt: '做一下' }));
   server.enqueue(reply('好了'));

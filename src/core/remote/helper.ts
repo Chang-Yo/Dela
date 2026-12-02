@@ -22,7 +22,7 @@ import {
 } from './transport';
 
 /** 必须与 helper/main.go 的 helperVersion 一致：不匹配说明远端跑的不是这一版产物。 */
-export const HELPER_VERSION = '0.3.4';
+export const HELPER_VERSION = '0.3.5';
 const PROTOCOL_VERSION = 2;
 /** 客户端每 30 秒发一次心跳；helper 连续 1 小时收不到任何请求才退出。 */
 const HEARTBEAT_MS = 30_000;
@@ -250,7 +250,8 @@ export interface HelperSession {
     length: number,
     signal?: AbortSignal,
   ): Promise<Buffer>;
-  writeFile(path: string, content: Buffer | string): Promise<void>;
+  writeFile(path: string, content: Buffer | string, createOnly?: boolean): Promise<void>;
+  saveText(path: string, text: string, revision: string): Promise<string>;
   list(path: string, signal?: AbortSignal): Promise<RemoteDirEntry[]>;
   locate(path: string, signal?: AbortSignal): Promise<HelperLocation>;
   stat(paths: string[], signal?: AbortSignal): Promise<HelperStat[]>;
@@ -662,7 +663,8 @@ async function bootstrap(
     const arch = helperArch(machine.trim());
     if (!arch) throw new Error(`没有 ${machine.trim()} 架构的 helper`);
     const helper = helperArtifact(arch);
-    if (!helper) throw new Error(`缺少 helper 产物：linux/${arch}`);
+    if (!helper)
+      throw new Error(`缺少 helper 产物：linux/${arch}，源码开发请先运行 pnpm build:helper --all`);
     return { helper, rg: rgArtifact(arch) };
   });
   const digest = sha256Of(readFileSync(helper));
@@ -995,16 +997,25 @@ function createSession(channel: Channel): HelperSession {
         `读取 ${path} `,
         { signal },
       ),
-    async writeFile(path, content) {
+    async writeFile(path, content, createOnly = false) {
       const body = Buffer.isBuffer(content) ? content : Buffer.from(content, 'utf8');
       await request(
         'PUT',
-        `/v1/fs/write?parents=1&path=${encodeURIComponent(path)}`,
+        `/v1/fs/write?parents=1&path=${encodeURIComponent(path)}${createOnly ? '&exclusive=1' : ''}`,
         `写入 ${path} `,
         {
           body,
         },
       );
+    },
+    async saveText(path, text, revision) {
+      const body = await request(
+        'PUT',
+        `/v1/fs/save-text?path=${encodeURIComponent(path)}&revision=${encodeURIComponent(revision)}`,
+        `保存 ${path} `,
+        { body: Buffer.from(text, 'utf8') },
+      );
+      return (JSON.parse(body.toString()) as { revision: string }).revision;
     },
     // 目录与搜索一律 POST + JSON：远端路径里可能有引号或中文，不进 query。
     list: async (path, signal) =>

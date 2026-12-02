@@ -2,8 +2,6 @@ import type { HtmlFrameDocumentOptions } from '../../../ui/lib/html-frame-docume
 import { SHUIYUAN_HOST } from '../contract';
 import { SHUIYUAN_ORIGIN } from './shuiyuan-format';
 
-const SNAPSHOT_IMAGE_PREFIX = 'dela-resource://shuiyuan-snapshot/';
-
 /** 楼层的阅读样式。iframe 取不到外层 CSS 变量，色值手动镜像 design token；尺寸一律 rem。 */
 const SHUIYUAN_STYLESHEET = `
     :root {
@@ -92,9 +90,6 @@ const SHUIYUAN_STYLESHEET = `
     a.lightbox { cursor: zoom-in; }
     .img-fallback { display: inline-block; padding: 0 0.45em; border-radius: 0.25rem;
       background: var(--soft); color: var(--fg-muted); font-size: 0.85em; }
-    .img-pending { display: flex; align-items: center; justify-content: center;
-      max-width: 100%; min-height: 4rem; border-radius: 0.375rem;
-      background: var(--soft); color: var(--fg-muted); font-size: 0.85em; }
     a.lightbox:not([href]) { cursor: default; }
 
     .mention { font-weight: 500; color: var(--link); background: var(--soft);
@@ -140,7 +135,6 @@ const toMediaUrl = (value: string): string => {
 export function shuiyuanFrame(dark: boolean): HtmlFrameDocumentOptions {
   return {
     baseUrl: `${SHUIYUAN_ORIGIN}/`,
-    localImages: SNAPSHOT_IMAGE_PREFIX,
     fitWidth: false,
     stylesheet: SHUIYUAN_STYLESHEET,
     transform: (doc) => {
@@ -171,43 +165,6 @@ export function shuiyuanFrame(dark: boolean): HtmlFrameDocumentOptions {
       for (const img of doc.querySelectorAll('img')) {
         img.loading = 'lazy';
         const lightbox = img.closest('a.lightbox');
-        // 本地快照图片进入视野才加载缩略图，点开看原图。
-        if (img.getAttribute('src')?.startsWith(SNAPSHOT_IMAGE_PREFIX)) {
-          const src = img.getAttribute('src')!;
-          if (lightbox) img.setAttribute('data-dela-zoom', src);
-          img.setAttribute(
-            'data-dela-lazy',
-            /\.(jpg|png|webp|bmp)$/i.test(src) ? `${src}?thumbnail=1` : src,
-          );
-          img.removeAttribute('src');
-          const width = Number(img.getAttribute('width'));
-          const height = Number(img.getAttribute('height'));
-          if (width > 0 && height > 0) img.style.aspectRatio = `${width} / ${height}`;
-          else {
-            img.width = 690;
-            img.height = 518;
-            img.style.aspectRatio = '690 / 518';
-          }
-          img.decoding = 'async';
-          continue;
-        }
-        // 快照草稿里还没存到本地的图片不联网加载，按原尺寸占位，存好后刷新正文即显示。
-        if (img.hasAttribute('data-snapshot-pending')) {
-          lightbox?.removeAttribute('href');
-          if (img.classList.contains('emoji')) {
-            img.replaceWith(img.alt);
-            continue;
-          }
-          const placeholder = doc.createElement('span');
-          placeholder.className = 'img-pending';
-          placeholder.textContent = '图片保存中';
-          const width = Number(img.getAttribute('width'));
-          const height = Number(img.getAttribute('height'));
-          if (width > 0 && height > 0)
-            placeholder.style.cssText = `width: ${width}px; aspect-ratio: ${width} / ${height};`;
-          img.replaceWith(placeholder);
-          continue;
-        }
         // 灯箱链接指向原图，比 img 上的缩略图清晰。
         const original = lightbox?.getAttribute('href');
         const src = original?.startsWith('http') ? original : img.getAttribute('src');

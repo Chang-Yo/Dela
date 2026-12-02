@@ -1,11 +1,8 @@
+import { workspaceEntryIdSchema, type WorkspaceEntry } from '../../modules/workspace/contract';
 import { z } from 'zod';
 import { defineContract } from '../../core/protocol/contract';
 
 export const SHUIYUAN_HOST = 'shuiyuan.sjtu.edu.cn';
-
-export const SHUIYUAN_SOURCE_PREFIX = 'shuiyuan-topic:';
-
-export const SHUIYUAN_SNAPSHOT_PAGE_SIZE = 10;
 
 export interface ShuiyuanTopicLink {
   readonly topicId: number;
@@ -170,33 +167,6 @@ export interface ShuiyuanCounts {
   readonly messages: number;
 }
 
-export interface ShuiyuanSourceRef {
-  readonly topicId: number;
-  readonly title: string;
-  readonly url: string;
-  readonly excerpt: string | null;
-  readonly categoryName: string | null;
-  readonly author: string | null;
-  readonly postsCount: number | null;
-  readonly addedAt: string;
-  readonly snapshot: ShuiyuanSnapshotState | null;
-}
-
-/** 本地快照的保存状态；更新快照期间 savedAt 仍指向可读的旧快照。 */
-export interface ShuiyuanSnapshotState {
-  readonly topicId: number;
-  readonly status: 'saving' | 'done' | 'failed';
-  readonly savedAt: string | null;
-  readonly error: string | null;
-  readonly progress: {
-    readonly phase: 'posts' | 'images';
-    readonly done: number;
-    readonly total: number;
-    /** 本次保存最近一次写出可读草稿的时间；楼层还没取齐时为 null。 */
-    readonly cachedAt: string | null;
-  } | null;
-}
-
 /** Composer 附件上传结果；shortUrl 为 upload:// 形态，可直接写进 Markdown。 */
 export interface ShuiyuanUpload {
   readonly shortUrl: string;
@@ -262,30 +232,17 @@ export const shuiyuanContract = defineContract(
      * post_actions#destroy），已点赞只能去网页端撤销。
      */
     setLiked: { input: z.object({ postId: id, liked: z.boolean() }), output: z.void() },
-    addSourceRef: { input: id, output: z.custom<ShuiyuanSourceRef>() },
-    sourceRef: { input: id, output: z.custom<ShuiyuanSourceRef | null>() },
-    snapshotPage: {
-      input: z.object({ topicId: id, page: z.number().int().nonnegative() }),
-      output: z.string(),
+    exportToProject: {
+      input: z.object({
+        topicId: id,
+        parentId: workspaceEntryIdSchema.nullable(),
+      }),
+      output: z.custom<WorkspaceEntry>(),
     },
-    /** 来源预览是不带 text 的 html 时，正文按楼层总数分段读 snapshotPage。 */
-    snapshotPostCount: { input: id, output: z.number().int().nonnegative() },
-    /** 重新保存快照（失败重试与手动更新共用）；帖子须仍在某个项目里。 */
-    refreshSnapshot: { input: id, output: z.void() },
     /** 在系统浏览器打开原帖，不经应用内链接分流。 */
     openInBrowser: { input: id, output: z.void() },
   },
   {
-    /** 快照保存状态变了：只让 sourceRef 读取过期。 */
-    sourceRef: z.undefined(),
-    /** 某个帖子的快照保存结束（成功或失败）时推送一次，用于提示。 */
-    snapshotEnded: z.custom<{
-      topicId: number;
-      title: string;
-      status: 'done' | 'failed';
-      error: string | null;
-    }>(),
-    /** 主进程把站内主题链接（聊天、邮件、文档等处点击）交回应用内阅读。 */
     openTopic: z.custom<ShuiyuanTopicLink>(),
   },
 );

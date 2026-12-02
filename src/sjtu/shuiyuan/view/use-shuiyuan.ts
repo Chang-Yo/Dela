@@ -9,7 +9,6 @@ import { createClient, errorMessage } from '../../../core/protocol/contract';
 import { showToast } from '../../../ui/toast';
 import {
   shuiyuanContract,
-  SHUIYUAN_SOURCE_PREFIX,
   type ShuiyuanFeed,
   type ShuiyuanNotificationItem,
   type ShuiyuanPost,
@@ -19,10 +18,6 @@ import {
 import { markTopicRead, openTopic, useShuiyuan, type ListSelection, type Reading } from './store';
 
 export const shuiyuanClient = createClient(shuiyuanContract, window.dela?.bridge);
-
-export function topicIdOf(sourceId: string): number {
-  return Number(sourceId.slice(SHUIYUAN_SOURCE_PREFIX.length));
-}
 
 /** 读取失败时提示原因，页面按未绑定处理，绑定卡即重新授权的出口。 */
 export function useShuiyuanState() {
@@ -304,12 +299,4 @@ export function useToggleBookmark() {
       apply(current);
     }
   };
-}
-
-/** 引用行带快照保存状态；保存进度变化时主进程推送 sourceRef，读取随之过期。 */
-export function useSourceRef(topicId: number) {
-  return useQuery({
-    queryKey: ['shuiyuan', 'sourceRef', topicId],
-    queryFn: () => shuiyuanClient.sourceRef(topicId),
-  });
 }

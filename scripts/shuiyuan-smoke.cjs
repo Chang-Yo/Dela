@@ -177,7 +177,6 @@ ipcMain.on('contract:manifest', (event) => {
       'remotes:setupProgress',
       'classroom:downloadEnded',
       'shuiyuan:openTopic',
-      'shuiyuan:snapshotEnded',
       'notifications:open',
       'update:state',
       'workspace:changed',

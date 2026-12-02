@@ -21,7 +21,6 @@ jobs:
     needs: [test, helper]
     uses: ./.github/workflows/desktop-windows.yml
     with:
-      helper: true
       archives: true
       upload-installer: true
 

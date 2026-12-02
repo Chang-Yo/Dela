@@ -41,7 +41,7 @@ import { coreSchema } from '../../../../core/data/schema';
 import { provideTestHostPorts } from '../../../../core/test/host-mock';
 import { remotesModule } from '../../../remotes';
 import { workspaceSchema } from '../../data/schema';
-import { watchRemote } from '../actions';
+import { remotePathIn, watchRemote } from '../actions';
 
 const remoteId = '11111111-1111-4111-8111-111111111111';
 
@@ -83,6 +83,10 @@ beforeEach(() => {
 });
 
 describe('远端路径归属', () => {
+  it('读写前先折叠路径中的上级目录，拒绝越出项目根', () => {
+    expect(remotePathIn('/root/proj', '/root/proj/docs/../note.md')).toBe('/root/proj/note.md');
+    expect(() => remotePathIn('/root/proj', '/root/proj/../outside.md')).toThrow('项目目录');
+  });
   it('只有根目录之内才算项目内', () => {
     expect(withinRemoteRoot('/root/proj', '/root/proj')).toBe(true);
     expect(withinRemoteRoot('/root/proj', '/root/proj/src/a.ts')).toBe(true);

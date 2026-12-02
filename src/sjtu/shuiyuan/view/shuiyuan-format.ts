@@ -19,6 +19,24 @@ import { formatBytes } from '../../../ui/lib/format-bytes';
 /** 水源站点的头像/资源基地址；renderer 直接引用远程图（CSP 已放行 https）。 */
 export const SHUIYUAN_ORIGIN = 'https://shuiyuan.sjtu.edu.cn';
 
+/** 水源引用仅转换预览字符串；编辑、上传与发送继续使用原始正文。 */
+export function replyPreviewMarkdown(raw: string): string {
+  return raw.replace(
+    /^\[quote(?:="([^"]*)")?\]\s*\n([\s\S]*?)^\[\/quote\][ \t]*$/gm,
+    (_block, attribute: string | undefined, body: string) => {
+      const [user, ...fields] = (attribute ?? '').split(',').map((part) => part.trim());
+      const post = fields.find((part) => part.startsWith('post:'))?.slice(5);
+      const label = [user ? `@${user}` : '引用', post ? `第 ${post} 楼` : '']
+        .filter(Boolean)
+        .join(' · ');
+      return `${label}\n\n${body.trimEnd()}`
+        .split('\n')
+        .map((line) => `> ${line}`)
+        .join('\n');
+    },
+  );
+}
+
 export function avatarUrl(template: string | null, size = 48): string | null {
   if (!template) return null;
   const filled = template.replace('{size}', String(size));

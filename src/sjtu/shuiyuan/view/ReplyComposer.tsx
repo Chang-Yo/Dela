@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Prec } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
-import { FileWarning, Maximize2, Minimize2, Paperclip, Send, X } from 'lucide-react';
+import { Code, Eye, FileWarning, Maximize2, Minimize2, Paperclip, Send, X } from 'lucide-react';
 import { Button } from '../../../ui/button';
 import { sheetUp } from '../../../ui/lib/motion';
 import { cn } from '../../../ui/lib/cn';
 import { errorMessage } from '../../../core/protocol/contract';
-import { MarkdownEditor } from '../../../modules/note/view';
+import { TextEditor } from '../../../modules/document/view';
+import { MarkdownPreview } from '../../../modules/document/view';
 import { showToast } from '../../../ui/toast';
-import { SHUIYUAN_ORIGIN, uploadMarkdown } from './shuiyuan-format';
-import { shuiyuanReplyDecorations } from './reply-editor';
+import { replyPreviewMarkdown, SHUIYUAN_ORIGIN, uploadMarkdown } from './shuiyuan-format';
 import { SHUIYUAN_HOST } from '../contract';
 import { rememberUpload, useShuiyuan } from './store';
 import { shuiyuanClient } from './use-shuiyuan';
@@ -63,6 +63,7 @@ export function ReplyComposer({
   replyTarget,
   onClearReplyTarget,
 }: ReplyComposerProps) {
+  const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [maximized, setMaximized] = useState(false);
   const [uploads, setUploads] = useState<UploadItem[]>([]);
@@ -148,7 +149,7 @@ export function ReplyComposer({
     }
   };
 
-  // MarkdownEditor 只在挂载时装配扩展；uploadFiles 只用到传入的视图与 setter，首次的闭包一直可用。
+  // TextEditor 只在挂载时装配扩展；uploadFiles 只用到传入的视图与 setter，首次的闭包一直可用。
   const [editorExtensions] = useState(() => [
     // 回复里 Mod-s 不应等同发送（编辑器默认把它和 Mod-Enter 都接到 onSave）。
     Prec.highest(keymap.of([{ key: 'Mod-s', run: () => true }])),
@@ -169,7 +170,6 @@ export function ReplyComposer({
         return true;
       },
     }),
-    shuiyuanReplyDecorations(),
   ]);
 
   return (
@@ -182,6 +182,10 @@ export function ReplyComposer({
       )}
       onKeyDown={(event) => {
         // 编辑器先消费的 Esc（关闭搜索面板、收拢多选区）不再收起卡片。
+        if (preview && (event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+          event.preventDefault();
+          void submit();
+        }
         if (event.key === 'Escape' && !event.defaultPrevented) close();
       }}
       onSubmit={(e) => void submit(e)}
@@ -206,6 +210,16 @@ export function ReplyComposer({
         ) : null}
         <div className="flex-1" />
         <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label={preview ? '切换到代码' : '切换到只读预览'}
+          title={preview ? '切换到代码' : '切换到只读预览'}
+          aria-pressed={preview}
+          onClick={() => setPreview(!preview)}
+        >
+          {preview ? <Code /> : <Eye />}
+        </Button>
+        <Button
           aria-label={maximized ? '退出全屏' : '全屏书写'}
           onClick={() => setMaximized(!maximized)}
           size="icon-sm"
@@ -229,13 +243,23 @@ export function ReplyComposer({
           <X aria-hidden="true" className="size-4" strokeWidth={1.8} />
         </Button>
       </div>
-      <div ref={editorRef} className="flex min-h-0 flex-1 flex-col border-y border-line">
-        <MarkdownEditor
+      {preview && (
+        <MarkdownPreview
+          text={replyPreviewMarkdown(value)}
+          resolveImage={previewImageUrl}
+          initialScroll={() => 0}
+          onScroll={() => {}}
+        />
+      )}
+      <div
+        ref={editorRef}
+        className={preview ? 'hidden' : 'flex min-h-0 flex-1 flex-col border-y border-line'}
+      >
+        <TextEditor
           alwaysWrap
           ariaLabel="回复编辑器"
           extensions={editorExtensions}
           lineNumbers={false}
-          livePreview={previewImageUrl}
           onChange={onChange}
           onSave={() => void submit()}
           onScroll={() => {}}
@@ -247,6 +271,7 @@ export function ReplyComposer({
       <div className="flex shrink-0 items-center gap-2 px-3 py-2">
         <Button
           aria-label="添加附件"
+          disabled={preview}
           onClick={() => fileInputRef.current?.click()}
           size="icon-sm"
           title="添加附件（也可粘贴或拖入）"

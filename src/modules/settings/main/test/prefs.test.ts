@@ -1,10 +1,11 @@
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
-import { beforeEach, describe, expect, it } from 'vitest';
+import Database from 'better-sqlite3';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-let database: DatabaseSync;
+let database: Database.Database;
 
 import { provideTestHostPorts } from '../../../../core/test/host-mock';
 import { getAgentInstruction, setAgentInstruction } from '../../../../core/agent/instruction';
+import { settingsSchema } from '../../data/schema';
 import { settingsContract } from '../../contract';
 import {
   getKeybindingOverrides,
@@ -13,16 +14,18 @@ import {
   savedFontSize,
 } from '../prefs';
 
-provideTestHostPorts({ database: () => database as never });
+provideTestHostPorts({ database: () => database });
 
-function insert(sql: string, ...values: SQLInputValue[]) {
+function insert(sql: string, ...values: unknown[]) {
   database.prepare(sql).run(...values);
 }
 
 beforeEach(() => {
-  database = new DatabaseSync(':memory:');
+  database = new Database(':memory:');
   database.exec('CREATE TABLE workspace_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
 });
+
+afterEach(() => database.close());
 
 describe('font size', () => {
   it('rounds and clamps any value into 12–20', () => {
@@ -86,4 +89,19 @@ describe('agent instruction', () => {
     insert("INSERT INTO workspace_settings VALUES ('agent-instruction', ?)", 'y'.repeat(2001));
     expect(getAgentInstruction()).toBe('');
   });
+});
+
+it('hands a pending installation to the update module with its value intact', () => {
+  database
+    .prepare('INSERT INTO workspace_settings VALUES (?, ?)')
+    .run('pending-install', 'update.zip');
+  settingsSchema.migrations!['20261121-move-pending-install']!(database);
+  expect(
+    database
+      .prepare('SELECT value FROM workspace_settings WHERE key=?')
+      .get('update-pending-install'),
+  ).toEqual({ value: 'update.zip' });
+  expect(
+    database.prepare('SELECT value FROM workspace_settings WHERE key=?').get('pending-install'),
+  ).toBeUndefined();
 });

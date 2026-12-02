@@ -50,7 +50,6 @@ describe('workspace store mirror', () => {
       kind,
       name: id,
       path: id,
-      sourceId: null,
       updatedAt: '',
     });
     const left = item('C:/left', null, 'project');

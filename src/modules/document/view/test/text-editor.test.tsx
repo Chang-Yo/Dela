@@ -1,0 +1,107 @@
+// @vitest-environment jsdom
+// 编辑器只回传用户改动的字节：换行符跟随文件，CRLF 文件改一处不会整篇变成 LF。
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EditorSelection, EditorState } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
+import { TextEditor, lineSeparatorOf, markdownImageInsert } from '../TextEditor';
+
+let root: Root;
+let container: HTMLDivElement;
+
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+});
+
+describe('lineSeparatorOf', () => {
+  it('按第一个换行判定', () => {
+    expect(lineSeparatorOf('a\r\nb\nc')).toBe('\r\n');
+    expect(lineSeparatorOf('a\nb\r\nc')).toBe('\n');
+    expect(lineSeparatorOf('单行')).toBe('\n');
+    expect(lineSeparatorOf('\nb')).toBe('\n');
+  });
+});
+
+describe('TextEditor', () => {
+  it.each([
+    ['CRLF', '第一行\r\n第二行\r\n', '第一行\r\n第二行!\r\n'],
+    ['LF', '第一行\n第二行\n', '第一行\n第二行!\n'],
+  ])('%s 文件编辑一处后回传的正文只差这一处', async (_label, original, expected) => {
+    const onChange = vi.fn();
+    await act(async () =>
+      root.render(
+        <TextEditor
+          value={original}
+          filename="a.txt"
+          onChange={onChange}
+          onSave={() => {}}
+          onScroll={() => {}}
+        />,
+      ),
+    );
+    const view = EditorView.findFromDOM(container.querySelector('.cm-editor') as HTMLElement)!;
+    expect(view.state.sliceDoc()).toBe(original);
+    // 编辑器内的位置不计 \r：在第二行行尾插入。
+    const at = view.state.doc.line(2).to;
+    await act(async () => view.dispatch({ changes: { from: at, insert: '!' } }));
+    expect(onChange).toHaveBeenLastCalledWith(expected);
+  });
+});
+
+it('粘贴图片：落盘后在光标处插入相对路径引用，其余正文不动', async () => {
+  const save = vi.fn(async () => 'assets/截图 1.png');
+  const state = EditorState.create({
+    doc: '前\n后',
+    selection: EditorSelection.cursor(2),
+    extensions: [markdownImageInsert(save, () => {})],
+  });
+  const view = new EditorView({ state, parent: document.body });
+  const file = new File([new Uint8Array([1])], '截图 1.png', { type: 'image/png' });
+  const event = new Event('paste', { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'clipboardData', { value: { files: [file] } });
+  view.contentDOM.dispatchEvent(event);
+  await vi.waitFor(() => expect(view!.state.sliceDoc()).toContain('!['));
+  expect(save).toHaveBeenCalledWith(file);
+  expect(event.defaultPrevented).toBe(true);
+  expect(view.state.sliceDoc()).toBe('前\n![截图 1.png](assets/%E6%88%AA%E5%9B%BE%201.png)后');
+  view.destroy();
+});
+
+it('图片上传期间继续输入，引用跟随插入位置且失败不插入链接', async () => {
+  const upload = Promise.withResolvers<string>();
+  const onError = vi.fn();
+  const save = vi.fn(() => upload.promise);
+  const view = new EditorView({
+    state: EditorState.create({
+      doc: '前后',
+      selection: EditorSelection.cursor(1),
+      extensions: [markdownImageInsert(save, onError)],
+    }),
+    parent: document.body,
+  });
+  const paste = () => {
+    const event = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', {
+      value: { files: [new File(['original'], 'x.jpg', { type: 'image/jpeg' })] },
+    });
+    view.contentDOM.dispatchEvent(event);
+  };
+  paste();
+  view.dispatch({ changes: { from: 0, insert: '新' } });
+  upload.resolve('image.jpg');
+  await vi.waitFor(() => expect(view.state.sliceDoc()).toBe('新前![x.jpg](image.jpg)后'));
+  save.mockRejectedValueOnce(new Error('断线'));
+  paste();
+  await vi.waitFor(() => expect(onError).toHaveBeenCalled());
+  expect(view.state.sliceDoc()).toBe('新前![x.jpg](image.jpg)后');
+  view.destroy();
+});

@@ -1,8 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import type { ChatImage } from '../../../core/protocol/agent';
+import { imageMimeOf } from '../../../core/protocol/files';
 import { openLightbox } from '../../../ui/lightbox';
-import { agentClient } from './client';
+import { agentClient, chatClient } from './client';
+
+async function readOriginalImageDataUrl(image: ChatImage): Promise<string> {
+  const data = await chatClient.readOriginalImageBase64(image.id);
+  return `data:${imageMimeOf(image.name) ?? 'image/png'};base64,${data}`;
+}
 
 export function MessageImage({
   image,
@@ -23,10 +29,9 @@ export function MessageImage({
     <div className="group relative shrink-0">
       <button
         type="button"
-        disabled={!url}
         title={image.name}
         aria-label={`${label} · ${image.name}`}
-        onClick={() => url && openLightbox(url, image.name)}
+        onClick={() => openLightbox(() => readOriginalImageDataUrl(image), image.name)}
         className="relative grid size-16 place-items-center overflow-hidden rounded-control border border-line bg-inset enabled:cursor-zoom-in"
       >
         {url && <img alt="" className="size-full object-cover" src={url} />}

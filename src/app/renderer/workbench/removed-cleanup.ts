@@ -8,7 +8,7 @@ export function purgeRemovedEntries(liveIds: Set<string>): void {
   const layout = useWorkbenchLayout.getState();
   const keep = (tabId: TabId) =>
     tabId.startsWith('chat:') ||
-    tabId.startsWith('preview:source:') ||
+    tabId.startsWith('document:source:') ||
     liveIds.has(tabId.slice(tabId.indexOf(':') + 1));
   for (const group of walkGroups(layout.root))
     for (const tab of group.tabs) if (!keep(tab)) layout.closeTab(tab, group.id);

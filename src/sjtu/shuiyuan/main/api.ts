@@ -862,3 +862,8 @@ export async function setShuiyuanBookmarked(
   await shuiyuanRequest(`/bookmarks/${bookmark.id}`, { method: 'DELETE' });
   return false;
 }
+
+export function shuiyuanTopicUrl(topicIdInput: unknown): string {
+  const topicId = z.number().int().positive().parse(topicIdInput);
+  return `${SHUIYUAN_ORIGIN}/t/topic/${topicId}`;
+}

@@ -1,16 +1,16 @@
 // 工作区 CRUD 弹窗：新建项目/文件夹/文件、重命名、移动、移除、链接资料。
 // 弹窗只负责表单与 workspace:* 通道调用，「成功之后」的动作由接线方经回调接手。
 import { useState, type FormEvent } from 'react';
-import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { type QueryClient } from '@tanstack/react-query';
 import { Cloud, FolderOpen } from 'lucide-react';
-import { sources } from '../../views';
+import { exportLibrarySource, sources } from '../../views';
 import { Button } from '../../../ui/button';
 import { Input } from '../../../ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { parseRemoteNodeId } from '../../../modules/remotes/contract';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
-import { useNoteDrafts } from '../../../modules/note/view';
+import { useDocumentDrafts } from '../../../modules/document/view';
 import { updateEntry, type EntryAction } from './entry-actions';
 import { NewRemoteProjectDialog } from './remote/NewRemoteProjectDialog';
 import { ErrorText } from '../../../ui/error-text';
@@ -28,7 +28,7 @@ export interface EntryDialogRequest {
   initialTarget?: string;
 }
 
-// promote/import/archive 由接线处直连 entry-actions，永不入弹窗。
+// promote/import 由接线处直连 entry-actions，永不入弹窗。
 const titles: Partial<Record<EntryDialogRequest['action'], string>> = {
   folder: '新建文件夹',
   project: '新建项目',
@@ -47,7 +47,7 @@ export function titleOf(key: string, client: QueryClient): string {
   return (
     workspace.entries.find((e) => e.id === key)?.name ??
     (key.startsWith('source:') ? sources.title(key.slice(7), client) : undefined) ??
-    useNoteDrafts.getState().drafts[key]?.content.title ??
+    useDocumentDrafts.getState().drafts[key]?.content.title ??
     // 纯磁盘路径标签（Agent 刚产出的文件可能晚于镜像刷新）：镜像没有就直接取路径末段。
     (/[\\/]/.test(key)
       ? key.slice(Math.max(key.lastIndexOf('/'), key.lastIndexOf('\\')) + 1) || key
@@ -69,7 +69,6 @@ export function EntryDialogs({
   onOpenProject?: (id: string) => void;
 }) {
   const workspace = useWorkspaceStore((s) => s.workspace);
-  const queryClient = useQueryClient();
   const nameOf = (next: EntryDialogRequest | null) =>
     next?.action === 'rename'
       ? (useWorkspaceStore.getState().workspace.entries.find((e) => e.id === next.id)?.name ?? '')
@@ -132,8 +131,7 @@ export function EntryDialogs({
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!request || !window.dela) return;
-    if (request.action === 'promote' || request.action === 'import' || request.action === 'archive')
-      return;
+    if (request.action === 'promote' || request.action === 'import') return;
     setBusy(true);
     setModalError(null);
     const save = async () => {
@@ -146,20 +144,13 @@ export function EntryDialogs({
         const remaining = (await workspaceClient.state()).entries;
         onRemoved?.(new Set(remaining.map((e) => e.id)));
       } else if (request.action === 'link') {
-        const sourceId = request.id!.startsWith('source:')
-          ? request.id!.slice(7)
-          : workspace.entries.find((e) => e.id === request.id)?.sourceId;
+        const sourceId = request.id!.startsWith('source:') ? request.id!.slice(7) : undefined;
         if (!sourceId) throw new Error('请选择来源资料');
         if (!linkTarget) throw new Error('请选择项目');
         let parentId = linkTarget;
         if (linkTarget === '__new__')
           parentId = (await workspaceClient.create({ name, parentId: null, kind: 'project' })).id;
-        created = await workspaceClient.create({
-          name: titleOf(request.id!, queryClient),
-          parentId,
-          kind: 'source',
-          sourceId,
-        });
+        created = await exportLibrarySource(sourceId, parentId);
       } else if (
         request.action === 'folder' ||
         request.action === 'project' ||
@@ -201,11 +192,9 @@ export function EntryDialogs({
               ? workspace.entries.find((entry) => entry.id === request.id)?.remoteId
                 ? '从 Dela 移除项目并删除其全部聊天记录；远端目录与文件保留。'
                 : '从 Dela 移除项目并删除其全部聊天记录；目录与文件保留。'
-              : workspace.entries.find((entry) => entry.id === request.id)?.kind === 'source'
-                ? '解除此处的资料关联，原始资料保留。'
-                : '将文件或文件夹移至系统回收站。'
+              : '将文件或文件夹移至系统回收站。'
             : request?.action === 'link'
-              ? '在项目根目录引用资料，原位置保持不变。'
+              ? '将独立副本写入项目根目录。'
               : request?.action === 'note'
                 ? '文件名原样使用，笔记请以 .md 结尾；可用 / 写子路径，如 课程/第一周.md。'
                 : request?.action === 'project'

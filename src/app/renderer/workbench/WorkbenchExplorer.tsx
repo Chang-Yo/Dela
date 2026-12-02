@@ -1,20 +1,17 @@
-// 工作台目录侧栏的装配层：项目文件树 + 同步来的资料 + 归档区；树的展开/筛选/选中态在 navigation/store。
+// 工作台目录侧栏的装配层：项目文件树 + 同步来的资料；树的展开/筛选/选中态在 navigation/store。
 import { useEffect, useRef, useState } from 'react';
 import {
-  Archive,
   ChevronsDownUp,
   FilePlus2,
   FileInput,
   FolderPlus,
   Globe,
-  PanelLeft,
   Plus,
   Upload,
 } from 'lucide-react';
-import { workspaceArchiveId, type WorkspaceEntry } from '../../../modules/workspace/contract';
+import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { parseRemoteNodeId } from '../../../modules/remotes/contract';
 import { Button } from '../../../ui/button';
-import { CollapsibleChevron } from '../../../ui/collapsible';
 import { PanelHeader } from '../../../ui/panel-header';
 import { SearchInput } from '../../../ui/search-input';
 import { Resizable } from '../../../ui/resizable';
@@ -35,7 +32,6 @@ import { sources } from '../../views';
 import { ancestorChainOf, useTreeState } from '../navigation/store';
 import { useNavigationStore as useAppNavigation } from '../navigation/view';
 import {
-  archiveEntry,
   importDroppedFiles,
   importFromDialog,
   isDescendant,
@@ -55,6 +51,7 @@ import { errorMessage } from '../../../core/protocol/contract';
 
 const SIDEBAR_MIN_WIDTH = 160;
 const SIDEBAR_MAX_WIDTH = 360;
+const DRAWER_WIDTH = 280;
 
 /** 切换项目后 selected 可能仍指向上一个项目的条目：不属于当前根的一律回落到根。 */
 export function currentContainerOf(activeKey: string | null, rootId: string | null): string | null {
@@ -115,7 +112,6 @@ export function WorkbenchExplorer({
   const narrow = useExplorerState((s) => s.narrow);
   const viewportWidth = useViewportWidth();
   const drawerRef = useRef<HTMLElement>(null);
-  const [archiveOpen, setArchiveOpen] = useState(false);
 
   useEffect(() => {
     if (!narrow || !mobileOpen) return;
@@ -221,7 +217,6 @@ export function WorkbenchExplorer({
     if (action === 'note') startCreate('file', id);
     else if (action === 'folder') startCreate('folder', id);
     else if (action === 'import') importFromDialog(id);
-    else if (action === 'archive' && id) archiveEntry(id, () => setArchiveOpen(true));
     else if (action === 'promote' && id)
       promoteEntry(id, (pid) => void useAppNavigation.getState().openProject(pid));
     else onAction(action, id);
@@ -230,7 +225,6 @@ export function WorkbenchExplorer({
   // 窄屏抽屉只看 mobileOpen：忽略宽屏折叠残留，否则折叠目录后缩窗会永远打不开目录。
   const visible = narrow ? mobileOpen : !collapsed;
   const effectiveWidth = Math.min(width, Math.max(200, Math.round(viewportWidth * 0.28)));
-  const sectionClass = 'flex h-8 items-center gap-1 px-3 text-xs font-medium text-ink-3';
   const eyebrowClass = 'px-3 pt-3 pb-1 text-xs font-medium tracking-wider text-ink-3/70';
   const libraryProps = {
     query,
@@ -240,7 +234,6 @@ export function WorkbenchExplorer({
     onOpen: onOpenDocument,
     onOpenToSide,
     onLink: (key: string) => onAction('link', key),
-    onArchive: () => setArchiveOpen(true),
   };
 
   return (
@@ -252,44 +245,25 @@ export function WorkbenchExplorer({
           onMouseDown={() => useMobileDrawer.getState().setDrawer(null)}
         />
       )}
-      <aside
-        ref={drawerRef}
-        aria-label="工作台目录"
-        inert={!visible}
-        tabIndex={-1}
+      <div
         className={cn(
-          // 三级背景层次（用户裁决，勿压平）：侧栏画布 --page → 目录树 --inset
-          // 略深一档 → 内容区白(1.0)；树与白底之间靠色差分隔，不画边框线。
-          'flex min-h-0 shrink-0 flex-col overflow-hidden bg-inset transition-[width] duration-base ease-out motion-reduce:transition-none max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-drawer max-md:!w-70 max-md:max-w-[85vw] max-md:bg-surface max-md:shadow-overlay max-md:animate-drawer-left',
+          'relative min-h-0 shrink-0 overflow-hidden transition-[width] duration-base ease-out motion-reduce:transition-none max-md:max-w-[85vw]',
           resizing && 'transition-none',
-          !visible && 'w-0 max-md:hidden',
         )}
-        style={narrow || collapsed ? undefined : { width: effectiveWidth }}
+        style={{ width: narrow ? (mobileOpen ? DRAWER_WIDTH : 0) : visible ? effectiveWidth : 0 }}
       >
-        <div
+        <aside
+          ref={drawerRef}
+          aria-label="工作台目录"
+          inert={!visible}
+          tabIndex={-1}
           className={cn(
-            'flex min-h-0 flex-1 flex-col transition-opacity duration-base motion-reduce:transition-none max-md:!w-full',
-            collapsed && !narrow && 'pointer-events-none opacity-0',
+            'absolute inset-y-0 left-0 flex min-h-0 flex-col bg-surface transition-opacity duration-base motion-reduce:transition-none max-md:z-drawer max-md:shadow-overlay',
+            !visible && 'pointer-events-none opacity-0',
           )}
-          style={narrow ? undefined : { width: effectiveWidth }}
+          style={{ width: narrow ? DRAWER_WIDTH : effectiveWidth }}
         >
-          <PanelHeader variant="plain">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-controls="workspace-explorer"
-              aria-expanded={visible}
-              aria-label={visible ? '收起目录' : '展开目录'}
-
-              onClick={() => {
-                if (narrow) useMobileDrawer.getState().setDrawer(null);
-                else
-                  usePreferences.getState().setPreference('workspaceSidebarCollapsed', !collapsed);
-              }}
-              title={visible ? '收起目录' : '展开目录'}
-            >
-              <PanelLeft strokeWidth={1.8} />
-            </Button>
+          <PanelHeader className="ps-10" variant="plain">
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
@@ -448,81 +422,37 @@ export function WorkbenchExplorer({
                 <>
                   <div className={eyebrowClass}>同步</div>
                   {sources.libraries.map((Library, index) => (
-                    <Library archived={false} key={index} {...libraryProps} />
+                    <Library key={index} {...libraryProps} />
                   ))}
                 </>
               )}
               <div className={eyebrowClass}>文件</div>
-              {visible && (
-                <ProjectFileTree
-                  canDrop={(dragId, targetId) => !isDescendant(entries, targetId, dragId)}
-                  entries={entries}
-                  expanded={expanded}
-                  pending={pending}
-                  onAction={treeAction}
-                  onExpand={expand}
-                  onImportFiles={rootId ? importDroppedAnywhere : undefined}
-                  onMove={remoteRoot ? undefined : move}
-                  onOpenProject={openProject}
-                  onOpenToSide={openToSide}
-                  onActivate={keepDocument}
-                  libraryRoot={projectId === null ? libraryRoot : undefined}
-                  onRemoteAction={remoteAction}
-                  onSelect={selectEntry}
-                  query={query}
-                  rootId={rootId}
-                  selected={activeDocKey ?? selected}
-                />
-              )}
-            </div>
-            <div className="shrink-0 border-t border-line">
-              <button
-                aria-expanded={archiveOpen || Boolean(query.trim())}
-                className={cn(
-                  sectionClass,
-                  'w-full transition-colors duration-base hover:text-ink-2',
-                )}
-                onClick={() => setArchiveOpen((value) => !value)}
-                type="button"
-              >
-                <CollapsibleChevron open={archiveOpen || Boolean(query.trim())} />
-                <Archive className="size-4" />
-                归档
-              </button>
-              {(archiveOpen || query.trim()) && (
-                <div className="max-h-56 overflow-y-auto pb-1">
-                  {projectId === null &&
-                    sources.libraries.map((Library, index) => (
-                      <Library archived key={index} {...libraryProps} />
-                    ))}
-                  {visible && (
-                    <ProjectFileTree
-                      archived
-                      canDrop={(dragId, targetId) => !isDescendant(entries, targetId, dragId)}
-                      entries={entries}
-                      expanded={expanded}
-                      onAction={treeAction}
-                      onExpand={expand}
-                      onMove={move}
-                      onOpenProject={openProject}
-                      onOpenToSide={openToSide}
-                      onSelect={selectEntry}
-                      query={query}
-                      rootId={workspaceArchiveId}
-                      selected={activeDocKey ?? selected}
-                    />
-                  )}
-                </div>
-              )}
+              <ProjectFileTree
+                canDrop={(dragId, targetId) => !isDescendant(entries, targetId, dragId)}
+                entries={entries}
+                expanded={expanded}
+                pending={pending}
+                onAction={treeAction}
+                onExpand={expand}
+                onImportFiles={rootId ? importDroppedAnywhere : undefined}
+                onMove={remoteRoot ? undefined : move}
+                onOpenProject={openProject}
+                onOpenToSide={openToSide}
+                onActivate={keepDocument}
+                libraryRoot={projectId === null ? libraryRoot : undefined}
+                onRemoteAction={remoteAction}
+                onSelect={selectEntry}
+                query={query}
+                rootId={rootId}
+                selected={activeDocKey ?? selected}
+              />
             </div>
           </div>
-        </div>
-      </aside>
+        </aside>
+      </div>
       <Resizable
         className={narrow || !visible ? 'hidden' : undefined}
         label="调整目录宽度"
-        // 拖拽绑定用户偏好值与原上限：渲染宽度另有视口钳制，若把钳制值当 max，
-        // 窄窗下 min==max==value 会把拖拽完全锁死，还会把钳制值写回偏好。
         max={SIDEBAR_MAX_WIDTH}
         min={SIDEBAR_MIN_WIDTH}
         onValueChange={onValueChange}

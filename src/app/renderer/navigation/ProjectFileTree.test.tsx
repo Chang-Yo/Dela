@@ -41,7 +41,6 @@ const remoteProject: WorkspaceEntry = {
   parentId: null,
   name: 'proj',
   kind: 'project',
-  sourceId: null,
   path: '/home/u/proj',
   remoteId: 'r-1',
   updatedAt: '2026-10-09T00:00:00.000Z',

@@ -16,7 +16,7 @@ import type {
   SourceItem,
 } from '../contract';
 import { pickCourseFiles, collectCourseFileEntries } from './course-files';
-import { classifyOfficeFile, officeZipMime } from '../../../modules/preview';
+import { classifyOfficeFile, officeZipMime } from '../../../modules/document';
 import { loadCanvasToken, saveCanvasToken } from './credentials';
 import type { DocumentContent } from '../../../core/protocol/workbench';
 

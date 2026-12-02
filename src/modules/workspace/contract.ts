@@ -1,5 +1,6 @@
 import type { DocumentContent } from '../../core/protocol/workbench';
 import type { RemoteDirectoryEntry, RemotePortsState } from '../remotes/contract';
+import { parseRemoteNodeId } from '../remotes/contract';
 import { workbenchLayoutSchema, type WorkbenchLayout } from './layout';
 import { z } from 'zod';
 import { defineContract } from '../../core/protocol/contract';
@@ -38,35 +39,36 @@ export interface WorkspaceEntry {
   parentId: string | null;
   name: string;
   /** file 是磁盘上的任意文件，格式在打开时按内容判定（core/protocol/files）。 */
-  kind: 'folder' | 'project' | 'file' | 'source';
-  sourceId: string | null;
+  kind: 'folder' | 'project' | 'file';
   path?: string;
   /** 远程项目及其子条目标记：path 是远端 POSIX 绝对路径，本地磁盘上没有对应文件。 */
   remoteId?: string | null;
   updatedAt: string;
 }
 
-export const workspaceArchiveId = '00000000-0000-4000-8000-000000000001';
-
 export const hiddenWorkspaceNames = new Set(['.git', '.svn', '.hg', '.DS_Store', 'Thumbs.db']);
 
 export interface WorkspaceState {
   entries: WorkspaceEntry[];
   directory: string;
-  archivePath?: string;
 }
 
 export interface WorkspaceCreateInput {
   parentId: string | null;
   name: string;
-  kind: 'folder' | 'project' | 'file' | 'source';
-  sourceId?: string;
+  kind: 'folder' | 'project' | 'file';
   text?: string;
 }
 
 const entryId = workspaceEntryIdSchema;
-const projectId = workspaceEntryIdSchema;
 const remotePath = z.string().min(1).max(4096);
+const documentId = entryId.or(
+  z.string().refine((value) => {
+    const remote = parseRemoteNodeId(value);
+    return remote !== null && remotePath.safeParse(remote.path).success;
+  }),
+);
+const projectId = workspaceEntryIdSchema;
 const localPaths = z.array(z.string().min(1).max(32_767)).max(100);
 const port = z.number().int().min(1).max(65535);
 const entries = z.custom<WorkspaceEntry[]>();
@@ -94,12 +96,10 @@ export const workspaceContract = defineContract(
     },
     remove: { input: entryId, output: z.void() },
     read: { input: entryId, output: document },
-    /** 来源资料（各模块登记的资料）的正文，由认领该 sourceId 的模块读取。 */
-    readSource: { input: z.string().max(512), output: document },
     /** 原地覆写文本文件；revision 与磁盘不一致时拒绝。 */
     saveNote: {
       input: z.object({
-        id: entryId,
+        id: documentId,
         text: z.string().max(2_000_000),
         revision: z.string().length(64),
       }),
@@ -107,7 +107,7 @@ export const workspaceContract = defineContract(
     },
     saveNoteImage: {
       input: z.object({
-        id: entryId,
+        id: documentId,
         name: z
           .string()
           .min(1)

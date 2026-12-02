@@ -6,7 +6,6 @@ vi.mock('../../api', () => ({
 }));
 
 import { getWorkspaceState, removeWorkspaceEntry } from '../../api';
-import { workspaceArchiveId } from '../../../contract';
 import { removeEntryTool } from '../entries';
 import { listWorkspaceEntriesTool } from '../list-entries';
 
@@ -22,15 +21,6 @@ describe('remove_entry', () => {
       ref: { type: 'workspace', id },
     });
     expect(removeWorkspaceEntry).toHaveBeenCalledWith(id);
-  });
-
-  it('归档文件夹的守卫错误原样抛出', async () => {
-    vi.mocked(removeWorkspaceEntry).mockImplementation(() => {
-      throw new Error('归档文件夹不能移除');
-    });
-    await expect(removeEntryTool.execute({ id: workspaceArchiveId })).rejects.toThrow(
-      '归档文件夹不能移除',
-    );
   });
 
   it('条目不存在映射为 NOT_FOUND', async () => {
@@ -57,7 +47,6 @@ describe('list_workspace_entries', () => {
           parentId: null,
           name: '项目A',
           kind: 'project',
-          sourceId: null,
           updatedAt: '2026-01-01T00:00:00Z',
         },
         {
@@ -65,7 +54,6 @@ describe('list_workspace_entries', () => {
           parentId: id,
           name: '笔记B',
           kind: 'file',
-          sourceId: null,
           updatedAt: '2026-01-01T00:00:00Z',
         },
       ],

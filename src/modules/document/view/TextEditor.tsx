@@ -1,0 +1,495 @@
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { markdown, markdownKeymap, markdownLanguage } from '@codemirror/lang-markdown';
+import { LanguageDescription, syntaxHighlighting } from '@codemirror/language';
+import { languages } from '@codemirror/language-data';
+import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/state';
+import type { Extension } from '@codemirror/state';
+import {
+  Decoration,
+  EditorView,
+  ViewPlugin,
+  WidgetType,
+  keymap,
+  lineNumbers,
+  placeholder,
+} from '@codemirror/view';
+import type { ViewUpdate } from '@codemirror/view';
+import { search, searchKeymap } from '@codemirror/search';
+import { codeHighlightStyle, markdownHighlightStyle } from './syntax-highlight';
+import { useEditorSettings } from './editor-settings';
+import { scrollFractionOf, useDocumentViews, type EditorSession } from './view-memory';
+import { formatByName } from '../../../core/protocol/files';
+
+const editorTheme = EditorView.theme({
+  '&': {
+    height: '100%',
+    fontSize: '0.875rem',
+    backgroundColor: 'transparent',
+  },
+  '&.cm-focused': { outline: 'none' },
+  '.cm-scroller': {
+    fontFamily: 'var(--font-mono)',
+    lineHeight: '1.625',
+    padding: '1.5rem',
+  },
+  '.cm-content': {
+    caretColor: 'var(--syntax-caret)',
+    maxWidth: '60rem',
+    margin: '0 auto',
+  },
+  '&.cm-source-file .cm-scroller': { padding: '1.5rem 0' },
+  '&.cm-source-file .cm-content': {
+    maxWidth: 'none',
+    margin: '0',
+    paddingRight: '1.5rem',
+    textAlign: 'left',
+  },
+  '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--syntax-caret)' },
+  '.cm-placeholder': { color: 'var(--ink-3)' },
+  // 行号栏横向滚动时 sticky：背景必须不透明并接管左侧留白，否则长行会从行号下透出。
+  '.cm-scroller:has(.cm-gutters)': { paddingLeft: '0' },
+  '.cm-gutters': {
+    border: 'none',
+    backgroundColor: 'var(--surface)',
+    color: 'var(--ink-3)',
+    paddingLeft: '1.5rem',
+  },
+  '&.cm-source-file .cm-gutters': { borderRight: '1px solid var(--line)' },
+  '.cm-lineNumbers .cm-gutterElement': {
+    minWidth: '3ch',
+    padding: '0 0.5rem 0 0.25rem',
+  },
+  '&.cm-top-inset .cm-scroller': { padding: '3.5rem 1.5rem 1.5rem' },
+  '&.cm-top-inset.cm-source-file .cm-scroller': { padding: '3.5rem 0 1.5rem' },
+});
+
+type ResolvedLanguage =
+  | { kind: 'markdown' }
+  | { kind: 'code'; language: LanguageDescription }
+  | { kind: 'text' };
+
+const languageConf = new Compartment();
+const placeholderConf = new Compartment();
+const wrappingConf = new Compartment();
+const layoutConf = new Compartment();
+const contentAttributesConf = new Compartment();
+const readOnlyConf = new Compartment();
+const externalSync = Annotation.define<boolean>();
+
+type EditorHandlers = {
+  onChange: (text: string) => void;
+  onSave: () => void;
+  sync: () => void;
+  onCursor: (cursor: { line: number; column: number }) => void;
+};
+
+// 切换标签保留编辑状态，回调通过当前挂载的处理函数转发。
+const handlers = new Map<string, EditorHandlers>();
+
+function replaceDocument(current: string, next: string) {
+  let from = 0;
+  while (from < current.length && from < next.length && current[from] === next[from]) from += 1;
+  let currentEnd = current.length;
+  let nextEnd = next.length;
+  while (currentEnd > from && nextEnd > from && current[currentEnd - 1] === next[nextEnd - 1]) {
+    currentEnd -= 1;
+    nextEnd -= 1;
+  }
+  return { from, to: currentEnd, insert: next.slice(from, nextEnd) };
+}
+
+// 换行符跟随文件，避免编辑一处后整篇换行变化。
+export function lineSeparatorOf(text: string): '\r\n' | '\n' {
+  const first = text.indexOf('\n');
+  return first > 0 && text[first - 1] === '\r' ? '\r\n' : '\n';
+}
+
+/** 不传文件名（回复撰写框）按 Markdown；按名字找语言，无后缀的 Dockerfile 也能匹配。 */
+function languageForFilename(filename: string | undefined): ResolvedLanguage {
+  if (!filename) return { kind: 'markdown' };
+  if (formatByName(filename) === 'markdown') return { kind: 'markdown' };
+  const language = LanguageDescription.matchFilename(languages, filename);
+  return language ? { kind: 'code', language } : { kind: 'text' };
+}
+
+export function TextEditor({
+  value,
+  filename,
+  onChange,
+  onSave,
+  onScroll,
+  initialScroll,
+  placeholderText = '开始记录…',
+  lineNumbers: showLineNumbers = true,
+  ariaLabel = '笔记编辑器',
+  saveOnBlur = true,
+  editorStateKey,
+  readOnly = false,
+  extensions: extraExtensions = [],
+  alwaysWrap = false,
+  topInset = false,
+}: {
+  value: string;
+  filename?: string;
+  onChange: (text: string) => void;
+  onSave: () => void;
+  onScroll: (top: number, fraction: number) => void;
+  /* initialScroll 与 lineNumbers/saveOnBlur 仅取初值：只装配于首次挂载，此后变化不生效。 */
+  initialScroll?: (scroller: HTMLElement) => number;
+  placeholderText?: string;
+  lineNumbers?: boolean;
+  ariaLabel?: string;
+  /** 失焦即保存是笔记语义；回复编辑器传 false 防止误触发发送。 */
+  saveOnBlur?: boolean;
+  /** 传入后在切换标签时保留撤销历史、光标和滚动位置。每个编辑器组应使用不同值。 */
+  editorStateKey?: string;
+  readOnly?: boolean;
+  extensions?: Extension[];
+  alwaysWrap?: boolean;
+  topInset?: boolean;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  const view = useRef<EditorView | null>(null);
+  const generatedKey = useId();
+  const [instanceKey] = useState(editorStateKey ?? generatedKey);
+  const [cursor, setCursor] = useState({ line: 1, column: 1 });
+  const wordWrap = useEditorSettings((state) => state.wordWrap) || alwaysWrap;
+  const latestValue = useRef(value);
+  const lastPublishedValue = useRef<string | null>(null);
+  const publishChange = useEffectEvent((text: string) => {
+    lastPublishedValue.current = text;
+    // 组词结束的定时回调可能早于 React 提交新的 value。
+    latestValue.current = text;
+    onChange(text);
+  });
+  const save = useEffectEvent(() => onSave());
+  const reportScroll = useEffectEvent((top: number, fraction: number) => onScroll(top, fraction));
+  /* 外部值同步：IME 组文期间全量替换文档会打断输入法，推迟到组文结束后再补。 */
+  const syncValue = () => {
+    const current = view.current;
+    if (!current) return;
+    if (latestValue.current === lastPublishedValue.current) return;
+    const text = current.state.sliceDoc();
+    if (latestValue.current === text) return;
+    if (current.compositionStarted) {
+      return;
+    }
+    lastPublishedValue.current = null;
+    current.dispatch({
+      changes: replaceDocument(text, latestValue.current),
+      annotations: [externalSync.of(true), Transaction.addToHistory.of(false)],
+    });
+  };
+  const appliedFilename = useRef(filename);
+  const loadLanguage = (
+    current: EditorView,
+    language: LanguageDescription,
+    name: string | undefined,
+  ) => {
+    void language.load().then((support) => {
+      if (view.current === current && appliedFilename.current === name)
+        current.dispatch({ effects: languageConf.reconfigure(support) });
+    });
+  };
+  useEffect(() => {
+    const sessions = useDocumentViews.getState().editors;
+    const initial = languageForFilename(filename);
+    const persistent = editorStateKey !== undefined;
+    const transient: { current?: EditorSession } = {};
+    const previous = persistent ? sessions.get(instanceKey) : undefined;
+    const extensions: Extension[] = [
+      EditorState.lineSeparator.of(lineSeparatorOf(value)),
+      history(),
+      languageConf.of(
+        initial.kind === 'markdown'
+          ? markdown({ base: markdownLanguage, codeLanguages: languages })
+          : [],
+      ),
+      syntaxHighlighting(markdownHighlightStyle),
+      readOnlyConf.of(EditorState.readOnly.of(readOnly)),
+      ...extraExtensions,
+      ...(showLineNumbers ? [lineNumbers()] : []),
+      wrappingConf.of(wordWrap ? EditorView.lineWrapping : []),
+      layoutConf.of(
+        EditorView.editorAttributes.of({
+          class: filename ? 'cm-source-file' : '',
+        }),
+      ),
+      placeholderConf.of(placeholder(placeholderText)),
+      search({ top: true }),
+      keymap.of([
+        ...markdownKeymap,
+        {
+          key: 'Mod-s',
+          run: () => {
+            handlers.get(instanceKey)?.onSave();
+            return true;
+          },
+        },
+        {
+          key: 'Mod-Enter',
+          run: () => {
+            handlers.get(instanceKey)?.onSave();
+            return true;
+          },
+        },
+        ...searchKeymap,
+        ...defaultKeymap,
+        ...historyKeymap,
+        indentWithTab,
+      ]),
+      editorTheme,
+      ...(topInset ? [EditorView.editorAttributes.of({ class: 'cm-top-inset' })] : []),
+      syntaxHighlighting(codeHighlightStyle),
+      contentAttributesConf.of(
+        EditorView.contentAttributes.of({
+          spellcheck: 'false',
+          'aria-label': ariaLabel,
+        }),
+      ),
+      EditorView.updateListener.of((update) => {
+        const session = sessions.get(instanceKey) ?? transient.current;
+        if (session) session.state = update.state;
+        if (update.selectionSet) {
+          const position = update.state.doc.lineAt(update.state.selection.main.head);
+          handlers.get(instanceKey)?.onCursor({
+            line: position.number,
+            column: update.state.selection.main.head - position.from + 1,
+          });
+        }
+        if (
+          update.docChanged &&
+          !update.transactions.some((transaction) => transaction.annotation(externalSync))
+        )
+          handlers.get(instanceKey)?.onChange(update.state.sliceDoc());
+      }),
+      EditorView.domEventHandlers({
+        blur: () => {
+          if (saveOnBlur) handlers.get(instanceKey)?.onSave();
+          return false;
+        },
+        compositionend: () => {
+          window.setTimeout(() => handlers.get(instanceKey)?.sync(), 0);
+          return false;
+        },
+      }),
+    ];
+    let state = previous?.state;
+    if (!state) state = EditorState.create({ doc: value, extensions });
+    else if (state.sliceDoc() !== value)
+      state = state.update({
+        changes: replaceDocument(state.sliceDoc(), value),
+        annotations: [externalSync.of(true), Transaction.addToHistory.of(false)],
+      }).state;
+    const session: EditorSession = { state, scrollTop: 0 };
+    transient.current = session;
+    if (persistent) sessions.set(instanceKey, session);
+    const current = new EditorView({ parent: host.current!, state });
+    session.scrollTop = initialScroll?.(current.scrollDOM) ?? previous?.scrollTop ?? 0;
+    current.scrollDOM.scrollTop = session.scrollTop;
+    const updateCursor = () => {
+      const position = current.state.doc.lineAt(current.state.selection.main.head);
+      setCursor({
+        line: position.number,
+        column: current.state.selection.main.head - position.from + 1,
+      });
+    };
+    const handleScroll = () => {
+      session.scrollTop = current.scrollDOM.scrollTop;
+      reportScroll(current.scrollDOM.scrollTop, scrollFractionOf(current.scrollDOM));
+    };
+    const boundHandlers: EditorHandlers = {
+      onChange: publishChange,
+      onSave: save,
+      sync: syncValue,
+      onCursor: setCursor,
+    };
+    handlers.set(instanceKey, boundHandlers);
+    current.scrollDOM.addEventListener('scroll', handleScroll);
+    view.current = current;
+    updateCursor();
+    current.dispatch({
+      effects: languageConf.reconfigure(
+        initial.kind === 'markdown'
+          ? markdown({ base: markdownLanguage, codeLanguages: languages })
+          : [],
+      ),
+    });
+    if (initial.kind === 'code') loadLanguage(current, initial.language, filename);
+    return () => {
+      if (!persistent || sessions.get(instanceKey) === session) {
+        session.state = current.state;
+        session.scrollTop = current.scrollDOM.scrollTop;
+      }
+      current.scrollDOM.removeEventListener('scroll', handleScroll);
+      current.destroy();
+      view.current = null;
+      if (handlers.get(instanceKey)?.sync === boundHandlers.sync) handlers.delete(instanceKey);
+    };
+  }, []);
+  useEffect(() => {
+    view.current?.dispatch({
+      effects: wrappingConf.reconfigure(wordWrap ? EditorView.lineWrapping : []),
+    });
+  }, [wordWrap]);
+  useEffect(() => {
+    view.current?.dispatch({
+      effects: readOnlyConf.reconfigure(EditorState.readOnly.of(readOnly)),
+    });
+  }, [readOnly]);
+  useEffect(() => {
+    view.current?.dispatch({
+      effects: contentAttributesConf.reconfigure(
+        EditorView.contentAttributes.of({
+          spellcheck: 'false',
+          'aria-label': ariaLabel,
+        }),
+      ),
+    });
+  }, [ariaLabel]);
+  useEffect(() => {
+    view.current?.dispatch({
+      effects: layoutConf.reconfigure(
+        EditorView.editorAttributes.of({
+          class: filename ? 'cm-source-file' : '',
+        }),
+      ),
+    });
+  }, [filename]);
+  useEffect(() => {
+    latestValue.current = value;
+    syncValue();
+  }, [value]);
+  useEffect(() => {
+    const current = view.current;
+    if (!current || appliedFilename.current === filename) return;
+    appliedFilename.current = filename;
+    const apply = (extension: Extension) => {
+      if (view.current === current && appliedFilename.current === filename)
+        current.dispatch({ effects: languageConf.reconfigure(extension) });
+    };
+    const resolved = languageForFilename(filename);
+    if (resolved.kind === 'code') {
+      apply([]);
+      loadLanguage(current, resolved.language, filename);
+    } else {
+      apply(
+        resolved.kind === 'markdown'
+          ? markdown({ base: markdownLanguage, codeLanguages: languages })
+          : [],
+      );
+    }
+  }, [filename]);
+  useEffect(() => {
+    view.current?.dispatch({
+      effects: placeholderConf.reconfigure(placeholder(placeholderText)),
+    });
+  }, [placeholderText]);
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      <div ref={host} className="min-h-0 w-full flex-1 overflow-hidden" />
+      {editorStateKey !== undefined && (
+        <div className="flex h-6 shrink-0 items-center justify-end border-t px-3 text-xs text-ink-3">
+          行 {cursor.line}，列 {cursor.column}
+        </div>
+      )}
+    </div>
+  );
+}
+
+class ImageUploadWidget extends WidgetType {
+  toDOM() {
+    const element = document.createElement('span');
+    element.className = 'text-ink-3';
+    element.textContent = '正在插入图片…';
+    element.setAttribute('role', 'status');
+    return element;
+  }
+}
+
+export function markdownImageInsert(
+  save: (file: File) => Promise<string>,
+  onError: (error: unknown) => void,
+): Extension {
+  const uploads = ViewPlugin.define(
+    () => ({
+      active: true,
+      positions: new Map<symbol, number>(),
+      decorations: Decoration.none,
+      destroy() {
+        this.active = false;
+      },
+      update(update: ViewUpdate) {
+        for (const [id, pos] of this.positions)
+          this.positions.set(id, update.changes.mapPos(pos, 1));
+        this.decorations = Decoration.set(
+          [...this.positions.values()].map((pos) =>
+            Decoration.widget({
+              widget: new ImageUploadWidget(),
+              side: 1,
+            }).range(pos),
+          ),
+          true,
+        );
+      },
+    }),
+    { decorations: (plugin) => plugin.decorations },
+  );
+  const insert = (view: EditorView, files: File[], at: number) => {
+    if (view.state.readOnly) return false;
+    const images = files.filter((file) => file.type.startsWith('image/'));
+    if (!images.length) return false;
+    const id = Symbol();
+    const pending = view.plugin(uploads)!;
+    pending.positions.set(id, at);
+    view.dispatch({});
+    void (async () => {
+      for (const file of images) {
+        try {
+          const ref = await save(file);
+          if (!pending.active) return;
+          const pos = pending.positions.get(id)!;
+          // 空格与括号会截断 `(...)` 链接目标：编码写入，读取方经 decodeAssetPath 还原。
+          const target = encodeURI(ref).replace(/\(/g, '%28').replace(/\)/g, '%29');
+          const text = `![${file.name.replace(/[[\]\n]/g, ' ')}](${target})`;
+          view.dispatch({
+            changes: { from: pos, insert: text },
+            selection: { anchor: pos + text.length },
+          });
+        } catch (error) {
+          onError(error);
+        }
+      }
+      if (pending.active) {
+        pending.positions.delete(id);
+        view.dispatch({});
+      }
+    })();
+    return true;
+  };
+  return [
+    uploads,
+    EditorView.domEventHandlers({
+      paste: (event, view) => {
+        if (!insert(view, [...(event.clipboardData?.files ?? [])], view.state.selection.main.head))
+          return false;
+        event.preventDefault();
+        return true;
+      },
+      drop: (event, view) => {
+        const at = view.posAtCoords({ x: event.clientX, y: event.clientY });
+        if (
+          !insert(
+            view,
+            [...(event.dataTransfer?.files ?? [])],
+            at ?? view.state.selection.main.head,
+          )
+        )
+          return false;
+        event.preventDefault();
+        return true;
+      },
+    }),
+  ];
+}

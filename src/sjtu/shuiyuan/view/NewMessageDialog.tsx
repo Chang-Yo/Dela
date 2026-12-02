@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Send } from 'lucide-react';
+import { Code, Eye, Send } from 'lucide-react';
 import { Button } from '../../../ui/button';
 import { Input } from '../../../ui/input';
 import { errorMessage } from '../../../core/protocol/contract';
-import { MarkdownEditor } from '../../../modules/note/view';
+import { TextEditor } from '../../../modules/document/view';
+import { MarkdownPreview } from '../../../modules/document/view';
 import { showToast } from '../../../ui/toast';
 import { openTopic } from './store';
 import { shuiyuanClient } from './use-shuiyuan';
@@ -17,6 +18,7 @@ import {
   DialogHeader,
 } from '../../../ui/dialog';
 import { Field } from '../../../ui/field';
+import { replyPreviewMarkdown } from './shuiyuan-format';
 
 export function NewMessageDialog({
   open,
@@ -25,6 +27,7 @@ export function NewMessageDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const [preview, setPreview] = useState(false);
   const [to, setTo] = useState('');
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
@@ -92,18 +95,40 @@ export function NewMessageDialog({
             />
           </Field>
           <div className="grid gap-2 text-sm">
-            正文
-            <div className="h-40 overflow-hidden rounded-control border border-line shadow-hairline">
-              <MarkdownEditor
-                ariaLabel="私信正文编辑器"
-                lineNumbers={false}
-                onChange={setBody}
-                onSave={() => {}}
-                onScroll={() => {}}
-                placeholderText="写下内容…（Markdown）"
-                saveOnBlur={false}
-                value={body}
-              />
+            <div className="flex items-center justify-between">
+              正文
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={preview ? '切换到代码' : '切换到只读预览'}
+                title={preview ? '切换到代码' : '切换到只读预览'}
+                aria-pressed={preview}
+                onClick={() => setPreview(!preview)}
+              >
+                {preview ? <Code /> : <Eye />}
+              </Button>
+            </div>
+            <div className="flex h-40 flex-col overflow-hidden rounded-control border border-line shadow-hairline">
+              {preview && (
+                <MarkdownPreview
+                  text={replyPreviewMarkdown(body)}
+                  resolveImage={(src) => src}
+                  initialScroll={() => 0}
+                  onScroll={() => {}}
+                />
+              )}
+              <div className={preview ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
+                <TextEditor
+                  ariaLabel="私信正文编辑器"
+                  lineNumbers={false}
+                  onChange={setBody}
+                  onSave={() => {}}
+                  onScroll={() => {}}
+                  placeholderText="写下内容…（Markdown）"
+                  saveOnBlur={false}
+                  value={body}
+                />
+              </div>
             </div>
           </div>
           {error ? <p className="text-xs text-danger">{error}</p> : null}

@@ -1,10 +1,11 @@
+import { registerResourceResolver } from '../../core/capabilities/resources';
 import { defineModule } from '../../app/module';
 import { registerCommandDomain } from '../../core/capabilities/commands';
 import { registerContextDirectory } from '../../core/agent/context-directories';
 import { registerSecretLabel } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
 import { registerNoticeSource } from '../../modules/notifications';
-import { registerPreviewHost, registerWorkspaceSource } from '../../modules/workspace';
+import { registerPreviewHost, upgradeProjectFiles } from '../../modules/workspace';
 import { registerSearchProvider } from '../../modules/search';
 import { registerSettingsSearch } from '../../modules/settings';
 import { registerTaskSource } from '../../modules/todo';
@@ -25,11 +26,16 @@ import {
   cachedCourseFiles,
   coursesDirectory,
   getCanvasState,
+  readCanvasSource,
   syncCanvasCourse,
   syncCanvasCourses,
 } from './main/api';
 import { canvasNoticeSource } from './main/notice-source';
-import { canvasWorkspaceSource, handleCanvasPreviewRequest } from './main/resources';
+import {
+  canvasResourceResolver,
+  exportCanvasSource,
+  handleCanvasPreviewRequest,
+} from './main/resources';
 import { courseFileSearch } from './main/search';
 import { canvasTaskSource } from './main/todo-source';
 
@@ -45,8 +51,15 @@ function syncTrees() {
 export const canvasModule = defineModule({
   id: 'canvas',
   schema: canvasSchema,
+  migrateFiles: () =>
+    upgradeProjectFiles({
+      prefix: 'canvas-',
+      write: (id, parent) => exportCanvasSource(id, parent),
+    }),
   ipc: implement(canvasContract, {
     state: getCanvasState,
+    preview: readCanvasSource,
+    exportToProject: ({ sourceId, parentId }) => exportCanvasSource(sourceId, parentId),
     connect: connectCanvas,
     disconnect: disconnectCanvas,
     syncCourses: syncCanvasCourses,
@@ -70,7 +83,7 @@ export const canvasModule = defineModule({
     registerSearchProvider(courseFileSearch);
     registerTaskSource(canvasTaskSource);
     registerNoticeSource(canvasNoticeSource);
-    registerWorkspaceSource(canvasWorkspaceSource);
+    registerResourceResolver('canvas', canvasResourceResolver);
     registerPreviewHost('canvas', handleCanvasPreviewRequest);
   },
   start() {
@@ -83,3 +96,5 @@ export const canvasModule = defineModule({
 
 export { classroomLoginUrl } from './main/api';
 export { loadCanvasToken } from './main/credentials';
+
+export { exportCanvasSource } from './main/resources';

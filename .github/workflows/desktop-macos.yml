@@ -3,10 +3,6 @@ name: Desktop macos validation
 on:
   workflow_call:
     inputs:
-      helper:
-        description: Download helper binaries built in this run
-        required: true
-        type: boolean
       archives:
         description: Build installers instead of directory packages
         required: true
@@ -32,12 +28,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/download-artifact@v7
-        if: inputs.helper
         with:
           name: helper-linux-amd64
           path: vendor/dela-helper
       - uses: actions/download-artifact@v7
-        if: inputs.helper
         with:
           name: helper-linux-arm64
           path: vendor/dela-helper
@@ -63,9 +57,8 @@ jobs:
           node scripts/ci-smoke.ts "Electron and native dependencies" pnpm smoke
           node scripts/ci-smoke.ts "Agent runtime" pnpm smoke:runtime
           node scripts/ci-smoke.ts "Desktop behavior" pnpm smoke:desktop
-          node scripts/ci-smoke.ts "Shuiyuan authorization window" pnpm exec electron scripts/shuiyuan-auth-smoke.cjs
           node scripts/ci-smoke.ts "Workspace behavior" pnpm smoke:workspace
-          node scripts/ci-smoke.ts "Terminal behavior" pnpm exec electron scripts/terminal-smoke.cjs
+          node scripts/ci-smoke.ts "Shuiyuan snapshot upgrade" node scripts/run-ts-smoke.ts shuiyuan-upgrade-smoke
       - name: Fetch remote rg
         run: pnpm fetch:remote-rg
       - name: Package application directory
