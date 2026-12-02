@@ -10,8 +10,9 @@ const buttonVariants = cva(
       variant: {
         default: 'bg-ink text-surface shadow-inset-highlight hover:opacity-90',
         destructive: 'bg-danger text-on-accent shadow-inset-highlight hover:brightness-95',
-        outline: 'bg-surface text-ink shadow-btn hover:bg-hover aria-expanded:bg-selected',
-        secondary: 'bg-fill text-ink hover:bg-line-strong',
+        outline:
+          'bg-surface text-ink shadow-btn hover:bg-hover aria-expanded:bg-selected dark:bg-field',
+        secondary: 'bg-fill text-ink hover:bg-line-strong dark:shadow-hairline',
         ghost: 'text-ink-2 hover:bg-hover hover:text-ink aria-expanded:bg-hover',
         link: 'text-accent-ink underline-offset-4 hover:underline active:scale-100',
       },

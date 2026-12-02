@@ -8,7 +8,7 @@ const cardVariants = cva('rounded-card', {
     variant: {
       outline: 'overflow-hidden border border-line',
       surface: 'border border-line bg-surface p-4',
-      inset: 'bg-inset px-4 py-3',
+      inset: 'bg-inset px-4 py-3 dark:shadow-hairline',
     },
   },
   defaultVariants: { variant: 'outline' },

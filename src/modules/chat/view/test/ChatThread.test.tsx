@@ -154,3 +154,37 @@ it('上传附件显示在正文外，只有附件时也能点击打开原文件'
     expect(onOpenSource).toHaveBeenCalledWith(path);
   }
 });
+
+it('包含多个中断文本片段时全部剥离正文，只在错误卡显示最后一条原因', async () => {
+  await act(async () =>
+    root.render(
+      <ChatThread
+        onEditLast={vi.fn()}
+        chat={{
+          ...chat,
+          running: false,
+          messages: [
+            chat.messages[0]!,
+            {
+              role: 'assistant',
+              content: '正在排查\n本次执行中断：429 first\n本次执行中断：429 latest rate limit',
+              interrupted: true,
+              startedAt: 1,
+              finishedAt: 2,
+              parts: [
+                { type: 'text', text: '正在排查' },
+                { type: 'text', text: '本次执行中断：429 first' },
+                { type: 'text', text: '本次执行中断：429 latest rate limit' },
+              ],
+            },
+          ],
+        }}
+      />,
+    ),
+  );
+  expect(host.textContent).toContain('正在排查');
+  expect(host.textContent).not.toContain('本次执行中断：');
+  expect(host.textContent).not.toContain('429 first');
+  const alert = host.querySelector('[role="alert"]')!;
+  expect(alert.textContent).toContain('429 latest rate limit');
+});

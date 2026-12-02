@@ -14,7 +14,7 @@
   /* ink ramp */
   --ink: oklch(0.247 0.006 258.361);
   --ink-2: oklch(0.506 0.01 264.477);
-  --ink-3: oklch(0.695 0.009 264.505);
+  --ink-3: oklch(0.568 0.009 264.505);
 
   /* borders — solid and crisp, not alpha */
   --line: oklch(0.946 0.003 264.542);
@@ -37,6 +37,7 @@
   --tooltip-bg: oklch(0.272 0.008 264.435);
   --tooltip-fg: oklch(0.976 0.002 247.839);
   --tooltip-border: oklch(0.356 0.007 264.474);
+  --scrim: oklch(0 0 0 / 0.3);
 
   --shadow-btn: 0 0 0 1px var(--line-strong), 0 0 4px 0 rgba(0, 0, 0, 0.04);
   --shadow-card:
@@ -104,19 +105,19 @@
 /* theme.ts 把手动选择与跟随系统统一解析成根元素的 .dark；外观设置的预览卡片也用它。 */
 .dark {
   color-scheme: dark;
-  --page: oklch(0.209 0.004 264.477);
-  --surface: oklch(0.26 0.006 271.191);
-  --inset: oklch(0.243 0.004 264.492);
-  --hover: oklch(0.289 0.006 271.22);
-  --hover-strong: oklch(0.318 0.007 274.747);
+  --page: oklch(0.185 0.004 264.477);
+  --surface: oklch(0.248 0.005 266);
+  --inset: oklch(0.222 0.005 264.492);
+  --hover: oklch(0.285 0.006 266);
+  --hover-strong: oklch(0.322 0.007 268);
 
   --ink: oklch(0.964 0.002 247.839);
   --ink-2: oklch(0.731 0.008 260.731);
-  --ink-3: oklch(0.541 0.01 264.484);
+  --ink-3: oklch(0.655 0.009 264.484);
 
-  --line: oklch(0.308 0.006 258.354);
-  --line-strong: oklch(0.356 0.007 264.474);
-  --field: oklch(0.293 0.006 271.223);
+  --line: oklch(0.325 0.006 264);
+  --line-strong: oklch(0.39 0.007 264);
+  --field: oklch(0.292 0.006 266);
 
   --accent: oklch(0.68 0.173 253.301);
   --accent-ink: oklch(0.788 0.113 248.33);
@@ -129,9 +130,10 @@
   --danger: oklch(0.666 0.18 21.433);
   --danger-tint: oklch(0.666 0.18 21.433 / 0.14);
 
-  --tooltip-bg: oklch(0.182 0.004 264.459);
+  --tooltip-bg: oklch(0.31 0.006 264);
   --tooltip-fg: oklch(0.964 0.002 247.839);
   --tooltip-border: oklch(0.308 0.006 258.354);
+  --scrim: oklch(0 0 0 / 0.58);
 
   /* 深色下浮起层级的描边改为低透明度的白线，与阴影连成一体，浮得越高越亮。 */
   --shadow-btn: 0 0 0 1px oklch(1 0 0 / 0.1), 0 1px 2px oklch(0 0 0 / 0.3);
@@ -157,7 +159,7 @@
   --cal-slate-bg: oklch(0.29 0.008 255);
   --cal-slate-text: oklch(0.85 0.008 255);
 
-  --syntax-bg: #24292e;
+  --syntax-bg: #17191d;
   --syntax-fg: #e1e4e8;
   --syntax-keyword: #f97583;
   --syntax-string: #9ecbff;
@@ -213,8 +215,8 @@
   --color-primary: var(--accent);
   --color-primary-foreground: oklch(1 0 0);
 
-  /* 不随主题变化：遮罩与视频的底色，以及压在它们上面的前景。 */
-  --color-scrim: oklch(0 0 0 / 0.3);
+  /* 遮罩随主题调整不透明度；视频底色及压在它们上面的前景不随主题变化。 */
+  --color-scrim: var(--scrim);
   --color-media: oklch(0 0 0);
   --color-on-media: oklch(1 0 0);
   --color-on-accent: oklch(1 0 0);
