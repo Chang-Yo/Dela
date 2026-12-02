@@ -12,11 +12,17 @@ import {
   ShsmuAuthError,
 } from '../../campus';
 import type { ShsmuLesson, ShsmuTerm } from '../contract';
+import { resolveTerm, termBounds } from '../../term';
+
+export { currentTerm, resolveTerm, termBounds } from '../../term';
 
 const ORIGIN = 'https://jwstu.shsmu.edu.cn';
 const CALENDAR_PAGE = `${ORIGIN}/PaiKeCalendar/PaiKeCalendarIndex`;
 const CALENDAR_API = `${ORIGIN}/PaiKeCalendar/TeachingCalendarGetData`;
+const CURRICULUM_API = `${ORIGIN}/Home/GetCurriculumTable`;
 const MAX_LINKS = 5;
+// 教学系统自己的页面用这个 Accept 头拿 JSON，其余请求头也保持一致。
+const JSON_ACCEPT = 'application/json, text/javascript, */*; q=0.01';
 
 const calendarResponseSchema = z.object({
   List: z.array(z.record(z.string(), z.unknown())).nullable(),
@@ -79,6 +85,7 @@ function lessonId(lesson: Omit<ShsmuLesson, 'id'>): string {
         lesson.teacher ?? '',
         lesson.startTime ?? '',
         lesson.endTime ?? '',
+        lesson.classroom ?? '',
         lesson.links.map((link) => link.url).join(','),
       ].join('|'),
     )
@@ -103,6 +110,7 @@ export function parseCalendarRecords(records: Record<string, unknown>[]): ShsmuL
       teacher: text(pick(record, 'ApplyName', 'Teacher', 'TeacherName')),
       startTime: parseClock(pick(record, 'StartTime', 'ClassStartTime', 'StartTimeName')),
       endTime: parseClock(pick(record, 'EndTime', 'ClassEndTime', 'EndTimeName')),
+      classroom: text(pick(record, 'Classroom', 'ClassroomName')),
       links: lessonLinks(record),
     };
     const id = lessonId(lesson);
@@ -111,28 +119,37 @@ export function parseCalendarRecords(records: Record<string, unknown>[]): ShsmuL
   return [...lessons.values()];
 }
 
-export function currentTerm(now = new Date()): ShsmuTerm {
-  const shanghai = new Date(now.getTime() + 8 * 60 * 60_000);
-  const year = shanghai.getUTCFullYear();
-  const month = shanghai.getUTCMonth() + 1;
-  if (month >= 9) return { schoolYear: `${year}-${year + 1}`, semester: '1' };
-  if (month === 1) return { schoolYear: `${year - 1}-${year}`, semester: '1' };
-  return { schoolYear: `${year - 1}-${year}`, semester: '2' };
-}
-
-export function resolveTerm(input?: Partial<ShsmuTerm>): ShsmuTerm {
-  const current = currentTerm();
-  return {
-    schoolYear: input?.schoolYear ?? current.schoolYear,
-    semester: input?.semester ?? current.semester,
-  };
-}
-
-export function termBounds(term: ShsmuTerm): { start: string; end: string } {
-  const start = Number(term.schoolYear.slice(0, 4));
-  return term.semester === '1'
-    ? { start: `${start}-09-01`, end: `${start + 1}-01-31` }
-    : { start: `${start + 1}-02-01`, end: `${start + 1}-08-31` };
+/** `Home/GetCurriculumTable` 的每条记录带真实起止时间与教室，优先级高于教学日历。 */
+export function parseCurriculumRecords(records: Record<string, unknown>[]): ShsmuLesson[] {
+  const lessons = new Map<string, ShsmuLesson>();
+  for (const record of records) {
+    const courseName = text(pick(record, 'Curriculum', 'CourseName'));
+    const start = pick(record, 'Start');
+    if (!courseName || typeof start !== 'string') continue;
+    const day = /^(\d{4}-\d{2}-\d{2})/.exec(start.trim());
+    if (!day) continue;
+    const begin = parseClock(start.replace('T', ' '));
+    const end = parseClock(String(pick(record, 'End') ?? '').replace('T', ' '));
+    const lesson: Omit<ShsmuLesson, 'id'> = {
+      schoolYear: '',
+      semester: '',
+      date: day[1]!,
+      courseName,
+      topic: null,
+      content: text(pick(record, 'CurriculumType')),
+      teacher: text(pick(record, 'Teacher', 'TeacherName')),
+      startTime: begin,
+      endTime: end,
+      classroom:
+        text(pick(record, 'Classroom'))
+          ?.replace(/&nbsp;/g, ' ')
+          .trim() || null,
+      links: lessonLinks(record),
+    };
+    const id = lessonId(lesson);
+    lessons.set(id, { ...lesson, id });
+  }
+  return [...lessons.values()];
 }
 
 export function parseCalendarResponse(body: string, term: ShsmuTerm): ShsmuLesson[] {
@@ -166,6 +183,45 @@ export async function fetchCalendar(term: ShsmuTerm): Promise<ShsmuLesson[]> {
   // 未登录时接口返回 200 空响应，不会给出可读的错误。
   if (!body.trim()) throw new ShsmuAuthError('交医登录已失效，请重新登录');
   return parseCalendarResponse(body, term);
+}
+
+export function parseCurriculumResponse(body: string, term: ShsmuTerm): ShsmuLesson[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    throw new Error('交医课表返回了无法解析的数据');
+  }
+  const result = calendarResponseSchema.parse(parsed);
+  return parseCurriculumRecords(result.List ?? []).map((lesson) => ({ ...lesson, ...term }));
+}
+
+/** 优先用带真实时间的课表接口；该学期没有排课时退回教学日历（含教学活动）。 */
+export async function fetchCurriculum(term: ShsmuTerm): Promise<ShsmuLesson[]> {
+  const bounds = termBounds(term);
+  const query = new URLSearchParams({ Start: bounds.start, End: bounds.end });
+  const body = await shsmuRequest(await getShsmuSession(), `${CURRICULUM_API}?${query}`, {
+    service: '交医教学信息系统',
+    loginError: '交医登录已失效，请重新登录',
+    headers: {
+      Accept: JSON_ACCEPT,
+      'X-Requested-With': 'XMLHttpRequest',
+      Referer: `${ORIGIN}/Home`,
+    },
+  });
+  if (!body.trim()) throw new ShsmuAuthError('交医登录已失效，请重新登录');
+  return parseCurriculumResponse(body, term);
+}
+
+export async function fetchTimetable(term: ShsmuTerm): Promise<ShsmuLesson[]> {
+  try {
+    const lessons = await fetchCurriculum(term);
+    if (lessons.length > 0) return lessons;
+  } catch (error) {
+    // 登录失效要立刻交给上层处理；其余失败退回教学日历，别让一次接口变更清空课表。
+    if (error instanceof ShsmuAuthError) throw error;
+  }
+  return fetchCalendar(term);
 }
 
 export function getShsmuTimetableState(input?: Partial<ShsmuTerm>) {
@@ -231,11 +287,12 @@ interface LessonRow {
   teacher: string | null;
   start_time: string | null;
   end_time: string | null;
+  classroom: string | null;
   links: string;
 }
 
 const LESSON_COLUMNS = `id, school_year, semester, class_date, course_name, topic, content,
-       teacher, start_time, end_time, links`;
+       teacher, start_time, end_time, classroom, links`;
 
 function toLesson(row: LessonRow): ShsmuLesson {
   return {
@@ -249,6 +306,7 @@ function toLesson(row: LessonRow): ShsmuLesson {
     teacher: row.teacher,
     startTime: row.start_time,
     endTime: row.end_time,
+    classroom: row.classroom,
     links: z.array(z.object({ title: z.string(), url: z.string() })).parse(JSON.parse(row.links)),
   };
 }
@@ -303,7 +361,7 @@ export function queryShsmuSchedule(
 export async function syncShsmuTimetable(input?: Partial<ShsmuTerm>) {
   const term = resolveTerm(input);
   try {
-    const lessons = await fetchCalendar(term);
+    const lessons = await fetchTimetable(term);
     const database = hostPorts().database();
     database.transaction(() => {
       database
@@ -312,8 +370,8 @@ export async function syncShsmuTimetable(input?: Partial<ShsmuTerm>) {
       const insert = database.prepare(
         `INSERT INTO shsmu_timetable_lessons
            (id, school_year, semester, class_date, course_name, topic, content, teacher,
-            start_time, end_time, links)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            start_time, end_time, classroom, links)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       for (const lesson of lessons)
         insert.run(
@@ -327,6 +385,7 @@ export async function syncShsmuTimetable(input?: Partial<ShsmuTerm>) {
           lesson.teacher,
           lesson.startTime,
           lesson.endTime,
+          lesson.classroom,
           JSON.stringify(lesson.links),
         );
       database

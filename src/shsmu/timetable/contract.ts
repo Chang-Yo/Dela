@@ -13,6 +13,7 @@ export const shsmuLessonSchema = z.object({
   teacher: z.string().nullable(),
   startTime: z.string().nullable(),
   endTime: z.string().nullable(),
+  classroom: z.string().nullable(),
   links: z.array(z.object({ title: z.string(), url: z.string() })),
 });
 

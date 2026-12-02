@@ -25,8 +25,15 @@ export const shsmuTimetableSchema: Schema = {
       teacher TEXT,
       start_time TEXT,
       end_time TEXT,
+      classroom TEXT,
       links TEXT NOT NULL
     )`,
     `CREATE INDEX IF NOT EXISTS idx_shsmu_timetable_lessons_term_date ON shsmu_timetable_lessons(school_year, semester, class_date)`,
   ],
+  migrations: {
+    // 早期版本只存了日期，换用带真实时间的课表接口后补上教室列。
+    '20261202-add-lesson-classroom': (db) => {
+      db.exec('ALTER TABLE shsmu_timetable_lessons ADD COLUMN classroom TEXT');
+    },
+  },
 };

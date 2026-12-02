@@ -17,6 +17,8 @@ vi.mock('../../../campus', () => ({
 import {
   currentTerm,
   parseCalendarRecords,
+  parseCurriculumRecords,
+  parseCurriculumResponse,
   parseCalendarResponse,
   parseClock,
   parseDotnetDate,
@@ -76,6 +78,57 @@ describe('parseCalendarRecords', () => {
     expect(parseCalendarRecords([{ CourseName: '没有日期' }, { ClassDate: '/Date(0)/' }])).toEqual(
       [],
     );
+  });
+});
+
+describe('parseCurriculumRecords', () => {
+  const record = {
+    Curriculum: '诊断学',
+    CurriculumType: '理论课',
+    Classroom: '东区教学楼 A203&nbsp;',
+    Start: '2026-09-16T08:00:00',
+    End: '2026-09-16T09:40:00',
+    CourseCount: 2,
+    MCSID: 'm1',
+    CSID: 12,
+    CurriculumID: 34,
+    XXKMID: 'x1',
+  };
+
+  it('keeps the real start/end clock and classroom', () => {
+    const lessons = parseCurriculumRecords([record]);
+    expect(lessons).toHaveLength(1);
+    expect(lessons[0]).toMatchObject({
+      date: '2026-09-16',
+      courseName: '诊断学',
+      content: '理论课',
+      startTime: '08:00',
+      endTime: '09:40',
+      classroom: '东区教学楼 A203',
+    });
+  });
+
+  it('deduplicates identical blocks and skips records without usable times', () => {
+    expect(parseCurriculumRecords([record, record])).toHaveLength(1);
+    expect(
+      parseCurriculumRecords([
+        { Curriculum: '没有时间' },
+        { Curriculum: '坏时间', Start: 'not-a-date' },
+        { Start: '2026-09-16T08:00:00' },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('parses a wrapped List response and attaches the term', () => {
+    const body = JSON.stringify({ List: [record] });
+    const lessons = parseCurriculumResponse(body, { schoolYear: '2026-2027', semester: '1' });
+    expect(lessons[0]).toMatchObject({ schoolYear: '2026-2027', semester: '1' });
+    expect(
+      parseCurriculumResponse('{"List":[]}', { schoolYear: '2026-2027', semester: '1' }),
+    ).toEqual([]);
+    expect(() =>
+      parseCurriculumResponse('not json', { schoolYear: '2026-2027', semester: '1' }),
+    ).toThrow(/无法解析/);
   });
 });
 

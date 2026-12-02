@@ -247,7 +247,7 @@ function DesktopShsmuTimetableView() {
         <div className="flex min-h-0 flex-1 overflow-y-auto p-6">
           <ConnectCard
             className="m-auto"
-            description="登录交医教学信息系统后，读取按日期发布的课程、主题、教师与课程资料。登录在独立窗口完成。"
+            description="登录交医教学信息系统后，读取该学期的课程、上课时间、教室与课程资料。登录在独立窗口完成。"
             icon={CalendarDays}
             title="连接交医教学信息系统"
           >
@@ -260,7 +260,7 @@ function DesktopShsmuTimetableView() {
       ) : state.count === 0 ? (
         <div className="flex min-h-0 flex-1 items-center justify-center">
           <EmptyState
-            description="教学日历里这个学期没有返回任何课程安排，可能是尚未发布，或该学期没有选修课程。"
+            description="教务系统里这个学期没有返回任何课程安排，可能是尚未发布，或该学期没有选课。"
             icon={CalendarX2}
             title="该学期暂无排课"
             action={
@@ -307,7 +307,7 @@ function DesktopShsmuTimetableView() {
                         {lesson.topic ? (
                           <p className="mt-1 line-clamp-2 text-xs text-ink-3">{lesson.topic}</p>
                         ) : null}
-                        {lesson.startTime || lesson.teacher ? (
+                        {lesson.startTime || lesson.classroom ? (
                           <p className="mt-1 flex flex-wrap gap-x-1 text-xs text-ink-3">
                             {lesson.startTime ? (
                               <span>
@@ -315,7 +315,7 @@ function DesktopShsmuTimetableView() {
                                 {lesson.endTime ? `–${lesson.endTime}` : ''}
                               </span>
                             ) : null}
-                            {lesson.teacher ? <span>{lesson.teacher}</span> : null}
+                            {lesson.classroom ? <span>{lesson.classroom}</span> : null}
                           </p>
                         ) : null}
                       </button>
@@ -345,6 +345,7 @@ function DesktopShsmuTimetableView() {
                     ? `${detail.startTime}${detail.endTime ? `–${detail.endTime}` : ''}`
                     : '未提供'}
                 </DetailRow>
+                <DetailRow label="教室">{detail.classroom ?? '未提供'}</DetailRow>
                 <DetailRow label="教师">{detail.teacher ?? '未提供'}</DetailRow>
                 <DetailRow label="主题">{detail.topic ?? '未提供'}</DetailRow>
                 <DetailRow label="说明">
