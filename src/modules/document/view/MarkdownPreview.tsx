@@ -3,6 +3,7 @@ import { createContext, useContext } from 'react';
 import { defaultRehypePlugins, defaultUrlTransform, type UrlTransform } from 'streamdown';
 import { cn } from '../../../ui/lib/cn';
 import { Markdown, codeBlockStyles } from './markdown';
+import { scrollFractionOf } from './view-memory';
 
 const ImageResolver = createContext<(src: string, alt: string) => string | null>((src) => src);
 
@@ -49,17 +50,19 @@ export function MarkdownPreview({
 }: {
   text: string;
   resolveImage: (src: string, alt: string) => string | null;
-  initialScroll: () => number;
-  onScroll: (top: number) => void;
+  initialScroll: (scroller: HTMLDivElement) => number;
+  onScroll: (top: number, fraction: number) => void;
   className?: string;
 }) {
   return (
     <div
       className={cn('min-h-0 flex-1 overflow-auto', className)}
       ref={(element) => {
-        if (element) element.scrollTop = initialScroll();
+        if (element) element.scrollTop = initialScroll(element);
       }}
-      onScroll={(event) => onScroll(event.currentTarget.scrollTop)}
+      onScroll={(event) =>
+        onScroll(event.currentTarget.scrollTop, scrollFractionOf(event.currentTarget))
+      }
     >
       <article
         aria-label="Markdown 只读预览"

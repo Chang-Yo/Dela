@@ -18,7 +18,7 @@ import type { ViewUpdate } from '@codemirror/view';
 import { search, searchKeymap } from '@codemirror/search';
 import { codeHighlightStyle, markdownHighlightStyle } from './syntax-highlight';
 import { useEditorSettings } from './editor-settings';
-import { useDocumentViews, type EditorSession } from './view-memory';
+import { scrollFractionOf, useDocumentViews, type EditorSession } from './view-memory';
 import { formatByName } from '../../../core/protocol/files';
 
 const editorTheme = EditorView.theme({
@@ -33,7 +33,11 @@ const editorTheme = EditorView.theme({
     lineHeight: '1.625',
     padding: '1.5rem',
   },
-  '.cm-content': { caretColor: 'var(--syntax-caret)', maxWidth: '60rem', margin: '0 auto' },
+  '.cm-content': {
+    caretColor: 'var(--syntax-caret)',
+    maxWidth: '60rem',
+    margin: '0 auto',
+  },
   '&.cm-source-file .cm-scroller': { padding: '1.5rem 0' },
   '&.cm-source-file .cm-content': {
     maxWidth: 'none',
@@ -52,7 +56,10 @@ const editorTheme = EditorView.theme({
     paddingLeft: '1.5rem',
   },
   '&.cm-source-file .cm-gutters': { borderRight: '1px solid var(--line)' },
-  '.cm-lineNumbers .cm-gutterElement': { minWidth: '3ch', padding: '0 0.5rem 0 0.25rem' },
+  '.cm-lineNumbers .cm-gutterElement': {
+    minWidth: '3ch',
+    padding: '0 0.5rem 0 0.25rem',
+  },
   '&.cm-top-inset .cm-scroller': { padding: '3.5rem 1.5rem 1.5rem' },
   '&.cm-top-inset.cm-source-file .cm-scroller': { padding: '3.5rem 0 1.5rem' },
 });
@@ -78,7 +85,6 @@ type EditorHandlers = {
 };
 
 // 切换标签保留编辑状态，回调通过当前挂载的处理函数转发。
-const noScroll = () => 0;
 const handlers = new Map<string, EditorHandlers>();
 
 function replaceDocument(current: string, next: string) {
@@ -113,7 +119,7 @@ export function TextEditor({
   onChange,
   onSave,
   onScroll,
-  initialScroll = noScroll,
+  initialScroll,
   placeholderText = '开始记录…',
   lineNumbers: showLineNumbers = true,
   ariaLabel = '笔记编辑器',
@@ -128,9 +134,9 @@ export function TextEditor({
   filename?: string;
   onChange: (text: string) => void;
   onSave: () => void;
-  onScroll: (top: number) => void;
+  onScroll: (top: number, fraction: number) => void;
   /* initialScroll 与 lineNumbers/saveOnBlur 仅取初值：只装配于首次挂载，此后变化不生效。 */
-  initialScroll?: () => number;
+  initialScroll?: (scroller: HTMLElement) => number;
   placeholderText?: string;
   lineNumbers?: boolean;
   ariaLabel?: string;
@@ -158,7 +164,7 @@ export function TextEditor({
     onChange(text);
   });
   const save = useEffectEvent(() => onSave());
-  const reportScroll = useEffectEvent((top: number) => onScroll(top));
+  const reportScroll = useEffectEvent((top: number, fraction: number) => onScroll(top, fraction));
   /* 外部值同步：IME 组文期间全量替换文档会打断输入法，推迟到组文结束后再补。 */
   const syncValue = () => {
     const current = view.current;
@@ -276,10 +282,11 @@ export function TextEditor({
         changes: replaceDocument(state.sliceDoc(), value),
         annotations: [externalSync.of(true), Transaction.addToHistory.of(false)],
       }).state;
-    const session: EditorSession = { state, scrollTop: previous?.scrollTop ?? initialScroll() };
+    const session: EditorSession = { state, scrollTop: 0 };
     transient.current = session;
     if (persistent) sessions.set(instanceKey, session);
     const current = new EditorView({ parent: host.current!, state });
+    session.scrollTop = initialScroll?.(current.scrollDOM) ?? previous?.scrollTop ?? 0;
     current.scrollDOM.scrollTop = session.scrollTop;
     const updateCursor = () => {
       const position = current.state.doc.lineAt(current.state.selection.main.head);
@@ -290,7 +297,7 @@ export function TextEditor({
     };
     const handleScroll = () => {
       session.scrollTop = current.scrollDOM.scrollTop;
-      reportScroll(current.scrollDOM.scrollTop);
+      reportScroll(current.scrollDOM.scrollTop, scrollFractionOf(current.scrollDOM));
     };
     const boundHandlers: EditorHandlers = {
       onChange: publishChange,
@@ -418,7 +425,10 @@ export function markdownImageInsert(
           this.positions.set(id, update.changes.mapPos(pos, 1));
         this.decorations = Decoration.set(
           [...this.positions.values()].map((pos) =>
-            Decoration.widget({ widget: new ImageUploadWidget(), side: 1 }).range(pos),
+            Decoration.widget({
+              widget: new ImageUploadWidget(),
+              side: 1,
+            }).range(pos),
           ),
           true,
         );
