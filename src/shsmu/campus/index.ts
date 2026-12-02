@@ -1,4 +1,5 @@
 export {
+  clearShsmuSession,
   createShsmuLoginWindow,
   flushShsmuSession,
   getShsmuSession,

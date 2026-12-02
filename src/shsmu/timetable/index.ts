@@ -7,8 +7,10 @@ import { shsmuTimetableContract } from './contract';
 import { shsmuTimetableSchema } from './data/schema';
 import {
   connectShsmu,
+  disconnectShsmu,
   getShsmuTimetableState,
   listShsmuLessons,
+  setShsmuSemesterStart,
   syncShsmuTimetable,
 } from './main/api';
 
@@ -20,6 +22,8 @@ export const shsmuTimetableModule = defineModule({
     lessons: (input) => listShsmuLessons(input),
     sync: (input) => syncShsmuTimetable(input),
     connect: () => connectShsmu(hostPorts().workspaceClient() as WebContents),
+    setSemesterStart: (input) => setShsmuSemesterStart(input),
+    disconnect: () => disconnectShsmu(),
   }),
   register() {
     registerSettingsSearch({

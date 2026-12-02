@@ -34,6 +34,7 @@ export const shsmuTimetableContract = defineContract('shsmu-timetable', {
       schoolYear: z.string(),
       semester: z.enum(['1', '2']),
       lastSyncedAt: z.string().nullable(),
+      semesterStart: z.string().nullable(),
       count: z.number(),
     }),
   },
@@ -51,6 +52,14 @@ export const shsmuTimetableContract = defineContract('shsmu-timetable', {
   },
   connect: {
     input: z.object({}).optional(),
+    output: z.object({ ok: z.boolean(), error: z.string().optional() }),
+  },
+  setSemesterStart: {
+    input: shsmuTermSchema.extend({ value: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
+    output: z.void(),
+  },
+  disconnect: {
+    input: z.void(),
     output: z.object({ ok: z.boolean(), error: z.string().optional() }),
   },
 });

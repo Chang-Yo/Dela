@@ -4,6 +4,7 @@ import type { WebContents } from 'electron';
 import { z } from 'zod';
 import { hostPorts } from '../../../core/ports';
 import {
+  clearShsmuSession,
   flushShsmuSession,
   getShsmuSession,
   openShsmuLoginWindow as openLoginWindow,
@@ -175,6 +176,12 @@ export function getShsmuTimetableState(input?: Partial<ShsmuTerm>) {
       'SELECT last_synced_at FROM shsmu_timetable_sync WHERE school_year = ? AND semester = ?',
     )
     .get(term.schoolYear, term.semester) as { last_synced_at: string } | undefined;
+  const startRow = hostPorts()
+    .database()
+    .prepare(
+      'SELECT semester_start FROM shsmu_timetable_start WHERE school_year = ? AND semester = ?',
+    )
+    .get(term.schoolYear, term.semester) as { semester_start: string } | undefined;
   const count = hostPorts()
     .database()
     .prepare(
@@ -184,8 +191,33 @@ export function getShsmuTimetableState(input?: Partial<ShsmuTerm>) {
   return {
     ...term,
     lastSyncedAt: row?.last_synced_at ?? null,
+    semesterStart: startRow?.semester_start ?? null,
     count: count.count,
   };
+}
+
+export function setShsmuSemesterStart(input: ShsmuTerm & { value: string }) {
+  const term = resolveTerm(input);
+  hostPorts()
+    .database()
+    .prepare(
+      `INSERT INTO shsmu_timetable_start (school_year, semester, semester_start)
+       VALUES (?, ?, ?)
+       ON CONFLICT(school_year, semester) DO UPDATE SET semester_start = excluded.semester_start`,
+    )
+    .run(term.schoolYear, term.semester, input.value);
+}
+
+export async function disconnectShsmu() {
+  try {
+    await clearShsmuSession();
+    return { ok: true as const };
+  } catch (error) {
+    return {
+      ok: false as const,
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
 }
 
 interface LessonRow {

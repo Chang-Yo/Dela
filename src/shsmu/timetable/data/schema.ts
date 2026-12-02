@@ -8,6 +8,12 @@ export const shsmuTimetableSchema: Schema = {
       last_synced_at TEXT NOT NULL,
       PRIMARY KEY (school_year, semester)
     )`,
+    `CREATE TABLE IF NOT EXISTS shsmu_timetable_start (
+      school_year TEXT NOT NULL,
+      semester TEXT NOT NULL,
+      semester_start TEXT NOT NULL,
+      PRIMARY KEY (school_year, semester)
+    )`,
     `CREATE TABLE IF NOT EXISTS shsmu_timetable_lessons (
       id TEXT PRIMARY KEY,
       school_year TEXT NOT NULL,

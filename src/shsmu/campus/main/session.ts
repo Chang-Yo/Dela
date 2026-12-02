@@ -85,6 +85,14 @@ export async function flushShsmuSession(): Promise<void> {
   if (persistenceError) throw persistenceError;
 }
 
+// 退出登录：清掉分区 Cookie 与加密快照，下次同步会重新要求登录。
+export async function clearShsmuSession(): Promise<void> {
+  const campus = await getShsmuSession();
+  await campus.clearStorageData({ storages: ['cookies'] });
+  rmSync(snapshotPath(), { force: true });
+  persistenceError = undefined;
+}
+
 export interface CampusRequestOptions {
   service: string;
   loginError: string;

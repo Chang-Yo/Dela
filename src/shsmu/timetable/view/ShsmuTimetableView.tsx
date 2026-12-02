@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CalendarDays,
+  CalendarX2,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
@@ -15,48 +16,25 @@ import { Button } from '../../../ui/button';
 import { ConnectCard } from '../../../ui/connect-card';
 import { DesktopOnlyNotice } from '../../../ui/desktop-only-notice';
 import { Dialog, DialogContent, DialogTitle } from '../../../ui/dialog';
+import { EmptyState } from '../../../ui/empty-state';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select';
-import { Spinner } from '../../../ui/spinner';
 import { showToast } from '../../../ui/toast';
 import { cn } from '../../../ui/lib/cn';
 import { addDays, dateKey, formatMonthDay, mondayOf, weekdayName } from '../../../ui/lib/dates';
 import type { ShsmuLesson, ShsmuTerm } from '../contract';
 import { shsmuTimetableContract } from '../contract';
+import {
+  clampWeek,
+  formatSyncTime,
+  termKey,
+  termLabel,
+  termOptions,
+  weekOfDate,
+  weekStartDate,
+} from './timetable-format';
+import { SemesterStartPicker } from './SemesterStartPicker';
 
 const client = createClient(shsmuTimetableContract, window.dela?.bridge);
-
-function termLabel(term: ShsmuTerm): string {
-  return `${term.schoolYear} ${term.semester === '1' ? '秋季学期' : '春季学期'}`;
-}
-
-function termKey(term: ShsmuTerm): string {
-  return `${term.schoolYear}|${term.semester}`;
-}
-
-function termOptions(current: ShsmuTerm): ShsmuTerm[] {
-  const start = Number(current.schoolYear.slice(0, 4));
-  const options: ShsmuTerm[] = [current];
-  let year = start;
-  let semester = current.semester;
-  while (options.length < 4) {
-    if (semester === '1') {
-      semester = '2';
-      year -= 1;
-    } else semester = '1';
-    options.push({ schoolYear: `${year}-${year + 1}`, semester });
-  }
-  return options;
-}
-
-function formatSyncTime(value: string | null): string {
-  if (!value) return '尚未同步';
-  return `同步于 ${new Intl.DateTimeFormat('zh-CN', {
-    month: 'numeric',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(value))}`;
-}
 
 export function ShsmuTimetableView(_props: { navigate: Navigate }) {
   if (!window.dela) {
@@ -90,9 +68,15 @@ function DesktopShsmuTimetableView() {
   });
 
   const lessons = lessonsQuery.data ?? [];
-  // 查看历史学期时从该学期第一条安排所在周开始，避免停在今天所在周看不到课。
-  const anchor = requested && lessons[0] ? new Date(`${lessons[0].date}T00:00:00`) : new Date();
-  const weekStart = addDays(mondayOf(anchor), weekOffset * 7);
+  const today = new Date();
+  // 有开学日期就按教学周定位；没有时退回“今天所在周”或该学期首条安排所在周。
+  const fallbackAnchor = requested && lessons[0] ? new Date(`${lessons[0].date}T00:00:00`) : today;
+  const baseWeek = state?.semesterStart ? clampWeek(weekOfDate(state.semesterStart, today)) : null;
+  const week = baseWeek === null ? null : clampWeek(baseWeek + weekOffset);
+  const weekStart =
+    state?.semesterStart && week !== null
+      ? weekStartDate(state.semesterStart, week)
+      : addDays(mondayOf(fallbackAnchor), weekOffset * 7);
   const days = Array.from({ length: 7 }, (_, index) => addDays(weekStart, index));
 
   const reload = () => queryClient.invalidateQueries({ queryKey: ['shsmu-timetable'] });
@@ -151,6 +135,16 @@ function DesktopShsmuTimetableView() {
     }
   };
 
+  const saveSemesterStart = async (value: string) => {
+    if (!state) return;
+    await client.setSemesterStart({
+      schoolYear: state.schoolYear,
+      semester: state.semester,
+      value,
+    });
+    await reload();
+  };
+
   if (!state) {
     return (
       <div className="grid h-full place-items-center text-sm text-ink-3">
@@ -160,6 +154,7 @@ function DesktopShsmuTimetableView() {
   }
 
   const loadError = stateQuery.error ?? lessonsQuery.error;
+  const synced = Boolean(state.lastSyncedAt);
 
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-surface">
@@ -167,7 +162,10 @@ function DesktopShsmuTimetableView() {
         <div className="flex flex-wrap items-center gap-2">
           <div className="mr-1 min-w-0">
             <h1 className="truncate text-lg font-semibold tracking-tight">
-              {formatMonthDay(weekStart)} – {formatMonthDay(addDays(weekStart, 6))}
+              {week === null ? '交医课表' : `第 ${week} 周`}
+              <span className="ml-2 text-sm font-normal text-ink-3">
+                {formatMonthDay(weekStart)} – {formatMonthDay(addDays(weekStart, 6))}
+              </span>
             </h1>
             <p className="text-xs text-ink-3">
               {termLabel(state)} · {state.count} 条课程安排
@@ -234,6 +232,7 @@ function DesktopShsmuTimetableView() {
               ))}
             </SelectContent>
           </Select>
+          <SemesterStartPicker onSave={saveSemesterStart} value={state.semesterStart} />
           <span className="text-xs text-ink-3">{formatSyncTime(state.lastSyncedAt)}</span>
         </div>
       </header>
@@ -244,7 +243,7 @@ function DesktopShsmuTimetableView() {
         </Alert>
       ) : null}
 
-      {!state.lastSyncedAt ? (
+      {!synced ? (
         <div className="flex min-h-0 flex-1 overflow-y-auto p-6">
           <ConnectCard
             className="m-auto"
@@ -258,24 +257,38 @@ function DesktopShsmuTimetableView() {
             </Button>
           </ConnectCard>
         </div>
+      ) : state.count === 0 ? (
+        <div className="flex min-h-0 flex-1 items-center justify-center">
+          <EmptyState
+            description="教学日历里这个学期没有返回任何课程安排，可能是尚未发布，或该学期没有选修课程。"
+            icon={CalendarX2}
+            title="该学期暂无排课"
+            action={
+              <Button disabled={busy} onClick={() => void sync()} size="sm" variant="secondary">
+                <RefreshCw className="size-4" />
+                重新同步
+              </Button>
+            }
+          />
+        </div>
       ) : (
         <div className="min-h-0 flex-1 overflow-auto">
           <div className="grid min-w-0 grid-cols-7 gap-px bg-line max-md:grid-cols-1">
             {days.map((day, index) => {
               const key = dateKey(day);
-              const today = key === dateKey(new Date());
+              const isToday = key === dateKey(today);
               const dayLessons = lessons.filter((lesson) => lesson.date === key);
               return (
                 <section
                   key={key}
                   className={cn(
                     'min-h-40 min-w-0 bg-surface p-2',
-                    today && 'bg-accent/5',
+                    isToday && 'bg-accent/5',
                     index > 4 && 'max-md:bg-fill/30',
                   )}
                 >
                   <h2 className="mb-2 flex items-baseline justify-between gap-2 text-xs text-ink-3">
-                    <span className={cn(today && 'font-semibold text-accent')}>
+                    <span className={cn(isToday && 'font-semibold text-accent')}>
                       {weekdayName(day)}
                     </span>
                     <span>{key.slice(5).replace('-', '/')}</span>
@@ -325,43 +338,56 @@ function DesktopShsmuTimetableView() {
               <DialogTitle>{detail.courseName}</DialogTitle>
               <p className="mt-1 text-sm text-ink-3">
                 {detail.date} · {weekdayName(new Date(`${detail.date}T00:00:00`))}
-                {detail.startTime
-                  ? ` ${detail.startTime}${detail.endTime ? `–${detail.endTime}` : ''}`
-                  : ''}
-                {detail.teacher ? ` · ${detail.teacher}` : ''}
               </p>
-              {detail.topic ? <p className="mt-4 text-sm font-medium">{detail.topic}</p> : null}
-              {detail.content ? (
-                <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-ink-2">
-                  {detail.content}
-                </p>
-              ) : null}
-              {detail.links.length > 0 ? (
-                <ul className="mt-4 grid gap-1 border-t border-line pt-3">
-                  {detail.links.map((link) => (
-                    <li key={link.url}>
-                      <button
-                        className="inline-flex items-center gap-1.5 text-sm text-accent hover:underline"
-                        onClick={() => window.open(link.url)}
-                        type="button"
-                      >
-                        <ExternalLink className="size-3.5" />
-                        {link.title}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              {!detail.topic && !detail.content && detail.links.length === 0 ? (
-                <p className="mt-4 flex items-center gap-2 text-sm text-ink-3">
-                  <Spinner />
-                  这条安排没有更多说明
-                </p>
-              ) : null}
+              <dl className="mt-4 grid gap-3 border-t border-line pt-4 text-sm">
+                <DetailRow label="时间">
+                  {detail.startTime
+                    ? `${detail.startTime}${detail.endTime ? `–${detail.endTime}` : ''}`
+                    : '未提供'}
+                </DetailRow>
+                <DetailRow label="教师">{detail.teacher ?? '未提供'}</DetailRow>
+                <DetailRow label="主题">{detail.topic ?? '未提供'}</DetailRow>
+                <DetailRow label="说明">
+                  {detail.content ? (
+                    <span className="whitespace-pre-wrap leading-relaxed">{detail.content}</span>
+                  ) : (
+                    '未提供'
+                  )}
+                </DetailRow>
+                <DetailRow label="课程资料">
+                  {detail.links.length > 0 ? (
+                    <ul className="grid gap-1">
+                      {detail.links.map((link) => (
+                        <li key={link.url}>
+                          <button
+                            className="inline-flex items-center gap-1.5 text-accent hover:underline"
+                            onClick={() => window.open(link.url)}
+                            type="button"
+                          >
+                            <ExternalLink className="size-3.5" />
+                            {link.title}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    '未提供'
+                  )}
+                </DetailRow>
+              </dl>
             </>
           ) : null}
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+function DetailRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-1">
+      <dt className="text-xs text-ink-3">{label}</dt>
+      <dd className="text-ink-2">{children}</dd>
     </div>
   );
 }
