@@ -21,6 +21,12 @@ export const SHSMU_LINKS: ShsmuPortalLink[] = [
     url: 'https://www.shsmu.edu.cn/jwc/',
   },
   {
+    id: 'calendar',
+    title: '学年校历',
+    description: '各学年教学工作日程（PDF 附件）',
+    url: 'https://www.shsmu.edu.cn/jwc/xsfw/xnxl.htm',
+  },
+  {
     id: 'oc',
     title: '交医智课堂',
     description: '课程资源与在线教学平台',
