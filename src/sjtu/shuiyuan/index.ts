@@ -1,4 +1,5 @@
 // 水源社区：阅读、通知与帖子快照；水源链接在应用内打开。
+import { exportShuiyuanTopic } from './main/export';
 import { shell, type WebContents } from 'electron';
 import { defineModule } from '../../app/module';
 import { registerCommandDomain } from '../../core/capabilities/commands';
@@ -79,6 +80,7 @@ export const shuiyuanModule = defineModule({
     snapshotPage: ({ topicId, page }) => readShuiyuanSourcePage(topicId, page),
     snapshotPostCount: (topicId) => readShuiyuanSnapshotPostCount(topicId),
     refreshSnapshot: (topicId) => refreshShuiyuanSnapshot(topicId),
+    exportToProject: ({ topicId, parentId }) => exportShuiyuanTopic(topicId, parentId),
     openInBrowser: (topicId) => shell.openExternal(shuiyuanTopicUrl(topicId)),
   }),
   register() {

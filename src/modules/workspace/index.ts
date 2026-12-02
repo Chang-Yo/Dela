@@ -72,6 +72,7 @@ export {
   idSchema,
   importRemoteProject,
   importWorkspaceFiles,
+  localExportDirectory,
   projectLocation,
   readWorkspaceEntry,
   remoteProjectIds,

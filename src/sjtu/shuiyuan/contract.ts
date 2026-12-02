@@ -1,3 +1,4 @@
+import { workspaceEntryIdSchema, type WorkspaceEntry } from '../../modules/workspace/contract';
 import { z } from 'zod';
 import { defineContract } from '../../core/protocol/contract';
 
@@ -272,6 +273,13 @@ export const shuiyuanContract = defineContract(
     snapshotPostCount: { input: id, output: z.number().int().nonnegative() },
     /** 重新保存快照（失败重试与手动更新共用）；帖子须仍在某个项目里。 */
     refreshSnapshot: { input: id, output: z.void() },
+    exportToProject: {
+      input: z.object({
+        topicId: id,
+        parentId: workspaceEntryIdSchema.nullable(),
+      }),
+      output: z.custom<WorkspaceEntry>(),
+    },
     /** 在系统浏览器打开原帖，不经应用内链接分流。 */
     openInBrowser: { input: id, output: z.void() },
   },

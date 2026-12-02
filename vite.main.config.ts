@@ -55,6 +55,7 @@ export default defineConfig({
         'node-pty',
         'imapflow',
         'nodemailer',
+        'turndown',
         ...builtinModules,
         /^node:/,
       ],

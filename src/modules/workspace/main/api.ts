@@ -251,6 +251,13 @@ function containerPath(parentId: string | null): string {
   return parentId ? managedPath(entry(parentId))! : workspaceRootDirectory();
 }
 
+export function localExportDirectory(parentId: string | null): string {
+  prepareStorage();
+  if (parentId && remoteProjectOf(parentId)) throw new Error('请选择本地项目或文件夹');
+  checkParent(parentId);
+  return containerPath(parentId);
+}
+
 function managedPath(item: WorkspaceEntry): string | null {
   if (item.path) return item.path;
   if (item.kind !== 'project' && item.kind !== 'source') return null;
