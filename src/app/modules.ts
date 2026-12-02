@@ -18,6 +18,7 @@ import { jwcModule } from '../sjtu/jwc';
 import { shuiyuanModule } from '../sjtu/shuiyuan';
 import { timetableModule } from '../sjtu/timetable';
 import { shsmuJwcModule } from '../shsmu/jwc';
+import { shsmuPortalModule } from '../shsmu/portal';
 import { shsmuTimetableModule } from '../shsmu/timetable';
 
 export const modules: ModuleDefinition[] = [
@@ -41,4 +42,5 @@ export const modules: ModuleDefinition[] = [
   jwcModule,
   shsmuTimetableModule,
   shsmuJwcModule,
+  shsmuPortalModule,
 ];
