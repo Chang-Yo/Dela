@@ -18,6 +18,7 @@ import { updateView } from '../modules/update/view';
 import { canvasView } from '../sjtu/canvas/view';
 import { classroomView } from '../sjtu/classroom/view';
 import { jwcView } from '../sjtu/jwc/view';
+import { noticeView } from '../sjtu/notice/view';
 import { sjtuMailView } from '../sjtu/mail/view';
 import { shuiyuanView } from '../sjtu/shuiyuan/view';
 import { timetableView } from '../sjtu/timetable/view';
@@ -31,6 +32,7 @@ const moduleViews = [
   shuiyuanView,
   canvasView,
   jwcView,
+  noticeView,
 ];
 
 const noticeKinds = Object.assign({}, ...moduleViews.map((view) => view.notices));
