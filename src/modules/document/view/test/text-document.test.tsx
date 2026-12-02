@@ -9,8 +9,23 @@ import { useDocumentViews } from '../view-memory';
 
 vi.mock('../TextEditor', () => ({
   markdownImageInsert: () => [],
-  TextEditor: ({ value, readOnly }: { value: string; readOnly: boolean }) => (
-    <textarea readOnly={readOnly} value={value} onChange={() => {}} />
+  TextEditor: ({
+    value,
+    readOnly,
+    initialScroll,
+  }: {
+    value: string;
+    readOnly: boolean;
+    initialScroll?: (scroller: HTMLTextAreaElement) => number;
+  }) => (
+    <textarea
+      readOnly={readOnly}
+      value={value}
+      onChange={() => {}}
+      ref={(element) => {
+        if (element && initialScroll) element.scrollTop = initialScroll(element);
+      }}
+    />
   ),
 }));
 
@@ -28,7 +43,11 @@ beforeEach(() => {
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
-  useDocumentViews.setState({ modes: { 'document:note:right': 'source' }, scrolls: {} });
+  useDocumentViews.setState({
+    modes: { 'document:note:right': 'source' },
+    scrolls: {},
+    fractions: {},
+  });
   useDocumentDrafts.setState({
     load: loadDraft,
     drafts: {
@@ -123,4 +142,44 @@ it.each([false, true])('文本默认只读，切换复用同一编辑器（文�
   });
   expect(editor.readOnly).toBe(true);
   expect(editor.value).toBe('正文');
+});
+
+it('预览与编辑共享滚动比例，模式切换按对方容器换算位置', async () => {
+  // jsdom 无布局，给两类滚动容器一个固定可滚动深度：预览 1500、编辑器 750。
+  Object.defineProperty(HTMLDivElement.prototype, 'scrollHeight', {
+    value: 2000,
+    configurable: true,
+  });
+  Object.defineProperty(HTMLDivElement.prototype, 'clientHeight', {
+    value: 500,
+    configurable: true,
+  });
+  Object.defineProperty(HTMLTextAreaElement.prototype, 'scrollHeight', {
+    value: 1000,
+    configurable: true,
+  });
+  Object.defineProperty(HTMLTextAreaElement.prototype, 'clientHeight', {
+    value: 250,
+    configurable: true,
+  });
+  useDocumentViews.setState({ modes: {} });
+  await act(async () => {
+    root.render(
+      <ContentLoaderProvider loader={loader}>
+        <TextDocument entryId="note" groupId="right" />
+      </ContentLoaderProvider>,
+    );
+  });
+  const preview = container.querySelector<HTMLDivElement>('.overflow-auto')!;
+  preview.scrollTop = 750;
+  await act(async () => preview.dispatchEvent(new Event('scroll')));
+  expect(useDocumentViews.getState().fractions['document:note:right']).toBe(0.5);
+  await act(async () => {
+    container.querySelector<HTMLButtonElement>('[aria-label="切换到代码"]')!.click();
+  });
+  expect(container.querySelector('textarea')!.scrollTop).toBe(375);
+  await act(async () => {
+    container.querySelector<HTMLButtonElement>('[aria-label="切换到只读预览"]')!.click();
+  });
+  expect(container.querySelector<HTMLDivElement>('.overflow-auto')!.scrollTop).toBe(750);
 });

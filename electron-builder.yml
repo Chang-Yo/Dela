@@ -10,6 +10,9 @@ files:
   - out/preload/**/*
   - out/renderer/**/*
   - package.json
+  - from: node_modules/@ramka/react
+    to: LICENSES/ramka
+    filter: [LICENSE, THIRD-PARTY-NOTICES.md]
   - assets/Dela_white_bg.png
   - assets/Dela_black_bg.png
   # 渲染层依赖已移入 devDependencies，由 Vite 打进 out/；
