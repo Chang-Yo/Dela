@@ -138,5 +138,7 @@ it('主对话停止不影响后台任务，之后正常结束的任务仍会唤�
   stop();
 
   expect(JSON.stringify(requests[2]!.body)).toContain('迟到的结果');
-  expect(openSession(parent).messages.at(-1)).toMatchObject({ content: '看到迟到的结果' });
+  expect(openSession(parent).messages.at(-1)).toMatchObject({
+    content: '看到迟到的结果',
+  });
 });

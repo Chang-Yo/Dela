@@ -678,7 +678,13 @@ export async function readWorkspaceEntry(id: string): Promise<DocumentContent> {
   if (streamedFormats.has(format)) {
     const previewUrl = `dela-resource://workspace/${encodeURIComponent(id)}?v=${version}`;
     if (format === 'pdf')
-      return { title: item.name, format, previewUrl, mime: 'application/pdf', revision: version };
+      return {
+        title: item.name,
+        format,
+        previewUrl,
+        mime: 'application/pdf',
+        revision: version,
+      };
     return {
       title: item.name,
       format,

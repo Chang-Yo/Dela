@@ -111,7 +111,13 @@ it('停止时还没送达的插队消息连同附件、评论交回输入框，�
     images,
     comments,
     attachments: [
-      { id: note.id, name: 'note.txt', size: note.size, kind: 'attachment', previewUrl: null },
+      {
+        id: note.id,
+        name: 'note.txt',
+        size: note.size,
+        kind: 'attachment',
+        previewUrl: null,
+      },
     ],
   });
   await first;
@@ -129,7 +135,11 @@ it('撤回插队消息后本轮照常答完', async () => {
   await askSession(id, input('顺便做 B'));
   await askSession(id, input('再做 C'));
 
-  expect(withdrawQueued(id)).toEqual({ text: '顺便做 B\n\n再做 C', comments: [], attachments: [] });
+  expect(withdrawQueued(id)).toEqual({
+    text: '顺便做 B\n\n再做 C',
+    comments: [],
+    attachments: [],
+  });
   expect(withdrawQueued(id)).toBeNull();
   await first;
 

@@ -169,7 +169,10 @@ it('父会话停止时连带中止子 Agent，子会话保留并记为停止', a
   const [child] = children(parent);
   const view = openSession(child!);
   expect(view.running).toBe(false);
-  expect(view.messages.at(-1)).toMatchObject({ role: 'assistant', stopped: true });
+  expect(view.messages.at(-1)).toMatchObject({
+    role: 'assistant',
+    stopped: true,
+  });
   expect(taskResults(parent)[0]!.output).toMatchObject({
     isError: true,
     details: { taskId: child, status: 'stopped' },
@@ -192,7 +195,11 @@ it('后台子 Agent 立即返回并占用并发名额，结束时把最终回复
     parentRequests.push(request);
     server.enqueue(
       [
-        taskCalls({ description: '后台整理', prompt: '慢慢整理', background: true }),
+        taskCalls({
+          description: '后台整理',
+          prompt: '慢慢整理',
+          background: true,
+        }),
         taskCalls({ description: '再派', prompt: '超出名额' }),
         reply('已派出'),
         reply('子 Agent 交回了'),
@@ -206,16 +213,29 @@ it('后台子 Agent 立即返回并占用并发名额，结束时把最终回复
     background: true,
   } satisfies Partial<SubagentDetails>);
   expect(JSON.stringify(parentRequests[2]!.body)).toContain('上限（1 个）');
-  await vi.waitFor(() => expect(parentRequests).toHaveLength(4), { timeout: 10_000 });
-  await vi.waitFor(() => expect(openSession(parent).running).toBe(false), { timeout: 10_000 });
+  await vi.waitFor(() => expect(parentRequests).toHaveLength(4), {
+    timeout: 10_000,
+  });
+  await vi.waitFor(() => expect(openSession(parent).running).toBe(false), {
+    timeout: 10_000,
+  });
   stop();
 
   expect(JSON.stringify(parentRequests[3]!.body)).toContain('整理完了：三点');
   const [child] = children(parent);
   expect(openSession(parent).messages.filter((message) => message.task)).toMatchObject([
-    { task: { taskId: child, kind: 'subagent', status: 'completed', label: '后台整理' } },
+    {
+      task: {
+        taskId: child,
+        kind: 'subagent',
+        status: 'completed',
+        label: '后台整理',
+      },
+    },
   ]);
-  expect(openSession(parent).messages.at(-1)).toMatchObject({ content: '子 Agent 交回了' });
+  expect(openSession(parent).messages.at(-1)).toMatchObject({
+    content: '子 Agent 交回了',
+  });
 });
 
 it('归档父会话时子会话一并归档，删除时一并删除', async ({ server }) => {

@@ -85,10 +85,18 @@ export function sessionTurns(branch: SessionEntry[], runningTurn?: string): Sess
     if (turn.turnId === runningTurn) return { ...turn, status: 'running' };
     if (last?.stopReason === 'aborted') return { ...turn, status: 'stopped' };
     if (last?.stopReason === 'error')
-      return { ...turn, status: 'interrupted', error: last.errorMessage ?? '未知错误' };
+      return {
+        ...turn,
+        status: 'interrupted',
+        error: last.errorMessage ?? '未知错误',
+      };
     if (!last || last.stopReason === 'toolUse') return turn;
     const reply = last.content.flatMap((block) => (block.type === 'text' ? [block.text] : []));
-    return { ...turn, status: 'completed', reply: reply.join('\n\n').trim() || null };
+    return {
+      ...turn,
+      status: 'completed',
+      reply: reply.join('\n\n').trim() || null,
+    };
   });
 }
 
@@ -132,7 +140,10 @@ export function pageTurns(
     used += sizeOf(fitted);
     start -= 1;
   }
-  return { turns: picked, ...(start > 0 ? { before: turns[start]!.turnId } : {}) };
+  return {
+    turns: picked,
+    ...(start > 0 ? { before: turns[start]!.turnId } : {}),
+  };
 }
 
 function readableSession(id: string, projectId: string | null) {
@@ -161,7 +172,10 @@ export function sessionTools(projectId: string | null): ToolDefinition[] {
       parameters: schema({
         type: 'object',
         properties: {
-          query: { type: 'string', description: '标题包含的文字；省略时列出最近的会话' },
+          query: {
+            type: 'string',
+            description: '标题包含的文字；省略时列出最近的会话',
+          },
           limit: { type: 'integer', minimum: 1, maximum: 100 },
         },
       }),
@@ -187,14 +201,25 @@ export function sessionTools(projectId: string | null): ToolDefinition[] {
         properties: {
           sessionId: { type: 'string' },
           turns: { type: 'integer', minimum: 1, maximum: 50 },
-          before: { type: 'string', description: '上次返回的 before，读它之前的轮次' },
-          turnId: { type: 'string', description: '只读这一轮；不能与 turns、before 同时使用' },
+          before: {
+            type: 'string',
+            description: '上次返回的 before，读它之前的轮次',
+          },
+          turnId: {
+            type: 'string',
+            description: '只读这一轮；不能与 turns、before 同时使用',
+          },
         },
         required: ['sessionId'],
       }),
       execute: async (
         _id,
-        params: { sessionId: string; turns?: number; before?: string; turnId?: string },
+        params: {
+          sessionId: string;
+          turns?: number;
+          before?: string;
+          turnId?: string;
+        },
       ) => {
         if (params.turnId && (params.turns !== undefined || params.before))
           throw new Error('turnId 不能与 turns、before 同时使用');

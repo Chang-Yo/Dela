@@ -12,7 +12,10 @@ const state = vi.hoisted(() => ({
   locate: vi.fn(),
   watch: vi.fn(async () => ({ watching: 0 })),
 }));
-vi.mock('electron', () => ({ app: { getPath: () => state.root }, shell: { openPath: vi.fn() } }));
+vi.mock('electron', () => ({
+  app: { getPath: () => state.root },
+  shell: { openPath: vi.fn() },
+}));
 vi.mock('../../../../core/remote/operations', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../core/remote/operations')>()),
   locateRemote: state.locate,
@@ -66,10 +69,17 @@ function createDb(): Database.Database {
 beforeEach(() => {
   state.root = mkdtempSync(join(tmpdir(), 'dela-remote-'));
   state.db = createDb();
-  provideTestHostPorts({ database: () => state.db!, projects: workspaceProjects });
+  provideTestHostPorts({
+    database: () => state.db!,
+    projects: workspaceProjects,
+  });
   state.locate.mockReset();
   state.watch.mockClear();
-  state.locate.mockResolvedValue({ path: '/root/proj', kind: 'directory', entries: [] });
+  state.locate.mockResolvedValue({
+    path: '/root/proj',
+    kind: 'directory',
+    entries: [],
+  });
 });
 
 describe('远端路径归属', () => {
@@ -145,7 +155,11 @@ describe('远程条目的本地入口', () => {
   it('远程项目内不能新建文件或文件夹', async () => {
     const created = await importRemoteProject(remoteId, '/root/proj');
     expect(() =>
-      createWorkspaceEntry({ parentId: created.id, name: '笔记', kind: 'file' }),
+      createWorkspaceEntry({
+        parentId: created.id,
+        name: '笔记',
+        kind: 'file',
+      }),
     ).toThrow('远程项目内暂不支持新建文件与文件夹');
   });
 
@@ -155,7 +169,11 @@ describe('远程条目的本地入口', () => {
     updateWorkspaceEntry(named.id, { name: '改名' });
     expect(entry(named.id).name).toBe('改名');
     expect(entry(named.id).path).toBe('/root/proj');
-    const folder = createWorkspaceEntry({ name: '归类', kind: 'folder', parentId: null });
+    const folder = createWorkspaceEntry({
+      name: '归类',
+      kind: 'folder',
+      parentId: null,
+    });
     expect(() => updateWorkspaceEntry(named.id, { parentId: folder.id })).toThrow(
       '远程项目不能移动',
     );

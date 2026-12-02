@@ -9,7 +9,10 @@ import type { SessionManager as Manager } from '@earendil-works/pi-coding-agent'
 const root = mkdtempSync(join(tmpdir(), 'dela-session-read-'));
 const state = vi.hoisted(() => ({ db: null as Database.Database | null }));
 vi.mock('electron', () => ({ app: { getPath: () => root }, shell: {} }));
-vi.mock('../providers', () => ({ llmProviders: () => [], usableLlmProviders: () => [] }));
+vi.mock('../providers', () => ({
+  llmProviders: () => [],
+  usableLlmProviders: () => [],
+}));
 vi.mock('../environment', () => ({ agentEnvironment: () => ({}) }));
 
 import { loadPi } from '../pi';
@@ -39,7 +42,14 @@ const assistant = (
       { type: 'thinking', thinking: '内部推理' },
       ...(text ? [{ type: 'text', text }] : []),
       ...(stopReason === 'toolUse'
-        ? [{ type: 'toolCall', id: `call-${clock}`, name: 'bash', arguments: { command: 'ls' } }]
+        ? [
+            {
+              type: 'toolCall',
+              id: `call-${clock}`,
+              name: 'bash',
+              arguments: { command: 'ls' },
+            },
+          ]
         : []),
     ],
     api: 'openai-completions',
@@ -76,7 +86,14 @@ beforeAll(async () => {
   ({ SessionManager } = await loadPi());
 });
 
-afterAll(() => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+afterAll(() =>
+  rmSync(root, {
+    recursive: true,
+    force: true,
+    maxRetries: 10,
+    retryDelay: 100,
+  }),
+);
 
 describe('sessionTurns', () => {
   it('读当前分支原文：跨越多次压缩，不含被编辑重发放弃的分支，只留用户消息与最终回复', () => {
@@ -93,11 +110,31 @@ describe('sessionTurns', () => {
 
     const turns = sessionTurns(manager.getBranch());
     expect(
-      turns.map(({ turnId, user, reply, status }) => ({ turnId, user, reply, status })),
+      turns.map(({ turnId, user, reply, status }) => ({
+        turnId,
+        user,
+        reply,
+        status,
+      })),
     ).toEqual([
-      { turnId: 't1', user: '列出文件', reply: '有 a.md 和 b.md', status: 'completed' },
-      { turnId: 't2', user: '读 a.md', reply: 'a.md 讲的是复习计划', status: 'completed' },
-      { turnId: 't3b', user: '改过的提问', reply: '新的回答', status: 'completed' },
+      {
+        turnId: 't1',
+        user: '列出文件',
+        reply: '有 a.md 和 b.md',
+        status: 'completed',
+      },
+      {
+        turnId: 't2',
+        user: '读 a.md',
+        reply: 'a.md 讲的是复习计划',
+        status: 'completed',
+      },
+      {
+        turnId: 't3b',
+        user: '改过的提问',
+        reply: '新的回答',
+        status: 'completed',
+      },
     ]);
     const text = JSON.stringify(turns);
     expect(text).not.toContain('工具输出不该出现');
@@ -235,7 +272,12 @@ describe('session_search / session_read', () => {
 
   it('只在当前项目内按标题查找，不含归档会话，不带正文', async () => {
     expect(await call('p1', 'session_search', { query: '复习' })).toEqual([
-      { sessionId: 's1', title: '复习计划', updatedAt: '2026-11-03', running: false },
+      {
+        sessionId: 's1',
+        title: '复习计划',
+        updatedAt: '2026-11-03',
+        running: false,
+      },
     ]);
     expect(
       (await call('p1', 'session_search', {})).map(
@@ -248,7 +290,14 @@ describe('session_search / session_read', () => {
     expect(await call('p1', 'session_read', { sessionId: 's1' })).toMatchObject({
       sessionId: 's1',
       title: '复习计划',
-      turns: [{ turnId: 't1', user: '复习哪些章节', reply: '第三到第五章', status: 'completed' }],
+      turns: [
+        {
+          turnId: 't1',
+          user: '复习哪些章节',
+          reply: '第三到第五章',
+          status: 'completed',
+        },
+      ],
     });
     await expect(call('p1', 'session_read', { sessionId: 's2' })).rejects.toThrow('已归档');
     await expect(call('p1', 'session_read', { sessionId: 's3' })).rejects.toThrow('已归档');
