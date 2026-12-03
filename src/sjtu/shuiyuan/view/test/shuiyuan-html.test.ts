@@ -17,6 +17,16 @@ it('shows the lightbox original instead of the optimized thumbnail', () => {
       ` srcset="${upload}/optimized/4X/a/b/c/abc_2_1035x648.jpeg 1.5x"></a></div>` +
       `<p><img src="${upload}/original/4X/d/e/f/small.png"></p>`,
   );
+  const policy = doc.querySelector<HTMLMetaElement>(
+    'meta[http-equiv="Content-Security-Policy"]',
+  )!.content;
+  const imageSources = policy
+    .split(';')
+    .find((rule) => rule.trimStart().startsWith('img-src '))!
+    .trim()
+    .split(/\s+/);
+  expect(imageSources).toContain('dela-resource://shuiyuan');
+  expect(imageSources).not.toContain('dela-resource:');
   const [lightboxed, plain] = doc.querySelectorAll('img');
   expect(lightboxed!.getAttribute('src')).toBe(
     'dela-resource://shuiyuan/secure-uploads/original/4X/a/b/c/abc.jpeg',
