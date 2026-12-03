@@ -40,15 +40,13 @@ describe('htmlFrameDocument', () => {
     );
   });
 
-  it('drops relative and local addresses unless the caller allows them', () => {
+  it('filters local addresses from input even when a trusted image proxy is configured', () => {
     const local = 'dela-resource://workspace/a.png';
     const html = `<a href="/x">x</a><img src="${local}"><img data-dela-lazy="${local}" data-dela-zoom="${local}">`;
-    const doc = parse(html, { rootSize: 14 });
+    const doc = parse(html, { rootSize: 14, imageProxyHost: 'workspace' });
     expect(doc.querySelector('a')!.hasAttribute('href')).toBe(false);
-    expect(doc.body.innerHTML).not.toContain('dela-resource:');
-    const allowed = parse(html, { rootSize: 14, localImages: 'dela-resource://workspace/' });
-    expect(allowed.querySelector('img')!.getAttribute('src')).toBe(local);
-    expect(allowed.querySelector('[data-dela-lazy],[data-dela-zoom]')).toBeNull();
+    expect(doc.querySelector('img')!.hasAttribute('src')).toBe(false);
+    expect(doc.querySelector('[data-dela-lazy],[data-dela-zoom]')).toBeNull();
   });
 });
 

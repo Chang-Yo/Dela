@@ -135,6 +135,7 @@ const toMediaUrl = (value: string): string => {
 export function shuiyuanFrame(dark: boolean): HtmlFrameDocumentOptions {
   return {
     baseUrl: `${SHUIYUAN_ORIGIN}/`,
+    imageProxyHost: 'shuiyuan',
     fitWidth: false,
     stylesheet: SHUIYUAN_STYLESHEET,
     transform: (doc) => {
