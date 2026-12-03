@@ -23,6 +23,12 @@ const settingsSearchItems: SettingsSearchItem[] = [
     keywords: ['通用', '自启动', '开机', '启动', 'login', 'auto'],
   },
   {
+    id: 'notification-sources',
+    section: 'notifications',
+    title: '通知来源',
+    keywords: ['订阅', '来源', '开关', '通知'],
+  },
+  {
     id: 'message-alerts',
     section: 'notifications',
     title: '新消息提醒',

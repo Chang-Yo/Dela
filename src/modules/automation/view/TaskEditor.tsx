@@ -7,6 +7,7 @@ import { ChevronDown } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
 import { ModelOptions, llmClient } from '../../chat/view';
 import { SettingRow } from '../../settings/view';
+import { useNotificationState } from '../../notifications/view';
 import { useWorkspaceStore } from '../../workspace/view';
 import { Button } from '../../../ui/button';
 import { Card } from '../../../ui/card';
@@ -79,6 +80,7 @@ export function TaskEditor({
   close: () => void;
   saved: (id: string) => void;
 }) {
+  const noticeState = useNotificationState();
   const [name, setName] = useState(task?.name ?? '');
   const [prompt, setPrompt] = useState(task?.prompt ?? '');
   const [trigger, setTrigger] = useState<Trigger>(
@@ -253,17 +255,30 @@ export function TaskEditor({
             )}
             {trigger.kind === 'notification' && (
               <div className="flex flex-wrap gap-x-3 gap-y-2 border-b border-line py-3 last:border-0">
-                {Object.entries(kinds).map(([id, kind]) => (
-                  <label key={id} className="flex items-center gap-2">
-                    <Checkbox
-                      checked={trigger.sources.includes(id)}
-                      onCheckedChange={() =>
-                        setTrigger({ ...trigger, sources: toggle(trigger.sources, id) })
-                      }
-                    />
-                    {kind.label}
-                  </label>
-                ))}
+                {noticeState.data &&
+                  !Object.keys(kinds).some((id) => noticeState.data?.sourceEnabled[id]) && (
+                    <p className="text-xs leading-relaxed text-ink-3">
+                      请先在「设置 › 通知」开启消息来源。
+                    </p>
+                  )}
+                {Object.entries(kinds)
+                  .filter(
+                    ([id]) => noticeState.data?.sourceEnabled[id] || trigger.sources.includes(id),
+                  )
+                  .map(([id, kind]) => (
+                    <label key={id} className="flex items-center gap-2">
+                      <Checkbox
+                        checked={trigger.sources.includes(id)}
+                        onCheckedChange={() =>
+                          setTrigger({ ...trigger, sources: toggle(trigger.sources, id) })
+                        }
+                      />
+                      {kind.label}
+                      {noticeState.data?.sourceEnabled[id] === false && (
+                        <span className="text-xs text-ink-3">来源已关闭</span>
+                      )}
+                    </label>
+                  ))}
               </div>
             )}
           </Card>
