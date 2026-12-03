@@ -1,4 +1,4 @@
-import { BrowserWindow, session, type Session } from 'electron';
+import { BrowserWindow, powerMonitor, session, type Session } from 'electron';
 import { join } from 'node:path';
 import type {
   AcquisitionSnapshot,
@@ -606,6 +606,7 @@ export function toWebsiteTrackerCard(
 
 let enginePromise: Promise<TrackerEngine> | undefined;
 let activeEngine: TrackerEngine | undefined;
+let unbindPowerMonitor: (() => void) | undefined;
 const seenDigestBySubscription = new Map<string, string>();
 
 async function ensureEngine(): Promise<TrackerEngine> {
@@ -726,6 +727,7 @@ async function ensureEngine(): Promise<TrackerEngine> {
       })();
     });
     engine.on('scan.started', () => void broadcastList());
+    engine.on('scan.completed', () => void broadcastList());
     engine.on('scan.failed', () => void broadcastList());
     engine.on('auth.expired', ({ subscriptionId }) => {
       void (async () => {
@@ -756,9 +758,13 @@ async function ensureEngine(): Promise<TrackerEngine> {
       })();
     });
 
+    unbindPowerMonitor?.();
+    unbindPowerMonitor = electronRendererMod.bindElectronPowerMonitor(powerMonitor, engine);
     activeEngine = engine;
     return engine;
   })().catch((error) => {
+    unbindPowerMonitor?.();
+    unbindPowerMonitor = undefined;
     enginePromise = undefined;
     throw error;
   });
@@ -859,6 +865,8 @@ export async function startWebsiteTracker(): Promise<void> {
 
 export async function stopWebsiteTracker(): Promise<void> {
   seenDigestBySubscription.clear();
+  unbindPowerMonitor?.();
+  unbindPowerMonitor = undefined;
   if (!activeEngine) return;
   const current = activeEngine;
   activeEngine = undefined;

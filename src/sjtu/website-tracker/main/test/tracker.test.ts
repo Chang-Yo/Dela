@@ -7,6 +7,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock('electron', () => ({
   BrowserWindow: vi.fn(),
+  powerMonitor: { on: vi.fn(), off: vi.fn() },
   session: { fromPartition: vi.fn() },
 }));
 
@@ -16,7 +17,13 @@ vi.mock('../../../campus', () => ({
   getCampusSession: state.getCampusSession,
 }));
 
-import { FetchError, createTextCompletionDigestModel, isLoopbackBaseUrl } from '@uni-watch/core';
+import {
+  FetchError,
+  createTextCompletionDigestModel,
+  isLoopbackBaseUrl,
+  normalizePollingPolicy,
+} from '@uni-watch/core';
+import { bindElectronPowerMonitor, type ElectronPowerMonitorLike } from '@uni-watch/core/electron';
 import { CampusAuthError } from '../../../campus';
 import {
   createDelaDigestModel,
@@ -343,4 +350,48 @@ it('falls back to brief items and scanMaterials when renderData is absent', () =
       isNew: true,
     },
   ]);
+});
+
+it('exposes 0.3.1 polling policy defaults and binds/unbinds Electron powerMonitor hooks', () => {
+  const defaults = normalizePollingPolicy();
+  expect(defaults).toMatchObject({
+    enabled: false,
+    intervalMs: 30 * 60 * 1000,
+    minIntervalMs: 5 * 60 * 1000,
+    maxBackoffMs: 6 * 60 * 60 * 1000,
+  });
+  expect(normalizePollingPolicy({ intervalMs: 60_000 }).intervalMs).toBe(5 * 60 * 1000);
+
+  const listeners: Record<'suspend' | 'resume', Array<() => void>> = {
+    suspend: [],
+    resume: [],
+  };
+  const monitor: ElectronPowerMonitorLike = {
+    on(event, fn) {
+      listeners[event].push(fn);
+    },
+    off(event, fn) {
+      listeners[event] = listeners[event].filter((item) => item !== fn);
+    },
+  };
+  let suspends = 0;
+  let resumes = 0;
+  const unbind = bindElectronPowerMonitor(monitor, {
+    notifyPowerSuspend() {
+      suspends += 1;
+    },
+    notifyPowerResume() {
+      resumes += 1;
+    },
+  });
+
+  listeners.suspend[0]?.();
+  listeners.resume[0]?.();
+  expect(suspends).toBe(1);
+  expect(resumes).toBe(1);
+
+  unbind();
+  unbind();
+  expect(listeners.suspend).toHaveLength(0);
+  expect(listeners.resume).toHaveLength(0);
 });

@@ -122,8 +122,8 @@ importers:
         specifier: 1.1.0
         version: 1.1.0
       '@uni-watch/core':
-        specifier: 0.2.1
-        version: 0.2.1(better-sqlite3@13.0.3)
+        specifier: 0.3.1
+        version: 0.3.1(better-sqlite3@13.0.3)
       better-sqlite3:
         specifier: 13.0.3
         version: 13.0.3
@@ -2830,8 +2830,8 @@ packages:
   '@ungap/structured-clone@1.4.0':
     resolution: {integrity: sha512-1mEZtMKPM09vDmQt5y7YvmN2+DFTP7Tg0EWXdic8/C6VRnpb33e4ghisCIE3WZjsE2N8mf+QV1Zqh7ZFYLWInQ==}
 
-  '@uni-watch/core@0.2.1':
-    resolution: {integrity: sha512-fX0301neo+19bHEkJ8fokcdddYTY6aorzBjzgH7Asps2tqPeFgY8P4uSYKPD+1AnATwEviwjHgTUqkaf7kQgXw==}
+  '@uni-watch/core@0.3.1':
+    resolution: {integrity: sha512-LqPnnzsqHCfYeYe1fhGg4YP8g9bYCZ6Xjj+xUhQwVP32GHyQPP/yHcIAZ/GExKCHib627YmFvq/gEmacmVECYw==}
     engines: {node: '>=22'}
     peerDependencies:
       better-sqlite3: ^13.0.0
@@ -8059,7 +8059,7 @@ snapshots:
 
   '@ungap/structured-clone@1.4.0': {}
 
-  '@uni-watch/core@0.2.1(better-sqlite3@13.0.3)':
+  '@uni-watch/core@0.3.1(better-sqlite3@13.0.3)':
     dependencies:
       better-sqlite3: 13.0.3
       cheerio: 1.2.0
