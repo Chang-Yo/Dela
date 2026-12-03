@@ -602,7 +602,7 @@ export function AppShell({
       >
         <div
           className={cn(
-            'flex min-h-0 flex-1 flex-col',
+            'flex min-h-0 flex-1 flex-col select-none',
             narrow ? cn('min-w-0', drawer === 'page' && 'hidden') : 'px-2',
           )}
           style={narrow ? undefined : { width: effectiveSidebarWidth }}

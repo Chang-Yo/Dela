@@ -11,6 +11,10 @@ Dela 遵循 [语义化版本规范 2.0.0](https://semver.org/lang/zh-CN/)。请�
 - 不应该将每条 commit 记录都写入CHANGELOG,这里不是 commit 记录清单，而是同时面向开发者和用户的更新文档
 - 架构、边界与开发流程见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
 
+## Unreleased
+
+- 修复侧栏文字和按钮可以被拖选、复制的问题。
+
 ## 3.2.1 - 2026-12-03
 
 - 优化暗色模式下侧栏、卡片和按钮的对比度，让键盘焦点更清晰；调整聊天工具栏和输入框背景。
