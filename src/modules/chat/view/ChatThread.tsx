@@ -170,16 +170,19 @@ function UserMessage({
   );
 }
 
-/** 投影层把中断原因拼在正文末尾（「本次执行中断：…」）：拆出来给错误卡，正文不重复。 */
+/** 投影层把中断原因拼在正文（「本次执行中断：…」）：全部剥离给错误卡，只保留末条原因避免重复渲染。 */
 const INTERRUPT_PREFIX = '本次执行中断：';
 function splitInterrupt(parts: NonNullable<WorkspaceChat['messages'][number]['parts']>) {
-  const last = parts.at(-1);
-  if (last?.type === 'text' && last.text.startsWith(INTERRUPT_PREFIX))
-    return {
-      parts: parts.slice(0, -1),
-      reason: last.text.slice(INTERRUPT_PREFIX.length),
-    };
-  return { parts, reason: null };
+  let reason: string | null = null;
+  const kept: typeof parts = [];
+  for (const part of parts) {
+    if (part.type === 'text' && part.text.startsWith(INTERRUPT_PREFIX)) {
+      reason = part.text.slice(INTERRUPT_PREFIX.length);
+    } else {
+      kept.push(part);
+    }
+  }
+  return { parts: kept, reason };
 }
 
 function AssistantMessage({

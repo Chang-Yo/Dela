@@ -9,10 +9,6 @@ const replayOnboarding = import.meta.env.DEV && import.meta.env.VITE_REPLAY_ONBO
 
 const freshInstall: OnboardingState = { consented: false, completed: false };
 
-/**
- * 只认「接受过」：使用条款第 14 节写明变更后继续使用即视为接受，条款改版不要求重新接受。
- * 浏览器预览没有主进程，按全新安装处理。
- */
 export function readOnboardingState(): Promise<OnboardingState> {
   if (replayOnboarding) return Promise.resolve(freshInstall);
   return onboardingClient.state().catch(() => freshInstall);

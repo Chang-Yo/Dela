@@ -84,7 +84,7 @@ export function SettingsNav({ value, onSectionChange }: SettingsNavProps) {
               <button
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'flex h-8 shrink-0 items-center gap-2.5 rounded-control px-2.5 text-sm transition-colors duration-base',
+                  'flex h-8 shrink-0 items-center gap-2.5 rounded-control px-2.5 text-sm transition-colors duration-base focus-visible:-outline-offset-2 focus-visible:outline-accent',
                   active
                     ? 'bg-surface font-medium text-ink shadow-hairline'
                     : 'text-ink-2 hover:bg-hover hover:text-ink',

@@ -22,6 +22,7 @@ const imageMime: Record<string, string> = {
   '.jpeg': 'image/jpeg',
   '.gif': 'image/gif',
   '.webp': 'image/webp',
+  '.avif': 'image/avif',
   '.bmp': 'image/bmp',
   '.svg': 'image/svg+xml',
 };

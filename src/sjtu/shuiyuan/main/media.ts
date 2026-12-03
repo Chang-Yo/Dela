@@ -1,5 +1,9 @@
 import { loadShuiyuanCredential } from './credentials';
-import { noteShuiyuanResponse, recordShuiyuanRequest } from './budget';
+import {
+  noteShuiyuanResponse,
+  recordShuiyuanRequest,
+  waitForShuiyuanBackgroundSlot,
+} from './budget';
 
 const SHUIYUAN_ORIGIN = 'https://shuiyuan.sjtu.edu.cn';
 const MEDIA_TIMEOUT_MS = 20000;
@@ -18,6 +22,43 @@ function mediaResponse(response: Response): Response {
     'x-content-type-options': 'nosniff',
   });
   return new Response(response.body, { status: response.status, headers });
+}
+
+export async function fetchShuiyuanAsset(
+  initial: URL,
+  method: 'GET' | 'HEAD',
+  purpose: 'view' | 'export',
+): Promise<Response | null> {
+  let url = initial;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const site = url.origin === SHUIYUAN_ORIGIN;
+    if (!site && url.origin !== 'https://shuiyuan.s3.jcloud.sjtu.edu.cn') return null;
+    const keyed = site && !url.pathname.startsWith('/images/emoji/');
+    const credential = keyed ? loadShuiyuanCredential() : null;
+    if (keyed && !credential) throw new Error('请先绑定水源社区');
+    if (keyed) {
+      if (purpose === 'export') await waitForShuiyuanBackgroundSlot();
+      else recordShuiyuanRequest();
+    }
+    const response = await fetch(url.href, {
+      headers: credential
+        ? { 'User-Api-Key': credential.key, 'User-Api-Client-Id': credential.clientId }
+        : {},
+      method,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(purpose === 'view' ? MEDIA_TIMEOUT_MS : 30000),
+    });
+    if (keyed) noteShuiyuanResponse(response);
+    if (keyed && purpose === 'export' && response.status === 429) {
+      await response.body?.cancel();
+      continue;
+    }
+    const location = response.headers.get('location');
+    if (response.status < 300 || response.status >= 400 || !location) return response;
+    await response.body?.cancel();
+    url = new URL(location, url);
+  }
+  return null;
 }
 
 /**
@@ -40,19 +81,13 @@ export async function handleShuiyuanMediaRequest(request: Request): Promise<Resp
     ) {
       return new Response(null, { status: 404 });
     }
-    const credential = loadShuiyuanCredential();
-    if (!credential) return new Response(null, { status: 404 });
-    recordShuiyuanRequest();
-    const response = await fetch(new URL(`${url.pathname}${url.search}`, SHUIYUAN_ORIGIN).href, {
-      headers: {
-        'User-Api-Key': credential.key,
-        'User-Api-Client-Id': credential.clientId,
-      },
-      method: request.method,
-      signal: AbortSignal.timeout(MEDIA_TIMEOUT_MS),
-    });
-    noteShuiyuanResponse(response);
-    if (response.ok && isMediaResponse(response)) return mediaResponse(response);
+    const response = await fetchShuiyuanAsset(
+      new URL(url.pathname + url.search, SHUIYUAN_ORIGIN),
+      request.method,
+      'view',
+    );
+    if (response?.ok && isMediaResponse(response)) return mediaResponse(response);
+    await response?.body?.cancel();
   } catch {
     // 兜底：网络错误、超时与凭据不可读都不允许让 protocol.handle 的 handler 抛错。
   }

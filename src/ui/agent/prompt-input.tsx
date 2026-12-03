@@ -18,7 +18,7 @@ function PromptInput({
   return (
     <div
       className={cn(
-        '@container relative rounded-window bg-surface shadow-card transition-shadow duration-base focus-within:ring-1 focus-within:ring-line-strong',
+        '@container relative rounded-window bg-surface shadow-card transition-shadow duration-base focus-within:ring-1 focus-within:ring-line-strong dark:bg-field',
         className,
       )}
       data-slot="prompt-input"
@@ -138,7 +138,7 @@ function PromptInputSubmit({
       aria-label="发送"
       className={cn(
         'flex size-7 shrink-0 items-center justify-center rounded-control transition-[background-color,color,transform] duration-slow enabled:active:scale-94',
-        sendable ? 'bg-ink text-surface' : 'bg-line-strong text-ink-2',
+        sendable ? 'bg-ink text-surface' : 'bg-fill text-ink-3 dark:shadow-hairline',
         className,
       )}
       data-slot="prompt-input-submit"
@@ -244,13 +244,13 @@ function PromptInputNotice({
       role="alert"
       {...props}
     >
-      <div className="flex items-start gap-2 rounded-card bg-danger-tint px-3 py-1.5 text-sm leading-6 text-ink">
+      <div className="flex items-start gap-2 rounded-card border border-danger/20 bg-danger-tint px-3 py-1.5 text-sm leading-6 text-ink">
         <CircleAlert aria-hidden className="mt-1 size-3.5 shrink-0 text-danger" />
         <p className="min-w-0 flex-1 break-words">{message}</p>
         {onDismiss && (
           <Button
             aria-label="关闭提示"
-            className="-mr-1 hover:bg-surface"
+            className="-mr-1 text-ink-2 hover:bg-danger/15 hover:text-danger"
             onClick={onDismiss}
             size="icon-xs"
             variant="ghost"

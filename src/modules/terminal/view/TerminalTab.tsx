@@ -223,7 +223,7 @@ export function TerminalTab({ tabId }: { tabId: string }) {
             >
               <button
                 aria-selected={session.id === activeId}
-                className="flex items-center gap-2 rounded-control px-3 py-1.5 focus-visible:outline focus-visible:outline-accent"
+                className="flex items-center gap-2 rounded-control px-3 py-1.5 focus-visible:-outline-offset-2 focus-visible:outline-accent"
                 role="tab"
                 type="button"
                 onClick={() => select(projectId, session.id)}

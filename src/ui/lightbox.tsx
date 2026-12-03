@@ -98,20 +98,42 @@ function Lightbox() {
             ) : (
               <Notice>{image.failed ? '原图读取失败' : '正在读取原图…'}</Notice>
             ))}
-          <div className="absolute top-3 right-3 flex gap-1 rounded-card bg-surface p-1 shadow-overlay">
+          <div className="absolute top-3 right-3 flex gap-1 rounded-card border border-line bg-surface/90 p-1 shadow-overlay backdrop-blur-md dark:bg-field/90">
             <Viewer.ZoomOut
-              render={<Button size="icon-md" variant="ghost" aria-label="缩小" title="缩小" />}
+              render={
+                <Button
+                  className="text-ink-2 hover:text-ink"
+                  size="icon-md"
+                  variant="ghost"
+                  aria-label="缩小"
+                  title="缩小"
+                />
+              }
             >
               <ZoomOut />
             </Viewer.ZoomOut>
             <Viewer.ZoomIn
-              render={<Button size="icon-md" variant="ghost" aria-label="放大" title="放大" />}
+              render={
+                <Button
+                  className="text-ink-2 hover:text-ink"
+                  size="icon-md"
+                  variant="ghost"
+                  aria-label="放大"
+                  title="放大"
+                />
+              }
             >
               <ZoomIn />
             </Viewer.ZoomIn>
             <Viewer.Close
               render={
-                <Button size="icon-md" variant="ghost" aria-label="关闭图片" title="关闭图片" />
+                <Button
+                  className="text-ink-2 hover:text-ink"
+                  size="icon-md"
+                  variant="ghost"
+                  aria-label="关闭图片"
+                  title="关闭图片"
+                />
               }
             >
               <X />
