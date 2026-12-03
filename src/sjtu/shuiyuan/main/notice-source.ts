@@ -2,6 +2,7 @@ import type { ShuiyuanNotificationItem } from '../contract';
 import { loadShuiyuanCredential } from './credentials';
 import type { NotificationCategory } from '../../../modules/notifications/contract';
 import {
+  notificationSourceEnabled,
   existingNotifications,
   markNotificationsRead,
   saveNotificationRefresh,
@@ -62,7 +63,8 @@ export const shuiyuanNoticeSource: NoticeSource = {
     const credential = loadShuiyuanCredential();
     if (credential?.username !== key) return;
     const remote = await listShuiyuanNotifications();
-    if (loadShuiyuanCredential()?.username !== key) return;
+    if (!notificationSourceEnabled('shuiyuan') || loadShuiyuanCredential()?.username !== key)
+      return;
     const existing = existingNotifications('shuiyuan', key);
     const previouslyUnreadLikes = unreadLikes(key);
     const likeBursts = new Map<number, Like[]>();

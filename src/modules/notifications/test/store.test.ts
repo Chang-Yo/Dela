@@ -16,7 +16,13 @@ vi.mock('../main/system', () => ({
   NOTIFICATIONS_SNOOZE_KEY: 'notifications-snoozed-until',
 }));
 
+import { showMessageNotice } from '../main/system';
+import { markTodoRead } from '../../todo';
 import {
+  deliverNotification,
+  onNotificationArrival,
+  setNotificationSourceEnabled,
+  systemNotifyItem,
   markAllNotificationsRead,
   markNotificationRead,
   notificationState,
@@ -126,4 +132,145 @@ describe('notification inbox', () => {
     expect(state.totalCount).toBe(1);
     expect(state.unreadCount).toBe(1);
   });
+});
+
+it('来源开关同时控制刷新、未读数、系统提醒和自动化广播，筛选只影响读取', async () => {
+  const listener = vi.fn();
+  const stop = onNotificationArrival(listener);
+  try {
+    await refreshNotifications();
+    expect(setNotificationSourceEnabled({ source: 'alpha', enabled: false })).toMatchObject({
+      sourceEnabled: { alpha: false, beta: true },
+      unreadCount: 1,
+    });
+    alpha.refresh.mockClear();
+    await refreshNotifications(true);
+    expect(alpha.refresh).not.toHaveBeenCalled();
+    const notice = {
+      source: 'alpha',
+      id: 'alpha:students:1',
+      title: '消息',
+      href: { page: 'alpha' },
+    };
+    systemNotifyItem(notice);
+    expect(listener).not.toHaveBeenCalled();
+    expect(showMessageNotice).not.toHaveBeenCalled();
+    await markAllNotificationsRead();
+    expect(alpha.markAllRead).not.toHaveBeenCalled();
+    setNotificationSourceEnabled({ source: 'alpha', enabled: true });
+    // 重开触发的补刷在后台跑：等它落地解除静默，后续通知才恢复提醒。
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(alpha.refresh).toHaveBeenCalledWith('students', true);
+    expect(notificationState(['beta']).items.every((item) => item.source === 'beta')).toBe(true);
+    expect(notificationState(['alpha']).unreadCount).toBe(1);
+    systemNotifyItem(notice);
+    expect(listener).toHaveBeenCalledOnce();
+    expect(showMessageNotice).toHaveBeenCalledOnce();
+  } finally {
+    stop();
+  }
+});
+
+it('关闭所有来源后仍能获取开关；待办不会绕过广播或已读限制', async () => {
+  for (const source of ['todo', 'alpha', 'beta'])
+    setNotificationSourceEnabled({ source, enabled: false });
+  const state = await refreshNotifications(true);
+  expect(state).toMatchObject({
+    sourceEnabled: { todo: false, alpha: false, beta: false },
+    items: [],
+    refresh: {},
+    unreadCount: 0,
+  });
+  const listener = vi.fn();
+  const stop = onNotificationArrival(listener);
+  try {
+    deliverNotification(
+      { source: 'todo', id: 'todo:1', title: '待办', href: {} },
+      { page: 'todo' },
+      '提醒',
+    );
+    await markNotificationRead('todo:1');
+    await markAllNotificationsRead();
+    expect(markTodoRead).not.toHaveBeenCalled();
+    expect(listener).not.toHaveBeenCalled();
+    expect(showMessageNotice).not.toHaveBeenCalled();
+  } finally {
+    stop();
+  }
+  expect(() => setNotificationSourceEnabled({ source: 'missing', enabled: true })).toThrow(
+    '来源不存在',
+  );
+});
+
+it('重开来源只补刷该来源，首批同步静默进列表，刷新成功后恢复提醒', async () => {
+  const listener = vi.fn();
+  const stop = onNotificationArrival(listener);
+  try {
+    // 已是开启状态时不补刷。
+    alpha.refresh.mockClear();
+    setNotificationSourceEnabled({ source: 'alpha', enabled: true });
+    expect(alpha.refresh).not.toHaveBeenCalled();
+
+    let releaseRefresh!: () => void;
+    alpha.refresh.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          releaseRefresh = resolve;
+        }),
+    );
+    setNotificationSourceEnabled({ source: 'alpha', enabled: false });
+    setNotificationSourceEnabled({ source: 'alpha', enabled: true });
+    expect(alpha.refresh).toHaveBeenCalledWith('students', true);
+    expect(beta.refresh).not.toHaveBeenCalled();
+    expect(releaseRefresh).toBeTypeOf('function');
+
+    // 补刷还在进行：新通知静默进列表（不弹桌面通知、不广播自动化）。
+    const notice = {
+      source: 'alpha',
+      id: 'alpha:students:9',
+      title: '静默批',
+      href: { page: 'alpha' },
+    };
+    upsertNotification('alpha', 'students', notice.id, notice.title, '', '2026-09-18', notice.href);
+    systemNotifyItem(notice);
+    expect(listener).not.toHaveBeenCalled();
+    expect(showMessageNotice).not.toHaveBeenCalled();
+    expect(notificationState(['alpha']).items.map((item) => item.id)).toContain(notice.id);
+
+    releaseRefresh();
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    systemNotifyItem(notice);
+    expect(listener).toHaveBeenCalledOnce();
+    expect(showMessageNotice).toHaveBeenCalledOnce();
+  } finally {
+    stop();
+  }
+});
+
+it('补刷失败不解除静默，之后的成功刷新才恢复', async () => {
+  const listener = vi.fn();
+  const stop = onNotificationArrival(listener);
+  try {
+    setNotificationSourceEnabled({ source: 'alpha', enabled: false });
+    alpha.refresh.mockRejectedValueOnce(new Error('offline'));
+    setNotificationSourceEnabled({ source: 'alpha', enabled: true });
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(notificationState(['alpha']).refresh.alpha?.error).toBe('offline');
+
+    const notice = {
+      source: 'alpha',
+      id: 'alpha:students:8',
+      title: '离线批',
+      href: { page: 'alpha' },
+    };
+    upsertNotification('alpha', 'students', notice.id, notice.title, '', '2026-09-18', notice.href);
+    systemNotifyItem(notice);
+    expect(listener).not.toHaveBeenCalled();
+
+    await refreshNotifications();
+    systemNotifyItem(notice);
+    expect(listener).toHaveBeenCalledOnce();
+  } finally {
+    stop();
+  }
 });

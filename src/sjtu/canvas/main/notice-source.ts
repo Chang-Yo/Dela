@@ -1,5 +1,6 @@
 import { hostPorts } from '../../../core/ports';
 import {
+  notificationSourceEnabled,
   existingNotifications,
   saveNotificationRefresh,
   systemNotifyItem,
@@ -29,8 +30,11 @@ export const canvasNoticeSource: NoticeSource = {
     const syncedAt = new Date().toISOString();
     // 逐课顺序请求，避免并发轰炸 Canvas；单门课失败不影响其余课程。
     for (const course of await listTodoCanvasCourses()) {
+      if (!notificationSourceEnabled('canvas')) return;
       try {
-        for (const announcement of await listCanvasAnnouncements(course.id)) {
+        const announcements = await listCanvasAnnouncements(course.id);
+        if (!notificationSourceEnabled('canvas')) return;
+        for (const announcement of announcements) {
           const id = `canvas:${key}:${announcement.sourceId}`;
           const createdAt = announcement.postedAt || syncedAt;
           const href = { kind: 'canvas', sourceId: announcement.sourceId };
