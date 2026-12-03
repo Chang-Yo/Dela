@@ -4,8 +4,8 @@ export type HtmlFrameDocumentOptions = {
   /** 相对地址按它补全；不给时相对地址一律剥除，避免补到外域造成请求泄露。 */
   baseUrl?: string;
   remoteImages?: boolean;
-  /** 以此开头的本地资源图片（如主进程存好的快照）保留，并在 CSP 放行其协议。 */
-  localImages?: string;
+  /** 可信改写生成的图片代理主机；帖子原文中的本地资源地址仍会被过滤。 */
+  imageProxyHost?: string;
   fitWidth?: boolean;
   /** 不给时用白纸阅读样式。 */
   stylesheet?: string;
@@ -77,7 +77,7 @@ export function htmlFrameDocument(
   {
     baseUrl,
     remoteImages = true,
-    localImages,
+    imageProxyHost,
     fitWidth = true,
     stylesheet = PAPER_STYLESHEET,
     transform,
@@ -85,17 +85,9 @@ export function htmlFrameDocument(
     fill = false,
   }: HtmlFrameDocumentOptions & { rootSize: number; fill?: boolean },
 ): string {
-  // DOMPurify 默认的地址白名单不认 dela-resource:，本地图片前缀要并进去。
-  const localPattern = localImages?.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const clean = DOMPurify.sanitize(html || '<p>此内容没有正文。</p>', {
     WHOLE_DOCUMENT: true,
     FORBID_TAGS: ['form', 'input', 'button', 'textarea', 'select'],
-    ...(localPattern && {
-      ALLOWED_URI_REGEXP: new RegExp(
-        `^(?:${localPattern}|(?:https?|mailto|tel|cid):|[^a-z]|[a-z+.-]+(?:[^a-z+.:-]|$))`,
-        'i',
-      ),
-    }),
   });
   const doc = new DOMParser().parseFromString(clean, 'text/html');
   for (const element of doc.querySelectorAll('*'))
@@ -120,7 +112,7 @@ export function htmlFrameDocument(
   for (const element of doc.querySelectorAll('[srcset]')) element.removeAttribute('srcset');
   for (const image of doc.querySelectorAll('img[src]')) {
     const src = image.getAttribute('src')!;
-    if (src.startsWith('data:') || (localImages && src.startsWith(localImages))) continue;
+    if (src.startsWith('data:')) continue;
     const url = httpUrl(src);
     if (url) image.setAttribute('src', url);
     else image.removeAttribute('src');
@@ -129,7 +121,7 @@ export function htmlFrameDocument(
   transform?.(doc);
 
   const remote = remoteImages ? ' https: http:' : '';
-  const local = localImages ? ` ${new URL(localImages).protocol}` : '';
+  const local = imageProxyHost ? ` dela-resource://${imageProxyHost}` : '';
   const policy = doc.createElement('meta');
   policy.httpEquiv = 'Content-Security-Policy';
   policy.content = `default-src 'none'; style-src 'unsafe-inline'; img-src data:${remote}${local}; font-src ${remoteImages ? 'https:' : "'none'"}; form-action 'none'; base-uri 'none'; script-src ${FRAME_SCRIPT_HASH}`;

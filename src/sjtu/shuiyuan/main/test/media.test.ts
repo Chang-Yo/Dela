@@ -36,3 +36,30 @@ it('does not serve the login wall page as an image', async () => {
 
   expect((await handleShuiyuanMediaRequest(new Request(upload))).status).toBe(404);
 });
+
+it('loads a redirected image from Shuiyuan storage without sending the forum credential', async () => {
+  const destination = 'https://shuiyuan.s3.jcloud.sjtu.edu.cn/original/a.jpg';
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: destination } }))
+    .mockResolvedValueOnce(new Response('jpeg', { headers: { 'content-type': 'image/jpeg' } }));
+  vi.stubGlobal('fetch', fetch);
+  expect((await handleShuiyuanMediaRequest(new Request(upload))).status).toBe(200);
+  expect(fetch.mock.calls[0]![1]).toMatchObject({ redirect: 'manual' });
+  expect(fetch.mock.calls[1]).toEqual([
+    destination,
+    expect.objectContaining({ headers: {}, redirect: 'manual' }),
+  ]);
+});
+
+it('stops before requesting an unrecognized redirect destination', async () => {
+  const fetch = vi.fn().mockResolvedValue(
+    new Response(null, {
+      status: 302,
+      headers: { location: 'https://example.org/image.jpg' },
+    }),
+  );
+  vi.stubGlobal('fetch', fetch);
+  expect((await handleShuiyuanMediaRequest(new Request(upload))).status).toBe(404);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});

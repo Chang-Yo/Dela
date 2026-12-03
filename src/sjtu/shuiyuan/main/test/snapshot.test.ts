@@ -12,6 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { imageMimeOf } from '../../../../core/protocol/files';
 import { provideTestHostPorts } from '../../../../core/test/host-mock';
 import { remotesModule } from '../../../../modules/remotes';
 import { getWorkspaceState, workspaceModule } from '../../../../modules/workspace';
@@ -152,7 +153,7 @@ it('exports paginated online posts and attachments without using snapshot encryp
     1,
   );
   fetch
-    .mockResolvedValueOnce(image())
+    .mockResolvedValueOnce(image('image/avif'))
     .mockResolvedValueOnce(
       new Response('%PDF-1.5', { headers: { 'content-type': 'application/pdf' } }),
     );
@@ -162,7 +163,8 @@ it('exports paginated online posts and attachments without using snapshot encryp
   for (const match of body.matchAll(/\((shuiyuan-42-[^)]*)\)/g))
     expect(existsSync(join(userData, 'workspace', match[1]!))).toBe(true);
   expect(body).toContain('.pdf)');
-  expect(body).toContain('.jpg)');
+  const imagePath = body.match(/!\[[^\]]*\]\(([^)]+)\)/)?.[1];
+  expect(imageMimeOf(imagePath ?? '')).toBe('image/avif');
   expect(existsSync(join(userData, 'shuiyuan-snapshots'))).toBe(false);
   expect(safeStorage.isEncryptionAvailable).not.toHaveBeenCalled();
   expect(safeStorage.decryptString).not.toHaveBeenCalled();
