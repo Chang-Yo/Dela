@@ -18,10 +18,14 @@ vi.mock('../../../../modules/notifications', async (importOriginal) => ({
 }));
 vi.mock('node:fs/promises', () => ({ writeFile: vi.fn() }));
 
+import { registerNoticeSource, publishNotificationState } from '../../../../modules/notifications';
+import { parseMedicalList, medicalOrigin } from '../medical';
+import { jwcContract } from '../../contract';
 import { app, dialog } from 'electron';
 import { writeFile } from 'node:fs/promises';
 import { notificationsModule, systemNotifyItem } from '../../../../modules/notifications';
 import {
+  medicalNoticeSource,
   parseJwcList,
   refreshJwc,
   getJwcNotice,
@@ -31,6 +35,8 @@ import {
 
 let db: Database.Database;
 const request = vi.fn<typeof fetch>();
+const setMedicalNoticesEnabled = (enabled: boolean) =>
+  notificationsModule.ipc!.call('setSourceEnabled', { source: 'shsmu-jwc', enabled });
 const origin = 'https://jwc.sjtu.edu.cn';
 const row = (id: number, day = '28', month = '2026.10', dynamic = false) =>
   `<li><div class="sj"><h2>${day}</h2><p>${month}</p></div><div class="wz"><a href="${dynamic ? `/content.jsp?urltype=news.NewsContentUrl&wbnewsid=${id}` : `/info/1222/${id}.htm`}"><h2>通知 ${id}</h2></a><p>摘要 &amp; 内容</p></div></li>`;
@@ -39,6 +45,7 @@ const list = (rows: string, next = '') =>
 const page = (html: string) => new Response(html, { headers: { ETag: '"v1"' } });
 
 beforeEach(() => {
+  registerNoticeSource(medicalNoticeSource);
   vi.clearAllMocks();
   request.mockReset();
   vi.stubGlobal('fetch', request);
@@ -191,4 +198,115 @@ it('保留正文表格图片、识别附件，并在同一会话提交验证码�
     Cookie: 'JSESSIONID=test-session',
   });
   expect(writeFile).toHaveBeenCalledWith('saved.pdf', Buffer.from('%PDF-1.7\n%%EOF'));
+});
+
+it('读取医学院正文外的附件，并在医学院站点获取和提交验证码', async () => {
+  const id = 'shsmu-jwc:3397';
+  const url = medicalOrigin + '/jwc/info/1060/3397.htm';
+  const path =
+    '/system/_content/download.jsp?urltype=news.DownloadAttachUrl&owner=2094079706&wbfileid=18113895';
+  const name = '遴选面试名单_公示通知.docx';
+  db.prepare(
+    'INSERT INTO notifications (id, source, account_key, title, created_at, href) VALUES (?, ?, ?, ?, ?, ?)',
+  ).run(id, 'shsmu-jwc', 'students', '面试名单公示通知', '2026-10-21', JSON.stringify({ url }));
+  request.mockResolvedValueOnce(
+    page(
+      `<div class="art-body d"><div id="vsb_content"><div class="v_news_content">详见附件</div></div>
+     <ul><li>附件【<a href="${path}">${name}</a>】</li>
+     <li><a href="https://example.org${path}">站外链接</a></li></ul></div>`,
+    ),
+  );
+  const attachmentUrl = medicalOrigin + path;
+  expect((await getJwcNotice(id)).attachments).toEqual([
+    { id: '18113895', name, url: attachmentUrl },
+  ]);
+  const { noticeId, attachmentId } = jwcContract.procedures.captcha.input.parse({
+    noticeId: id,
+    attachmentId: '18113895',
+  });
+  request
+    .mockResolvedValueOnce(
+      new Response('验证码页面', { headers: { 'Set-Cookie': 'JSESSIONID=medical; Path=/' } }),
+    )
+    .mockResolvedValueOnce(
+      new Response(new Uint8Array([255, 216, 255]), { headers: { 'Content-Type': 'image/jpeg' } }),
+    );
+  const captcha = await getJwcCaptcha(noticeId, attachmentId);
+  expect(new URL(String(request.mock.calls.at(-1)![0])).origin).toBe(medicalOrigin);
+  expect(request.mock.calls.at(-1)![1]?.headers).toMatchObject({
+    Cookie: 'JSESSIONID=medical',
+    Referer: attachmentUrl,
+  });
+  const file = Buffer.from('test document');
+  request.mockResolvedValueOnce(
+    new Response(file, { headers: { 'Content-Disposition': 'attachment' } }),
+  );
+  vi.mocked(dialog.showSaveDialog).mockResolvedValue({
+    canceled: false,
+    filePath: 'selected.docx',
+  });
+  expect(await downloadJwcAttachment(captcha.token, '1234')).toEqual({ status: 'saved' });
+  expect(String(request.mock.calls.at(-1)![0])).toBe(attachmentUrl + '&codeValue=1234');
+  expect(dialog.showSaveDialog).toHaveBeenCalledWith({ defaultPath: name });
+  expect(writeFile).toHaveBeenCalledWith('selected.docx', file);
+});
+
+const medicalList = (id: number) =>
+  '<div class="ny-right"><ul><li><a href="../info/1060/' +
+  id +
+  '.htm"><div><p>10/28</p><span>2026</span></div><div><h3>医学院公告</h3><p class="l2">摘要</p></div></a></li></ul></div>';
+
+it('医学院订阅控制请求并独立保留两处同编号通知和已读状态', async () => {
+  expect(publishNotificationState().sourceEnabled['shsmu-jwc']).toBe(false);
+  await refreshJwc(true, 'shsmu-jwc');
+  expect(request).not.toHaveBeenCalled();
+  request.mockResolvedValueOnce(page(list(row(1))));
+  await refreshJwc(true);
+  setMedicalNoticesEnabled(true);
+  expect(medicalNoticeSource.account()).toBe('students');
+  request.mockResolvedValueOnce(page(medicalList(1)));
+  await refreshJwc(false, 'shsmu-jwc');
+  expect(request.mock.calls[1]?.[0]).toBe('https://www.shsmu.edu.cn/jwc/index/jwgg.htm');
+  expect(request.mock.calls[1]?.[1]?.headers).toEqual({});
+  expect(systemNotifyItem).not.toHaveBeenCalled();
+  const ids = db.prepare('SELECT id FROM notifications ORDER BY id');
+  expect(ids.all()).toEqual([{ id: 'jwc:1' }, { id: 'shsmu-jwc:1' }]);
+  const target = medicalNoticeSource.link({}, 'shsmu-jwc:1');
+  expect(target?.target).toEqual({ page: 'jwc', noticeId: 'shsmu-jwc:1' });
+  request.mockResolvedValueOnce(page('<div class="v_news_content">医学院正文</div>'));
+  expect(await getJwcNotice('shsmu-jwc:1')).toMatchObject({
+    title: '医学院公告',
+    html: '医学院正文',
+    attachments: [],
+  });
+  db.prepare("UPDATE notifications SET read_at = created_at WHERE id = 'shsmu-jwc:1'").run();
+  setMedicalNoticesEnabled(false);
+  expect(publishNotificationState().items).toHaveLength(0);
+  setMedicalNoticesEnabled(true);
+  expect(publishNotificationState().items.map((item) => item.id)).toEqual(['shsmu-jwc:1']);
+  request.mockResolvedValueOnce(page(medicalList(1)));
+  await refreshJwc(true, 'shsmu-jwc');
+  expect(db.prepare('SELECT id FROM notifications WHERE read_at IS NULL').all()).toEqual([
+    { id: 'jwc:1' },
+  ]);
+});
+
+it('取消医学院订阅时，进行中的刷新不会写入或弹出新通知', async () => {
+  setMedicalNoticesEnabled(true);
+  request.mockImplementationOnce(async () => {
+    setMedicalNoticesEnabled(false);
+    return page(medicalList(2));
+  });
+  await refreshJwc(true, 'shsmu-jwc');
+  expect(db.prepare('SELECT * FROM notifications').all()).toEqual([]);
+  expect(systemNotifyItem).not.toHaveBeenCalled();
+});
+
+it('医学院列表只接受本校教务正文链接，下一页相对于当前列表解析', () => {
+  const url = 'https://www.shsmu.edu.cn/jwc/index/jwgg.htm';
+  const html = medicalList(7) + '<span class="p_next"><a href="jwgg/92.htm">下页</a></span>';
+  expect(parseMedicalList(html, url).next).toBe('https://www.shsmu.edu.cn/jwc/index/jwgg/92.htm');
+  expect(() =>
+    parseMedicalList(html.replace('../info', 'https://example.org/jwc/info'), url),
+  ).toThrow('不完整');
 });

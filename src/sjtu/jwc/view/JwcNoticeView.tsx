@@ -51,7 +51,7 @@ export function JwcNoticeView({
         </div>
         <h1 className="break-words text-xl font-semibold">{notice?.title}</h1>
         <p className="mt-2 flex flex-wrap items-center gap-x-1.5 text-sm text-ink-3">
-          <span>教务处</span>
+          <span>{noticeId.startsWith('shsmu-jwc:') ? '医学院教务处' : '本部教务处'}</span>
           {notice && (
             <>
               <span aria-hidden="true">·</span>
@@ -227,7 +227,20 @@ function AttachmentDownload({
               placeholder="输入四位数字"
             />
           </Field>
-          {shownError && <ErrorText size="sm">{shownError}</ErrorText>}
+          {shownError && (
+            <div className="grid justify-items-start gap-2">
+              <ErrorText size="sm">{shownError}</ErrorText>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => window.open(attachment.url)}
+              >
+                <ExternalLink className="size-4" />
+                在浏览器打开附件页
+              </Button>
+            </div>
+          )}
           <div className="mt-2 flex justify-end gap-2">
             <Button type="button" variant="ghost" disabled={pending} onClick={onClose}>
               取消
