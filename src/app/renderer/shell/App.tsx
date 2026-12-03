@@ -91,7 +91,6 @@ export default function App() {
     enabled: !isSmokeTest,
   });
   const [stage, setLaunchStage] = useState<'flow' | 'completion' | 'app'>();
-  // 条款门对所有人成立，只看有没有同意标记；否则「不同意并退出」再打开就绕过去了。
   const launchStage =
     stage ??
     (isSmokeTest || onboarding.data?.consented ? 'app' : onboarding.data ? 'flow' : undefined);

@@ -1,20 +1,27 @@
 import { app } from 'electron';
+import terms from '../../../../docs/terms.md?raw';
+import privacy from '../../../../docs/privacy.md?raw';
 import { hostPorts } from '../../../core/ports';
-import type { ConsentDocument } from '../contract';
 
-export function recordConsent(document: ConsentDocument, revision: string): void {
-  try {
-    hostPorts()
-      .database()
-      .prepare(
-        `INSERT INTO consent_records (document, revision, app_version, accepted_at)
-         VALUES (?, ?, ?, ?)`,
-      )
-      .run(document, revision, app.getVersion(), new Date().toISOString());
-  } catch (error) {
-    // 留证失败不该拦住用户往下走（界面只关心同意与否），但也不能一声不响：日志在开发者能看的地方。
-    console.error('条款接受记录写入失败', error);
-  }
+function revisionOf(markdown: string): string {
+  const revision = /^最后更新：(\d{4}-\d{2}-\d{2})\s*$/m.exec(markdown)?.[1];
+  if (!revision) throw new Error('条款缺少修订日期');
+  return revision;
+}
+
+const revisions = { terms: revisionOf(terms), privacy: revisionOf(privacy) };
+
+export function recordConsent(): void {
+  const db = hostPorts().database();
+  const insert = db.prepare(
+    'INSERT INTO consent_records (document, revision, app_version, accepted_at) VALUES (?, ?, ?, ?)',
+  );
+  const version = app.getVersion();
+  const acceptedAt = new Date().toISOString();
+  db.transaction(() => {
+    for (const [document, revision] of Object.entries(revisions))
+      insert.run(document, revision, version, acceptedAt);
+  })();
 }
 
 export function hasConsented(): boolean {
@@ -22,8 +29,8 @@ export function hasConsented(): boolean {
     .database()
     .prepare(
       `SELECT COUNT(DISTINCT document) AS count FROM consent_records
-       WHERE document IN ('terms', 'privacy')`,
+     WHERE (document = 'terms' AND revision = ?) OR (document = 'privacy' AND revision = ?)`,
     )
-    .get() as { count: number };
+    .get(revisions.terms, revisions.privacy) as { count: number };
   return row.count === 2;
 }
