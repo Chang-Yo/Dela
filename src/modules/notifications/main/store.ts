@@ -131,10 +131,12 @@ export function notificationState(sources?: readonly string[]): NotificationStat
   const rows = db
     .prepare(
       `SELECT id, source, title, body, created_at, read_at, href, category, count FROM notifications
-       WHERE ${where} ORDER BY created_at DESC, id DESC LIMIT 200`,
+       WHERE ${where} ORDER BY created_at DESC, id DESC`,
     )
     .all(...bindings) as NotificationRow[];
-  const items = rows.flatMap((row): NotificationItem[] => {
+  // 跳转目标解析不出来的行不显示（如会话删除后级联清掉对应自动化运行，通知却留在表里）；
+  // 计数也只数能显示的行，否则列表、未读角标和「共 N 条」会提到打不开的通知。
+  const displayable = rows.flatMap((row): NotificationItem[] => {
     try {
       const link = linkOf(row.source, JSON.parse(row.href) as object, row.id);
       if (!link) return [];
@@ -157,12 +159,6 @@ export function notificationState(sources?: readonly string[]): NotificationStat
       return [];
     }
   });
-  const { totalCount, unreadCount } = db
-    .prepare(
-      `SELECT COUNT(*) AS totalCount, COALESCE(SUM(read_at IS NULL), 0) AS unreadCount
-       FROM notifications WHERE ${where}`,
-    )
-    .get(...bindings) as { totalCount: number; unreadCount: number };
   const snooze = (
     db
       .prepare('SELECT value FROM workspace_settings WHERE key = ?')
@@ -181,11 +177,13 @@ export function notificationState(sources?: readonly string[]): NotificationStat
   const todoState = getTodoState();
   refresh.todo = { lastSuccessAt: todoSyncedAt(todoState), error: todoSyncError(todoState) };
   return {
-    items: [...items, ...todos]
+    items: [...displayable, ...todos]
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .slice(0, 200),
-    totalCount: totalCount + todos.length,
-    unreadCount: unreadCount + todos.filter((item) => !item.readAt).length,
+    totalCount: displayable.length + todos.length,
+    unreadCount:
+      displayable.filter((item) => !item.readAt).length +
+      todos.filter((item) => !item.readAt).length,
     snoozedUntil: snooze && Date.parse(snooze) > Date.now() ? snooze : null,
     refresh,
   };

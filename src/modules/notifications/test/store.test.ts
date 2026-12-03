@@ -114,4 +114,16 @@ describe('notification inbox', () => {
     expect(notificationState(['alpha']).unreadCount).toBe(0);
     expect(notificationState(['beta']).unreadCount).toBe(1);
   });
+
+  it('counts only notifications whose link still resolves', () => {
+    upsertNotification('alpha', 'students', 'alpha:students:1', '能打开', '', '2026-09-17', {
+      page: 'alpha',
+    });
+    // 跳转目标已失效的行不显示，列表、总数和未读数都不应把它算进去。
+    upsertNotification('alpha', 'students', 'alpha:students:2', '打不开', '', '2026-09-16', {});
+    const state = notificationState(['alpha']);
+    expect(state.items.map((item) => item.id)).toEqual(['alpha:students:1']);
+    expect(state.totalCount).toBe(1);
+    expect(state.unreadCount).toBe(1);
+  });
 });
