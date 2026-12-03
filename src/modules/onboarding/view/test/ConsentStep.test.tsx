@@ -88,3 +88,31 @@ it('两份条款都要各自滑到底并同意，第二次同意才放行', asyn
   await agreeOnce();
   expect(onAgree).toHaveBeenCalledTimes(1);
 });
+
+it('接受记录保存失败时停在条款页，重试成功后才进入应用', async () => {
+  const invoke = vi
+    .spyOn(window.dela!.bridge, 'invoke')
+    .mockRejectedValueOnce(new Error('write failed'));
+  try {
+    const onAgree = vi.fn();
+    await act(async () => root.render(<ConsentStep canBackup onAgree={onAgree} />));
+    await agreeOnce();
+    await agreeOnce();
+    expect(onAgree).not.toHaveBeenCalled();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('保存失败');
+    let finish!: () => void;
+    const write = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    invoke.mockReturnValueOnce(write);
+    await act(async () => button('同意并继续').click());
+    expect(button('同意并继续').disabled).toBe(true);
+    await act(async () => button('同意并继续').click());
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(onAgree).not.toHaveBeenCalled();
+    await act(async () => finish());
+    expect(onAgree).toHaveBeenCalledOnce();
+  } finally {
+    invoke.mockRestore();
+  }
+});

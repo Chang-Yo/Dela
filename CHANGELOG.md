@@ -11,6 +11,10 @@ Dela 遵循 [语义化版本规范 2.0.0](https://semver.org/lang/zh-CN/)。请�
 - 不应该将每条 commit 记录都写入CHANGELOG,这里不是 commit 记录清单，而是同时面向开发者和用户的更新文档
 - 架构、边界与开发流程见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
 
+## Unreleased
+
+- 使用条款或隐私条款修订后，再次启动 Dela 需重新确认两份条款。
+
 ## 3.2.0 - 2026-12-02
 
 - 将 Canvas 课件添加到本地项目时会复制原文件，课程页面会导出为 Markdown。升级后，旧课件引用的副本可在原项目目录或工作区的「恢复的项目资料」中找到。

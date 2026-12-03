@@ -1,5 +1,3 @@
-// 条款接受记录：界面只能报「哪一份、哪一版」，应用版本与时间由主进程盖章；
-// 记录只追加不改写，条款改版后再次接受会留下新行。
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,7 +11,6 @@ vi.mock('electron', () => ({
 
 import { closeDatabase, getDatabase, openDatabase } from '../../../../app/main/database';
 import { provideTestHostPorts } from '../../../../core/test/host-mock';
-import { settingsContract } from '../../contract';
 import { settingsSchema } from '../../data/schema';
 import { hasConsented, recordConsent } from '../consent';
 
@@ -36,29 +33,30 @@ afterEach(() => {
   rmSync(state.root, { recursive: true, force: true });
 });
 
-it('每一次接受各留一行，带应用版本与可比较的时间', () => {
-  recordConsent('terms', '2026-10-15');
-  recordConsent('privacy', '2026-10-15');
-  recordConsent('terms', '2027-01-01');
-
-  expect(rows().map((row) => [row.document, row.revision, row.appVersion])).toEqual([
-    ['terms', '2026-10-15', '1.1.0'],
-    ['privacy', '2026-10-15', '1.1.0'],
-    ['terms', '2027-01-01', '1.1.0'],
-  ]);
-  expect(Date.parse(rows()[0]!.at)).not.toBeNaN();
-});
-
-it('只认识两份条款，版本号不能为空', () => {
-  const input = settingsContract.procedures.recordConsent.input;
-  expect(() => input.parse({ document: 'cookie-policy', revision: '2026-10-15' })).toThrow();
-  expect(() => input.parse({ document: 'terms', revision: '' })).toThrow();
-});
-
-it('两份条款都有接受记录才算接受过', () => {
+it('旧版本记录保留，任一份条款版本不匹配都需要重新确认', () => {
   expect(hasConsented()).toBe(false);
-  recordConsent('terms', '2026-10-15');
-  expect(hasConsented()).toBe(false);
-  recordConsent('privacy', '2026-10-15');
+  recordConsent();
   expect(hasConsented()).toBe(true);
+  const accepted = rows();
+  expect(accepted.map((row) => row.document)).toEqual(['terms', 'privacy']);
+  expect(accepted[0]!.revision).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  expect(accepted[0]!.appVersion).toBe('1.1.0');
+  expect(Date.parse(accepted[0]!.at)).not.toBeNaN();
+
+  const db = getDatabase();
+  for (const doc of accepted) {
+    db.prepare("UPDATE consent_records SET revision='old' WHERE document=?").run(doc.document);
+    expect(hasConsented()).toBe(false);
+    recordConsent();
+    expect(hasConsented()).toBe(true);
+  }
+  expect(rows()).toHaveLength(6);
+});
+
+it('写入第二份失败时回滚整次确认', () => {
+  getDatabase().exec(`CREATE TRIGGER fail_privacy BEFORE INSERT ON consent_records
+    WHEN NEW.document='privacy' BEGIN SELECT RAISE(ABORT, 'write failed'); END;`);
+  expect(recordConsent).toThrow('write failed');
+  expect(rows()).toEqual([]);
+  expect(hasConsented()).toBe(false);
 });

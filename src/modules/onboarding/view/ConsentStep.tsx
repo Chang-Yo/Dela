@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import privacy from '../../../../docs/privacy.md?raw';
 import terms from '../../../../docs/terms.md?raw';
 import { LegalMarkdown } from '../../settings/view';
@@ -6,14 +6,9 @@ import { OnboardingWindowBar } from './onboarding-window-bar';
 import { Button } from '../../../ui/button';
 import { settingsClient } from '../../settings/view';
 
-/** 正文顶部的「最后更新」就是这一版的日期，接受记录据此回溯同意的是哪一版。 */
-function revisionOf(markdown: string) {
-  return /最后更新：(\S+)/.exec(markdown)?.[1] ?? 'unknown';
-}
-
 const documents = [
-  { key: 'terms', title: '使用条款', markdown: terms, revision: revisionOf(terms) },
-  { key: 'privacy', title: '隐私条款', markdown: privacy, revision: revisionOf(privacy) },
+  { key: 'terms', title: '使用条款', markdown: terms },
+  { key: 'privacy', title: '隐私条款', markdown: privacy },
 ] as const;
 
 // 滚动位置的浮点误差与浏览器取整能差几个像素，留一点容差，别让按钮卡在临界点上。
@@ -40,6 +35,8 @@ type ConsentStepProps = {
  * 窗口栏关闭走 close()，只把窗口收进托盘（既有约定）。
  */
 export function ConsentStep({ canBackup, onAgree }: ConsentStepProps) {
+  const [pending, startTransition] = useTransition();
+  const [saveFailed, setSaveFailed] = useState(false);
   const [index, setIndex] = useState(0);
   const [readToEnd, setReadToEnd] = useState(false);
   const [backup, setBackup] = useState<BackupState>({ kind: 'idle' });
@@ -65,19 +62,12 @@ export function ConsentStep({ canBackup, onAgree }: ConsentStepProps) {
   }, [index]);
 
   const agree = () => {
-    if (!readToEnd) return;
-    // 留证：只追加一行，版本由界面给，时间与应用版本由主进程盖章，写失败由主进程记日志，
-    // 这里不拦住用户继续同意。
-    void settingsClient
-      .recordConsent({ document: current.key, revision: current.revision })
-      .catch(() => {});
-    if (isLast) {
-      onAgree();
+    if (!isLast) {
+      setIndex(index + 1);
+      setReadToEnd(false);
       return;
     }
-    // 与换页同批提交：新一份条款不会带着上一份的「已到底」短暂地可用一帧。
-    setIndex(index + 1);
-    setReadToEnd(false);
+    startTransition(() => settingsClient.recordConsent().then(onAgree, () => setSaveFailed(true)));
   };
 
   const runBackup = async () => {
@@ -109,6 +99,7 @@ export function ConsentStep({ canBackup, onAgree }: ConsentStepProps) {
   };
 
   const hint = backupHint();
+  const busy = pending || backup.kind === 'running';
 
   return (
     <div className="grid h-dvh grid-rows-[auto_1fr_auto] theme-light bg-surface text-ink">
@@ -141,6 +132,11 @@ export function ConsentStep({ canBackup, onAgree }: ConsentStepProps) {
       </div>
 
       <div className="grid gap-3 px-6 pb-6 pt-5">
+        {saveFailed && !pending && (
+          <p role="alert" className="text-sm text-danger">
+            同意记录保存失败，请重试。
+          </p>
+        )}
         {offersBackup ? (
           <p className="mx-auto w-full max-w-168 text-sm leading-relaxed text-ink-3" role="status">
             {hint}
@@ -149,17 +145,12 @@ export function ConsentStep({ canBackup, onAgree }: ConsentStepProps) {
         <div className="mx-auto flex w-full max-w-168 items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             {offersBackup ? (
-              <Button
-                disabled={backup.kind === 'running'}
-                onClick={() => void runBackup()}
-                size="lg"
-                variant="outline"
-              >
+              <Button disabled={busy} onClick={() => void runBackup()} size="lg" variant="outline">
                 导出本机数据
               </Button>
             ) : null}
             <Button
-              disabled={backup.kind === 'running'}
+              disabled={busy}
               onClick={() => {
                 window.dela?.window.quit();
               }}
@@ -169,7 +160,7 @@ export function ConsentStep({ canBackup, onAgree }: ConsentStepProps) {
               不同意并退出
             </Button>
           </div>
-          <Button disabled={!readToEnd} onClick={agree} size="lg">
+          <Button disabled={!readToEnd || busy} onClick={agree} size="lg">
             同意并继续
           </Button>
         </div>
