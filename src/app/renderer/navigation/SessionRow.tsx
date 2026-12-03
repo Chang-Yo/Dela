@@ -87,7 +87,7 @@ export function SessionRow({
         <HoverCardTrigger asChild>
           <button
             aria-current={active ? 'page' : undefined}
-            className="flex min-w-0 flex-1 items-center gap-2 text-left"
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-control text-left focus-visible:-outline-offset-2 focus-visible:outline-accent"
             onClick={() => onOpen(session.id)}
             type="button"
           >
@@ -129,7 +129,7 @@ export function SessionRow({
           确认归档
         </Button>
       ) : (
-        <div className={cn(rowActions, active ? 'bg-selected' : 'bg-hover')}>
+        <div className={cn(rowActions, active ? 'bg-selected' : 'bg-page group-hover:bg-hover')}>
           {onDelete && (
             <Button
               variant="ghost"
