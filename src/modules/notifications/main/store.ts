@@ -19,6 +19,7 @@ import { armSystemNotifications, NOTIFICATIONS_SNOOZE_KEY, showMessageNotice } f
 /** 通知来源（邮件及各模块登记的服务）。待办内置；未注册的来源不刷新，其旧通知也不显示。 */
 export interface NoticeSource {
   id: string;
+  defaultEnabled?: boolean;
   /** 当前账号键，未登录时为 null；换账号后旧账号的通知不再显示。 */
   account(): string | null;
   /** 抛出的错误记为该来源的刷新错误；成功时由来源自行调用 saveNotificationRefresh。 */
@@ -45,6 +46,10 @@ export interface StoredNotice {
 
 const noticeSources = new Map<string, NoticeSource>();
 let activeRefresh: Promise<NotificationState> | null = null;
+/** 重开来源后的首次同步只进列表；该来源首次刷新成功后解除（进程内存，重启即清空）。 */
+const silentSources = new Set<string>();
+/** 按来源的刷新单飞锁：开关触发的补刷与后台轮询对同一来源并发时只跑先开始的那次。 */
+const activeSourceRefreshes = new Map<string, Promise<void>>();
 
 export function registerNoticeSource(source: NoticeSource): void {
   noticeSources.set(source.id, source);
@@ -68,9 +73,56 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function currentAccounts(): Map<string, string> {
+export function notificationSourceEnabled(id: string): boolean {
+  const row = database()
+    .prepare('SELECT value FROM workspace_settings WHERE key = ?')
+    .get(id + '-enabled') as { value: string } | undefined;
+  return row ? row.value === '1' : (noticeSources.get(id)?.defaultEnabled ?? true);
+}
+
+export function setNotificationSourceEnabled({
+  source,
+  enabled,
+}: {
+  source: string;
+  enabled: boolean;
+}): NotificationState {
+  if (source !== 'todo' && !noticeSources.has(source)) throw new Error('通知来源不存在');
+  const wasEnabled = notificationSourceEnabled(source);
+  database()
+    .prepare('INSERT OR REPLACE INTO workspace_settings (key, value) VALUES (?, ?)')
+    .run(source + '-enabled', enabled ? '1' : '0');
+  // 从关到开时后台补一次该来源的强制刷新，列表立刻有内容。开关本身不等网络：网络型来源
+  // 刷完后由 finally 再推一次状态；mail 的同步是纯本地 SQLite，在这次调用里同步完成，
+  // 返回的快照已经是修正后的，连一帧旧数据都不闪。
+  if (enabled && !wasEnabled) {
+    const definition = noticeSources.get(source);
+    if (definition) {
+      silentSources.add(source);
+      try {
+        const key = definition.account();
+        if (key)
+          void refreshSource(definition, key, true)
+            .catch((cause) => console.error('开启通知来源后刷新失败', cause))
+            .finally(() => publishNotificationState());
+      } catch {
+        // 凭据暂时读不出来：保持静默，等下次轮询成功后再恢复提醒。
+      }
+    }
+  }
+  return publishNotificationState();
+}
+
+function sourcePreferences(): Record<string, boolean> {
+  return Object.fromEntries(
+    ['todo', ...noticeSources.keys()].map((id) => [id, notificationSourceEnabled(id)]),
+  );
+}
+
+function currentAccounts(preferences = sourcePreferences()): Map<string, string> {
   const accounts = new Map<string, string>();
   for (const source of noticeSources.values()) {
+    if (!preferences[source.id]) continue;
     try {
       const key = source.account();
       if (key) accounts.set(source.id, key);
@@ -108,21 +160,29 @@ export function onNotificationArrival(listener: (item: StoredNotice, body: strin
   };
 }
 
-export function announceNotification(notice: StoredNotice, body = '') {
+export function deliverNotification(
+  notice: StoredNotice,
+  target: NotificationTarget,
+  body: string,
+  desktopBody = body,
+): void {
+  if (!notificationSourceEnabled(notice.source)) return;
+  // 重开来源后的首批同步只进列表：静默到首次刷新成功为止，避免积压消息批量补弹，
+  // 也不会触发「新通知」自动化。失败不解除静默，防止断网时开启、几分钟后联网又补弹。
+  if (silentSources.has(notice.source)) return;
   arrivalListener?.(notice, body);
+  showMessageNotice(notice.id, notice.title, desktopBody, target);
 }
 
 export function systemNotifyItem(notice: StoredNotice, body = ''): void {
   const link = linkOf(notice.source, notice.href, notice.id);
-  if (link) {
-    announceNotification(notice, body);
-    showMessageNotice(notice.id, notice.title, body, link.target);
-  }
+  if (link) deliverNotification(notice, link.target, body);
 }
 
 export function notificationState(sources?: readonly string[]): NotificationState {
   const db = database();
-  const accounts = currentAccounts();
+  const sourceEnabled = sourcePreferences();
+  const accounts = currentAccounts(sourceEnabled);
   const active = [...accounts].filter(([source]) => !sources || sources.includes(source));
   const where = active.length
     ? active.map(() => '(source = ? AND account_key = ?)').join(' OR ')
@@ -131,10 +191,12 @@ export function notificationState(sources?: readonly string[]): NotificationStat
   const rows = db
     .prepare(
       `SELECT id, source, title, body, created_at, read_at, href, category, count FROM notifications
-       WHERE ${where} ORDER BY created_at DESC, id DESC LIMIT 200`,
+       WHERE ${where} ORDER BY created_at DESC, id DESC`,
     )
     .all(...bindings) as NotificationRow[];
-  const items = rows.flatMap((row): NotificationItem[] => {
+  // 跳转目标解析不出来的行不显示（如会话删除后级联清掉对应自动化运行，通知却留在表里）；
+  // 计数也只数能显示的行，否则列表、未读角标和「共 N 条」会提到打不开的通知。
+  const displayable = rows.flatMap((row): NotificationItem[] => {
     try {
       const link = linkOf(row.source, JSON.parse(row.href) as object, row.id);
       if (!link) return [];
@@ -157,19 +219,13 @@ export function notificationState(sources?: readonly string[]): NotificationStat
       return [];
     }
   });
-  const { totalCount, unreadCount } = db
-    .prepare(
-      `SELECT COUNT(*) AS totalCount, COALESCE(SUM(read_at IS NULL), 0) AS unreadCount
-       FROM notifications WHERE ${where}`,
-    )
-    .get(...bindings) as { totalCount: number; unreadCount: number };
   const snooze = (
     db
       .prepare('SELECT value FROM workspace_settings WHERE key = ?')
       .get(NOTIFICATIONS_SNOOZE_KEY) as { value: string } | undefined
   )?.value;
   const refresh: NotificationState['refresh'] = {};
-  for (const [source, key] of accounts) {
+  for (const [source, key] of active) {
     const row = db
       .prepare(
         'SELECT last_success_at, error FROM notification_refreshes WHERE source = ? AND account_key = ?',
@@ -177,15 +233,21 @@ export function notificationState(sources?: readonly string[]): NotificationStat
       .get(source, key) as { last_success_at: string | null; error: string | null } | undefined;
     refresh[source] = { lastSuccessAt: row?.last_success_at ?? null, error: row?.error ?? null };
   }
-  const todos = !sources || sources.includes('todo') ? todoNotifications().map(todoItem) : [];
-  const todoState = getTodoState();
-  refresh.todo = { lastSuccessAt: todoSyncedAt(todoState), error: todoSyncError(todoState) };
+  const showTodo = sourceEnabled.todo && (!sources || sources.includes('todo'));
+  const todos = showTodo ? todoNotifications().map(todoItem) : [];
+  if (showTodo) {
+    const todoState = getTodoState();
+    refresh.todo = { lastSuccessAt: todoSyncedAt(todoState), error: todoSyncError(todoState) };
+  }
   return {
-    items: [...items, ...todos]
+    sourceEnabled,
+    items: [...displayable, ...todos]
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .slice(0, 200),
-    totalCount: totalCount + todos.length,
-    unreadCount: unreadCount + todos.filter((item) => !item.readAt).length,
+    totalCount: displayable.length + todos.length,
+    unreadCount:
+      displayable.filter((item) => !item.readAt).length +
+      todos.filter((item) => !item.readAt).length,
     snoozedUntil: snooze && Date.parse(snooze) > Date.now() ? snooze : null,
     refresh,
   };
@@ -332,6 +394,27 @@ export function markNotificationsRead(ids: readonly string[]): void {
     .run(new Date().toISOString(), JSON.stringify(ids));
 }
 
+/** 单来源刷新：解析账号键并记录刷新结果；成功即解除该来源的静默。 */
+function refreshSource(source: NoticeSource, key: string, force: boolean): Promise<void> {
+  const running = activeSourceRefreshes.get(source.id);
+  if (running) return running;
+  const run = (async () => {
+    try {
+      await source.refresh(key, force);
+      silentSources.delete(source.id);
+    } catch (error) {
+      saveNotificationRefresh(source.id, key, errorText(error));
+    }
+  })();
+  activeSourceRefreshes.set(source.id, run);
+  void run
+    .catch(() => {})
+    .finally(() => {
+      activeSourceRefreshes.delete(source.id);
+    });
+  return run;
+}
+
 export function refreshNotifications(force = false): Promise<NotificationState> {
   if (activeRefresh) return activeRefresh;
   activeRefresh = (async () => {
@@ -340,11 +423,7 @@ export function refreshNotifications(force = false): Promise<NotificationState> 
       [...noticeSources.values()].map(async (source) => {
         const key = accounts.get(source.id);
         if (!key) return;
-        try {
-          await source.refresh(key, force);
-        } catch (error) {
-          saveNotificationRefresh(source.id, key, errorText(error));
-        }
+        await refreshSource(source, key, force);
       }),
     );
     // 首轮刷新构成启动基线；此后新增的通知才弹系统桌面通知。
@@ -368,7 +447,7 @@ function markNotificationRowsRead(id: string | null, accounts: Array<[string, st
 
 export async function markNotificationRead(id: string): Promise<NotificationState> {
   if (id.startsWith('todo:')) {
-    markTodoRead(id.slice(5));
+    if (notificationSourceEnabled('todo')) markTodoRead(id.slice(5));
     return publishNotificationState();
   }
   const row = database()
@@ -388,7 +467,8 @@ export async function markNotificationRead(id: string): Promise<NotificationStat
 export async function markAllNotificationsRead(
   sources?: readonly string[],
 ): Promise<NotificationState> {
-  if (!sources || sources.includes('todo')) markTodoRead(null);
+  if ((!sources || sources.includes('todo')) && notificationSourceEnabled('todo'))
+    markTodoRead(null);
   const accounts = [...currentAccounts()].filter(
     ([source]) => !sources || sources.includes(source),
   );

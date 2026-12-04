@@ -1,5 +1,6 @@
 // 邮件作为通知来源：收件箱未读进通知中心，通知的已读与可见跟随邮件缓存（seen、本地删除）。
 import {
+  notificationSourceEnabled,
   deleteNotifications,
   existingNotifications,
   publishNotificationState,
@@ -103,9 +104,10 @@ const mailNoticeSource: NoticeSource = {
 
 export function registerMailNotices(): void {
   registerNoticeSource(mailNoticeSource);
-  syncMailNotices(false);
+  if (notificationSourceEnabled('mail')) syncMailNotices(false);
   // 读信、删除、恢复与同步完成都会改变通知的已读与可见，需立即重播。
   onMailCacheChanged(() => {
+    if (!notificationSourceEnabled('mail')) return;
     syncMailNotices(false);
     publishNotificationState();
   });

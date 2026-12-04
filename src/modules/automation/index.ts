@@ -16,6 +16,7 @@ import {
 import { registerSearchProvider } from '../search';
 import {
   type StoredNotice,
+  notificationSourceEnabled,
   onNotificationArrival,
   publishNotificationState,
   registerNoticeSource,
@@ -155,7 +156,7 @@ function startRun(task: AutomationTask, notice?: StoredNotice, body?: string) {
       task.name +
       (status === 'completed' ? ' · 已完成' : status === 'failed' ? ' · 失败' : ' · 已停止');
     const notificationId = 'automation:' + id;
-    if (task.notify) {
+    if (task.notify && notificationSourceEnabled('automation')) {
       upsertNotification(
         'automation',
         'local',

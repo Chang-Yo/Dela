@@ -5,6 +5,7 @@ import { notificationsContract } from '../contract';
 import { notificationsPage } from './NotificationsView';
 import { openNotification } from './use-notifications';
 
+export { NotificationSourceSwitches } from './NotificationSourceSwitches';
 export {
   notificationsClient,
   useNotificationCounts,

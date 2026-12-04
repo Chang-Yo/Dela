@@ -10,7 +10,7 @@ export interface JwcNotice {
   attachments: { id: string; name: string; url: string }[];
 }
 
-const noticeId = z.string().regex(/^jwc:\d+$/);
+const noticeId = z.string().regex(/^(?:shsmu-)?jwc:\d+$/);
 
 export const jwcContract = defineContract('jwc', {
   notice: { input: noticeId, output: z.custom<JwcNotice>() },

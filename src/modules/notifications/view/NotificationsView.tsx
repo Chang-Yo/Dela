@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Bell, BellOff, Check, CheckCheck, RefreshCw, SlidersHorizontal } from 'lucide-react';
+import { Bell, BellOff, Check, CheckCheck, RefreshCw, Settings2 } from 'lucide-react';
 import type { Navigate, NoticeKind } from '../../../app/module';
 import { errorMessage } from '../../../core/protocol/contract';
 import { Alert } from '../../../ui/alert';
@@ -8,7 +8,6 @@ import { Button } from '../../../ui/button';
 import { cn } from '../../../ui/lib/cn';
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -20,6 +19,9 @@ import { Badge } from '../../../ui/badge';
 import type { NotificationItem } from '../contract';
 import { groupNotifications, likeGroupSummary } from './group-notifications';
 import { useNotificationSourceFilter } from './source-filter';
+import { SegmentedControl } from '../../../ui/segmented-control';
+import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
+import { NotificationSourceSwitches } from './NotificationSourceSwitches';
 import {
   notificationsClient,
   notifyFailure,
@@ -131,12 +133,12 @@ export function notificationsPage(kinds: Kinds) {
 }
 
 function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kinds }) {
-  const all = Object.keys(kinds);
-  const hidden = useNotificationSourceFilter((store) => store.hidden);
-  const toggleSource = useNotificationSourceFilter((store) => store.toggleSource);
-  const sources = all.filter((source) => !hidden.includes(source));
-  const filtered = sources.length < all.length;
   const allState = useNotificationState();
+  const { selected, select } = useNotificationSourceFilter();
+  const enabled = Object.keys(kinds).filter((id) => allState.data?.sourceEnabled[id]);
+  const current = enabled.includes(selected) ? selected : 'all';
+  const filtered = current !== 'all';
+  const sources = filtered ? [current] : enabled;
   // 筛选在主进程完成，否则最近 200 条可能都被其他来源占满。
   const filteredState = useQuery({
     queryKey: ['notifications', 'state', sources],
@@ -196,27 +198,20 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
             <CheckCheck className="size-4" />
             全部已读
           </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button aria-label="筛选消息来源" size="icon-sm" title="筛选消息来源" variant="ghost">
-                <SlidersHorizontal className="size-4" />
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button aria-label="通知来源设置" size="icon-sm" title="通知来源设置" variant="ghost">
+                <Settings2 className="size-4" />
               </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuLabel>消息来源</DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              {all.map((source) => (
-                <DropdownMenuCheckboxItem
-                  checked={!hidden.includes(source)}
-                  key={source}
-                  onCheckedChange={() => toggleSource(source, all)}
-                  onSelect={(event) => event.preventDefault()}
-                >
-                  {label(source)}
-                </DropdownMenuCheckboxItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+            </PopoverTrigger>
+            <PopoverContent align="end" aria-label="通知来源设置" className="max-h-96 w-72 p-3">
+              <h2 className="mb-1 text-sm font-semibold text-ink-2">通知来源</h2>
+              <NotificationSourceSwitches
+                description="关闭后，通知中心不再显示该来源的消息，桌面提醒与自动化也会停止。"
+                kinds={kinds}
+              />
+            </PopoverContent>
+          </Popover>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -249,6 +244,18 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
           </DropdownMenu>
         </div>
       </header>
+      {enabled.length > 0 && (
+        <div className="mt-3 shrink-0 overflow-x-auto [scrollbar-width:none]">
+          <SegmentedControl
+            aria-label="筛选通知来源"
+            className="whitespace-nowrap"
+            value={current}
+            options={['all', ...enabled]}
+            labels={{ ...Object.fromEntries(enabled.map((id) => [id, label(id)])), all: '全部' }}
+            onValueChange={select}
+          />
+        </div>
+      )}
 
       {state?.snoozedUntil ? (
         <div className="mt-4 flex items-start gap-2 rounded-card border border-line bg-inset px-4 py-3 text-sm text-ink-3">

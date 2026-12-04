@@ -59,7 +59,9 @@ export function SettingsView({
               zoom={zoom}
             />
           )}
-          {section === 'notifications' && <NotificationsSection />}
+          {section === 'notifications' && (
+            <NotificationsSection kinds={Object.assign({}, ...views.map((view) => view.notices))} />
+          )}
           {section === 'storage' && <StorageSection views={views} />}
           {shellSections[section]}
           {section === 'connections' && <ConnectionsSection navigate={navigate} views={views} />}

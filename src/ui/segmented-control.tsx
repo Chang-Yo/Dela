@@ -18,32 +18,24 @@ function SegmentedControl<T extends string>({
   className?: string;
   'aria-label'?: string;
 }) {
-  const index = value === null ? -1 : options.indexOf(value);
   return (
     <div
       className={cn('relative inline-grid select-none rounded-card bg-inset p-0.5', className)}
       data-slot="segmented-control"
-      style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}
+      style={{
+        gridTemplateColumns: `repeat(${options.length}, 1fr)`,
+        anchorScope: '--selected-segment',
+      }}
       role="group"
       aria-label={label}
     >
-      <span
-        aria-hidden
-        className={`absolute inset-y-0.5 rounded-control bg-surface shadow-hairline
-          transition-transform duration-slow ${index === -1 ? 'hidden' : ''}`}
-        style={{
-          width: `calc((100% - 0.25rem) / ${options.length})`,
-          left: '0.125rem',
-          transform: `translateX(${index * 100}%)`,
-          transitionTimingFunction: 'cubic-bezier(0.23, 1, 0.32, 1)',
-        }}
-      />
       {options.map((opt) => {
         const Icon: LucideIcon | undefined = icons?.[opt];
         return (
           <button
             key={opt}
             aria-pressed={opt === value}
+            style={opt === value ? { anchorName: '--selected-segment' } : undefined}
             onClick={() => onValueChange(opt)}
             // 无 type 会默认提交表单（邮箱连接表单里也用到它）。
             type="button"
@@ -56,6 +48,19 @@ function SegmentedControl<T extends string>({
           </button>
         );
       })}
+      {value !== null && options.includes(value) && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute rounded-control bg-surface shadow-hairline transition-[left,right] duration-slow ease-out-strong"
+          style={{
+            positionAnchor: '--selected-segment',
+            left: 'anchor(left)',
+            right: 'anchor(right)',
+            top: 'anchor(top)',
+            bottom: 'anchor(bottom)',
+          }}
+        />
+      )}
     </div>
   );
 }

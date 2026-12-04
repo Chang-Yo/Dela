@@ -20,6 +20,7 @@ export interface NotificationItem {
 }
 
 export interface NotificationState {
+  sourceEnabled: Record<string, boolean>;
   items: readonly NotificationItem[];
   totalCount: number;
   unreadCount: number;
@@ -38,6 +39,10 @@ export const notificationsContract = defineContract(
     refresh: { input: z.undefined(), output: state },
     markRead: { input: z.string().min(1).max(1000), output: state },
     markAllRead: { input: sources, output: state },
+    setSourceEnabled: {
+      input: z.object({ source: z.string().min(1).max(40), enabled: z.boolean() }),
+      output: state,
+    },
     setSnooze: { input: z.string().datetime().nullable(), output: state },
     /** 新消息的系统提醒开关；关闭只停桌面通知，应用内列表不受影响。 */
     messageAlerts: { input: z.undefined(), output: z.boolean() },

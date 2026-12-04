@@ -108,6 +108,7 @@ const routes = {
   'agent:list-sessions': () => [],
   'remotes:list': () => [],
   'notifications:state': () => ({
+    sourceEnabled: { shuiyuan: true },
     items: [],
     totalCount: 0,
     unreadCount: 0,

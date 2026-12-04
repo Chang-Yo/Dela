@@ -5,19 +5,22 @@ import { onTaskNotice, onTodoChange } from '../todo';
 import { notificationsContract } from './contract';
 import { notificationsSchema } from './data/schema';
 import {
-  announceNotification,
+  deliverNotification,
+  notificationSourceEnabled,
   markAllNotificationsRead,
   markNotificationRead,
   notificationState,
   publishNotificationState,
   refreshNotifications,
+  setNotificationSourceEnabled,
   setNotificationSnooze,
   todoItem,
 } from './main/store';
-import { messageAlertsEnabled, setMessageAlerts, showMessageNotice } from './main/system';
+import { messageAlertsEnabled, setMessageAlerts } from './main/system';
 
 export {
   deleteNotifications,
+  notificationSourceEnabled,
   existingNotifications,
   onNotificationArrival,
   insertNotificationIfAbsent,
@@ -53,6 +56,7 @@ export const notificationsModule = defineModule({
     refresh: () => refreshNotifications(true),
     markRead: markNotificationRead,
     markAllRead: markAllNotificationsRead,
+    setSourceEnabled: setNotificationSourceEnabled,
     setSnooze: setNotificationSnooze,
     messageAlerts: messageAlertsEnabled,
     setMessageAlerts,
@@ -60,10 +64,11 @@ export const notificationsModule = defineModule({
   register() {
     onTaskNotice((notice) => {
       const item = todoItem(notice);
-      announceNotification({ ...item, href: { todoId: notice.todoId } }, item.body);
-      showMessageNotice(item.id, item.title, '', item.target);
+      deliverNotification({ ...item, href: { todoId: notice.todoId } }, item.target, item.body, '');
     });
-    onTodoChange(() => void publishNotificationState());
+    onTodoChange(() => {
+      if (notificationSourceEnabled('todo')) publishNotificationState();
+    });
   },
   start() {
     refreshInBackground();
