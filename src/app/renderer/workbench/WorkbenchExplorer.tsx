@@ -5,6 +5,7 @@ import {
   FilePlus2,
   FileInput,
   FolderPlus,
+  HardDrive,
   Globe,
   Plus,
   Upload,
@@ -13,6 +14,7 @@ import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { parseRemoteNodeId } from '../../../modules/remotes/contract';
 import { Button } from '../../../ui/button';
 import { PanelHeader } from '../../../ui/panel-header';
+import { CollapsibleChevron } from '../../../ui/collapsible';
 import { SearchInput } from '../../../ui/search-input';
 import { Resizable } from '../../../ui/resizable';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip';
@@ -29,7 +31,7 @@ import { useRemoteActivity } from '../navigation/remote-activity';
 import { RemoteConnectionTip } from '../navigation/remote-connection-tip';
 import { useRemoteConnections } from '../navigation/remote-connections';
 import { sources } from '../../views';
-import { ancestorChainOf, useTreeState } from '../navigation/store';
+import { ancestorChainOf, personalLibraryId, useTreeState } from '../navigation/store';
 import { useNavigationStore as useAppNavigation } from '../navigation/view';
 import {
   importDroppedFiles,
@@ -124,7 +126,8 @@ export function WorkbenchExplorer({
   }, [narrow, mobileOpen]);
 
   const expand = (id: string, open: boolean) => useTreeState.getState().expand(id, open);
-  const container = () => currentContainerOf(selected ?? activeDocKey, rootId);
+  const container = () =>
+    projectId === null ? null : currentContainerOf(selected ?? activeDocKey, rootId);
 
   const selectEntry = (id: string) => {
     const item = useWorkspaceStore.getState().workspace.entries.find((entry) => entry.id === id);
@@ -186,6 +189,7 @@ export function WorkbenchExplorer({
     });
   };
   const startCreate = (kind: 'file' | 'folder', parentId: string | null) => {
+    if (projectId === null) expand(personalLibraryId, true);
     const target = parentId ?? rootId;
     const chain = target ? ancestorChainOf(entries, target) : [];
     useTreeState.setState((s) => ({ expanded: [...new Set([...s.expanded, ...chain])] }));
@@ -225,7 +229,12 @@ export function WorkbenchExplorer({
   // 窄屏抽屉只看 mobileOpen：忽略宽屏折叠残留，否则折叠目录后缩窗会永远打不开目录。
   const visible = narrow ? mobileOpen : !collapsed;
   const effectiveWidth = Math.min(width, Math.max(200, Math.round(viewportWidth * 0.28)));
-  const eyebrowClass = 'px-3 pt-3 pb-1 text-xs font-medium tracking-wider text-ink-3/70';
+  const personalOpen = expanded.includes(personalLibraryId) || Boolean(query.trim());
+  const searchLabel = remoteRoot
+    ? '查找远端文件'
+    : projectId === null
+      ? '筛选资料'
+      : '筛选项目文件';
   const libraryProps = {
     query,
     expanded,
@@ -235,6 +244,28 @@ export function WorkbenchExplorer({
     onOpenToSide,
     onLink: (key: string) => onAction('link', key),
   };
+
+  const fileTree = (
+    <ProjectFileTree
+      canDrop={(dragId, targetId) => !isDescendant(entries, targetId, dragId)}
+      entries={entries}
+      expanded={expanded}
+      pending={pending}
+      onAction={treeAction}
+      onExpand={expand}
+      onImportFiles={rootId ? importDroppedAnywhere : undefined}
+      onMove={remoteRoot ? undefined : move}
+      onOpenProject={openProject}
+      onOpenToSide={openToSide}
+      onActivate={keepDocument}
+      libraryRoot={projectId === null ? libraryRoot : undefined}
+      onRemoteAction={remoteAction}
+      onSelect={selectEntry}
+      query={query}
+      rootId={rootId}
+      selected={activeDocKey ?? selected}
+    />
+  );
 
   return (
     <>
@@ -378,10 +409,10 @@ export function WorkbenchExplorer({
           </PanelHeader>
           <div className="flex min-h-0 min-w-0 flex-1 flex-col" id="workspace-explorer">
             <SearchInput
-              aria-label={remoteRoot ? '查找远端文件' : '筛选已同步内容'}
+              aria-label={searchLabel}
               className="mx-2 mb-1"
               onChange={(e) => useTreeState.getState().setQuery(e.target.value)}
-              placeholder={remoteRoot ? '按文件名或路径查找…' : '筛选已同步内容…'}
+              placeholder={remoteRoot ? '按文件名或路径查找…' : searchLabel + '…'}
               value={query}
             />
             <div
@@ -418,34 +449,31 @@ export function WorkbenchExplorer({
                 if (drag) move(drag, null);
               }}
             >
-              {projectId === null && sources.libraries.length > 0 && (
+              {projectId === null ? (
                 <>
-                  <div className={eyebrowClass}>同步</div>
-                  {sources.libraries.map((Library, index) => (
-                    <Library key={index} {...libraryProps} />
+                  {sources.libraries('before-files').map(({ key, Library }) => (
+                    <Library key={key} {...libraryProps} />
                   ))}
-                  <div className={eyebrowClass}>文件</div>
+                  <button
+                    type="button"
+                    aria-expanded={personalOpen}
+                    className="flex h-8 w-full items-center gap-1 px-3 text-left text-xs font-medium text-ink-3 hover:text-ink"
+                    onClick={() => expand(personalLibraryId, !personalOpen)}
+                  >
+                    <CollapsibleChevron open={personalOpen} />
+                    <HardDrive className="size-4 shrink-0" />
+                    <span className="truncate" title="我的文件">
+                      我的文件
+                    </span>
+                  </button>
+                  {personalOpen && <div className="pl-3">{fileTree}</div>}
+                  {sources.libraries('after-files').map(({ key, Library }) => (
+                    <Library key={key} {...libraryProps} />
+                  ))}
                 </>
+              ) : (
+                fileTree
               )}
-              <ProjectFileTree
-                canDrop={(dragId, targetId) => !isDescendant(entries, targetId, dragId)}
-                entries={entries}
-                expanded={expanded}
-                pending={pending}
-                onAction={treeAction}
-                onExpand={expand}
-                onImportFiles={rootId ? importDroppedAnywhere : undefined}
-                onMove={remoteRoot ? undefined : move}
-                onOpenProject={openProject}
-                onOpenToSide={openToSide}
-                onActivate={keepDocument}
-                libraryRoot={projectId === null ? libraryRoot : undefined}
-                onRemoteAction={remoteAction}
-                onSelect={selectEntry}
-                query={query}
-                rootId={rootId}
-                selected={activeDocKey ?? selected}
-              />
             </div>
           </div>
         </aside>

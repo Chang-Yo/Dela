@@ -87,7 +87,12 @@ export const sources = {
   title: (sourceId: string, client: QueryClient) => sources.of(sourceId)?.title?.(sourceId, client),
   fromLink: (url: string, client: QueryClient) =>
     sourceList.map((source) => source.fromLink?.(url, client)).find((id) => id !== undefined),
-  libraries: sourceList.flatMap((source) => source.library ?? []),
+  libraries: (position: NonNullable<SourceDefinition['libraryPosition']>) =>
+    sourceList.flatMap((source) =>
+      source.library && (source.libraryPosition ?? 'after-files') === position
+        ? [{ key: source.prefix, Library: source.library }]
+        : [],
+    ),
   references: sourceList.flatMap((source) => source.references ?? []),
 };
 
