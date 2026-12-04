@@ -603,7 +603,7 @@ export function AppShell({
         <div
           className={cn(
             'flex min-h-0 flex-1 flex-col',
-            narrow ? cn('min-w-0', drawer === 'page' && 'hidden') : 'px-2',
+            narrow ? cn('min-w-0', drawer === 'page' && 'hidden') : 'pl-2 pr-0.5',
           )}
           style={narrow ? undefined : { width: effectiveSidebarWidth }}
         >
@@ -729,7 +729,7 @@ export function AppShell({
       </aside>
       <Resizable
         className={cn(
-          'col-start-3 row-start-2 z-10 mt-1 ml-1 -mr-px bg-transparent hover:bg-line-strong',
+          'col-start-3 row-start-2 z-10 mt-1 ml-1 -mr-px bg-transparent before:-left-0.5 before:w-[5px] hover:bg-line-strong',
           (sidebarCollapsed || narrow) && 'hidden',
         )}
         label="调整侧边栏宽度"

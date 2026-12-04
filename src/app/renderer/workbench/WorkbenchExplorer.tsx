@@ -385,7 +385,7 @@ export function WorkbenchExplorer({
               value={query}
             />
             <div
-              className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
+              className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden md:mr-1"
               // 点空白处回到项目根：之后的新建落在二级，而不是沿用上次选中的子文件夹。
               onClick={(event) => {
                 if (event.target === event.currentTarget) useTreeState.getState().select(rootId);
@@ -424,9 +424,9 @@ export function WorkbenchExplorer({
                   {sources.libraries.map((Library, index) => (
                     <Library key={index} {...libraryProps} />
                   ))}
+                  <div className={eyebrowClass}>文件</div>
                 </>
               )}
-              <div className={eyebrowClass}>文件</div>
               <ProjectFileTree
                 canDrop={(dragId, targetId) => !isDescendant(entries, targetId, dragId)}
                 entries={entries}
@@ -451,7 +451,7 @@ export function WorkbenchExplorer({
         </aside>
       </div>
       <Resizable
-        className={narrow || !visible ? 'hidden' : undefined}
+        className={narrow || !visible ? 'hidden' : 'before:-left-0.5 before:w-[5px]'}
         label="调整目录宽度"
         max={SIDEBAR_MAX_WIDTH}
         min={SIDEBAR_MIN_WIDTH}

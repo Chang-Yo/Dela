@@ -65,6 +65,17 @@
   }
 
   /* scrollbar-width/color 的非默认值会覆盖 Chromium 的滚动条伪元素样式。 */
+  /* 在容器上切换颜色，让 Chromium 在鼠标进入内容区时同步重绘滚动条。 */
+  * {
+    --vertical-scrollbar-thumb: transparent;
+    --vertical-scrollbar-arrow: transparent;
+  }
+
+  *:hover {
+    --vertical-scrollbar-thumb: color-mix(in oklch, var(--ink) 22%, transparent);
+    --vertical-scrollbar-arrow: var(--ink-3);
+  }
+
   *::-webkit-scrollbar {
     width: 10px;
     height: 10px;
@@ -76,7 +87,7 @@
     height: 10px;
     border: 2px solid transparent;
     border-radius: 50%;
-    color: transparent;
+    color: var(--vertical-scrollbar-arrow);
     transition: color var(--transition-duration-base) ease-out;
     background: center / 6px 6px no-repeat padding-box
       conic-gradient(
@@ -102,13 +113,6 @@
     color: var(--ink-2);
   }
 
-  *:hover::-webkit-scrollbar-button:vertical:decrement:start:enabled,
-  *:hover::-webkit-scrollbar-button:vertical:increment:end:enabled,
-  *:focus-within::-webkit-scrollbar-button:vertical:decrement:start:enabled,
-  *:focus-within::-webkit-scrollbar-button:vertical:increment:end:enabled {
-    color: var(--ink-3);
-  }
-
   *::-webkit-scrollbar-track {
     background: transparent;
   }
@@ -121,8 +125,12 @@
     transition: background-color var(--transition-duration-base) ease-out;
   }
 
-  *:hover::-webkit-scrollbar-thumb,
-  *:focus-within::-webkit-scrollbar-thumb {
+  *::-webkit-scrollbar-thumb:vertical {
+    background-color: var(--vertical-scrollbar-thumb);
+  }
+
+  *:hover::-webkit-scrollbar-thumb:horizontal,
+  *:focus-within::-webkit-scrollbar-thumb:horizontal {
     background-color: color-mix(in oklch, var(--ink) 22%, transparent);
   }
 

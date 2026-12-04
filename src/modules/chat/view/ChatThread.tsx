@@ -433,66 +433,72 @@ export function ChatThread({
       >
         <div
           ref={contentRef}
-          className={cn('relative mx-auto w-full max-w-chat px-4 py-4', topInset && 'pt-14')}
+          className={cn(
+            'relative mx-auto w-full max-w-chat px-4 py-4',
+            footer && 'flex min-h-full flex-col justify-between pb-0',
+            topInset && 'pt-14',
+          )}
         >
-          <BackgroundTaskContext value={backgroundTasks}>
-            {/* 消息无稳定 id，key 用 sessionId:index：依赖列表 append-only（editLast 截断重发按同索引整表替换），勿在中间插入/删除。 */}
-            {messages.map((message, index) =>
-              message.compacted ? (
-                <CompactionDivider key={`${chat.sessionId}:${index}`} />
-              ) : message.task ? (
-                <TaskNoticeStep
-                  content={message.content}
-                  key={`${chat.sessionId}:${index}`}
-                  task={message.task}
-                />
-              ) : message.extension ? (
-                <SystemMessage
-                  icon={<Package />}
-                  label={`扩展 · ${message.extension.customType}`}
-                  key={`${chat.sessionId}:${index}`}
-                >
-                  <ChatMarkdown className="text-sm" mode="static">
-                    {message.content}
-                  </ChatMarkdown>
-                </SystemMessage>
-              ) : message.role === 'user' && chat.subagent ? (
-                // 子会话里的「用户消息」是主 Agent 写的任务说明，不该像用户本人发的。
-                <SystemMessage
-                  icon={<Bot />}
-                  key={`${chat.sessionId}:${index}`}
-                  label="主 Agent 交给它的任务"
-                >
-                  <ChatMarkdown className="text-sm" mode="static">
-                    {message.content}
-                  </ChatMarkdown>
-                </SystemMessage>
-              ) : message.role === 'user' ? (
-                <UserMessage
-                  key={`${chat.sessionId}:${index}`}
-                  message={message}
-                  onOpenSource={onOpenSource}
-                  onEdit={handleEditLast}
-                  editable={index === lastUserIndex && !streaming && onEditLast !== undefined}
-                />
-              ) : (
-                <AssistantMessage
-                  key={`${chat.sessionId}:${index}`}
-                  sessionId={chat.sessionId}
-                  reviewEnabled={chat.projectId != null}
-                  onRetry={index === messages.length - 1 && !streaming ? retry : undefined}
-                  live={streaming && index === messages.length - 1}
-                  turnEnd={message.turnId !== undefined && turnEnds.get(message.turnId) === index}
-                  animate={message.startedAt !== resumedReplyAt}
-                  message={message}
-                  activeTool={chat.activeTool}
-                  onSaveNote={onSaveNote}
-                  onFork={streaming ? undefined : onFork}
-                />
-              ),
-            )}
-          </BackgroundTaskContext>
-          {chat.compacting && <CompactionDivider pending />}
+          <div>
+            <BackgroundTaskContext value={backgroundTasks}>
+              {/* 消息无稳定 id，key 用 sessionId:index：依赖列表 append-only（editLast 截断重发按同索引整表替换），勿在中间插入/删除。 */}
+              {messages.map((message, index) =>
+                message.compacted ? (
+                  <CompactionDivider key={`${chat.sessionId}:${index}`} />
+                ) : message.task ? (
+                  <TaskNoticeStep
+                    content={message.content}
+                    key={`${chat.sessionId}:${index}`}
+                    task={message.task}
+                  />
+                ) : message.extension ? (
+                  <SystemMessage
+                    icon={<Package />}
+                    label={`扩展 · ${message.extension.customType}`}
+                    key={`${chat.sessionId}:${index}`}
+                  >
+                    <ChatMarkdown className="text-sm" mode="static">
+                      {message.content}
+                    </ChatMarkdown>
+                  </SystemMessage>
+                ) : message.role === 'user' && chat.subagent ? (
+                  // 子会话里的「用户消息」是主 Agent 写的任务说明，不该像用户本人发的。
+                  <SystemMessage
+                    icon={<Bot />}
+                    key={`${chat.sessionId}:${index}`}
+                    label="主 Agent 交给它的任务"
+                  >
+                    <ChatMarkdown className="text-sm" mode="static">
+                      {message.content}
+                    </ChatMarkdown>
+                  </SystemMessage>
+                ) : message.role === 'user' ? (
+                  <UserMessage
+                    key={`${chat.sessionId}:${index}`}
+                    message={message}
+                    onOpenSource={onOpenSource}
+                    onEdit={handleEditLast}
+                    editable={index === lastUserIndex && !streaming && onEditLast !== undefined}
+                  />
+                ) : (
+                  <AssistantMessage
+                    key={`${chat.sessionId}:${index}`}
+                    sessionId={chat.sessionId}
+                    reviewEnabled={chat.projectId != null}
+                    onRetry={index === messages.length - 1 && !streaming ? retry : undefined}
+                    live={streaming && index === messages.length - 1}
+                    turnEnd={message.turnId !== undefined && turnEnds.get(message.turnId) === index}
+                    animate={message.startedAt !== resumedReplyAt}
+                    message={message}
+                    activeTool={chat.activeTool}
+                    onSaveNote={onSaveNote}
+                    onFork={streaming ? undefined : onFork}
+                  />
+                ),
+              )}
+            </BackgroundTaskContext>
+            {chat.compacting && <CompactionDivider pending />}
+          </div>
           {footer}
         </div>
       </div>
