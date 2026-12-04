@@ -31,6 +31,7 @@ const preview: SourceDefinition = {
       : undefined;
   },
   library: CanvasLibrary,
+  libraryPosition: 'before-files',
   references: { queryKey: ['canvas', 'cachedFiles'], queryFn: () => canvasClient.cachedFiles() },
 };
 

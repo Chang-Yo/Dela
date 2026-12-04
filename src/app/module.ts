@@ -116,6 +116,8 @@ export interface SourceDefinition {
   fromLink?(url: string, client: QueryClient): string | undefined;
   /** 资料页（通用工作台）里本模块的一组资料。 */
   library?: ComponentType<LibraryProps>;
+  /** 相对“我的文件”的显示位置，默认排在其后。 */
+  libraryPosition?: 'before-files' | 'after-files';
   /** 通用池会话的 @ 引用候选：path 为本地绝对路径，title 为展示路径。 */
   references?: {
     queryKey: readonly unknown[];

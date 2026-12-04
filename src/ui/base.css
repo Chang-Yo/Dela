@@ -6,6 +6,8 @@
 
   button {
     cursor: pointer;
+    /* 控件不是正文。Chromium 默认允许拖选并复制按钮文字。 */
+    user-select: none;
   }
 
   button:disabled {
