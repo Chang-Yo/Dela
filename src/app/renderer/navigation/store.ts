@@ -12,6 +12,8 @@ export function ancestorChainOf(entries: WorkspaceEntry[], id: string): string[]
   return chain;
 }
 
+export const personalLibraryId = 'library:personal';
+
 export type PendingCreate = { parentId: string | null; kind: 'file' | 'folder' };
 
 type Store = {
@@ -45,7 +47,7 @@ export const useTreeState = create<Store>((set) => ({
   cancelCreate: () => set({ pendingCreate: null }),
   query: '',
   setQuery: (query) => set({ query }),
-  expanded: [],
+  expanded: [personalLibraryId],
   expand: (id, open) =>
     set((s) => ({
       expanded: open
@@ -54,7 +56,7 @@ export const useTreeState = create<Store>((set) => ({
     })),
   reveal: (chain) =>
     set((s) => ({
-      expanded: [...new Set([...s.expanded, ...chain])],
+      expanded: [...new Set([...s.expanded, personalLibraryId, ...chain])],
       selected: chain.at(-1) ?? null,
     })),
   collapseAll: () => set({ expanded: [] }),

@@ -23,11 +23,10 @@ export function CanvasLibrary(props: LibraryProps) {
   const queryClient = useQueryClient();
   const canvas = useCanvasState();
   const { bySource, toggle } = useLibraryGrouping();
-  const [open, setOpen] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [dialog, setDialog] = useState<'connect' | 'export' | null>(null);
 
-  const expanded = open || Boolean(props.query.trim());
+  const expanded = props.expanded.includes('library:canvas') || Boolean(props.query.trim());
   const refresh = async () => {
     if (syncing) return;
     setSyncing(true);
@@ -54,12 +53,14 @@ export function CanvasLibrary(props: LibraryProps) {
         <button
           aria-expanded={expanded}
           className="flex min-w-0 flex-1 items-center gap-1 text-left transition-colors duration-base hover:text-ink"
-          onClick={() => setOpen((value) => !value)}
+          onClick={() => props.onExpand('library:canvas', !expanded)}
           type="button"
         >
           <CollapsibleChevron open={expanded} />
-          <GraduationCap className="size-4" />
-          课程资料
+          <GraduationCap className="size-4 shrink-0" />
+          <span className="truncate" title="Canvas 课程资料">
+            Canvas 课程资料
+          </span>
         </button>
         <Button
           aria-label="刷新课程资料"
@@ -105,7 +106,11 @@ export function CanvasLibrary(props: LibraryProps) {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {expanded && (canvas.connected || canvas.courses.length > 0) && <SourcesTree {...props} />}
+      {expanded && (canvas.connected || canvas.courses.length > 0) && (
+        <div className="pl-3">
+          <SourcesTree {...props} />
+        </div>
+      )}
       {expanded && !canvas.connected && (
         <div className="px-4 py-3 text-xs text-ink-3">
           <p>连接 Canvas，查看课程资料。</p>

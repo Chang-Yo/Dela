@@ -36,7 +36,7 @@ const { api, desktop, mediaStub } = vi.hoisted(() => {
   );
   return { api: handlers, desktop, mediaStub };
 });
-import { useTreeState } from '../../navigation/store';
+import { personalLibraryId, useTreeState } from '../../navigation/store';
 import { useWorkspaceStore } from '../../../../modules/workspace/view';
 import { WorkbenchExplorer, currentContainerOf } from '../WorkbenchExplorer';
 
@@ -89,7 +89,12 @@ beforeEach(() => {
   delete window.dela;
   for (const name of Object.keys(api)) delete api[name];
   useWorkspaceStore.setState({ workspace, loaded: true, error: null });
-  useTreeState.setState({ expanded: [], query: '', selected: null, pendingCreate: null });
+  useTreeState.setState({
+    expanded: useTreeState.getInitialState().expanded,
+    query: '',
+    selected: null,
+    pendingCreate: null,
+  });
 });
 
 afterEach(async () => {
@@ -184,6 +189,21 @@ const treeRow = (label: string) =>
     (el) => el.getAttribute('aria-label') === label,
   );
 
+it('shows the personal root by default and reopens it for a new library file', async () => {
+  await render(null);
+  expect(treeRow(localProject.name)).toBeTruthy();
+  await act(async () =>
+    collapseButton()!.dispatchEvent(new MouseEvent('click', { bubbles: true })),
+  );
+  expect(treeRow(localProject.name)).toBeUndefined();
+
+  await act(async () => useTreeState.getState().select(localProject.id));
+  await act(async () => blank().dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+  expect(useTreeState.getState().pendingCreate).toEqual({ kind: 'file', parentId: null });
+  expect(nameInput()).toBeTruthy();
+  expect(document.activeElement).toBe(nameInput());
+});
+
 it('hides remote and external projects from the library tree', async () => {
   const externalProject: WorkspaceEntry = {
     ...localProject,
@@ -203,7 +223,7 @@ it('hides remote and external projects from the library tree', async () => {
     loaded: true,
     error: null,
   });
-  useTreeState.setState({ expanded: [externalProject.id] });
+  useTreeState.setState({ expanded: [personalLibraryId, externalProject.id] });
   await render(null);
   expect(treeRow('本地项目')).toBeTruthy();
   expect(treeRow('远端项目')).toBeUndefined();
