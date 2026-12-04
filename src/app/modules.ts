@@ -17,6 +17,10 @@ import { classroomModule } from '../sjtu/classroom';
 import { jwcModule } from '../sjtu/jwc';
 import { shuiyuanModule } from '../sjtu/shuiyuan';
 import { timetableModule } from '../sjtu/timetable';
+import { shsmuGradeModule } from '../shsmu/grade';
+import { shsmuJwcModule } from '../shsmu/jwc';
+import { shsmuPortalModule } from '../shsmu/portal';
+import { shsmuTimetableModule } from '../shsmu/timetable';
 
 export const modules: ModuleDefinition[] = [
   workspaceModule,
@@ -37,4 +41,8 @@ export const modules: ModuleDefinition[] = [
   classroomModule,
   timetableModule,
   jwcModule,
+  shsmuTimetableModule,
+  shsmuJwcModule,
+  shsmuGradeModule,
+  shsmuPortalModule,
 ];
