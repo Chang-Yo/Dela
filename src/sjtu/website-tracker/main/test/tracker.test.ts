@@ -20,8 +20,12 @@ vi.mock('../../../campus', () => ({
 import {
   FetchError,
   createTextCompletionDigestModel,
+  isAllowedWeChatAuthTarget,
   isLoopbackBaseUrl,
+  isWeChatArticleUrl,
+  isWeChatVerificationHtml,
   normalizePollingPolicy,
+  sanitizeWeChatArticleUrl,
 } from '@uni-watch/core';
 import { bindElectronPowerMonitor, type ElectronPowerMonitorLike } from '@uni-watch/core/electron';
 import { CampusAuthError } from '../../../campus';
@@ -394,4 +398,36 @@ it('exposes 0.3.1 polling policy defaults and binds/unbinds Electron powerMonito
   unbind();
   expect(listeners.suspend).toHaveLength(0);
   expect(listeners.resume).toHaveLength(0);
+});
+
+it('keeps campus auth isolated from mp.weixin.qq.com and exposes 0.4.0 WeChat guards', () => {
+  const resolver = createWebsiteCampusAuthResolver(FetchError, [
+    'my.sjtu.edu.cn',
+    'i.sjtu.edu.cn',
+    'oc.sjtu.edu.cn',
+  ]);
+  expect(resolver.match(new URL('https://mp.weixin.qq.com/s/AbCdEf123456'))).toBe(false);
+
+  expect(isWeChatArticleUrl('https://mp.weixin.qq.com/s/AbCdEf123456')).toBe(true);
+  expect(isAllowedWeChatAuthTarget(new URL('https://mp.weixin.qq.com/s/AbCdEf123456'))).toBe(true);
+  expect(
+    isAllowedWeChatAuthTarget(new URL('https://mp.weixin.qq.com/mp/profile_ext?action=home')),
+  ).toBe(false);
+  expect(
+    sanitizeWeChatArticleUrl(
+      'https://mp.weixin.qq.com/s/AbCdEf123456?chksm=secret&pass_ticket=tok&mid=123#wechat_redirect',
+    ),
+  ).toBe('https://mp.weixin.qq.com/s/AbCdEf123456?mid=123');
+  expect(
+    isWeChatVerificationHtml(
+      'https://mp.weixin.qq.com/s/AbCdEf123456',
+      '<html><body><div class="weui-msg">环境异常，请完成安全验证</div></body></html>',
+    ),
+  ).toBe(true);
+  expect(
+    isWeChatVerificationHtml(
+      'https://mp.weixin.qq.com/s/AbCdEf123456',
+      '<html><body><div id="js_content">关于选课环境异常的说明</div></body></html>',
+    ),
+  ).toBe(false);
 });
