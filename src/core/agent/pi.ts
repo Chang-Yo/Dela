@@ -381,3 +381,44 @@ export async function verifyModel(input: {
     )
     .join('');
 }
+
+export async function completeWithProvider(input: {
+  provider: StoredLlmProvider;
+  modelId: string;
+  system: string;
+  user: string;
+  maxTokens?: number;
+  signal?: AbortSignal;
+}): Promise<string> {
+  const { completeSimple } = await import('@earendil-works/pi-ai/compat');
+  const model: Model<Api> | undefined = input.provider.piProvider
+    ? (await modelRuntime()).getModel(input.provider.piProvider, input.modelId)
+    : {
+        id: input.modelId,
+        name: input.modelId,
+        api: 'openai-completions',
+        provider: piProviderName(input.provider),
+        baseUrl: input.provider.baseUrl.replace(/\/+$/, ''),
+        reasoning: false,
+        input: ['text'],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        contextWindow: LLM_DEFAULT_CONTEXT_WINDOW,
+        maxTokens: input.maxTokens ?? LLM_DEFAULT_OUTPUT_TOKENS,
+        compat: { supportsDeveloperRole: false },
+      };
+  if (!model) throw new Error('模型不在当前提供商的模型列表中');
+  const reply = await completeSimple(
+    model,
+    {
+      systemPrompt: input.system,
+      messages: [{ role: 'user', content: input.user, timestamp: Date.now() }],
+    },
+    {
+      apiKey: input.provider.apiKey,
+      maxTokens: input.maxTokens ?? LLM_DEFAULT_OUTPUT_TOKENS,
+      signal: input.signal,
+    },
+  );
+  if (reply.stopReason === 'error') throw new Error(reply.errorMessage ?? '模型请求失败');
+  return reply.content.map((block) => (block.type === 'text' ? block.text : '')).join('');
+}
