@@ -73,10 +73,24 @@ const localPaths = z.array(z.string().min(1).max(32_767)).max(100);
 const port = z.number().int().min(1).max(65535);
 const entries = z.custom<WorkspaceEntry[]>();
 const document = z.custom<DocumentContent>();
+const momentTarget = z.object({
+  projectId: z.uuid().optional(),
+  entryId: z.string().min(1).max(32767).optional(),
+});
+export type MomentTarget = z.infer<typeof momentTarget>;
+export interface MomentFile {
+  id: string;
+  name: string;
+}
 
 export const workspaceContract = defineContract(
   'workspace',
   {
+    moments: {
+      input: momentTarget,
+      output: z.custom<{ projectId: string | null; notes: MomentFile[]; reason: string | null }>(),
+    },
+    createMoment: { input: z.uuid(), output: z.custom<MomentFile>() },
     state: { input: z.undefined(), output: z.custom<WorkspaceState>() },
     listLocalDirectory: { input: entryId.nullable(), output: entries },
     /** 新的搜索会中止同一根目录上进行中的搜索；空查询返回空数组。 */

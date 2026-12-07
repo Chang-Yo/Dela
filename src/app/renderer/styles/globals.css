@@ -195,8 +195,22 @@
   max-width: none;
 }
 
-.pdfViewer.dela-pdf-pages .page {
-  margin-left: 0;
+[data-pdf-highlight][data-mark-style='block'] {
+  background: color-mix(in srgb, var(--mark-color) 30%, transparent);
+}
+
+[data-pdf-highlight][data-mark-style='underline'] {
+  border-bottom: 2px solid var(--mark-color);
+}
+
+[data-pdf-highlight][data-mark-style='squiggle']::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 0.25rem;
+  background: var(--mark-color);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='4'%3E%3Cpath d='M0 2Q2 0 4 2T8 2' fill='none' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E")
+    repeat-x left bottom / 0.5rem 0.25rem;
 }
 
 .xterm .xterm-rows .xterm-cursor-block {

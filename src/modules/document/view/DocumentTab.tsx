@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useEffectEvent } from 'react';
+import { lazy, Suspense, useEffect, useEffectEvent, useRef } from 'react';
+import { MarkdownOutline } from './DocumentOutline';
 import { useQuery } from '@tanstack/react-query';
 import { Copy } from 'lucide-react';
 
@@ -58,6 +59,7 @@ function previewBranchOf(doc: LoadedDocument): DocumentPreviewBranch {
 
 export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
   const loader = useContentLoader();
+  const markdownRef = useRef<HTMLDivElement | null>(null);
   const target = parseDocumentTabId(tabId);
   const entryId = target && 'entryId' in target ? target.entryId : null;
   const query = useQuery<LoadedDocument>({
@@ -168,6 +170,7 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
     ) : null;
   const toolbar = ({ items, actions, tools }: DocumentToolbarSlots = {}) => (
     <DocumentToolbar
+      items={items}
       actions={actions}
       tools={
         <>
@@ -177,9 +180,7 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
       }
       onOpenInFolder={openInFolder}
       onReload={load}
-    >
-      {items}
-    </DocumentToolbar>
+    />
   );
 
   return (
@@ -192,7 +193,9 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
         branch !== 'docx' &&
         branch !== 'xlsx' &&
         branch !== 'pptx' &&
-        toolbar()}
+        toolbar(
+          branch === 'markdown' ? { items: <MarkdownOutline rootRef={markdownRef} /> } : undefined,
+        )}
       {SourceDocument && (
         <SourceDocument
           content={content}
@@ -222,6 +225,8 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
             <PdfReader
               key={content.previewUrl}
               url={content.previewUrl}
+              title={content.title}
+              entryId={entryId ?? undefined}
               initialScroll={initialScroll}
               onScroll={onScroll}
               toolbar={toolbar}
@@ -287,6 +292,7 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
       )}
       {branch === 'markdown' && (
         <MarkdownPreview
+          scrollerRef={markdownRef}
           className="pt-14"
           text={content.text ?? ''}
           resolveImage={(src) => src}

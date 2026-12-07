@@ -24,6 +24,7 @@ import { jwcView } from '../sjtu/jwc/view';
 import { sjtuMailView } from '../sjtu/mail/view';
 import { shuiyuanView } from '../sjtu/shuiyuan/view';
 import { timetableView } from '../sjtu/timetable/view';
+import { panView } from '../sjtu/pan/view';
 
 const moduleViews = [
   mailView,
@@ -34,6 +35,7 @@ const moduleViews = [
   shuiyuanView,
   canvasView,
   jwcView,
+  panView,
 ];
 
 const noticeKinds = Object.assign({}, ...moduleViews.map((view) => view.notices));
@@ -97,6 +99,9 @@ export const sources = {
 };
 
 export const chatReplyActions = views.flatMap((view) => view.chatReplyActions ?? []);
+export const projectMenus = views.flatMap((view) => view.projectMenu ?? []);
+export const projectMenuIcons = views.flatMap((view) => view.projectMenuIcon ?? []);
+export const projectHeaders = views.flatMap((view) => view.projectHeader ?? []);
 
 export function opensInApp(url: string): boolean {
   return views.some((view) => view.opensLink?.(url));

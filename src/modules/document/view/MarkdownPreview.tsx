@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react';
+import type { ComponentProps, RefObject } from 'react';
 import { createContext, useContext } from 'react';
 import { defaultRehypePlugins, defaultUrlTransform, type UrlTransform } from 'streamdown';
 import { cn } from '../../../ui/lib/cn';
@@ -47,17 +47,20 @@ export function MarkdownPreview({
   initialScroll,
   onScroll,
   className,
+  scrollerRef,
 }: {
   text: string;
   resolveImage: (src: string, alt: string) => string | null;
   initialScroll: (scroller: HTMLDivElement) => number;
   onScroll: (top: number, fraction: number) => void;
   className?: string;
+  scrollerRef?: RefObject<HTMLDivElement | null>;
 }) {
   return (
     <div
       className={cn('min-h-0 flex-1 overflow-auto', className)}
       ref={(element) => {
+        if (scrollerRef) scrollerRef.current = element;
         if (element) element.scrollTop = initialScroll(element);
       }}
       onScroll={(event) =>

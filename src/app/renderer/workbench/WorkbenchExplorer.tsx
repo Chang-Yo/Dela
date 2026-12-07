@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ChevronsDownUp,
+  Cloud,
   FilePlus2,
   FileInput,
   FolderPlus,
@@ -30,7 +31,7 @@ import type { ExplorerPending } from '../../../modules/workspace/view';
 import { useRemoteActivity } from '../navigation/remote-activity';
 import { RemoteConnectionTip } from '../navigation/remote-connection-tip';
 import { useRemoteConnections } from '../navigation/remote-connections';
-import { sources } from '../../views';
+import { projectMenuIcons, projectMenus, sources } from '../../views';
 import { ancestorChainOf, personalLibraryId, useTreeState } from '../navigation/store';
 import { useNavigationStore as useAppNavigation } from '../navigation/view';
 import {
@@ -319,6 +320,30 @@ export function WorkbenchExplorer({
               )}
             </Tooltip>
             <div className="flex shrink-0 items-center gap-0.5">
+              {!remoteRoot && root?.kind === 'project' && projectMenus.length > 0 && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      aria-label="项目云盘"
+                      title="项目云盘"
+                      variant="ghost"
+                      size="icon-xs"
+                      className="hover:bg-hover-strong"
+                    >
+                      {projectMenuIcons.length > 0 ? (
+                        projectMenuIcons.map((Icon, index) => <Icon key={index} />)
+                      ) : (
+                        <Cloud strokeWidth={1.8} />
+                      )}
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {projectMenus.map((Menu, index) => (
+                      <Menu key={index} projectId={root.id} />
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
               {remoteRoot && rootId && (
                 <>
                   <Button
@@ -479,7 +504,7 @@ export function WorkbenchExplorer({
         </aside>
       </div>
       <Resizable
-        className={narrow || !visible ? 'hidden' : 'before:-left-0.5 before:w-[5px]'}
+        className={narrow || !visible ? 'hidden' : undefined}
         label="调整目录宽度"
         max={SIDEBAR_MAX_WIDTH}
         min={SIDEBAR_MIN_WIDTH}

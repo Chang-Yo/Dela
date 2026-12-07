@@ -1,6 +1,20 @@
-// 文档模块：主进程提供 Office 类型识别，view/ 负责显示、编辑与草稿生命周期。
 import { defineModule } from '../../app/module';
+import { implement } from '../../core/protocol/contract';
+import { documentContract } from './contract';
+import { readHighlights, updateHighlights } from './main/highlights';
 
 export { classifyOfficeFile, officeZipMime } from './main/parse';
 
-export const documentModule = defineModule({ id: 'document' });
+export const documentModule = defineModule({
+  id: 'document',
+  ipc: implement(documentContract, {
+    highlights: readHighlights,
+    addHighlight: ({ documentId, highlight }) =>
+      updateHighlights(documentId, (marks) => [
+        ...marks.filter((mark) => mark.id !== highlight.id),
+        highlight,
+      ]),
+    removeHighlight: ({ documentId, id }) =>
+      updateHighlights(documentId, (marks) => marks.filter((mark) => mark.id !== id)),
+  }),
+});

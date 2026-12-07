@@ -108,17 +108,28 @@ export function modelChoice(meta: SessionRow): ModelChoice {
       effort: meta.effort,
     };
   }
-  const recent = hostPorts()
-    .database()
-    .prepare(
-      'SELECT provider_id, model, effort FROM sessions WHERE message_count > 0 AND provider_id IS NOT NULL ORDER BY updated_at DESC LIMIT 1',
-    )
-    .get() as Pick<SessionRow, 'provider_id' | 'model' | 'effort'> | undefined;
+  const recent = latestSessionModel(null);
   const inherited = recent && usable.find(({ id }) => id === recent.provider_id);
   if (inherited && recent.model && inherited.models.includes(recent.model))
     return readyChoice(inherited, recent.model, recent.effort, false);
   const first = usable[0];
   return first ? readyChoice(first, first.models[0]!, null, false) : { kind: 'none' };
+}
+
+export function latestSessionModel(
+  projectId: string | null,
+): Pick<SessionRow, 'provider_id' | 'model' | 'effort'> | undefined {
+  const where = projectId ? 'AND project_id = ?' : '';
+  return hostPorts()
+    .database()
+    .prepare(
+      `SELECT provider_id, model, effort FROM sessions
+       WHERE message_count > 0 AND provider_id IS NOT NULL ${where}
+       ORDER BY updated_at DESC LIMIT 1`,
+    )
+    .get(...(projectId ? [projectId] : [])) as
+    | Pick<SessionRow, 'provider_id' | 'model' | 'effort'>
+    | undefined;
 }
 
 export function readySelection(meta: SessionRow): Extract<ModelChoice, { kind: 'ready' }> {
