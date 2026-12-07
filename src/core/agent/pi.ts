@@ -179,6 +179,41 @@ async function modelRuntime() {
   return runtimePromise;
 }
 
+export async function completeText(
+  selection: SessionModel,
+  input: {
+    systemPrompt: string;
+    prompt: string;
+    signal: AbortSignal;
+    onText: (text: string) => void;
+  },
+) {
+  const { model, thinking } = await resolveModel(selection);
+  const runtime = await modelRuntime();
+  input.signal.throwIfAborted();
+  const stream = runtime.streamSimple(
+    model,
+    {
+      systemPrompt: input.systemPrompt,
+      messages: [{ role: 'user', content: input.prompt, timestamp: Date.now() }],
+    },
+    { signal: input.signal, reasoning: thinking === 'off' ? undefined : thinking },
+  );
+  let text = '';
+  for await (const event of stream) {
+    if (event.type === 'text_delta') {
+      text += event.delta;
+      input.onText(text);
+    }
+  }
+  const reply = await stream.result();
+  input.signal.throwIfAborted();
+  if (reply.stopReason === 'error' || reply.stopReason === 'aborted')
+    throw new Error(reply.errorMessage ?? '请求失败');
+  if (!text.trim()) throw new Error('模型未返回正文，请重试');
+  return text;
+}
+
 export function isInside(path: string, dir: string): boolean {
   const rest = relative(resolve(dir), resolve(path));
   return rest !== '' && !rest.startsWith('..') && !isAbsolute(rest);
