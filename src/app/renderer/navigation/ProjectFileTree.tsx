@@ -31,6 +31,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
   useAfterMenuClose,
 } from '../../../ui/dropdown-menu';
@@ -45,6 +46,7 @@ import { ErrorText } from '../../../ui/error-text';
 import { Spinner } from '../../../ui/spinner';
 import { Button } from '../../../ui/button';
 import { errorMessage } from '../../../core/protocol/contract';
+import { projectMenus } from '../../views';
 
 export type { EntryAction };
 
@@ -426,6 +428,14 @@ export function ProjectFileTree({
             <DropdownMenu>
               {menuTrigger(item.name)}
               <DropdownMenuContent align="start" onCloseAutoFocus={afterMenuClose.onCloseAutoFocus}>
+                {item.project && !item.readOnly && projectMenus.length > 0 && (
+                  <>
+                    {projectMenus.map((Menu, index) => (
+                      <Menu key={index} projectId={item.id} />
+                    ))}
+                    <DropdownMenuSeparator />
+                  </>
+                )}
                 {item.project && onOpenProject && (
                   <DropdownMenuItem onSelect={() => onOpenProject(item.id)}>
                     <SquareArrowOutUpRight />
