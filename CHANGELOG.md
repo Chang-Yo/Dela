@@ -11,6 +11,12 @@ Dela 遵循 [语义化版本规范 2.0.0](https://semver.org/lang/zh-CN/)。请�
 - 不应该将每条 commit 记录都写入CHANGELOG,这里不是 commit 记录清单，而是同时面向开发者和用户的更新文档
 - 架构、边界与开发流程见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
 
+## Unreleased
+
+- 新增 PDF 划词高亮、页码清单与一次性 AI 解释，标注独立保存；PDF 和 Markdown 预览支持目录导航。
+- 支持将 PDF 选区和聊天回复保存到项目的 Moments 笔记，可选择笔记并附加评注。
+- 修复分栏拖拽区域遮挡滚动条的问题，调整键盘划词触发方式以适配 macOS Command 组合键。
+
 ## 3.2.2 - 2026-12-04
 
 - 调整资料库目录，将 Canvas 课程资料与「我的文件」并列展示。接入资料库的模块可指定自己的目录位置。
