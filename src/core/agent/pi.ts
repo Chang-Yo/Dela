@@ -18,6 +18,9 @@ import {
   LLM_DEFAULT_OUTPUT_TOKENS,
 } from '../protocol/llm-models';
 import { hostPorts } from '../ports';
+import systemPrompt from './prompts/system.md?raw';
+import compactionPrompt from './prompts/compaction.md?raw';
+import summaryPrefix from './prompts/summary-prefix.md?raw';
 
 type Sdk = typeof import('@earendil-works/pi-coding-agent');
 
@@ -28,8 +31,7 @@ export function loadPi(): Promise<Sdk> {
   return sdk;
 }
 
-/** Pi 的全局目录（auth/models/skills 等）放应用数据下，与 ~/.pi 隔离；唯独 bin 只认
- * PI_CODING_AGENT_DIR（Dela 不设），rg/fd 仍在 ~/.pi/agent/bin（Pi 1.1.0，2026-10）。 */
+/** Pi 会话与配置放应用数据下，搜索工具仍使用 Pi 自己的缓存目录。 */
 export function piAgentDir(): string {
   return join(hostPorts().paths.userData(), 'pi');
 }
@@ -288,6 +290,17 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     // 内联扩展不受 noExtensions 限制，由 Dela 自己提供。
     extensionFactories: [
       (api) => {
+        api.on('context', (event) => ({
+          messages: event.messages.map((message) =>
+            message.role === 'compactionSummary'
+              ? {
+                  role: 'user' as const,
+                  content: `${summaryPrefix.trim()}\n\n<summary>\n${message.summary}\n</summary>`,
+                  timestamp: message.timestamp,
+                }
+              : message,
+          ),
+        }));
         const readFiles = new Set<string>();
         const fileKey = (path: string, cwd: string) => toolFilePath(path, cwd, input.mapToolPath);
         api.on('session_compact', () => readFiles.clear());
@@ -307,7 +320,7 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
       },
     ],
     additionalSkillPaths: input.skillPaths,
-    appendSystemPrompt: input.appendSystemPrompt,
+    appendSystemPrompt: [systemPrompt, ...input.appendSystemPrompt],
     ...(input.agentsFilesOverride ? { agentsFilesOverride: input.agentsFilesOverride } : {}),
     skillsOverride: (base) => ({
       ...base,
@@ -342,6 +355,22 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     customTools: input.customTools,
     excludeTools: input.disabledTools,
   });
+  // 沿用 Pi 的压缩、分支摘要与重试，只给摘要请求追加交接规则。
+  const stream = session.agent.streamFunction;
+  session.agent.streamFunction = (model, context, options) =>
+    stream(
+      model,
+      session.isCompacting
+        ? {
+            ...context,
+            messages: [
+              { role: 'system', content: compactionPrompt, timestamp: Date.now() },
+              ...context.messages,
+            ],
+          }
+        : context,
+      options,
+    );
   return session;
 }
 
