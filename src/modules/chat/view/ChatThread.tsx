@@ -1,4 +1,5 @@
-import { useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { useMessageScroll } from './use-message-scroll';
 import { defaultRehypePlugins } from 'streamdown';
 import { inlineMessageReferences } from './message-references';
 import { matchReferenceTokens, savedReferenceOptions } from './reference-tokens';
@@ -25,6 +26,7 @@ import { TaskNoticeStep } from './task-step';
 import { MessageImage } from './MessageImage';
 import { ReferenceIcon } from './ReferenceIcon';
 import { ChatMarkdown } from './markdown';
+import { useSessions, poolKey } from './sessions';
 import { ReplyCommentLayer } from './reply-comment';
 import { TurnChangesCard } from './TurnChangesCard';
 
@@ -304,22 +306,22 @@ export function ChatThread({
   footer,
 }: {
   chat: WorkspaceChat;
-  onSidechat?: (quote: string) => void;
   /** 回复评论落进的草稿键；默认是会话自己的草稿。 */
   draftKey?: string | null;
   onOpenSource?: (key: string) => void;
   onSaveNote?: (text: string) => void;
   onEditLast?: (text: string, comments?: ChatComment[]) => void;
   onFork?: (entryId: string) => void;
+  onSidechat?: (quote: string) => void;
   topInset?: boolean;
   footer?: ReactNode;
 }) {
+  const title = useSessions(
+    (state) =>
+      state.lists[poolKey(chat.projectId)]?.find((session) => session.id === chat.sessionId)
+        ?.title ?? (chat.sessionId ? '聊天回复' : '旁问'),
+  );
   const replyDraftKey = draftKey === undefined ? chat.sessionId : draftKey;
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
-  const followBottom = useRef(false);
-  const [atBottom, setAtBottom] = useState(true);
-
   const messages = chat.messages;
   const streaming = Boolean(chat.running);
   // 切走标签会卸载整棵消息树；挂载时已有正文的运行中回复，旧正文不再重播渐入动画。
@@ -338,59 +340,9 @@ export function ChatThread({
     if (message.role === 'assistant' && message.turnId) turnEnds.set(message.turnId, index);
   });
 
-  // 以一行正文高度作为到底部容差，避免固定像素阈值随字号失效；行高只读一次后缓存，
-  // 内容尺寸变化（含字号设置改变引发的重排）时在 resize 中失效重算。
-  const lineHeightRef = useRef(0);
-  const lastScrollTop = useRef(0);
-  const onScroll = () => {
-    const el = scrollRef.current;
-    if (!el) return;
-    if (!lineHeightRef.current) {
-      const style = getComputedStyle(el);
-      lineHeightRef.current = parseFloat(style.lineHeight) || parseFloat(style.fontSize);
-    }
-    const atBottomNow = el.scrollHeight - el.scrollTop - el.clientHeight <= lineHeightRef.current;
-    setAtBottom(atBottomNow);
-    // 跟随只由滚动位置驱动：滚轮/触摸/键盘/滚动条的用户滚动都触发 scroll 事件——上滚
-    // 退出跟随，回到容差内的底部恢复跟随；展开过程另由用户事件暂停跟随。
-    if (atBottomNow) followBottom.current = true;
-    else if (el.scrollTop < lastScrollTop.current) followBottom.current = false;
-    lastScrollTop.current = el.scrollTop;
-  };
-  const syncScroll = useEffectEvent(onScroll);
-
-  const anchoredKey = useRef<string | null>(null);
   const replyStartedAt = messages[lastUserIndex + 1]?.startedAt;
-  useLayoutEffect(() => {
-    const viewport = scrollRef.current;
-    const content = contentRef.current;
-    if (!viewport || !content) return;
-    // 回合身份 = 会话 + 最后一条用户消息索引 + 回复行 startedAt：editLast 按同索引
-    // 整表重发时回复行重建（startedAt 更新），据此重新锚定；流式增长不动这个键。
-    const key = `${chat.sessionId}:${lastUserIndex}:${replyStartedAt ?? ''}`;
-    if (anchoredKey.current !== key) {
-      anchoredKey.current = key;
-      followBottom.current = streaming;
-      viewport.scrollTo({ top: viewport.scrollHeight, behavior: 'instant' });
-    }
-    const resize = () => {
-      lineHeightRef.current = 0;
-      if (followBottom.current) viewport.scrollTop = viewport.scrollHeight;
-      syncScroll();
-    };
-    resize();
-    let frame = 0;
-    const observer = new ResizeObserver(() => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(resize);
-    });
-    observer.observe(content);
-    observer.observe(viewport);
-    return () => {
-      observer.disconnect();
-      cancelAnimationFrame(frame);
-    };
-  }, [chat.sessionId, lastUserIndex, replyStartedAt, streaming]);
+  const { scrollRef, contentRef, atBottom, onScroll, pauseFollowing, scrollToBottom } =
+    useMessageScroll(`${chat.sessionId}:${lastUserIndex}:${replyStartedAt ?? ''}`, streaming);
 
   const handleEditLast = (text: string) => onEditLast?.(text);
   // 重试＝以最后一条用户消息原文重发（编辑重发同一路径，Pi 会话树保留失败分支）。
@@ -427,8 +379,7 @@ export function ChatThread({
         onScroll={onScroll}
         // 展开过程细节时暂停贴底：内容变高不应把用户正在看的那一行推走。
         onClickCapture={(event) => {
-          if ((event.target as HTMLElement).closest('[data-trace-toggle]'))
-            followBottom.current = false;
+          if ((event.target as HTMLElement).closest('[data-trace-toggle]')) pauseFollowing();
         }}
       >
         <div
@@ -509,15 +460,7 @@ export function ChatThread({
             'absolute left-1/2 z-10 -translate-x-1/2 rounded-full text-ink-2 shadow-raised',
             footer ? 'bottom-24' : 'bottom-3',
           )}
-          onClick={() => {
-            followBottom.current = true;
-            const el = scrollRef.current;
-            const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            el?.scrollTo({
-              top: el.scrollHeight,
-              behavior: reduced ? 'auto' : 'smooth',
-            });
-          }}
+          onClick={scrollToBottom}
           size="icon-md"
           variant="outline"
         >
@@ -525,7 +468,13 @@ export function ChatThread({
         </Button>
       )}
       {replyDraftKey && (
-        <ReplyCommentLayer draftKey={replyDraftKey} onSidechat={onSidechat} scrollRef={scrollRef} />
+        <ReplyCommentLayer
+          draftKey={replyDraftKey}
+          projectId={chat.projectId}
+          title={title}
+          onSidechat={onSidechat}
+          scrollRef={scrollRef}
+        />
       )}
     </div>
   );

@@ -1,13 +1,13 @@
 // 注释最先腐烂的是它指向的东西：文件改名、删除后，注释里的路径和已删的决策编号还在误导读者。
 import { parseSync } from '@babel/core';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, posix, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 const tracked = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' })
   .split('\n')
-  .filter(Boolean);
+  .filter((file) => file && existsSync(resolve(root, file)));
 const trackedSet = new Set(tracked);
 const sources = tracked.filter((file) => /^(src|scripts)\/.*\.(tsx?|cjs)$/.test(file));
 
