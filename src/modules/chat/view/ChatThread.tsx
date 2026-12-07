@@ -341,8 +341,10 @@ export function ChatThread({
   });
 
   const replyStartedAt = messages[lastUserIndex + 1]?.startedAt;
-  const { scrollRef, contentRef, atBottom, onScroll, pauseFollowing, scrollToBottom } =
-    useMessageScroll(`${chat.sessionId}:${lastUserIndex}:${replyStartedAt ?? ''}`, streaming);
+  const { scrollRef, contentRef, atBottom, pauseFollowing, scrollToBottom } = useMessageScroll(
+    `${chat.sessionId}:${lastUserIndex}:${replyStartedAt ?? ''}`,
+    streaming,
+  );
 
   const handleEditLast = (text: string) => onEditLast?.(text);
   // 重试＝以最后一条用户消息原文重发（编辑重发同一路径，Pi 会话树保留失败分支）。
@@ -376,7 +378,6 @@ export function ChatThread({
         ref={scrollRef}
         className="size-full overflow-y-auto [overflow-anchor:none]"
         aria-label="对话消息"
-        onScroll={onScroll}
         // 展开过程细节时暂停贴底：内容变高不应把用户正在看的那一行推走。
         onClickCapture={(event) => {
           if ((event.target as HTMLElement).closest('[data-trace-toggle]')) pauseFollowing();

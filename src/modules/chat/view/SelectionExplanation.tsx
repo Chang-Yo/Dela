@@ -36,11 +36,7 @@ export function SelectionExplanation({
   const [busy, setBusy] = useState(true);
   const [collapsed, setCollapsed] = useState(false);
   const reduced = useMediaQuery('(prefers-reduced-motion: reduce)');
-  const { scrollRef, contentRef, onScroll } = useMessageScroll(
-    'selection-explanation',
-    busy,
-    !collapsed,
-  );
+  const { scrollRef, contentRef } = useMessageScroll('selection-explanation', busy, !collapsed);
 
   useEffect(() => {
     const lifecycle = new AbortController();
@@ -101,7 +97,6 @@ export function SelectionExplanation({
       <div className="relative min-h-0 flex-1">
         <div
           ref={scrollRef}
-          onScroll={onScroll}
           className="size-full overflow-y-auto overscroll-contain [overflow-anchor:none]"
           aria-label="解释内容"
         >
