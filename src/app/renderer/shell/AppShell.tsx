@@ -729,7 +729,7 @@ export function AppShell({
       </aside>
       <Resizable
         className={cn(
-          'col-start-3 row-start-2 z-10 mt-1 ml-1 -mr-px bg-transparent before:-left-0.5 before:w-[5px] hover:bg-line-strong',
+          'col-start-3 row-start-2 z-10 mt-1 bg-transparent hover:bg-line-strong',
           (sidebarCollapsed || narrow) && 'hidden',
         )}
         label="调整侧边栏宽度"
