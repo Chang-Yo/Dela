@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { AppShell } from './AppShell';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -9,6 +9,7 @@ import {
   readOnboardingState,
 } from '../../../modules/onboarding/view';
 import { SettingsPage } from '../settings';
+import { Dialog, DialogContent, DialogTitle } from '../../../ui/dialog';
 import { ReleaseNotesDialog, UpdatePrompt } from '../../../modules/update/view';
 import { GlobalSearchDialog } from '../../../modules/search/view';
 import type { ChatSessionSummary } from '../../../core/protocol/agent';
@@ -80,6 +81,7 @@ function ModulePage({ target, drawer }: { target: NavTarget; drawer: PageDrawer 
 
 export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
+  const settingsReturnFocus = useRef<HTMLElement | null>(null);
   const [drawerSlot, setDrawerSlot] = useState<HTMLElement | null>(null);
   const mobileDrawer = useMobileDrawer((state) => state.drawer);
   const setMobileDrawer = useMobileDrawer((state) => state.setDrawer);
@@ -97,6 +99,7 @@ export default function App() {
   const appVisible = launchStage === 'app' || launchStage === 'completion';
 
   const view = useNavigationStore((state) => state.view);
+  const settingsOpen = useNavigationStore((state) => state.settingsOpen);
   const projectId = useNavigationStore((state) => state.projectId);
   const canBack = useNavigationStore((state) => state.backStack.length > 0);
   const canForward = useNavigationStore((state) => state.forwardStack.length > 0);
@@ -220,6 +223,16 @@ export default function App() {
             )
           }
           view={view}
+          theme={theme}
+          onThemeChange={(next) =>
+            void changeTheme(next).catch((cause) =>
+              showToast({
+                variant: 'error',
+                title: '切换主题失败',
+                description: errorMessage(cause),
+              }),
+            )
+          }
           zoom={zoom}
           projectId={projectId}
           onOpenProject={(id) => void useNavigationStore.getState().openProject(id)}
@@ -272,19 +285,42 @@ export default function App() {
                   target={target}
                 />
               )}
-              {view === 'settings' && (
-                <SettingsPage
-                  fontSize={fontSize}
-                  onFontSizeChange={changeFontSize}
-                  onThemeChange={changeTheme}
-                  onZoomChange={changeZoom}
-                  theme={theme}
-                  zoom={zoom}
-                />
-              )}
             </ErrorBoundary>
           </div>
         </AppShell>
+      )}
+      {appVisible && (
+        <Dialog
+          open={settingsOpen}
+          onOpenChange={(open) => {
+            if (!open) useNavigationStore.getState().closeSettings();
+          }}
+        >
+          <DialogContent
+            className="flex h-180 max-h-9/10 w-11/12 max-w-5xl flex-col gap-0 overflow-hidden p-0 max-md:max-w-full"
+            aria-describedby={undefined}
+            onOpenAutoFocus={() => {
+              settingsReturnFocus.current =
+                document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              if (settingsReturnFocus.current?.isConnected) settingsReturnFocus.current.focus();
+            }}
+          >
+            <DialogTitle className="sr-only">设置</DialogTitle>
+            <ErrorBoundary title="设置遇到错误">
+              <SettingsPage
+                fontSize={fontSize}
+                onFontSizeChange={changeFontSize}
+                onThemeChange={changeTheme}
+                onZoomChange={changeZoom}
+                theme={theme}
+                zoom={zoom}
+              />
+            </ErrorBoundary>
+          </DialogContent>
+        </Dialog>
       )}
       {appVisible && (
         <GlobalSearchDialog
