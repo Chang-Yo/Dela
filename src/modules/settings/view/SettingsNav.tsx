@@ -69,7 +69,6 @@ export function SettingsNav({ value, onSectionChange }: SettingsNavProps) {
       className="flex shrink-0 gap-1 overflow-x-auto border-b border-line bg-page p-2 [scrollbar-width:none] max-md:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] md:w-50 md:flex-col md:gap-4 md:overflow-y-auto md:border-b-0 md:border-r"
       ref={navRef}
     >
-      <span className="hidden px-2 pb-1 text-sm font-semibold text-ink md:block">设置</span>
       {sectionGroups.map((group, index) => (
         <div className="flex shrink-0 gap-1 md:grid md:gap-1" key={group.title}>
           {index > 0 && (

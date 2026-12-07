@@ -1,4 +1,11 @@
-import { useEffect, useEffectEvent, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -14,6 +21,7 @@ import {
   Minus,
   PanelLeft,
   PanelLeftClose,
+  Plus,
   Search,
   Settings,
   Square,
@@ -39,7 +47,13 @@ import {
   type NavSessionSummary,
   type SessionRunBadge,
 } from '../navigation/ProjectSessionNav';
-import { zoomLevels, type ZoomPreference } from '../../../modules/settings/contract';
+import {
+  zoomLevels,
+  type ZoomPreference,
+  type ThemePreference,
+} from '../../../modules/settings/contract';
+import { Popover, PopoverAnchor, PopoverContent } from '../../../ui/popover';
+import { SegmentedControl } from '../../../ui/segmented-control';
 import { acceleratorKeys, matchShortcut, shortcutGroups } from '../../../modules/settings/contract';
 import { DropdownMenuItem } from '../../../ui/dropdown-menu';
 import { SplitButton, SplitButtonAction, SplitButtonMenu } from '../../../ui/split-button';
@@ -146,7 +160,9 @@ function WindowControls() {
 
 type AppShellProps = {
   view: AppView;
-  onNavigate: (next: ShellView | NavTarget) => void;
+  onNavigate: (next: ShellView | 'settings' | NavTarget) => void;
+  theme: ThemePreference;
+  onThemeChange: (theme: ThemePreference) => void;
   mobileDrawer?: MobileDrawer | null;
   onMobileDrawerChange?: (drawer: MobileDrawer | null) => void;
   onDrawerSlot: (element: HTMLElement | null) => void;
@@ -178,6 +194,8 @@ type AppShellProps = {
 export function AppShell({
   view,
   onNavigate,
+  theme,
+  onThemeChange,
   mobileDrawer,
   onMobileDrawerChange,
   onDrawerSlot,
@@ -206,6 +224,10 @@ export function AppShell({
   onNavigateBusiness,
 }: AppShellProps) {
   const [sidebarWidth, setSidebarWidth] = useState(200);
+  const [quickSettingsOpen, setQuickSettingsOpen] = useState(false);
+  const [quickSettingsKeyboard, setQuickSettingsKeyboard] = useState(false);
+  const settingsButton = useRef<HTMLButtonElement>(null);
+  const settingsOpen = useNavigationStore((state) => state.settingsOpen);
   const bindings = useShortcuts((state) => state.bindings);
   const sidebarCollapsed = usePreferences((state) => state.shellSidebarCollapsed);
   const projectOpenTarget = usePreferences((state) => state.projectOpenTarget);
@@ -249,7 +271,7 @@ export function AppShell({
       });
   };
 
-  const navigate = (next: ShellView | NavTarget) => {
+  const navigate = (next: ShellView | 'settings' | NavTarget) => {
     onNavigate(next);
     if (narrow)
       onMobileDrawerChange?.(
@@ -416,7 +438,7 @@ export function AppShell({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-current={view === 'settings' ? 'page' : undefined}
+                aria-haspopup="dialog"
                 aria-label="设置"
 
                 onClick={() => navigate('settings')}
@@ -693,18 +715,112 @@ export function AppShell({
             sessionsByProject={sessionsByProject}
             sourcesActive={sourcesActive}
           />
-          <div className="grid shrink-0 gap-0.5 pt-2">
-            <button
-              aria-current={view === 'settings' ? 'page' : undefined}
-              className={navRow(view === 'settings')}
-              onClick={() => navigate('settings')}
-              type="button"
+          <div
+            className="grid shrink-0 gap-0.5 pt-2"
+            onPointerEnter={(event) => {
+              if (event.pointerType === 'mouse' && !narrow && !sidebarCollapsed) {
+                setQuickSettingsKeyboard(false);
+                setQuickSettingsOpen(true);
+              }
+            }}
+            onPointerLeave={() => {
+              if (!quickSettingsKeyboard) setQuickSettingsOpen(false);
+            }}
+          >
+            <Popover
+              open={quickSettingsOpen && !narrow && !sidebarCollapsed && !settingsOpen}
+              onOpenChange={setQuickSettingsOpen}
             >
-              <Settings className={navIcon(view === 'settings')} strokeWidth={1.8} />
-              <span className={cn('truncate', labelFade, sidebarCollapsed && 'opacity-0')}>
-                设置
-              </span>
-            </button>
+              <PopoverAnchor asChild>
+                <button
+                  ref={settingsButton}
+                  aria-haspopup="dialog"
+                  className={navRow(settingsOpen)}
+                  onClick={() => {
+                    setQuickSettingsOpen(false);
+                    navigate('settings');
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'ArrowUp' && !narrow && !sidebarCollapsed) {
+                      event.preventDefault();
+                      setQuickSettingsKeyboard(true);
+                      setQuickSettingsOpen(true);
+                    }
+                  }}
+                  type="button"
+                >
+                  <Settings className={navIcon(settingsOpen)} strokeWidth={1.8} />
+                  <span
+                    className={cn(
+                      'truncate',
+                      labelFade,
+                      !narrow && sidebarCollapsed && 'opacity-0',
+                    )}
+                  >
+                    设置
+                  </span>
+                </button>
+              </PopoverAnchor>
+              <PopoverContent
+                side="top"
+                align="start"
+                sideOffset={0}
+                className="grid w-72 gap-4 p-3"
+                aria-label="快捷设置"
+                onOpenAutoFocus={(event) => {
+                  if (!quickSettingsKeyboard) event.preventDefault();
+                }}
+                onCloseAutoFocus={(event) => {
+                  event.preventDefault();
+                  if (quickSettingsKeyboard && !useNavigationStore.getState().settingsOpen)
+                    settingsButton.current?.focus();
+                }}
+              >
+                <div className="grid gap-2">
+                  <span className="text-xs font-medium text-ink-3">主题</span>
+                  <SegmentedControl<ThemePreference>
+                    aria-label="主题"
+                    options={['light', 'system', 'dark']}
+                    labels={{ light: '浅色', system: '跟随系统', dark: '深色' }}
+                    value={theme}
+                    onValueChange={onThemeChange}
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
+                  <span className="text-xs font-medium text-ink-3">界面缩放</span>
+                  <div className="flex items-center gap-1" role="group" aria-label="界面缩放">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="缩小界面"
+                      disabled={zoom === zoomLevels[0]}
+                      onClick={() => stepZoom(-1)}
+                    >
+                      <Minus />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="min-w-16 tabular-nums"
+                      aria-label="恢复默认缩放"
+                      title="恢复默认缩放"
+                      onClick={() => stepZoom(0)}
+                    >
+                      {Math.round(zoom * 100)}%
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="放大界面"
+                      disabled={zoom === zoomLevels.at(-1)}
+                      onClick={() => stepZoom(1)}
+                    >
+                      <Plus />
+                    </Button>
+                  </div>
+                </div>
+              </PopoverContent>
+            </Popover>
           </div>
         </div>
         <div
