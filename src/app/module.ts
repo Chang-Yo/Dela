@@ -70,6 +70,10 @@ export interface PageDefinition<Page extends keyof NavTargets> {
 
 export interface ViewDefinition {
   pages: { [Page in keyof NavTargets]?: PageDefinition<Page> };
+  projectMenu?: ComponentType<{ projectId: string }>;
+  /** 项目云盘入口的图标；模块自己决定是否在任务进行中换成转圈。 */
+  projectMenuIcon?: ComponentType;
+  projectHeader?: ComponentType;
   /** 本模块通知来源的名称与图标，键为来源 id。 */
   notices?: Record<string, NoticeKind>;
   /** 渲染端启动时调用一次，承载常驻的订阅，例如系统通知被点击后的跳转。 */

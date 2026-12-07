@@ -61,6 +61,7 @@ import {
   DialogTitle,
 } from '../../../ui/dialog';
 import { errorMessage } from '../../../core/protocol/contract';
+import { projectHeaders, projectMenus } from '../../views';
 
 const fileManagerName = window.dela?.platform === 'darwin' ? 'Finder' : '资源管理器';
 
@@ -320,6 +321,14 @@ export function ProjectSessionNav({
                     <Pencil />
                     编辑项目
                   </DropdownMenuItem>
+                  {!project.remoteId && projectMenus.length > 0 && (
+                    <>
+                      <DropdownMenuSeparator />
+                      {projectMenus.map((Menu, index) => (
+                        <Menu key={index} projectId={key} />
+                      ))}
+                    </>
+                  )}
                   <DropdownMenuSub>
                     <DropdownMenuSubTrigger>
                       <List />
@@ -561,15 +570,20 @@ export function ProjectSessionNav({
               项目
               <CollapsibleChevron open={projectsOpen} />
             </button>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="新建项目"
-              onClick={onNewProject}
-              title="新建项目"
-            >
-              <Plus strokeWidth={1.8} />
-            </Button>
+            <div className="flex items-center gap-1">
+              {projectHeaders.map((Header, index) => (
+                <Header key={index} />
+              ))}
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label="新建项目"
+                onClick={onNewProject}
+                title="新建项目"
+              >
+                <Plus strokeWidth={1.8} />
+              </Button>
+            </div>
           </div>
           {projectsOpen &&
             ['', ...sectionNames].map((section) => (
