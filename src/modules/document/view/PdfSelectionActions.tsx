@@ -1,0 +1,116 @@
+import { useState, type RefObject } from 'react';
+import { Lightbulb } from 'lucide-react';
+import { SelectionFloat, type SelectionTarget } from '../../../ui/agent/selection-float';
+import { CommentFloatAction } from '../../../ui/agent/comment-float';
+import { SelectionExplanation } from '../../chat/view';
+import type { SelectionContext } from '../../chat/contract';
+import { MomentActions } from './MomentActions';
+import { HighlightButton } from './HighlightButton';
+import type { PdfSelection, PdfMarkTone, PdfMarkStyle } from './pdf-selection';
+
+function acceptPdfSelection(
+  selection: Selection | null,
+  root: HTMLElement,
+): SelectionTarget | null {
+  if (!selection || selection.isCollapsed || selection.rangeCount !== 1) return null;
+  const range = selection.getRangeAt(0);
+  const start = range.startContainer.parentElement?.closest('.textLayer');
+  const end = range.endContainer.parentElement?.closest('.textLayer');
+  const quote = selection.toString().trim();
+  return quote && start && end && root.contains(start) && root.contains(end)
+    ? { range, quote }
+    : null;
+}
+
+export function PdfSelectionActions({
+  rootRef,
+  selection,
+  title,
+  entryId,
+  disabled,
+  onHighlight,
+}: {
+  rootRef: RefObject<HTMLDivElement | null>;
+  selection: PdfSelection | null;
+  title: string;
+  entryId?: string;
+  disabled: boolean;
+  onHighlight: (selection: PdfSelection, tone: PdfMarkTone, style: PdfMarkStyle) => Promise<void>;
+}) {
+  const [menu, setMenu] = useState<{
+    target: SelectionTarget;
+    kind: 'highlight' | 'moment';
+  } | null>(null);
+  const [mark, setMark] = useState<{ tone: PdfMarkTone; style: PdfMarkStyle }>({
+    tone: 'yellow',
+    style: 'block',
+  });
+  const [explain, setExplain] = useState<{
+    id: string;
+    quote: string;
+    context: SelectionContext;
+  } | null>(null);
+  return (
+    <>
+      <SelectionFloat rootRef={rootRef} accept={acceptPdfSelection}>
+        {(target, { editing, setEditing, close }) => (
+          <div data-float-body className="flex items-center divide-x divide-line">
+            {!editing && (
+              <HighlightButton
+                {...mark}
+                open={menu?.target === target && menu.kind === 'highlight'}
+                onOpenChange={(open) => setMenu(open ? { target, kind: 'highlight' } : null)}
+                disabled={disabled || !selection || selection.text !== target.quote}
+                onChange={(tone, style) => setMark({ tone, style })}
+                onApply={(tone, style) => {
+                  if (selection)
+                    void onHighlight(selection, tone, style)
+                      .then(close)
+                      .catch(() => {});
+                }}
+              />
+            )}
+            <MomentActions
+              open={menu?.target === target && menu.kind === 'moment'}
+              onOpenChange={(open) => setMenu(open ? { target, kind: 'moment' } : null)}
+              target={{ entryId }}
+              quote={target.quote}
+              source={`${title} · 第 ${target.range.startContainer.parentElement?.closest<HTMLElement>('[data-page-number]')?.dataset.pageNumber ?? 1} 页`}
+              editing={editing}
+              onEditingChange={setEditing}
+              onDone={close}
+            />
+            {!editing && (
+              <CommentFloatAction
+                disabled={!selection || selection.text !== target.quote}
+                onClick={() => {
+                  if (selection?.context) {
+                    setExplain({
+                      id: crypto.randomUUID(),
+                      quote: target.quote,
+                      context: selection.context,
+                    });
+                    close();
+                  }
+                }}
+              >
+                <Lightbulb className="@max-[320px]:hidden" />
+                解释
+              </CommentFloatAction>
+            )}
+          </div>
+        )}
+      </SelectionFloat>
+      {explain && (
+        <SelectionExplanation
+          key={explain.id}
+          title={title}
+          selection={explain.quote}
+          context={explain.context}
+          entryId={entryId}
+          onClose={() => setExplain(null)}
+        />
+      )}
+    </>
+  );
+}

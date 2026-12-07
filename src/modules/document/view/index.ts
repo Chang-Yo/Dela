@@ -14,3 +14,4 @@ export { Markdown, codeBlockStyles } from './markdown';
 export { MarkdownPreview } from './MarkdownPreview';
 export { TextEditor } from './TextEditor';
 export { useDocumentDrafts } from './drafts';
+export { MomentActions } from './MomentActions';

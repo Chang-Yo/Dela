@@ -479,7 +479,7 @@ export function WorkbenchExplorer({
         </aside>
       </div>
       <Resizable
-        className={narrow || !visible ? 'hidden' : 'before:-left-0.5 before:w-[5px]'}
+        className={narrow || !visible ? 'hidden' : undefined}
         label="调整目录宽度"
         max={SIDEBAR_MAX_WIDTH}
         min={SIDEBAR_MIN_WIDTH}

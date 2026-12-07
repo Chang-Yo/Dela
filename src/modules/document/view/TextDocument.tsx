@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { MarkdownOutline } from './DocumentOutline';
 import { Copy, WrapText } from 'lucide-react';
 
 import { Button } from '../../../ui/button';
@@ -54,8 +55,9 @@ export function TextDocument({
   groupId: string;
   initialContent?: DocumentContent;
 }) {
-  const scrollKey = `document:${entryId}:${groupId}`;
   const { onEdit, saveAsNewFile } = useContentLoader();
+  const scrollKey = `document:${entryId}:${groupId}`;
+  const previewRef = useRef<HTMLDivElement | null>(null);
   const { load, edit, save } = useDocumentDrafts.getState();
   const draft = useDocumentDrafts((state) => state.drafts[entryId]);
   const entries = useWorkspaceStore((state) => state.workspace.entries);
@@ -148,6 +150,7 @@ export function TextDocument({
       aria-label={`文件：${draft.content.title}`}
     >
       <DocumentToolbar
+        items={markdown && preview ? <MarkdownOutline rootRef={previewRef} /> : undefined}
         mode={mode}
         onModeChange={(next) => rememberDocumentMode(scrollKey, next)}
         status={
@@ -239,6 +242,7 @@ export function TextDocument({
       )}
       {preview && markdown ? (
         <MarkdownPreview
+          scrollerRef={previewRef}
           className="pt-14"
           text={draft.text}
           resolveImage={(src) => {
