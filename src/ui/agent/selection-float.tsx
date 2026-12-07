@@ -79,7 +79,7 @@ function SelectionFloat({
         setTarget(null);
       }
     };
-    const up = (event: Event) => {
+    const scheduleSelection = (event: Event) => {
       if (
         event instanceof KeyboardEvent &&
         !(
@@ -115,15 +115,15 @@ function SelectionFloat({
       if (event.key === 'Escape' && !editing) setTarget(null);
     };
     document.addEventListener('pointerdown', down);
-    document.addEventListener('pointerup', up);
-    document.addEventListener('keyup', up);
+    document.addEventListener('pointerup', scheduleSelection);
+    document.addEventListener('keydown', scheduleSelection);
     document.addEventListener('selectionchange', collapse);
     document.addEventListener('keydown', escape);
     return () => {
       cancelAnimationFrame(frame);
       document.removeEventListener('pointerdown', down);
-      document.removeEventListener('pointerup', up);
-      document.removeEventListener('keyup', up);
+      document.removeEventListener('pointerup', scheduleSelection);
+      document.removeEventListener('keydown', scheduleSelection);
       document.removeEventListener('selectionchange', collapse);
       document.removeEventListener('keydown', escape);
     };

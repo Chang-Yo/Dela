@@ -220,13 +220,36 @@ export function PdfReader({
     viewer.current = instance;
     linkService.setViewer(instance);
     let selectionRequest: AbortController | undefined;
+    let selectionFrame = 0;
     const selectionChanged = () => {
+      cancelAnimationFrame(selectionFrame);
       selectionRequest?.abort();
       selectionRequest = new AbortController();
       void captureSelection(instance, selectionRequest.signal);
     };
+    const selectionKeyDown = (event: KeyboardEvent) => {
+      if (
+        !(
+          (event.shiftKey &&
+            [
+              'ArrowLeft',
+              'ArrowRight',
+              'ArrowUp',
+              'ArrowDown',
+              'Home',
+              'End',
+              'PageUp',
+              'PageDown',
+            ].includes(event.key)) ||
+          ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a')
+        )
+      )
+        return;
+      cancelAnimationFrame(selectionFrame);
+      selectionFrame = requestAnimationFrame(selectionChanged);
+    };
     element.addEventListener('mouseup', selectionChanged, { signal: lifecycle.signal });
-    element.addEventListener('keyup', selectionChanged, { signal: lifecycle.signal });
+    document.addEventListener('keydown', selectionKeyDown, { signal: lifecycle.signal });
     let task: PDFDocumentLoadingTask | undefined;
     const fail = (error: unknown) => {
       if (disposed || controller.signal.aborted) return;
@@ -364,6 +387,7 @@ export function PdfReader({
       resize.disconnect();
       lifecycle.abort();
       controller.abort();
+      cancelAnimationFrame(selectionFrame);
       selectionRequest?.abort();
       linkService.setDocument(null);
       instance.setDocument(null!);
