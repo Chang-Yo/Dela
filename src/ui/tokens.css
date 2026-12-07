@@ -72,6 +72,14 @@
   --cal-slate-bg: oklch(0.93 0.004 255);
   --cal-slate-text: oklch(0.37 0.014 255);
 
+  /* 文献划线高亮色：PDF 页面始终白底，不随主题变化。
+     名字与高亮数据的 tone key 一一对应，只经 var() 取用，不生成工具类。 */
+  --mark-blue: oklch(0.72 0.11 244);
+  --mark-yellow: oklch(0.84 0.12 95);
+  --mark-orange: oklch(0.78 0.13 60);
+  --mark-pink: oklch(0.8 0.11 350);
+  --mark-green: oklch(0.78 0.12 150);
+
   /* 代码高亮全局唯一一套配色（CodeMirror、shiki 共用）：GitHub Light / Dark（Primer 经典版）。 */
   --syntax-bg: #f6f8fa;
   --syntax-fg: #24292e;

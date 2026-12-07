@@ -26,6 +26,7 @@ function DocumentToolbar({
   onOpenInFolder,
   onReload,
   status,
+  items,
   actions,
   tools,
   children,
@@ -42,8 +43,17 @@ function DocumentToolbar({
   return (
     <div
       data-slot="document-toolbar"
-      className="pointer-events-none absolute inset-x-0 top-0 z-10 grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 py-3"
+      className="pointer-events-none absolute inset-x-0 top-0 z-10 grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 py-3 @max-[360px]:gap-1 @max-[360px]:px-2"
     >
+      {items && (
+        <div
+          role="toolbar"
+          aria-label="文件导航"
+          className={`min-w-0 justify-self-start ${pillClass}`}
+        >
+          {items}
+        </div>
+      )}
       {actions && (
         <div role="toolbar" aria-label="画布调整" className={`col-start-2 ${pillClass}`}>
           {actions}
@@ -70,6 +80,7 @@ function DocumentToolbar({
             <Button
               size="icon-xs"
               variant="ghost"
+              className="@max-[360px]:hidden"
               title="在文件夹中显示"
               aria-label="在文件夹中显示"
               onClick={onOpenInFolder}
@@ -84,6 +95,12 @@ function DocumentToolbar({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              {onOpenInFolder && (
+                <DropdownMenuItem onSelect={onOpenInFolder}>
+                  <FolderOpen />
+                  在文件夹中显示
+                </DropdownMenuItem>
+              )}
               {children}
               {children && <DropdownMenuSeparator />}
               <DropdownMenuItem onSelect={onReload}>
