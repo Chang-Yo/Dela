@@ -206,6 +206,7 @@ Dela/
 - **优化目标**：单用户桌面应用，响应速度取决于 LLM。不追求可伸缩与极致性能，保持单一部署单元，不拆进程，不引入微服务；单应用、单 `package.json`，不做 monorepo。按功能组织目录，让改动范围能从目录预测。
 - **本地优先**：无服务端与账号系统。模型服务、联网搜索与 MCP 是 `~/.dela` 下的明文 JSON，与 Claude Code、Codex 的做法一致，方便 magpie 等工具管理，读写时保留不认识的字段与条目；学校账号的凭据经 `safeStorage` 加密保存。
 - **Pi 是 core 的私有引擎**：执行循环、会话树、上下文组装与压缩、重试与 Skills 加载都交给 Pi，Dela 不另写。Pi 的类型不出 `core`，界面只看 Dela 自己的视图类型。模型厂商以 Pi 的目录为准，Dela 不维护自己的预设。第三方能力只经 Agent Skills（项目级只认 `.agents/skills`）与 MCP 接入，不支持 Pi Packages 与代码钩子。
+- **提示卡**：Dela 的全局工作规则、摘要要求、压缩后的交接说明与远端环境说明保存在 `src/core/agent/prompts/` 的 Markdown 文件中，随构建内联。动态项目与工具信息仍由代码组装。提示卡补充 Pi 的默认规则，历史截取、摘要生成和保存继续使用 Pi；交接前缀仅进入模型请求，不写回历史。
 - **领域能力外置**：校园功能经 `dela` 命令与 Skills 交给内核。`dela` 是应用运行期间的本机 HTTP 桥，经 `shellCommandPrefix` 注入 Agent 的 Bash（内置终端不注入）；Skills 提供领域知识与用法指引，不是硬编码的执行分支。
 - **两种契约**：模块的 `contract.ts` 只连接同一模块的 main 与 view，可以随时改。Agent 协议（`core/protocol/agent.ts`）由桌面与移动端共用，只能新增，不兼容的改动要升 `AGENT_PROTOCOL_VERSION`。新功能先判断它属于 Agent 交互（进协议）还是桌面便利功能（不进协议）。协议 v1 以单用户为前提：不做多端冲突处理，不加事件序号，本地路径照传。
 - **进程边界**：renderer 不导入 main，不直接访问文件系统、数据库或凭据，只经 preload 按契约白名单放行的 `bridge` 通信。校园网页使用独立 Session 与 sandbox，不加载主界面 preload。
