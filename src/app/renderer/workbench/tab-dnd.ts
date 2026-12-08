@@ -1,4 +1,5 @@
 import { tabKinds, type TabId } from '../../../core/protocol/workbench';
+import type { GroupNode } from '../../../modules/workspace/contract';
 
 export const tabDragType = 'application/x-dela-tab';
 
@@ -32,6 +33,22 @@ export function parseTabDrag(raw: string | null | undefined): TabDragPayload | n
 
 export function hasTabDrag(dataTransfer: { types: readonly string[] }): boolean {
   return dataTransfer.types.includes(tabDragType);
+}
+
+export function tabMoveIndex(
+  group: GroupNode,
+  tabId: TabId,
+  pinned: boolean,
+  targetIndex?: number,
+): number {
+  const previousIndex = group.tabs.indexOf(tabId);
+  const insertionIndex =
+    targetIndex !== undefined && previousIndex >= 0 && previousIndex < targetIndex
+      ? targetIndex - 1
+      : targetIndex;
+  const pinnedCount = (group.pinned ?? []).filter((tab) => tab !== tabId).length;
+  const upper = pinned ? pinnedCount : group.tabs.length - (previousIndex >= 0 ? 1 : 0);
+  return Math.max(pinned ? 0 : pinnedCount, Math.min(insertionIndex ?? upper, upper));
 }
 
 const edgeZones = ['left', 'right', 'top', 'bottom'] as const;

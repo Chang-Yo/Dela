@@ -23,7 +23,7 @@ import {
   updateGroup,
   walkGroups,
 } from './layout-schema';
-import type { EdgeZone } from './tab-dnd';
+import { tabMoveIndex, type EdgeZone } from './tab-dnd';
 import { workspaceClient } from '../../../modules/workspace/view';
 import { terminalClient } from '../../../modules/terminal/view';
 import { showToast } from '../../../ui/toast';
@@ -328,16 +328,8 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
       notifyCapacityLimit();
       return;
     }
-    // 插入位置来自移除前的标签栏；向右拖动时扣除源标签占用的位置。
-    const previousIndex = destination.tabs.indexOf(tabId);
-    const insertionIndex =
-      targetIndex !== undefined && previousIndex >= 0 && previousIndex < targetIndex
-        ? targetIndex - 1
-        : targetIndex;
-    const pinnedCount = (destination.pinned ?? []).filter((tab) => tab !== tabId).length;
     const staysPinned = source.pinned?.includes(tabId) ?? false;
-    const upper = staysPinned ? pinnedCount : destinationTabs.length;
-    const index = Math.max(staysPinned ? 0 : pinnedCount, Math.min(insertionIndex ?? upper, upper));
+    const index = tabMoveIndex(destination, tabId, staysPinned, targetIndex);
     destinationTabs.splice(index, 0, tabId);
     // 目标组固定区按合并后的 tabs 顺序重建，恒为其前缀；拖入未固定副本时顺带剔除
     // 目标组里同 id 的陈旧固定引用，否则前缀不变量会被破坏。
