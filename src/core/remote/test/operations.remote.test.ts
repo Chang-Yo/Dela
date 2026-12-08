@@ -8,8 +8,14 @@ vi.mock('electron', () => ({
   app: { isPackaged: false, getAppPath: () => process.cwd(), getPath: () => process.cwd() },
 }));
 
-import { listRemoteDirectory, readRemoteRange, remoteBackend, statRemoteFile } from '../operations';
-import { remoteGrepTool } from '../../agent/remote-tools';
+import {
+  listRemoteDirectory,
+  makeRemoteDirectory,
+  readRemoteRange,
+  remoteBackend,
+  statRemoteFile,
+} from '../operations';
+import { remoteGrepTool, remoteLsTool } from '../../agent/remote-tools';
 import { onRemoteChange } from '../events';
 import { exec, shellQuote, type RemoteTarget } from '../transport';
 
@@ -81,21 +87,19 @@ describe('远程工具（真机）', () => {
     await expect(ops.read.detectImageMimeType('/root/a.ts')).resolves.toBeNull();
   });
 
-  it('ls 的 readdir 与逐条 stat 一致（stat 命中清单缓存）', async () => {
-    const names = await ops.ls.readdir(mangled(root));
-    expect(names).toContain('a b.txt');
-    expect(names).toContain('sub');
-    const fileStat = await ops.ls.stat(mangled(`${root}/a b.txt`));
-    const dirStat = await ops.ls.stat(mangled(`${root}/sub`));
-    expect(fileStat.isDirectory()).toBe(false);
-    expect(dirStat.isDirectory()).toBe(true);
-    expect(await ops.ls.exists(mangled(`${root}/nope`))).toBe(false);
-  });
-
-  it('stat 对未列过的路径仍能回答', async () => {
-    const stat = await ops.ls.stat('/tmp');
-    expect(stat.isDirectory()).toBe(true);
-    await expect(ops.ls.stat('/tmp/dela-not-here-9f3')).rejects.toThrow(/不存在/);
+  it('目录创建与 ls 使用 helper 清单，下一次调用发现新目录', async () => {
+    const tool = await remoteLsTool(root, ops);
+    const result = await tool.execute!('ls-1', {}, undefined, undefined, { cwd: root } as never);
+    expect(result.content).toEqual([{ type: 'text', text: expect.stringContaining('sub/') }]);
+    const path = `${root}/新目录 'quoted'`;
+    await makeRemoteDirectory(target, path);
+    await expect(makeRemoteDirectory(target, path)).rejects.toThrow(/exist/);
+    const next = await tool.execute!('ls-2', {}, undefined, undefined, { cwd: root } as never);
+    expect(next.content).toEqual([
+      { type: 'text', text: expect.stringContaining("新目录 'quoted'/") },
+    ]);
+    await expect(ops.listDirectory(`${root}/nope`)).rejects.toThrow();
+    await expect(ops.listDirectory(`${root}/a b.txt`)).rejects.toThrow();
   });
 
   it('find 的 glob 返回相对路径并支持 ** 与 *', async () => {

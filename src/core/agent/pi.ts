@@ -254,7 +254,11 @@ export interface OpenSessionInput {
 }
 
 /** 与 Pi 文件工具接受的路径写法对齐；远端项目再映射到 helper 实际访问的路径。 */
-function toolFilePath(input: string, cwd: string, mapPath?: OpenSessionInput['mapToolPath']) {
+export function toolFilePath(
+  input: string,
+  cwd: string,
+  mapPath?: OpenSessionInput['mapToolPath'],
+) {
   let path = input.replace(/^@/, '').replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g, ' ');
   if (process.platform === 'win32' && !path.includes('\\'))
     path = path.replace(/^\/(?:mnt\/|cygdrive\/)?([a-z])(?:\/|$)/i, '$1:/');

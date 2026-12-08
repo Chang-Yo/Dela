@@ -1,15 +1,12 @@
-/**
- * 远程工具：把 Pi 七个内置工具的执行端换到 RemoteBackend。read/write/edit/bash/ls/find 复用 Pi 的定义、
- * 只注入 operations；grep 在 Pi 内固定 spawn 本地 rg，故保留其 schema 与描述、自写 execute。
- */
+/** 远端工具复用 Pi 定义；ls 用一次清单驱动 Pi 格式化，grep 由 helper 执行。 */
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { RemoteBackend } from '../remote/operations';
-import { loadPi } from './pi';
+import { remotePath } from '../remote/operations';
+import { loadPi, toolFilePath } from './pi';
 
 const GREP_MAX_LINE_LENGTH = 500;
 
-/** Pi 的工具定义在参数类型上是不变的，customTools 收的却是 ToolDefinition[]：
- *  这里是纯类型收窄，运行时对象原样传递。 */
+/** Pi 工具的参数类型不变，注册时收窄为统一类型；运行时对象保持原样。 */
 const asTool = (definition: unknown): ToolDefinition => definition as ToolDefinition;
 
 export async function remoteGrepTool(cwd: string, backend: RemoteBackend): Promise<ToolDefinition> {
@@ -78,8 +75,38 @@ export async function remoteTools(cwd: string, backend: RemoteBackend): Promise<
     pi.createWriteToolDefinition(cwd, { operations: backend.write }),
     pi.createEditToolDefinition(cwd, { operations: backend.edit }),
     pi.createBashToolDefinition(cwd, { operations: backend.bash }),
-    pi.createLsToolDefinition(cwd, { operations: backend.ls }),
+    await remoteLsTool(cwd, backend),
     pi.createFindToolDefinition(cwd, { operations: backend.find }),
     await remoteGrepTool(cwd, backend),
   ].map(asTool);
+}
+
+export async function remoteLsTool(cwd: string, backend: RemoteBackend): Promise<ToolDefinition> {
+  const pi = await loadPi();
+  const base = asTool(pi.createLsToolDefinition(cwd));
+  return {
+    ...base,
+    execute: async (id, rawParams, signal, onUpdate, ctx) => {
+      const params = rawParams as { path?: string; limit?: number };
+      const path = toolFilePath(params.path || '.', ctx.cwd || cwd, remotePath);
+      const entries = await backend.listDirectory(path, signal);
+      const directories = new Map(entries.map((entry) => [entry.name, entry.directory]));
+      const tool = pi.createLsToolDefinition(cwd, {
+        operations: {
+          exists: () => true,
+          stat: (absolute) => ({
+            isDirectory: () => {
+              const normalized = remotePath(absolute);
+              return (
+                normalized === path ||
+                directories.get(normalized.slice(normalized.lastIndexOf('/') + 1)) === true
+              );
+            },
+          }),
+          readdir: () => entries.map((entry) => entry.name),
+        },
+      });
+      return tool.execute(id, { ...params, path }, signal, onUpdate, ctx);
+    },
+  };
 }

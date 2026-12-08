@@ -1,8 +1,6 @@
 package main
 
-// 文件查找与内容搜索：agent 的 find / grep 工具。有 ripgrep 就交给它（快、懂 .gitignore），
-// 没有就在 Go 里遍历——两条路返回同一种结构，Dela 不需要知道远端装没装 rg。
-// 两条路的忽略规则不完全一样：rg 额外遵守 .gitignore，Go 遍历只跳过 .git 与 node_modules。
+// 文件查找与内容搜索共用 rg 或 Go 遍历；Go 回退只忽略 .git 与 node_modules。
 
 import (
 	"bufio"
@@ -18,8 +16,10 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
+	"unicode"
 )
 
 const (
@@ -114,7 +114,7 @@ func (s *server) handleGlob(w http.ResponseWriter, r *http.Request) {
 	limit := clamp(req.Limit, 1, globMaxLimit, 1000)
 	ctx, cancel := context.WithTimeout(r.Context(), searchTimeout)
 	defer cancel()
-	result, err := globFiles(ctx, root, globPattern(req.Pattern), limit)
+	result, err := globFiles(ctx, root, []string{globPattern(req.Pattern)}, limit)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "glob_failed", err.Error())
 		return
@@ -122,9 +122,46 @@ func (s *server) handleGlob(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
-func globFiles(ctx context.Context, root, pattern string, limit int) (globResult, error) {
+func (s *server) handleFindFiles(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Path  string `json:"path"`
+		Query string `json:"query"`
+		Limit int    `json:"limit"`
+	}
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	root, ok := searchRoot(w, req.Path)
+	if !ok {
+		return
+	}
+	var pattern strings.Builder
+	for _, char := range strings.TrimSpace(req.Query) {
+		lower, upper := unicode.ToLower(char), unicode.ToUpper(char)
+		if lower != upper {
+			fmt.Fprintf(&pattern, "[%c%c]", lower, upper)
+		} else {
+			if strings.ContainsRune(`*?[]{}\`, char) {
+				pattern.WriteByte('\\')
+			}
+			pattern.WriteRune(char)
+		}
+	}
+	match := "**/*" + pattern.String() + "*"
+	ctx, cancel := context.WithTimeout(r.Context(), searchTimeout)
+	defer cancel()
+	result, err := globFiles(ctx, root, []string{match, match + "/**"}, clamp(req.Limit, 1, globMaxLimit, 200))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "find_files_failed", err.Error())
+		return
+	}
+	sort.Strings(result.Files)
+	writeJSON(w, http.StatusOK, result)
+}
+
+func globFiles(ctx context.Context, root string, patterns []string, limit int) (globResult, error) {
 	if rg := rgPath(); rg != "" {
-		files, truncated, err := rgFiles(ctx, rg, root, pattern, limit)
+		files, truncated, err := rgFiles(ctx, rg, root, patterns, limit)
 		if err == nil {
 			return globResult{Files: files, Truncated: truncated, Backend: "rg"}, nil
 		}
@@ -132,7 +169,14 @@ func globFiles(ctx context.Context, root, pattern string, limit int) (globResult
 	files := []string{}
 	truncated := false
 	err := walkFiles(ctx, root, func(rel string, _ fs.DirEntry) bool {
-		if !matchGlob(pattern, rel) {
+		matched := false
+		for _, pattern := range patterns {
+			if matchGlob(pattern, rel) {
+				matched = true
+				break
+			}
+		}
+		if !matched {
 			return true
 		}
 		if len(files) >= limit {
@@ -145,9 +189,13 @@ func globFiles(ctx context.Context, root, pattern string, limit int) (globResult
 	return globResult{Files: files, Truncated: truncated, Backend: "walk"}, err
 }
 
-func rgFiles(ctx context.Context, rg, root, pattern string, limit int) ([]string, bool, error) {
-	cmd := exec.CommandContext(ctx, rg, "--files", "--hidden", "--no-messages",
-		"-g", pattern, "-g", "!.git", "-g", "!node_modules")
+func rgFiles(ctx context.Context, rg, root string, patterns []string, limit int) ([]string, bool, error) {
+	args := []string{"--files", "--hidden", "--no-messages", "--sort", "path"}
+	for _, pattern := range patterns {
+		args = append(args, "-g", pattern)
+	}
+	args = append(args, "-g", "!.git", "-g", "!node_modules")
+	cmd := exec.CommandContext(ctx, rg, args...)
 	cmd.Dir = root
 	out, err := cmd.StdoutPipe()
 	if err != nil {

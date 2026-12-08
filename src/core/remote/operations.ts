@@ -9,7 +9,7 @@ import {
 } from './helper';
 import { notifyRemoteChange } from './events';
 import { syncRemoteWatch } from './watch';
-import { shellQuote, type RemoteDirEntry, type RemoteTarget } from './transport';
+import type { RemoteDirEntry, RemoteTarget } from './transport';
 
 function session(target: RemoteTarget): HelperSession {
   syncRemoteWatch(target);
@@ -50,29 +50,13 @@ export function writeRemoteFile(
   return session(target).writeFile(path, content);
 }
 
-/** helper 没有 mkdir 接口走 exec；不加 -p，同名已存在时直接报错。 */
 export async function makeRemoteDirectory(target: RemoteTarget, path: string): Promise<void> {
-  const chunks: Buffer[] = [];
-  const result = await session(target).exec(`mkdir -- ${shellQuote(path)}`, {
-    cwd: '/',
-    timeoutMs: 15_000,
-    onData: (chunk) => chunks.push(chunk),
-  });
-  if (result.code !== 0)
-    throw new Error(Buffer.concat(chunks).toString('utf8').trim() || `无法创建目录 ${path}`);
+  await session(target).mkdir(path);
   notifyRemoteChange(parentOf(path));
 }
 
 export function locateRemote(target: RemoteTarget, path: string): Promise<HelperLocation> {
   return session(target).locate(path);
-}
-
-export async function remoteFileIndex(
-  target: RemoteTarget,
-  path: string,
-  limit: number,
-): Promise<string[]> {
-  return (await session(target).glob(path, '**', limit)).files;
 }
 
 export function remotePath(value: string): string {
@@ -98,24 +82,12 @@ const imageMime: Record<string, string> = {
   '.bmp': 'image/bmp',
 };
 
-/** 目录清单缓存：ls 工具会在 readdir 之后对每个条目再调一次 stat，用刚拉到的清单回答。 */
-const LISTING_TTL_MS = 10_000;
-
 const parentOf = (path: string) => path.slice(0, path.lastIndexOf('/')) || '/';
 
 export type RemoteBackend = ReturnType<typeof remoteBackend>;
 
 export function remoteBackend(target: RemoteTarget) {
-  const listings = new Map<string, { at: number; directories: Map<string, boolean> }>();
   const remote = () => session(target);
-
-  const cacheListing = (path: string, entries: { name: string; directory: boolean }[]) => {
-    if (listings.size > 64) listings.clear();
-    listings.set(path, {
-      at: Date.now(),
-      directories: new Map(entries.map((entry) => [entry.name, entry.directory])),
-    });
-  };
 
   const statOne = async (path: string) => (await remote().stat([path]))[0];
 
@@ -180,33 +152,9 @@ export function remoteBackend(target: RemoteTarget) {
     },
   };
 
-  const stat = async (absolutePath: string) => {
-    const path = remotePath(absolutePath);
-    const name = path.slice(path.lastIndexOf('/') + 1);
-    const cached = listings.get(parentOf(path));
-    if (cached && Date.now() - cached.at < LISTING_TTL_MS) {
-      const directory = cached.directories.get(name);
-      if (directory !== undefined) return { isDirectory: () => directory };
-    }
-    const found = await statOne(path);
-    if (!found?.exists) throw new Error(`文件不存在：${path}`);
-    return { isDirectory: () => found.directory };
-  };
-
-  const ls = {
+  const find = {
     exists: async (absolutePath: string) =>
       Boolean((await statOne(remotePath(absolutePath)))?.exists),
-    stat,
-    readdir: async (absolutePath: string) => {
-      const path = remotePath(absolutePath);
-      const entries = await remote().list(path);
-      cacheListing(path, entries);
-      return entries.map((entry) => entry.name);
-    },
-  };
-
-  const find = {
-    exists: ls.exists,
     glob: async (
       pattern: string,
       searchPath: string,
@@ -258,7 +206,7 @@ export function remoteBackend(target: RemoteTarget) {
     write,
     edit: { ...read, writeFile: write.writeFile },
     bash,
-    ls,
+    listDirectory: (path: string, signal?: AbortSignal) => remote().list(remotePath(path), signal),
     find,
     search,
     runInBackground,

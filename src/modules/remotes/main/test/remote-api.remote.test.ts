@@ -27,11 +27,7 @@ import {
   removeRemote,
   saveRemote,
 } from '../api';
-import {
-  listRemoteDirectory,
-  remoteFileIndex,
-  writeRemoteFile,
-} from '../../../../core/remote/operations';
+import { listRemoteDirectory, writeRemoteFile } from '../../../../core/remote/operations';
 import { coreSchema } from '../../../../core/data/schema';
 import { provideTestHostPorts } from '../../../../core/test/host-mock';
 import { importRemoteProject, projectLocation, workspaceModule } from '../../../workspace';
@@ -120,7 +116,7 @@ describe('远程项目主进程链路（真机）', () => {
     expect(entries.some((entry) => entry.name === 'sub' && entry.directory)).toBe(true);
     expect(entries.some((entry) => entry.name === 'a b.txt' && !entry.directory)).toBe(true);
 
-    const files = await remoteFileIndex({ host, keyPath }, testRoot, 1000);
+    const { files } = await helperSession({ host, keyPath }).findFiles(testRoot, '', 1000);
     expect(files).toContain('a b.txt');
     expect(files).toContain('sub/nested.md');
     expect(files.every((file) => !file.startsWith('/'))).toBe(true);

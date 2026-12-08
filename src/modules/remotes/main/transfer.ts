@@ -1,45 +1,24 @@
-// 下载分块写 .part 再改名，上传经 helper 侧临时文件 + rename，失败都不留半个文件。
-import { createHash } from 'node:crypto';
-import { createWriteStream } from 'node:fs';
-import { mkdir, readFile, rename, rm } from 'node:fs/promises';
+// 单次请求流式传输，完整接收后才替换目标文件。
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, rename, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { once } from 'node:events';
 import { app, shell } from 'electron';
 import { remoteJoin } from './api';
-import { readRemoteRange, statRemoteFile, writeRemoteFile } from '../../../core/remote/operations';
+import { helperSession } from '../../../core/remote/helper';
+import { notifyRemoteChange } from '../../../core/remote/events';
 import type { RemoteTarget } from '../../../core/remote/transport';
-
-const chunkSize = 1024 * 1024;
 
 export async function downloadRemoteFile(
   target: RemoteTarget,
   remotePath: string,
   localPath: string,
 ): Promise<void> {
-  const entry = await statRemoteFile(target, remotePath);
-  const size = entry.size ?? 0;
-  // 临时名带 pid：同名并发下载不会互相踩。
-  const temp = `${localPath}.${process.pid}.part`;
-  const stream = createWriteStream(temp);
+  const temp = `${localPath}.${randomUUID()}.part`;
   try {
-    for (let offset = 0; offset < size; offset += chunkSize) {
-      const chunk = await readRemoteRange(
-        target,
-        remotePath,
-        offset,
-        Math.min(chunkSize, size - offset),
-      );
-      if (!chunk.length) break;
-      if (!stream.write(chunk)) await once(stream, 'drain');
-    }
-    await new Promise<void>((resolve, reject) => {
-      stream.end((error?: Error | null) => (error ? reject(error) : resolve()));
-    });
+    await helperSession(target).downloadFile(remotePath, temp);
     await rename(temp, localPath);
-  } catch (error) {
-    stream.destroy();
+  } finally {
     await rm(temp, { force: true });
-    throw error;
   }
 }
 
@@ -49,7 +28,8 @@ export async function uploadLocalFile(
   remoteDirectory: string,
 ): Promise<string> {
   const remotePath = remoteJoin(remoteDirectory, basename(localPath));
-  await writeRemoteFile(target, remotePath, await readFile(localPath));
+  await helperSession(target).uploadFile(remotePath, localPath);
+  notifyRemoteChange(remoteDirectory);
   return remotePath;
 }
 
