@@ -11,6 +11,10 @@ Dela 遵循 [语义化版本规范 2.0.0](https://semver.org/lang/zh-CN/)。请�
 - 不应该将每条 commit 记录都写入CHANGELOG,这里不是 commit 记录清单，而是同时面向开发者和用户的更新文档
 - 架构、边界与开发流程见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
 
+## Unreleased
+
+- 支持远程项目随记，将 PDF 选区和聊天回复保存到远端项目的 Moments 笔记。
+
 ## 3.3.0 - 2026-12-07
 
 - 新增交大云盘项目上传与拉取，支持默认开启的启动自动拉取；按文件修改时间同步，云端有新上传时须先拉取，不自动同步删除。
