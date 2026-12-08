@@ -69,6 +69,12 @@ pnpm build:helper --all    # 同时出 linux/arm64
 | GET    | `/v1/tasks/{id}/stream?offset=`     | SSE：从绝对字节偏移起推输出，结束时推 `exit`；流断开不影响任务  |
 | POST   | `/v1/tasks/{id}/cancel`             | 取消任务（终止整个进程组）                                      |
 
+## 项目上下文
+
+`POST /v1/context` 按 cwd 扫描项目 `.agents/skills` 与 HOME 下 `.dela/skills`、`.agents/skills`，
+只返回技能入口的 YAML 文件头和远端路径；YAML 由本机 Pi 解析，正文与附属文件通过已有工具按需读取。
+AGENTS.md 按祖先目录到项目目录收集，沿用 override 和 CLAUDE 文件名优先级。无监听、缓存或文件镜像；读取失败返回错误。
+
 ## Git
 
 Git 接口只读，由 helper 直接调用远端 Git；本机只负责请求和展示，不通过后台任务执行 Git 查询。

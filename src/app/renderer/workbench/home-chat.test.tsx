@@ -26,6 +26,7 @@ import {
   ChatTabSourceProvider,
   useChatDrafts,
   useSessions,
+  type ReferenceEntry,
 } from '../../../modules/chat/view';
 
 // 保留 ChatHome、ChatTab、发送逻辑与导航 store；输入编辑器和消息排版不参与路由验证。
@@ -38,7 +39,7 @@ vi.mock('../../../modules/chat/view/ChatComposer', () => ({
   }: {
     value: string;
     onChange: (value: string) => void;
-    onSend: () => void;
+    onSend: (references: ReferenceEntry[]) => void;
     notice?: string | null;
   }) => (
     <>
@@ -47,7 +48,7 @@ vi.mock('../../../modules/chat/view/ChatComposer', () => ({
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />
-      <button onClick={onSend}>发送</button>
+      <button onClick={() => onSend([])}>发送</button>
       {notice && <p role="alert">{notice}</p>}
     </>
   ),

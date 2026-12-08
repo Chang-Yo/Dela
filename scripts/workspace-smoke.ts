@@ -316,7 +316,6 @@ app
         active: `document:${moved.id}`,
       },
       focus: 'g1',
-      maximized: null,
     };
     await invoke(
       `await window.dela.bridge.invoke('workspace:saveLayout', { projectId: ${JSON.stringify(promoted.id)}, layout: ${JSON.stringify(layout)} });`,

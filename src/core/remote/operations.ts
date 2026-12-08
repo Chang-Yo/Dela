@@ -75,70 +75,11 @@ export async function remoteFileIndex(
   return (await session(target).glob(path, '**', limit)).files;
 }
 
-/** 上下文镜像路由：远端 skills 与 AGENTS.md 必须落到本地文件 Pi 才读得到，
- * 模型拿镜像路径操作时在此翻回远端真身（按项目 key 记路由，最长前缀优先）。 */
-const mirrorRoutes = new Map<string, { mirror: string; remote: string }[]>();
-
-export function setContextMirrors(key: string, routes: { mirror: string; remote: string }[]): void {
-  if (routes.length === 0) mirrorRoutes.delete(key);
-  else mirrorRoutes.set(key, routes);
-}
-
-// 路径归属按路径格式判断，不按宿主系统：Windows 盘符与 UNC 不分大小写与分隔符，
-// POSIX 逐字匹配并保留文件名里的反斜杠。
-const windowsPath = (value: string) => /^(?:[a-z]:[\\/]|\\)/i.test(value);
-const trimSlash = (value: string) =>
-  (windowsPath(value) ? value.replace(/\\/g, '/') : value).replace(/\/+$/, '');
-
-function throughMirror(value: string): string | null {
-  const normalized = windowsPath(value) ? value.replace(/\\/g, '/') : value;
-  let best: { mirror: string; remote: string } | undefined;
-  for (const routes of mirrorRoutes.values()) {
-    for (const route of routes) {
-      const windows = windowsPath(route.mirror);
-      const prefix = windows ? trimSlash(route.mirror).toLowerCase() : trimSlash(route.mirror);
-      const candidate = windows ? normalized.toLowerCase() : normalized;
-      if (candidate === prefix || candidate.startsWith(`${prefix}/`)) {
-        if (!best || prefix.length > trimSlash(best.mirror).length) best = route;
-      }
-    }
-  }
-  return best
-    ? `${trimSlash(best.remote)}${normalized.slice(trimSlash(best.mirror).length)}`
-    : null;
-}
-
-/** 命令正文里的镜像路径也要翻回远端（模型可能直接 cat 镜像路径）；Windows 镜像兼容两种分隔符与大小写。 */
-export function mirrorCommandText(command: string): string {
-  const routes = [...mirrorRoutes.values()]
-    .flat()
-    .sort((left, right) => trimSlash(right.mirror).length - trimSlash(left.mirror).length);
-  let result = command;
-  for (const route of routes) {
-    const windows = windowsPath(route.mirror);
-    const separator = windows ? '[\\\\/]' : '/';
-    const prefix = trimSlash(route.mirror)
-      .split('/')
-      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-      .join(separator);
-    result = result.replace(
-      new RegExp(
-        `${prefix}(?=${separator}|[\\s"'|&;()<>]|$)([^"'|&;()<>\\n]*)`,
-        windows ? 'gi' : 'g',
-      ),
-      (_match, tail: string) =>
-        `${trimSlash(route.remote)}${windows ? tail.replace(/\\/g, '/') : tail}`,
-    );
-  }
-  return result;
-}
-
 export function remotePath(value: string): string {
-  const mapped = throughMirror(value);
-  let path =
-    mapped ?? (windowsPath(value) ? value.replace(/\\/g, '/').replace(/^[A-Za-z]:/, '') : value);
+  const windows = /^(?:[a-z]:[\\/]|\\)/i.test(value);
+  let path = windows ? value.replace(/\\/g, '/').replace(/^[A-Za-z]:/, '') : value;
   path = path.replace(/\/{2,}/g, '/');
-  if (!path.startsWith('/')) path = `/${path}`;
+  if (!path.startsWith('/')) path = '/' + path;
   return path.length > 1 ? path.replace(/\/+$/, '') || '/' : path;
 }
 
@@ -222,7 +163,7 @@ export function remoteBackend(target: RemoteTarget) {
           .map(([key, value]) => [key, String(value)]),
       );
       const remoteCwd = remotePath(cwd);
-      const result = await remote().exec(mirrorCommandText(command), {
+      const result = await remote().exec(command, {
         cwd: remoteCwd,
         signal: options.signal,
         timeoutMs: options.timeout ? options.timeout * 1000 : undefined,
@@ -292,7 +233,7 @@ export function remoteBackend(target: RemoteTarget) {
     const cancel = () => void helper.cancelTask(id).catch(() => {});
     signal.addEventListener('abort', cancel, { once: true });
     try {
-      const result = await helper.exec(mirrorCommandText(command), {
+      const result = await helper.exec(command, {
         id,
         cwd,
         timeoutMs: timeout ? timeout * 1000 : undefined,

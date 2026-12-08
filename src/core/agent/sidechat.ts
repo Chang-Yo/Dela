@@ -28,6 +28,7 @@ import { emit } from '../ports';
 
 interface Side {
   session: AgentSession;
+  refreshContext: () => Promise<void>;
   providerId: string;
   /** 借来的主会话条目：Pi 压缩后消息数量会变化，不能用数组下标作为边界。 */
   baseEntryIds: Set<string>;
@@ -153,7 +154,7 @@ async function createSide(parentId: string): Promise<Side> {
     meta.file ? { parentSession: meta.file } : undefined,
     branch,
   );
-  const session = await openPiSession({
+  const { session, refreshContext } = await openPiSession({
     cwd,
     inMemory,
     selection,
@@ -161,6 +162,7 @@ async function createSide(parentId: string): Promise<Side> {
   });
   const side: Side = {
     session,
+    refreshContext,
     providerId: selection.provider.id,
     baseEntryIds: new Set(session.sessionManager.getBranch().map(({ id }) => id)),
     steps: new Map(),
@@ -201,7 +203,8 @@ export async function askSidechat(parentId: string, input: ChatAskInput): Promis
   side.run = run;
   publish(parentId, side);
   try {
-    await side.session.prompt(prompt, images.length ? { images } : undefined);
+    await side.refreshContext();
+    if (!run.cancelled) await side.session.prompt(prompt, images.length ? { images } : undefined);
   } finally {
     releaseChatAttachments(input.attachments);
     side.run = undefined;

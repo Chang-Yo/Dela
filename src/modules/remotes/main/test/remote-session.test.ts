@@ -32,15 +32,14 @@ afterEach(() => rmSync(state.root, { force: true, recursive: true }));
 
 describe('远程会话接线', () => {
   it('cwd 用远端路径建会话，七个工具是 Dela 的远程版本且不在本地建目录', async () => {
-    const mirror = join(state.root, 'remote-skills');
-    for (const directory of [join(piAgentDir(), 'skills', 'sample'), join(mirror, 'sample')]) {
-      mkdirSync(directory, { recursive: true });
-      writeFileSync(
-        join(directory, 'SKILL.md'),
-        '---\nname: sample\ndescription: test\n---\nSkill body',
-      );
-    }
-    const session = await openPiSession({
+    const directory = join(piAgentDir(), 'skills', 'sample');
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(
+      join(directory, 'SKILL.md'),
+      '---\nname: sample\ndescription: test\n---\nSkill body',
+    );
+    writeFileSync(join(piAgentDir(), 'AGENTS.md'), '本机全局规则');
+    const { session, refreshContext } = await openPiSession({
       cwd: remotePath,
       selection: { provider, model: 'test-model', effort: null },
       appendSystemPrompt: ['远端项目 /root/proj'],
@@ -50,11 +49,31 @@ describe('远程会话接线', () => {
       ),
       shellPath: 'C:\\Program Files\\Git\\bin\\bash.exe',
       noDefaultSkills: true,
-      skillPaths: [mirror],
-      globalSkillDirs: [mirror],
-      disabledSkills: new Set(),
+      skillPaths: [],
+      globalSkillDirs: [],
+      loadRemoteContext: async () => ({
+        agentsFiles: [{ path: '/root/proj/AGENTS.md', content: '远端规则' }],
+        skills: [
+          {
+            path: '/root/proj/.agents/skills/sample/SKILL.md',
+            content:
+              '---\nname: sample\ndescription: |\n  first line\n  second line\ndisable-model-invocation: true\n---\n',
+          },
+          {
+            path: '/root/.dela/skills/sample/SKILL.md',
+            content: '---\nname: sample\ndescription: duplicate\n---\n',
+          },
+          {
+            path: '/root/proj/.agents/skills/disabled/SKILL.md',
+            content: '---\nname: disabled\ndescription: disabled skill\n---\n',
+          },
+          { path: '/root/proj/.agents/skills/empty/SKILL.md', content: '---\nname: empty\n---\n' },
+        ],
+      }),
+      disabledSkills: new Set(['disabled']),
       disabledTools: [],
     });
+    await refreshContext();
     const tools = session.getAllTools();
     for (const name of ['read', 'write', 'edit', 'bash', 'ls', 'find', 'grep']) {
       expect(tools.find((tool) => tool.name === name)?.sourceInfo.source, name).toBe('sdk');
@@ -64,8 +83,18 @@ describe('远程会话接线', () => {
     );
     expect(existsSync(resolveLocal(remotePath))).toBe(false);
     expect(session.resourceLoader.getSkills().skills.map((skill) => skill.filePath)).toEqual([
-      join(mirror, 'sample', 'SKILL.md'),
+      '/root/proj/.agents/skills/sample/SKILL.md',
     ]);
+    expect(session.resourceLoader.getSkills().skills[0]).toMatchObject({
+      description: 'first line\nsecond line\n',
+      disableModelInvocation: true,
+    });
+    expect(session.resourceLoader.getAgentsFiles().agentsFiles).toEqual(
+      expect.arrayContaining([
+        { path: join(piAgentDir(), 'AGENTS.md'), content: '本机全局规则' },
+        { path: '/root/proj/AGENTS.md', content: '远端规则' },
+      ]),
+    );
     await session.dispose();
   }, 60_000);
 });

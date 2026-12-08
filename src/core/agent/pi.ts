@@ -1,10 +1,12 @@
 /** Pi Coding Agent 接线：内核就是 pi-coding-agent SDK；这里只做加载、提供商注册与按 cwd 建会话，工具与会话树仍归 Pi。 */
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { isAbsolute, join, posix, relative, resolve } from 'node:path';
 import { writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import type {
   AgentSession,
+  ResourceLoader,
+  Skill,
   FileEntry,
   SessionManager,
   ToolDefinition,
@@ -18,6 +20,7 @@ import {
   LLM_DEFAULT_OUTPUT_TOKENS,
 } from '../protocol/llm-models';
 import { hostPorts } from '../ports';
+import type { HelperSession } from '../remote/helper';
 import systemPrompt from './prompts/system.md?raw';
 import compactionPrompt from './prompts/compaction.md?raw';
 import summaryPrefix from './prompts/summary-prefix.md?raw';
@@ -238,10 +241,8 @@ export interface OpenSessionInput {
   commandPrefix?: string;
   skillPaths: string[];
   noDefaultSkills?: boolean;
-  /** 远端会话用：Pi 在本机读不到 AGENTS.md（cwd 是远端路径），由调用方注入远端内容。 */
-  agentsFilesOverride?: (base: { agentsFiles: { path: string; content: string }[] }) => {
-    agentsFiles: { path: string; content: string }[];
-  };
+  /** 远端只返回技能目录与规则正文，技能文件由远端工具按需读取。 */
+  loadRemoteContext?: () => ReturnType<HelperSession['readContext']>;
   disabledSkills: ReadonlySet<string>;
   disabledSkillPaths?: ReadonlySet<string>;
   /** 这些目录里的 Skill 按名称开关，其余按路径；Pi 此时还没贴来源标签。 */
@@ -268,7 +269,7 @@ function toolFilePath(input: string, cwd: string, mapPath?: OpenSessionInput['ma
   return mapPath ? mapPath(absolute) : absolute;
 }
 
-export async function openPiSession(input: OpenSessionInput): Promise<AgentSession> {
+export async function openPiSession(input: OpenSessionInput) {
   const pi = await loadPi();
   const runtime = await modelRuntime();
   const { model, thinking } = await resolveModel(input.selection);
@@ -278,15 +279,20 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
     shellCommandPrefix: input.commandPrefix,
     defaultTools: ['read', 'bash', 'edit', 'write', 'grep', 'find', 'ls'],
   });
-  const resourceLoader = new pi.DefaultResourceLoader({
+  let context: { skills: Skill[]; agentsFiles: { path: string; content: string }[] } = {
+    skills: [],
+    agentsFiles: [],
+  };
+  const baseLoader = new pi.DefaultResourceLoader({
     cwd: input.cwd,
     agentDir,
-    settingsManager,
-    // Pi 是私有引擎：项目里的 .pi/extensions、.pi/prompts 与主题一律不加载。
+    settingsManager: pi.SettingsManager.inMemory({}),
     noExtensions: true,
     noPromptTemplates: true,
     noThemes: true,
-    noSkills: input.noDefaultSkills,
+    noSkills: true,
+    noContextFiles: true,
+    appendSystemPrompt: [systemPrompt, ...input.appendSystemPrompt],
     // 内联扩展不受 noExtensions 限制，由 Dela 自己提供。
     extensionFactories: [
       (api) => {
@@ -319,21 +325,21 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         });
       },
     ],
-    additionalSkillPaths: input.skillPaths,
-    appendSystemPrompt: [systemPrompt, ...input.appendSystemPrompt],
-    ...(input.agentsFilesOverride ? { agentsFilesOverride: input.agentsFilesOverride } : {}),
-    skillsOverride: (base) => ({
-      ...base,
-      skills: base.skills.filter((skill) => {
-        const path = resolve(skill.filePath);
-        if (isPiProjectSkill(path, input.cwd)) return false;
-        return input.globalSkillDirs.some((dir) => isInside(path, dir))
-          ? !input.disabledSkills.has(skill.name)
-          : !input.disabledSkillPaths?.has(path);
-      }),
-    }),
   });
-  await resourceLoader.reload();
+  await baseLoader.reload();
+  const resourceLoader: ResourceLoader = {
+    getSkills: () => ({ skills: context.skills, diagnostics: [] }),
+    getAgentsFiles: () => ({ agentsFiles: context.agentsFiles }),
+    getExtensions: () => baseLoader.getExtensions(),
+    getPrompts: () => baseLoader.getPrompts(),
+    getThemes: () => baseLoader.getThemes(),
+    getSystemPrompt: () => baseLoader.getSystemPrompt(),
+    getSystemPromptSource: () => baseLoader.getSystemPromptSource(),
+    getAppendSystemPrompt: () => baseLoader.getAppendSystemPrompt(),
+    getAppendSystemPromptSources: () => baseLoader.getAppendSystemPromptSources(),
+    extendResources: (paths) => baseLoader.extendResources(paths),
+    reload: () => baseLoader.reload(),
+  };
   const sessionManager =
     input.inMemory ??
     (input.file
@@ -371,7 +377,74 @@ export async function openPiSession(input: OpenSessionInput): Promise<AgentSessi
         : context,
       options,
     );
-  return session;
+  const refreshContext = async () => {
+    let next: typeof context;
+    if (input.loadRemoteContext) {
+      const remote = await input.loadRemoteContext();
+      const skills = new Map<string, Skill>();
+      for (const file of remote.skills) {
+        try {
+          const { frontmatter } = pi.parseFrontmatter<Record<string, unknown>>(file.content);
+          if (typeof frontmatter.description !== 'string' || !frontmatter.description.trim())
+            continue;
+          const baseDir = posix.dirname(file.path);
+          const name =
+            typeof frontmatter.name === 'string' && frontmatter.name
+              ? frontmatter.name
+              : posix.basename(baseDir);
+          if (skills.has(name) || input.disabledSkills.has(name)) continue;
+          skills.set(name, {
+            name,
+            description: frontmatter.description,
+            filePath: file.path,
+            baseDir,
+            disableModelInvocation: frontmatter['disable-model-invocation'] === true,
+            sourceInfo: {
+              path: file.path,
+              source: 'remote',
+              scope: file.path.startsWith(input.cwd.replace(/\/+$/, '') + '/') ? 'project' : 'user',
+              origin: 'top-level',
+              baseDir,
+            },
+          });
+        } catch (error) {
+          console.warn('[remotes] 无法解析技能文件头：' + file.path, error);
+        }
+      }
+      next = {
+        skills: [...skills.values()],
+        agentsFiles: [
+          ...pi.loadProjectContextFiles({ cwd: input.cwd, agentDir }),
+          ...remote.agentsFiles,
+        ],
+      };
+    } else {
+      const loader = new pi.DefaultResourceLoader({
+        cwd: input.cwd,
+        agentDir,
+        settingsManager: pi.SettingsManager.inMemory({}),
+        noExtensions: true,
+        noPromptTemplates: true,
+        noThemes: true,
+        noSkills: input.noDefaultSkills,
+        additionalSkillPaths: input.skillPaths,
+      });
+      await loader.reload();
+      next = {
+        skills: loader.getSkills().skills.filter((skill) => {
+          const path = resolve(skill.filePath);
+          if (isPiProjectSkill(path, input.cwd)) return false;
+          return input.globalSkillDirs.some((dir) => isInside(path, dir))
+            ? !input.disabledSkills.has(skill.name)
+            : !input.disabledSkillPaths?.has(path);
+        }),
+        agentsFiles: loader.getAgentsFiles().agentsFiles,
+      };
+    }
+    context = next;
+    session.setActiveToolsByName(session.getActiveToolNames());
+  };
+  return { session, refreshContext };
 }
 
 export async function rewindLastUser(session: AgentSession): Promise<void> {
