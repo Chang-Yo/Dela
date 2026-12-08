@@ -1,10 +1,36 @@
 import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
-import { basename, isAbsolute, join, relative, sep } from 'node:path';
-import { emit, hostPorts } from '../../../core/ports';
+import { basename, isAbsolute, join, posix, relative, sep } from 'node:path';
+import { emit, hostPorts, type RemoteProject } from '../../../core/ports';
+import { helperSession } from '../../../core/remote/helper';
+import { notifyRemoteChange } from '../../../core/remote/events';
+import { remoteNodeId } from '../../remotes/contract';
 import { workspaceContract, parseRemoteNodeId, type MomentTarget } from '../contract';
 import { workspaceFilePath } from './api';
 
+async function remoteMomentEntries(project: RemoteProject) {
+  const helper = helperSession(project.target);
+  const entries = await helper.list(project.path);
+  const directory = entries.find((entry) => entry.name === 'Moments');
+  if (!directory) return [];
+  if (!directory.directory) throw new Error('Moments 必须是项目内的普通目录');
+  return helper.list(posix.join(project.path, 'Moments'));
+}
+
 export async function moments(target: MomentTarget) {
+  const ownerId =
+    target.projectId ?? (target.entryId && parseRemoteNodeId(target.entryId)?.projectId);
+  const remote = ownerId ? hostPorts().projects.remoteOf(ownerId) : null;
+  if (remote) {
+    const entries = await remoteMomentEntries(remote);
+    const notes = entries
+      .filter((file) => !file.directory && /\.md$/i.test(file.name))
+      .map((file) => ({
+        id: remoteNodeId(remote.id, posix.join(remote.path, 'Moments', file.name)),
+        name: file.name,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    return { projectId: remote.id, notes, reason: null };
+  }
   const projects = hostPorts().projects.local();
   let project = target.projectId
     ? projects.find((item) => item.id === target.projectId)
@@ -27,10 +53,7 @@ export async function moments(target: MomentTarget) {
     return {
       projectId: null,
       notes: [],
-      reason:
-        target.projectId || (target.entryId && parseRemoteNodeId(target.entryId))
-          ? '远程项目暂不支持创建随记文件'
-          : '添加到项目后可使用随记',
+      reason: '添加到项目后可使用随记',
     };
   const directory = join(project.path, 'Moments');
   if (existsSync(directory)) {
@@ -48,6 +71,18 @@ export async function moments(target: MomentTarget) {
 }
 
 export async function createMoment(projectId: string) {
+  const remote = hostPorts().projects.remoteOf(projectId);
+  if (remote) {
+    const entries = new Set((await remoteMomentEntries(remote)).map((entry) => entry.name));
+    let name = 'Note.md';
+    for (let index = 1; entries.has(name); index++) name = `Note-${index}.md`;
+    const directory = posix.join(remote.path, 'Moments');
+    const path = posix.join(directory, name);
+    await helperSession(remote.target).writeFile(path, '', true);
+    notifyRemoteChange(remote.path);
+    notifyRemoteChange(directory);
+    return { id: remoteNodeId(remote.id, path), name };
+  }
   const state = await moments({ projectId });
   if (!state.projectId) throw new Error(state.reason!);
   const project = hostPorts()
