@@ -6,7 +6,8 @@ vi.mock('electron', () => ({
   app: { isPackaged: false, getAppPath: () => process.cwd(), getPath: () => process.cwd() },
 }));
 
-import { remotePath } from '../operations';
+import { remoteBackend, remotePath } from '../operations';
+import { remoteLsTool } from '../../agent/remote-tools';
 
 describe('remotePath', () => {
   it('还原被 node:path 改写过的远端路径', () => {
@@ -17,4 +18,26 @@ describe('remotePath', () => {
     expect(remotePath('/')).toBe('/');
     expect(remotePath('//root//a')).toBe('/root/a');
   });
+});
+
+it('ls 每次只取一次清单，沿用 Pi 的目录标记与数量限制', async () => {
+  const backend = remoteBackend({ host: 'unused' });
+  const listing = vi.spyOn(backend, 'listDirectory').mockResolvedValue([
+    { name: 'b.txt', directory: false, size: 1, modifiedAt: 0 },
+    { name: 'a', directory: true, size: 0, modifiedAt: 0 },
+  ]);
+  const tool = await remoteLsTool('/project', backend);
+  const result = await tool.execute!('ls-1', { limit: 1 }, undefined, undefined, {
+    cwd: '/project',
+  } as never);
+  expect(result.content).toEqual([{ type: 'text', text: expect.stringMatching(/^a\/\n/) }]);
+  expect(result.details).toMatchObject({ entryLimitReached: 1 });
+  expect(listing).toHaveBeenCalledExactlyOnceWith('/project', undefined);
+  listing.mockResolvedValue([]);
+  const empty = await tool.execute!('ls-2', { path: 'sub' }, undefined, undefined, {
+    cwd: '/project',
+  } as never);
+  expect(empty.content).toEqual([{ type: 'text', text: '(empty directory)' }]);
+  expect(listing).toHaveBeenLastCalledWith('/project/sub', undefined);
+  expect(listing).toHaveBeenCalledTimes(2);
 });

@@ -50,6 +50,7 @@ pnpm build:helper --all    # 同时出 linux/arm64
 | GET    | `/v1/hello`                         | 协议版本、helper 版本与主目录                                   |
 | POST   | `/v1/heartbeat`                     | 客户端保活                                                      |
 | POST   | `/v1/fs/list`                       | 列一层（带 stat）；`locate: true` 时路径不是目录也回答 `kind`   |
+| POST   | `/v1/fs/mkdir`                      | 创建一个目录；父目录缺失或同名路径已存在时返回错误              |
 | POST   | `/v1/fs/stat`                       | 批量状态（`exists`、`directory`、`readable`、size、modifiedAt） |
 | GET    | `/v1/fs/read?path=&offset=&length=` | 片段读取（二进制安全）                                          |
 | PUT    | `/v1/fs/write?path=&parents=1`      | 原子写（同目录临时文件 + rename）；`parents=1` 先建缺失的父目录 |
@@ -69,6 +70,10 @@ pnpm build:helper --all    # 同时出 linux/arm64
 | GET    | `/v1/tasks/{id}`                    | 单个任务的快照                                                  |
 | GET    | `/v1/tasks/{id}/stream?offset=`     | SSE：从绝对字节偏移起推输出，结束时推 `exit`；流断开不影响任务  |
 | POST   | `/v1/tasks/{id}/cancel`             | 取消任务（终止整个进程组）                                      |
+
+文件上传、下载复用读写接口，每个文件使用一次流式请求；客户端不整文件缓冲，也不逐块另发请求。
+下载写入本地临时文件，上传写入远端临时文件，完整接收后改名。传输中断时报错并清理临时文件，重试从头开始。
+Agent 的 `ls` 每次获取一份带类型的清单，交给 Pi 格式化，不保留跨调用的目录缓存。
 
 ## 项目上下文
 
