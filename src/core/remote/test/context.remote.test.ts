@@ -1,157 +1,56 @@
-// 远端上下文镜像的真机验证（含 bash 命令正文里的镜像路径翻译）。
-// 需要 DELA_REMOTE_HOST（如 root@1.2.3.4），由 pnpm test:remote 运行，不在默认 pnpm test 与 CI 里。
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-
-const state = vi.hoisted(() => ({ root: '' }));
-vi.mock('electron', () => ({
-  app: { getPath: () => state.root, isPackaged: false, getAppPath: () => process.cwd() },
-}));
-
-import { contextMirrorRoot, syncRemoteContext, uploadSkillToRemote } from '../context';
-import { mirrorCommandText, remoteBackend, remotePath, setContextMirrors } from '../operations';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { uploadSkillToRemote } from '../context';
+import { remoteBackend } from '../operations';
+import { helperSession } from '../helper';
 import { probeRemote, shellQuote, type RemoteTarget } from '../transport';
+import { loadPi, openPiSession } from '../../agent/pi';
+import { remoteTools } from '../../agent/remote-tools';
+import { reply } from '../../test/mock-model';
+import { MockOpenAiServer, mockFrames } from '../../agent/test/mock-openai-server';
 
+let localRoot: string;
 const skill = (name: string, description: string, body: string) =>
   `---\nname: ${name}\ndescription: ${description}\n---\n\n${body}\n`;
-
 beforeEach(() => {
-  state.root = mkdtempSync(join(tmpdir(), 'dela-context-'));
+  localRoot = mkdtempSync(join(tmpdir(), 'dela-context-'));
 });
-afterEach(() => rmSync(state.root, { force: true, recursive: true }));
-
+afterEach(() => rmSync(localRoot, { recursive: true, force: true }));
 const target: RemoteTarget = {
   host: process.env.DELA_REMOTE_HOST!,
   keyPath: process.env.DELA_REMOTE_KEY ?? null,
 };
 
-describe('远端上下文镜像（真机）', () => {
+describe('远端上下文发现（真机）', () => {
   const ops = remoteBackend(target);
-  const root = `/tmp/dela-context-${Date.now()}`;
-  const remoteDir = `${root}/nested/proj`;
-  const home = `${root}/home`;
-  // .dela/skills 不再是项目技能目录，放一个用来确认它不被镜像。
-  const repoSkillFiles: [string, string][] = [
-    ['.agents/skills/alpha/SKILL.md', skill('alpha', '仓库原生技能', 'ALPHA 正文')],
-    ['.agents/skills/alpha/ref/note.txt', '附属文件\n'],
-  ];
-  const ignoredRepoSkill: [string, string] = [
-    '.dela/skills/beta/SKILL.md',
-    skill('beta', '旧目录技能', 'BETA 正文'),
-  ];
-  const serverSkillFile: [string, string] = [
-    '.dela/skills/gamma/SKILL.md',
-    skill('gamma', '服务器共享技能', 'GAMMA 正文'),
-  ];
-  const agentsSkillFile: [string, string] = [
-    '.agents/skills/delta/SKILL.md',
-    skill('delta', '共享 agents 技能', 'DELTA 正文'),
-  ];
-
+  const root = '/tmp/dela-context-' + Date.now();
+  const remoteDir = root + '/project';
   beforeAll(async () => {
-    await ops.bash.exec(`mkdir -p ${shellQuote(root)} && rm -rf ${shellQuote(root)}`, '/', {
-      onData: () => {},
-    });
-    for (const [path, content] of [...repoSkillFiles, ignoredRepoSkill]) {
-      await ops.write.writeFile(`${remoteDir}/${path}`, content);
-    }
-    await ops.write.writeFile(`${home}/${serverSkillFile[0]}`, serverSkillFile[1]);
-    await ops.write.writeFile(`${home}/${agentsSkillFile[0]}`, agentsSkillFile[1]);
-    await ops.write.writeFile(`${remoteDir}/AGENTS.md`, '暗号：菠萝\n');
-    await ops.write.writeFile(`${root}/nested/CLAUDE.md`, '祖先暗号：椰子\n');
+    await ops.write.writeFile(remoteDir + '/AGENTS.md', '项目规则');
   }, 240_000);
-
   afterAll(async () => {
-    await ops.bash.exec(`rm -rf ${shellQuote(root)}`, '/', { onData: () => {} });
-    setContextMirrors('live:test', []);
+    await ops.bash.exec('rm -rf ' + shellQuote(root), '/', { onData: () => {} });
   }, 240_000);
 
-  it('项目与主目录技能、AGENTS.md 回填镜像，镜像路径翻得回远端', async () => {
-    const context = await syncRemoteContext({
-      target,
-      key: 'live:test',
-      remoteId: 'r1',
-      projectId: 'p1',
-      remoteDir,
-      home,
-    });
-    const mirror = contextMirrorRoot('r1', 'p1');
-    expect(context.skillPaths).toEqual([
-      join(mirror, 'repo', '.agents', 'skills'),
-      join(mirror, 'home', '.dela', 'skills'),
-      join(mirror, 'home', '.agents', 'skills'),
-    ]);
-    expect(existsSync(join(mirror, 'repo', ignoredRepoSkill[0]))).toBe(false);
-
-    for (const [path, content] of repoSkillFiles) {
-      const mirrored = join(mirror, 'repo', path);
-      expect(existsSync(mirrored), mirrored).toBe(true);
-      expect(readFileSync(mirrored, 'utf-8'), path).toBe(content);
-    }
-    const serverMirrored = join(mirror, 'home', serverSkillFile[0]);
-    expect(readFileSync(serverMirrored, 'utf-8')).toBe(serverSkillFile[1]);
-    const agentsMirrored = join(mirror, 'home', agentsSkillFile[0]);
-    expect(readFileSync(agentsMirrored, 'utf8')).toBe(agentsSkillFile[1]);
-    expect(remotePath(agentsMirrored)).toBe(`${home}/${agentsSkillFile[0]}`);
-
-    expect(context.agentsFiles.at(-1)).toEqual({
-      path: `${remoteDir}/AGENTS.md`,
-      content: '暗号：菠萝\n',
-    });
-    expect(context.agentsFiles.map((file) => file.path).slice(-2)).toEqual([
-      `${root}/nested/CLAUDE.md`,
-      `${remoteDir}/AGENTS.md`,
-    ]);
-
-    expect(remotePath(join(mirror, 'repo', '.agents', 'skills', 'alpha', 'SKILL.md'))).toBe(
-      `${remoteDir}/.agents/skills/alpha/SKILL.md`,
-    );
-    expect(remotePath(join(mirror, 'home', serverSkillFile[0]))).toBe(
-      `${home}/${serverSkillFile[0]}`,
-    );
-    expect(remotePath('/etc/hosts')).toBe('/etc/hosts');
-
-    const mirrorFile = join(mirror, 'repo', '.agents', 'skills', 'alpha', 'ref', 'note.txt');
-    expect(mirrorCommandText(`cat ${mirrorFile}`)).toBe(
-      `cat ${remoteDir}/.agents/skills/alpha/ref/note.txt`,
-    );
-    const chunks: Buffer[] = [];
-    const result = await ops.bash.exec(`cat ${mirrorFile}`, '/', {
-      onData: (chunk) => chunks.push(chunk),
-    });
-    expect(result.exitCode, mirrorCommandText(`cat ${mirrorFile}`)).toBe(0);
-    expect(Buffer.concat(chunks).toString('utf8').trim()).toBe('附属文件');
-  }, 240_000);
-
-  it('未指定 home 时加载远端主目录与项目的 Skills', async () => {
-    const { home: serverHome } = await probeRemote(target);
-    const name = `dela-context-home-${Date.now()}`;
-    const skillDir = `${serverHome}/.dela/skills/${name}`;
-    const content = skill(name, '主目录测试技能', 'HOME SKILL');
+  it('发现两种 HOME 技能目录', async () => {
+    const { home } = await probeRemote(target);
+    const name = 'dela-discovery-' + Date.now();
+    const dirs = [home + '/.dela/skills/' + name, home + '/.agents/skills/' + name + '-agents'];
     try {
-      await ops.write.writeFile(`${skillDir}/SKILL.md`, content);
-      const context = await syncRemoteContext({
-        target,
-        key: 'live:test',
-        remoteId: 'r2',
-        projectId: 'p2',
-        remoteDir,
-      });
-      const mirror = contextMirrorRoot('r2', 'p2');
-      expect(context.skillPaths).toEqual(
-        expect.arrayContaining([
-          join(mirror, 'repo', '.agents', 'skills'),
-          join(mirror, 'home', '.dela', 'skills'),
-        ]),
-      );
-      expect(readFileSync(join(mirror, 'home', '.dela', 'skills', name, 'SKILL.md'), 'utf8')).toBe(
-        content,
-      );
-      expect(context.agentsFiles.some((file) => file.content === '暗号：菠萝\n')).toBe(true);
+      for (const [i, dir] of dirs.entries()) {
+        await ops.write.writeFile(
+          dir + '/SKILL.md',
+          skill(name + '-' + i, '共享技能', 'BODY_ONLY'),
+        );
+      }
+      const raw = await helperSession(target).readContext(remoteDir);
+      expect(
+        raw.skills.filter((file) => dirs.some((dir) => file.path === dir + '/SKILL.md')),
+      ).toHaveLength(2);
     } finally {
-      await ops.bash.exec(`rm -rf ${shellQuote(skillDir)}`, '/', { onData: () => {} });
+      await ops.bash.exec('rm -rf ' + dirs.map(shellQuote).join(' '), '/', { onData: () => {} });
     }
   }, 240_000);
 
@@ -164,7 +63,7 @@ describe('远端上下文镜像（真机）', () => {
       expect(result.exitCode, path).toBe(0);
       return Buffer.concat(chunks);
     };
-    const local = join(state.root, 'lint');
+    const local = join(localRoot, 'lint');
     mkdirSync(join(local, 'scripts'), { recursive: true });
     writeFileSync(join(local, 'SKILL.md'), skill('lint', '本地技能', 'LINT 正文'));
     writeFileSync(join(local, 'scripts/run.sh'), '#!/bin/sh\necho 远端执行\n');
@@ -211,5 +110,108 @@ describe('远端上下文镜像（真机）', () => {
     expect((await read(`${remoteDir}/.agents/skills/lint/SKILL.md`)).toString('utf8')).toContain(
       '改过的正文',
     );
+  }, 240_000);
+
+  it('已有会话每轮读取远端变化，技能正文按需读，发现失败阻止刷新', async () => {
+    const cwd = root + '/refresh';
+    const skillDir = cwd + '/.agents/skills/refresh-test';
+    await ops.write.writeFile(cwd + '/AGENTS.md', 'INITIAL_RULE');
+    const server = await MockOpenAiServer.start();
+    const pi = await loadPi();
+    const { session, refreshContext } = await openPiSession({
+      cwd,
+      inMemory: pi.SessionManager.inMemory(cwd),
+      selection: {
+        provider: {
+          id: 'remote-context-refresh',
+          name: 'mock',
+          baseUrl: server.baseUrl,
+          apiKey: 'test-only',
+          models: ['mock-model'],
+          piProvider: null,
+          enabled: true,
+        },
+        model: 'mock-model',
+        effort: null,
+      },
+      appendSystemPrompt: [],
+      customTools: await remoteTools(cwd, ops),
+      shellPath: 'bash',
+      skillPaths: [],
+      noDefaultSkills: true,
+      globalSkillDirs: [],
+      disabledSkills: new Set(),
+      disabledTools: [],
+      loadRemoteContext: () => helperSession(target).readContext(cwd),
+    });
+    const turn = async () => {
+      await refreshContext();
+      server.enqueue(reply('已收到'));
+      await session.prompt('继续处理');
+      return session.agent.state.systemPrompt;
+    };
+    try {
+      await turn();
+      await ops.write.writeFile(
+        skillDir + '/SKILL.md',
+        skill('refresh-test', 'FIRST_REMOTE_SKILL', 'BODY_ON_DEMAND'),
+      );
+      await ops.write.writeFile(cwd + '/AGENTS.md', 'FIRST_REMOTE_RULE');
+      expect(await turn()).toContain('FIRST_REMOTE_SKILL');
+      expect(session.agent.state.systemPrompt).toContain('FIRST_REMOTE_RULE');
+      await ops.write.writeFile(
+        skillDir + '/SKILL.md',
+        skill('refresh-test', 'SECOND_REMOTE_SKILL', 'BODY_ON_DEMAND'),
+      );
+      await ops.write.writeFile(cwd + '/AGENTS.md', 'SECOND_REMOTE_RULE');
+      const changed = await turn();
+      expect(changed).toContain('SECOND_REMOTE_SKILL');
+      expect(changed).toContain('SECOND_REMOTE_RULE');
+      expect(changed).not.toContain('FIRST_REMOTE_SKILL');
+      expect(changed).not.toContain('FIRST_REMOTE_RULE');
+      expect(changed).not.toContain('BODY_ON_DEMAND');
+      expect(JSON.stringify(server.requests.at(-1)!.body)).toContain('SECOND_REMOTE_RULE');
+
+      await refreshContext();
+      server.enqueue({
+        kind: 'sse',
+        frames: [
+          mockFrames.toolCallDelta({
+            index: 0,
+            id: 'read-skill',
+            name: 'read',
+            arguments: JSON.stringify({ path: skillDir + '/SKILL.md' }),
+          }),
+          mockFrames.finishFrame('tool_calls'),
+        ],
+      });
+      server.enqueue(reply('技能已读取'));
+      await session.prompt('读取技能');
+      expect(JSON.stringify(server.requests.at(-1)!.body)).toContain('BODY_ON_DEMAND');
+
+      await ops.bash.exec(
+        'rm -rf ' + shellQuote(skillDir) + ' ' + shellQuote(cwd + '/AGENTS.md'),
+        '/',
+        { onData: () => {} },
+      );
+      const removed = await turn();
+      expect(removed).not.toContain('SECOND_REMOTE_SKILL');
+      expect(removed).not.toContain('SECOND_REMOTE_RULE');
+      expect(session.messages.filter((message) => message.role === 'user')).toHaveLength(5);
+      await ops.bash.exec(
+        'rmdir ' +
+          shellQuote(cwd + '/.agents/skills') +
+          ' ' +
+          shellQuote(cwd + '/.agents') +
+          ' ' +
+          shellQuote(cwd),
+        '/',
+        { onData: () => {} },
+      );
+      await expect(refreshContext()).rejects.toThrow();
+    } finally {
+      session.dispose();
+      await server.close();
+    }
   }, 240_000);
 });

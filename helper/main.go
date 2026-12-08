@@ -25,7 +25,7 @@ import (
 
 const (
 	protocolVersion = 2
-	helperVersion   = "0.3.5"
+	helperVersion   = "0.3.6"
 	idleTick        = 10 * time.Second
 	minTokenLength  = 16
 )
@@ -75,6 +75,7 @@ func (s *server) auth(next http.HandlerFunc) http.HandlerFunc {
 func (s *server) register(mux *http.ServeMux) {
 	mux.HandleFunc("/v1/hello", s.auth(s.handleHello))
 	mux.HandleFunc("/v1/heartbeat", s.auth(s.handleHeartbeat))
+	mux.HandleFunc("/v1/context", s.auth(s.handleContext))
 	mux.HandleFunc("/v1/fs/list", s.auth(s.handleList))
 	mux.HandleFunc("/v1/fs/stat", s.auth(s.handleStat))
 	mux.HandleFunc("/v1/fs/read", s.auth(s.handleRead))
