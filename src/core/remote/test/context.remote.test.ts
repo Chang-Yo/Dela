@@ -45,6 +45,10 @@ describe('远端上下文镜像（真机）', () => {
     '.dela/skills/gamma/SKILL.md',
     skill('gamma', '服务器共享技能', 'GAMMA 正文'),
   ];
+  const agentsSkillFile: [string, string] = [
+    '.agents/skills/delta/SKILL.md',
+    skill('delta', '共享 agents 技能', 'DELTA 正文'),
+  ];
 
   beforeAll(async () => {
     await ops.bash.exec(`mkdir -p ${shellQuote(root)} && rm -rf ${shellQuote(root)}`, '/', {
@@ -54,6 +58,7 @@ describe('远端上下文镜像（真机）', () => {
       await ops.write.writeFile(`${remoteDir}/${path}`, content);
     }
     await ops.write.writeFile(`${home}/${serverSkillFile[0]}`, serverSkillFile[1]);
+    await ops.write.writeFile(`${home}/${agentsSkillFile[0]}`, agentsSkillFile[1]);
     await ops.write.writeFile(`${remoteDir}/AGENTS.md`, '暗号：菠萝\n');
     await ops.write.writeFile(`${root}/nested/CLAUDE.md`, '祖先暗号：椰子\n');
   }, 240_000);
@@ -76,6 +81,7 @@ describe('远端上下文镜像（真机）', () => {
     expect(context.skillPaths).toEqual([
       join(mirror, 'repo', '.agents', 'skills'),
       join(mirror, 'home', '.dela', 'skills'),
+      join(mirror, 'home', '.agents', 'skills'),
     ]);
     expect(existsSync(join(mirror, 'repo', ignoredRepoSkill[0]))).toBe(false);
 
@@ -86,6 +92,9 @@ describe('远端上下文镜像（真机）', () => {
     }
     const serverMirrored = join(mirror, 'home', serverSkillFile[0]);
     expect(readFileSync(serverMirrored, 'utf-8')).toBe(serverSkillFile[1]);
+    const agentsMirrored = join(mirror, 'home', agentsSkillFile[0]);
+    expect(readFileSync(agentsMirrored, 'utf8')).toBe(agentsSkillFile[1]);
+    expect(remotePath(agentsMirrored)).toBe(`${home}/${agentsSkillFile[0]}`);
 
     expect(context.agentsFiles.at(-1)).toEqual({
       path: `${remoteDir}/AGENTS.md`,
@@ -131,10 +140,12 @@ describe('远端上下文镜像（真机）', () => {
         remoteDir,
       });
       const mirror = contextMirrorRoot('r2', 'p2');
-      expect(context.skillPaths).toEqual([
-        join(mirror, 'repo', '.agents', 'skills'),
-        join(mirror, 'home', '.dela', 'skills'),
-      ]);
+      expect(context.skillPaths).toEqual(
+        expect.arrayContaining([
+          join(mirror, 'repo', '.agents', 'skills'),
+          join(mirror, 'home', '.dela', 'skills'),
+        ]),
+      );
       expect(readFileSync(join(mirror, 'home', '.dela', 'skills', name, 'SKILL.md'), 'utf8')).toBe(
         content,
       );

@@ -37,7 +37,7 @@ import { provideTestHostPorts } from '../../../../core/test/host-mock';
 import { importRemoteProject, projectLocation, workspaceModule } from '../../../workspace';
 import { remotesSchema } from '../../data/schema';
 import { parentOf, targetOf } from '../api';
-import { searchRemote } from '../../../workspace/main/actions';
+import { remoteReferences, searchRemote } from '../../../workspace/main/actions';
 import { helperSession } from '../../../../core/remote/helper';
 
 const host = process.env.DELA_REMOTE_HOST!;
@@ -170,6 +170,37 @@ describe('远程项目主进程链路（真机）', () => {
       expect(found.truncated).toBe(true);
     } finally {
       await helper.exec('rm -rf matches', { cwd: testRoot });
+      await removeRemote(connection.id);
+    }
+  });
+
+  it('@ 在超过 3000 个文件的项目中按关键词搜索，并发现后续新增文件', async () => {
+    const helper = helperSession({ host, keyPath });
+    const connection = saveRemote({ label: '引用查找测试', host, keyPath });
+    const project = await importRemoteProject(connection.id, testRoot);
+    const result = await helper.exec(
+      'mkdir -p reference-search; for i in $(seq 1 3100); do printf x > "reference-search/file-$i.txt"; done',
+      { cwd: testRoot },
+    );
+    expect(result.code).toBe(0);
+    try {
+      expect(await remoteReferences(project.id, '')).toHaveLength(8);
+      expect(await remoteReferences(project.id, 'late-added')).toEqual([]);
+      await writeRemoteFile(
+        targetOf({ host, keyPath }),
+        `${testRoot}/reference-search/late-added.md`,
+        Buffer.from('new'),
+      );
+      expect(await remoteReferences(project.id, 'LATE-ADDED')).toEqual([
+        {
+          key: `${testRoot}/reference-search/late-added.md`,
+          title: 'reference-search/late-added.md',
+        },
+      ]);
+      expect(await remoteReferences(project.id, 'reference-search/late-added.md')).toHaveLength(1);
+      expect(await remoteReferences(project.id, 'file-')).toHaveLength(8);
+    } finally {
+      await helper.exec('rm -rf reference-search', { cwd: testRoot });
       await removeRemote(connection.id);
     }
   });

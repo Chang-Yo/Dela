@@ -109,7 +109,8 @@ export function useChat(
   });
 
   const busy = pending > 0 || Boolean(chat?.running);
-  const setPrompt = (text: string) => updateDraft(sessionId, { prompt: text });
+  const setPrompt = (text: string, references?: ChatReference[]) =>
+    updateDraft(sessionId, { prompt: text, ...(references ? { references } : {}) });
   const setComments = (comments: ChatComment[]) => updateDraft(sessionId, { comments });
 
   const addAttachmentView = (view: ChatMediaView) => {
@@ -184,7 +185,7 @@ export function useChat(
         const fresh = await agentClient['open-session']({ sessionId: requested }).catch(() => null);
         if (fresh) useSessions.getState().putChat(requested, fresh);
         if (isSessionViewed(requested) && shouldRestoreDraft(fresh, text, images)) {
-          updateDraft(requested, { prompt: text, comments, images });
+          updateDraft(requested, { prompt: text, comments, images, references: sentReferences });
           setAttachments(sentAttachments);
         }
       }

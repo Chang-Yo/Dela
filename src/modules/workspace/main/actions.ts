@@ -21,7 +21,7 @@ import { basename, dirname, isAbsolute, join, posix, relative } from 'node:path'
 const watchers = new Map<string, FSWatcher>();
 let changedTimer: ReturnType<typeof setTimeout> | undefined;
 const changedPaths = new Set<string>();
-const REMOTE_REFERENCE_LIMIT = 3000;
+const REMOTE_REFERENCE_LIMIT = 8;
 
 function watchWorkspace(state: WorkspaceState) {
   const roots = new Set([
@@ -203,9 +203,11 @@ export function watchRemote(projectId: string, paths: string[]) {
   });
 }
 
-export async function remoteReferences(projectId: string) {
+export async function remoteReferences(projectId: string, query: string) {
   const { target, root } = remoteTargetOf(projectId);
-  const files = await remoteFileIndex(target, root, REMOTE_REFERENCE_LIMIT);
+  const files = query.trim()
+    ? (await searchRemote(projectId, query)).files.slice(0, REMOTE_REFERENCE_LIMIT)
+    : await remoteFileIndex(target, root, REMOTE_REFERENCE_LIMIT);
   return files.map((file) => ({ key: remoteJoin(root, file), title: file }));
 }
 

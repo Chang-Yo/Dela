@@ -17,7 +17,7 @@ const CONTEXT_FILE_NAMES = [
 ];
 
 const REPO_SKILL_DIR = '.agents/skills';
-const HOME_SKILL_DIR = '.dela/skills';
+const HOME_SKILL_DIRS = ['.dela/skills', '.agents/skills'];
 
 const MIRROR_FILE_LIMIT = '1048576c';
 const SYNC_TIMEOUT_SECONDS = 30;
@@ -41,10 +41,10 @@ function mirrorScript(
 
   const skillSections: { label: string; dir: string }[] = [
     { label: `repo:${REPO_SKILL_DIR}`, dir: shellQuote(`${remoteDir}/${REPO_SKILL_DIR}`) },
-    {
-      label: `home:${HOME_SKILL_DIR}`,
-      dir: home ? shellQuote(`${home}/${HOME_SKILL_DIR}`) : `"$HOME/${HOME_SKILL_DIR}"`,
-    },
+    ...HOME_SKILL_DIRS.map((dir) => ({
+      label: `home:${dir}`,
+      dir: home ? shellQuote(`${home}/${dir}`) : `"$HOME/${dir}"`,
+    })),
   ];
   for (const { label, dir } of skillSections) {
     sections.push(
@@ -172,11 +172,13 @@ export async function syncRemoteContext(input: {
       skills.get(`repo:${REPO_SKILL_DIR}`) ?? [],
     );
     if (repoSkills) skillPaths.push(repoSkills);
-    const homeSkills = writeMirror(
-      join(mirrorRoot, 'home', HOME_SKILL_DIR),
-      skills.get(`home:${HOME_SKILL_DIR}`) ?? [],
-    );
-    if (homeSkills) skillPaths.push(homeSkills);
+    for (const dir of HOME_SKILL_DIRS) {
+      const homeSkills = writeMirror(
+        join(mirrorRoot, 'home', dir),
+        skills.get(`home:${dir}`) ?? [],
+      );
+      if (homeSkills) skillPaths.push(homeSkills);
+    }
 
     setContextMirrors(input.key, [
       { mirror: join(mirrorRoot, 'repo'), remote: input.remoteDir },

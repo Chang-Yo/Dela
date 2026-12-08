@@ -13,8 +13,7 @@ import { useSessions } from './sessions';
 import { ChatComposer } from './ChatComposer';
 import { ChatThread } from './ChatThread';
 import type { ReferenceEntry, ReferenceSource } from './chat-source';
-import { emptyDraft, useChatDrafts } from './drafts';
-import { referenceContext } from './reference-tokens';
+import { emptyDraft, useChatDrafts, type ChatReference } from './drafts';
 import { releaseChatMedia } from './media';
 import { sidechatDraftKey, useSidechats } from './sidechat-store';
 import { canSendInput, shouldRestoreDraft } from './use-chat';
@@ -23,11 +22,13 @@ import { errorMessage } from '../../../core/protocol/contract';
 export function SidechatPanel({
   parentId,
   files,
+  searchReferences,
   flushReference,
   onOpenSource,
 }: {
   parentId: string;
   files: ReferenceEntry[];
+  searchReferences?: (query: string) => Promise<ReferenceEntry[]>;
   flushReference?: ReferenceSource['flushReference'];
   onOpenSource?: (key: string) => void;
 }) {
@@ -63,7 +64,7 @@ export function SidechatPanel({
   if (!view || !parent || !thread) return null;
   const busy = pending || view.running;
 
-  const send = async () => {
+  const send = async (references: ChatReference[]) => {
     const {
       prompt,
       images = [],
@@ -75,7 +76,6 @@ export function SidechatPanel({
       !canSendInput(prompt, false, attachments.length + images.length, comments.length)
     )
       return;
-    const references = referenceContext(prompt, referenceOptions);
     const flushDrafts = async () => {
       for (const ref of references)
         if (!ref.key.startsWith('source:')) await flushReference?.(ref.key);
@@ -108,7 +108,7 @@ export function SidechatPanel({
       // 旁问还没上屏就失败（附件读取、模型不可用）：恢复输入，免得重打。
       const fresh = useSidechats.getState().views[parentId];
       if (shouldRestoreDraft(fresh ?? null, prompt, images)) {
-        useChatDrafts.getState().update(key, { prompt, comments, images });
+        useChatDrafts.getState().update(key, { prompt, comments, images, references });
         setAttachments(sent);
       }
     }
@@ -190,7 +190,9 @@ export function SidechatPanel({
               current.some((item) => item.id === staged.id) ? current : [...current, staged],
             )
           }
-          onChange={(prompt) => useChatDrafts.getState().update(key, { prompt })}
+          onChange={(prompt, references) =>
+            useChatDrafts.getState().update(key, { prompt, ...(references ? { references } : {}) })
+          }
           onCommentsChange={(comments) => useChatDrafts.getState().update(key, { comments })}
           onDismissNotice={() => setError(null)}
           onEffortSelect={() => {}}
@@ -199,10 +201,11 @@ export function SidechatPanel({
             setAttachments((current) => current.filter((item) => item.id !== id));
             releaseChatMedia([id]);
           }}
-          onSend={() => void send()}
+          onSend={(references) => void send(references)}
           onStop={() => void agentClient['cancel-sidechat']({ parentId }).catch(() => {})}
           providerId={parent.providerId}
           referenceOptions={referenceOptions}
+          searchReferences={searchReferences}
           sidechat
           value={draft.prompt}
         />

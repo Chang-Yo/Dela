@@ -30,10 +30,10 @@ describe('useChatDrafts 启动加载', () => {
     );
     const { useChatDrafts } = await loadFresh();
     expect(useChatDrafts.getState().drafts).toEqual({
-      s1: { prompt: '你好' },
+      s1: { prompt: '你好', references: [{ key: 'k', title: '笔记' }] },
       s2: { prompt: 'x' },
       s5: { prompt: 'y' },
-      s6: { prompt: 'z' },
+      s6: { prompt: 'z', references: [{ key: 'source:1', title: '资料' }] },
       s7: { prompt: 'w' },
     });
   });

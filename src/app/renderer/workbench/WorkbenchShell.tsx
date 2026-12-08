@@ -29,7 +29,7 @@ import { EntryDialogs } from '../workspace/entry-dialogs';
 import { useEntryDialog } from '../workspace/entry-dialog-store';
 import { prefillNoteText, type EntryAction } from '../workspace/entry-actions';
 import { ancestorChainOf, useTreeState } from '../navigation/store';
-import { useLocalReferences, useRemoteReferences } from '../navigation/remote-references';
+import { useLocalReferences } from '../navigation/remote-references';
 import { documentTabId, useNavigationStore } from '../navigation/view';
 import { currentContainerOf, WorkbenchExplorer } from './WorkbenchExplorer';
 import { ExplorerToggleButton } from './explorer-state';
@@ -55,7 +55,6 @@ function newChatInCurrentPool() {
 function useReferenceEntries(projectId: string | null, cwd: string | null) {
   const entries = useWorkspaceStore((state) => state.workspace.entries);
   const remote = entries.find((item) => item.id === projectId)?.remoteId;
-  const remoteEntries = useRemoteReferences(remote ? projectId : null);
   const localFiles = useLocalReferences(remote ? null : cwd);
   const workspaceDirectory = useWorkspaceStore((state) => state.workspace.directory);
   const workspaceRoot =
@@ -71,7 +70,7 @@ function useReferenceEntries(projectId: string | null, cwd: string | null) {
     })),
     combine: flattenReferences,
   });
-  return referenceEntryCandidates(
+  const files = referenceEntryCandidates(
     [
       ...new Map(
         [...entries, ...localFiles, ...workspaceFiles].map((item) => [item.id, item]),
@@ -80,10 +79,17 @@ function useReferenceEntries(projectId: string | null, cwd: string | null) {
     cwd,
     projectId,
     remote,
-    remoteEntries,
+    [],
     courseFiles,
     workspaceRoot,
   );
+  return {
+    files,
+    search:
+      remote && projectId
+        ? (query: string) => workspaceClient.remoteReferences({ projectId, query })
+        : undefined,
+  };
 }
 
 function ReferenceEntries({
@@ -93,9 +99,13 @@ function ReferenceEntries({
 }: {
   projectId: string | null;
   cwd: string | null;
-  children: (entries: ReferenceEntry[]) => ReactNode;
+  children: (
+    entries: ReferenceEntry[],
+    search?: (query: string) => Promise<ReferenceEntry[]>,
+  ) => ReactNode;
 }) {
-  return children(useReferenceEntries(projectId, cwd));
+  const { files, search } = useReferenceEntries(projectId, cwd);
+  return children(files, search);
 }
 
 const referenceSource: ReferenceSource = {
