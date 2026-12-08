@@ -27,7 +27,6 @@ export type LayoutNode = GroupNode | SplitNode;
 export interface WorkbenchLayout {
   root: LayoutNode;
   focus: string;
-  maximized: string | null;
 }
 
 export const ratioMin = 0.05;
@@ -76,7 +75,6 @@ export const workbenchLayoutSchema: z.ZodType<WorkbenchLayout> = z
   .object({
     root: layoutNodeSchema,
     focus: groupIdSchema,
-    maximized: groupIdSchema.nullable(),
   })
   .superRefine((layout, ctx) => {
     const count = (node: LayoutNode): number =>
@@ -91,6 +89,4 @@ export const workbenchLayoutSchema: z.ZodType<WorkbenchLayout> = z
     collect(layout.root);
     if (!groups.has(layout.focus))
       ctx.addIssue({ code: 'custom', path: ['focus'], message: '焦点组不存在' });
-    if (layout.maximized !== null && !groups.has(layout.maximized))
-      ctx.addIssue({ code: 'custom', path: ['maximized'], message: '最大化组不存在' });
   });

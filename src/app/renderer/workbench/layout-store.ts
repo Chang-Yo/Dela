@@ -47,7 +47,6 @@ type Store = {
   projectId: string | null;
   root: LayoutNode;
   focus: string;
-  maximized: string | null;
   ready: boolean;
   pendingReveal: { tabId: TabId; projectId: string | null; keep: boolean } | null;
   init(projectId: string | null): Promise<void>;
@@ -60,7 +59,6 @@ type Store = {
   moveTab(tabId: TabId, fromGroupId: string, toGroupId: string, targetIndex?: number): void;
   moveTabToEdge(tabId: TabId, fromGroupId: string, targetGroupId: string, zone: EdgeZone): void;
   splitGroup(groupId: string, orientation: SplitOrientation, emptyNew?: boolean): void;
-  setMaximized(groupId: string | null): void;
   setRatio(path: number[], ratio: number): void;
   focusGroup(groupId: string): void;
   relocatePaths(from: string, to: string): void;
@@ -71,9 +69,9 @@ type Store = {
 
 function saveLayoutNow() {
   if (typeof window === 'undefined' || !window.dela) return Promise.resolve(false);
-  const { projectId, root, focus, maximized } = useWorkbenchLayout.getState();
+  const { projectId, root, focus } = useWorkbenchLayout.getState();
   const pending = workspaceClient
-    .saveLayout({ projectId, layout: { root, focus, maximized } })
+    .saveLayout({ projectId, layout: { root, focus } })
     .then(() => true)
     .catch(() => false);
   useWorkbenchLayout.setState((state) => ({ pendingSaves: [...state.pendingSaves, pending] }));
@@ -124,7 +122,6 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
   projectId: null,
   root: createDefaultLayout().root,
   focus: 'primary',
-  maximized: null,
   ready: false,
   pendingReveal: null,
   persistTimer: null,
@@ -143,6 +140,7 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
         ...current,
         tabs: [...new Set(current.tabs.map(remapTab))],
         active: current.active ? remapTab(current.active) : null,
+        preview: current.preview ? remapTab(current.preview) : undefined,
         ...(current.pinned ? { pinned: [...new Set(current.pinned.map(remapTab))] } : {}),
       }));
     set({ root });
@@ -151,7 +149,7 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
 
   reveal: (tabId, projectId, keep = false) => {
     if (get().ready && get().projectId === projectId) {
-      get().openTab(tabId, undefined, { preview: previewable(tabId) && projectId !== null });
+      get().openTab(tabId, undefined, { preview: previewable(tabId) });
       if (keep) get().keepTab(tabId);
       return;
     }
@@ -177,7 +175,7 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
     }
     if (token !== get().initToken) return;
     const next = collapseEmptyGroups(parseWorkbenchLayout(saved) ?? createDefaultLayout());
-    set({ projectId, root: next.root, focus: next.focus, maximized: next.maximized, ready: true });
+    set({ projectId, root: next.root, focus: next.focus, ready: true });
     const { pendingReveal } = get();
     if (pendingReveal) {
       set({ pendingReveal: null });
@@ -244,7 +242,7 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
   },
 
   closeTab: (tabId, groupId) => {
-    const { root, focus, maximized } = get();
+    const { root, focus } = get();
     const group = findGroup(root, groupId ?? focus);
     if (!group || !group.tabs.includes(tabId)) return;
     const index = group.tabs.indexOf(tabId);
@@ -261,16 +259,14 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
       };
     });
     let nextFocus = focus;
-    let nextMaximized = maximized;
     if (!tabs.length && root.type === 'split') {
       const order = walkGroups(root).map((node) => node.id);
       const position = order.indexOf(group.id);
       const neighbor = order[position + 1] ?? order[position - 1] ?? null;
       nextRoot = removeGroup(nextRoot, group.id);
       nextFocus = neighbor ?? walkGroups(nextRoot)[0]!.id;
-      if (nextMaximized === group.id) nextMaximized = null;
     }
-    set({ root: nextRoot, focus: nextFocus, maximized: nextMaximized });
+    set({ root: nextRoot, focus: nextFocus });
     if (
       tabId.startsWith('terminal:') &&
       !walkGroups(nextRoot).some((node) => node.tabs.includes(tabId))
@@ -328,12 +324,20 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
     const sameGroup = fromGroupId === toGroupId;
     const sourceTabs = source.tabs.filter((tab) => tab !== tabId);
     const destinationTabs = destination.tabs.filter((tab) => tab !== tabId);
-    // 固定区边界：未固定标签不得插进固定区之前；固定标签在固定区内任意换位
-    //（插入位 ≤ 其余固定标签数都仍在固定区前缀内），跨组移动保留固定态（仿 VS Code）。
+    if (destinationTabs.length >= maxTabsPerGroup) {
+      notifyCapacityLimit();
+      return;
+    }
+    // 插入位置来自移除前的标签栏；向右拖动时扣除源标签占用的位置。
+    const previousIndex = destination.tabs.indexOf(tabId);
+    const insertionIndex =
+      targetIndex !== undefined && previousIndex >= 0 && previousIndex < targetIndex
+        ? targetIndex - 1
+        : targetIndex;
     const pinnedCount = (destination.pinned ?? []).filter((tab) => tab !== tabId).length;
     const staysPinned = source.pinned?.includes(tabId) ?? false;
     const upper = staysPinned ? pinnedCount : destinationTabs.length;
-    const index = Math.max(staysPinned ? 0 : pinnedCount, Math.min(targetIndex ?? upper, upper));
+    const index = Math.max(staysPinned ? 0 : pinnedCount, Math.min(insertionIndex ?? upper, upper));
     destinationTabs.splice(index, 0, tabId);
     // 目标组固定区按合并后的 tabs 顺序重建，恒为其前缀；拖入未固定副本时顺带剔除
     // 目标组里同 id 的陈旧固定引用，否则前缀不变量会被破坏。
@@ -368,7 +372,7 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
         pinned: nextPinned.length ? nextPinned : undefined,
         preview: group.preview === tabId ? undefined : group.preview,
       }));
-    set(collapseEmptyGroups({ root: nextRoot, focus: toGroupId, maximized: get().maximized }));
+    set(collapseEmptyGroups({ root: nextRoot, focus: toGroupId }));
     schedulePersist();
   },
 
@@ -391,7 +395,7 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
       notifyCapacityLimit();
       return;
     }
-    set({ root: nextRoot, maximized: null });
+    set({ root: nextRoot });
     get().moveTab(tabId, fromGroupId, newGroup.id);
   },
 
@@ -415,14 +419,7 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
       notifyCapacityLimit();
       return;
     }
-    set({ root: nextRoot, focus: newGroup.id, maximized: null });
-    schedulePersist();
-  },
-
-  setMaximized: (groupId) => {
-    const { root } = get();
-    if (groupId !== null && !findGroup(root, groupId)) return;
-    set(groupId ? { maximized: groupId, focus: groupId } : { maximized: null });
+    set({ root: nextRoot, focus: newGroup.id });
     schedulePersist();
   },
 

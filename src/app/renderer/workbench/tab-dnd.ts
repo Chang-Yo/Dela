@@ -1,4 +1,4 @@
-import type { TabId } from '../../../core/protocol/workbench';
+import { tabKinds, type TabId } from '../../../core/protocol/workbench';
 
 export const tabDragType = 'application/x-dela-tab';
 
@@ -7,7 +7,7 @@ export interface TabDragPayload {
   fromGroup: string;
 }
 
-const tabIdPattern = /^(?:chat|note|preview|review):.+$/;
+const tabIdPattern = new RegExp(`^(?:${tabKinds.join('|')}):.+$`);
 
 export function encodeTabDrag(payload: TabDragPayload): string {
   return JSON.stringify(payload);

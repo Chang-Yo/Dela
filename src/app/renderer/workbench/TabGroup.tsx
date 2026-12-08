@@ -42,8 +42,7 @@ const dropPreviewClass: Record<EdgeZone | 'center', string> = {
 };
 
 export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: () => void }) {
-  // 订阅派生布尔而非 focus/maximized 原值：只有本组的未聚焦态翻转时才重渲。
-  const unfocused = useWorkbenchLayout((s) => s.maximized === null && s.focus !== group.id);
+  const unfocused = useWorkbenchLayout((s) => s.focus !== group.id);
   const focusGroup = useWorkbenchLayout((s) => s.focusGroup);
   const moveTab = useWorkbenchLayout((s) => s.moveTab);
   const moveTabToEdge = useWorkbenchLayout((s) => s.moveTabToEdge);

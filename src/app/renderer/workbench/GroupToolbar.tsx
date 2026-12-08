@@ -1,5 +1,5 @@
 // 常驻只保留左右分屏；向下分屏与关闭等低频操作收进组菜单。
-import { Columns2, Ellipsis, Maximize2, Minimize2, Rows2, X } from 'lucide-react';
+import { Columns2, Ellipsis, Rows2, X } from 'lucide-react';
 import type { GroupNode } from '../../../modules/workspace/contract';
 import { Button } from '../../../ui/button';
 import {
@@ -11,9 +11,7 @@ import {
 import { useWorkbenchLayout } from './layout-store';
 
 export function GroupToolbar({ group }: { group: GroupNode }) {
-  const isMaximized = useWorkbenchLayout((s) => s.maximized === group.id);
   const splitGroup = useWorkbenchLayout((s) => s.splitGroup);
-  const setMaximized = useWorkbenchLayout((s) => s.setMaximized);
   const closeTabs = useWorkbenchLayout((s) => s.closeTabs);
   if (!group.active) return null;
   return (
@@ -38,10 +36,6 @@ export function GroupToolbar({ group }: { group: GroupNode }) {
           <DropdownMenuItem onSelect={() => splitGroup(group.id, 'horizontal')}>
             <Rows2 />
             向下分屏
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setMaximized(isMaximized ? null : group.id)}>
-            {isMaximized ? <Minimize2 /> : <Maximize2 />}
-            {isMaximized ? '还原布局' : '最大化此组'}
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => closeTabs(group.id, 'all')}>
             <X />

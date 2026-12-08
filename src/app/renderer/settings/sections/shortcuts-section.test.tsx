@@ -62,7 +62,7 @@ it('rejects a digit-family recording that conflicts at other digits', async () =
 
 it('rejects restoring a default shortcut that another action now uses', async () => {
   useShortcuts.setState({
-    bindings: { ...defaultKeybindings(), 'global-search': 'Mod+P', 'import-files': 'Mod+K' },
+    bindings: { ...defaultKeybindings(), 'global-search': 'Mod+P', 'open-settings': 'Mod+K' },
   });
   await act(async () => root.render(<ShortcutsSection />));
   await act(async () =>

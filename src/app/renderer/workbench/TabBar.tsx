@@ -1,6 +1,6 @@
 import { useEffect, useRef, type DragEvent, type KeyboardEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { X } from 'lucide-react';
+import { Pin, X } from 'lucide-react';
 import type { GroupNode } from '../../../modules/workspace/contract';
 import {
   ContextMenu,
@@ -119,11 +119,10 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
           return (
             <ContextMenu key={tab}>
               <ContextMenuTrigger asChild>
-                {/* 整个标签外壳即 role=tab：APG 要求 tablist 只拥有 tab；关闭钮对读屏隐藏
-                    （aria-hidden + 不进 Tab 序），键盘关闭走右键菜单的「关闭」项。 */}
                 <div
                   aria-controls={`tabpanel-${group.id}`}
                   aria-selected={active}
+                  aria-label={isPinned ? `${title}（已固定）` : title}
                   data-tab={tab}
                   data-active={active}
                   draggable
@@ -167,7 +166,21 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
                   >
                     {title}
                   </span>
-                  {!isPinned && (
+                  {isPinned ? (
+                    <Button
+                      variant="ghost"
+                      size="icon-2xs"
+                      aria-label="取消固定标签"
+                      title="已固定，点击取消固定"
+                      tabIndex={-1}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        togglePin(tab, group.id);
+                      }}
+                    >
+                      <Pin />
+                    </Button>
+                  ) : (
                     <Button
                       variant="ghost"
                       size="icon-2xs"
