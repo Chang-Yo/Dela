@@ -67,14 +67,6 @@ export function locateRemote(target: RemoteTarget, path: string): Promise<Helper
   return session(target).locate(path);
 }
 
-export async function remoteFileIndex(
-  target: RemoteTarget,
-  path: string,
-  limit: number,
-): Promise<string[]> {
-  return (await session(target).glob(path, '**', limit)).files;
-}
-
 export function remotePath(value: string): string {
   const windows = /^(?:[a-z]:[\\/]|\\)/i.test(value);
   let path = windows ? value.replace(/\\/g, '/').replace(/^[A-Za-z]:/, '') : value;

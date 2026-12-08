@@ -56,6 +56,7 @@ pnpm build:helper --all    # 同时出 linux/arm64
 | PUT    | `/v1/fs/write?path=&exclusive=1`    | 只创建新文件，已有同名文件时拒绝覆盖                            |
 | PUT    | `/v1/fs/save-text?path=&revision=`  | 检查 SHA-256 后原地保存 UTF-8 文本，返回新 revision；上限 1 MB  |
 | POST   | `/v1/fs/glob`                       | 按 glob 找文件（相对路径）                                      |
+| POST   | `/v1/fs/find-files`                 | 按关键词找文件名和路径，返回限量结果与截断标记                  |
 | POST   | `/v1/fs/search`                     | 按正则或字面量搜内容，返回结构化的匹配与上下文行                |
 | POST   | `/v1/git/changes`                   | Git 分支与相对 HEAD 的工作区变化，包括未跟踪文件                |
 | POST   | `/v1/git/file`                      | 一个改动文件的内容与差异，大文件和二进制仅返回标记              |
@@ -97,6 +98,9 @@ nvm、conda），stdout 与 stderr 进同一根管道，交织顺序与终端里
 - **保留**：在跑的任务一直留着；已结束的最多留 100 条或 1 小时，先到先清。
 
 ## glob 与 search
+
+文件名搜索接收 `path`、`query`、`limit`，关键词按字面量匹配且不区分大小写；空关键词列出候选。
+一次枚举同时匹配文件名与路径，数量限制只作用于命中结果，排序后返回；不维护索引或缓存。
 
 有 ripgrep 就交给它（`rg --files`、`rg --json`），没有就在 Go 里遍历，两条路返回同一种结构。
 Dela 把随包的 rg（Linux musl 静态版）上传到 `~/.dela/rg/<sha8>/rg`，以 `--rg` 传给 helper 优先使用；

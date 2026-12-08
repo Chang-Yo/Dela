@@ -25,7 +25,7 @@ import (
 
 const (
 	protocolVersion = 2
-	helperVersion   = "0.3.6"
+	helperVersion   = "0.3.7"
 	idleTick        = 10 * time.Second
 	minTokenLength  = 16
 )
@@ -84,6 +84,7 @@ func (s *server) register(mux *http.ServeMux) {
 	mux.HandleFunc("/v1/watch", s.auth(s.handleWatch))
 	mux.HandleFunc("/v1/ports", s.auth(s.handlePorts))
 	mux.HandleFunc("/v1/fs/glob", s.auth(s.handleGlob))
+	mux.HandleFunc("/v1/fs/find-files", s.auth(s.handleFindFiles))
 	mux.HandleFunc("/v1/fs/search", s.auth(s.handleSearch))
 	mux.HandleFunc("/v1/git/changes", s.auth(s.handleGitChanges))
 	mux.HandleFunc("/v1/git/file", s.auth(s.handleGitChanges))
