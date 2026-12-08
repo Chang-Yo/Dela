@@ -76,7 +76,7 @@ export function MomentActions({
       ].join('\n');
       drafts.edit(
         file.id,
-        `${current.text}${current.text ? '\n\n' : ''}${excerpt}${comment ? `\n\n${comment}` : ''}\n`,
+        `${current.text}${current.text ? '\n\n' : ''}${excerpt}${comment ? `\n\n${comment}` : ''}\n\n---\n`,
       );
       if (!(await drafts.save(file.id))) {
         onDone();
