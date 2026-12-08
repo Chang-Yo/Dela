@@ -11,7 +11,6 @@ import { errorMessage } from '../../../../core/protocol/contract';
 const defaultLayout: WorkbenchLayout = {
   root: { type: 'group', id: 'primary', tabs: [], active: null },
   focus: 'primary',
-  maximized: null,
 };
 
 /** 当前项目 id：与 App 导航一致的 localStorage 键；空串表示无项目（通用布局）。 */

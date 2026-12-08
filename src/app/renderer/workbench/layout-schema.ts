@@ -128,7 +128,7 @@ export function replaceAtPath(
 
 export function createDefaultLayout(): WorkbenchLayout {
   const root: GroupNode = { type: 'group', id: 'primary', tabs: [], active: null };
-  return { root, focus: 'primary', maximized: null };
+  return { root, focus: 'primary' };
 }
 
 export function collapseEmptyGroups(layout: WorkbenchLayout): WorkbenchLayout {
@@ -146,6 +146,5 @@ export function collapseEmptyGroups(layout: WorkbenchLayout): WorkbenchLayout {
   return {
     root,
     focus: groups.some((group) => group.id === layout.focus) ? layout.focus : groups[0]!.id,
-    maximized: groups.some((group) => group.id === layout.maximized) ? layout.maximized : null,
   };
 }
