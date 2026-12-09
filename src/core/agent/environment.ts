@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { hostPorts } from '../ports';
 import { remoteBackend, remotePath } from '../remote/operations';
-import { syncRemoteContext } from '../remote/context';
+import { helperSession } from '../remote/helper';
 import { COMMAND_BRIDGE, startDomainBridge } from '../capabilities/command-server';
 import { commandPrompt } from '../capabilities/commands';
 import { contextDirectories } from './context-directories';
@@ -61,13 +61,6 @@ export function agentEnvironment() {
       const disabledSkillPaths = readDisabledSkillPaths();
       if (remote && projectId) {
         const { target } = remote;
-        const context = await syncRemoteContext({
-          target,
-          key: `${remote.remoteId}:${projectId}`,
-          remoteId: remote.remoteId,
-          projectId,
-          remoteDir: cwd,
-        });
         return {
           appendSystemPrompt: [
             remotePrompt,
@@ -77,11 +70,9 @@ export function agentEnvironment() {
           shellPath: hostPorts().paths.bash(),
           mapToolPath: remotePath,
           noDefaultSkills: true,
-          skillPaths: context.skillPaths,
-          globalSkillDirs: context.skillPaths,
-          agentsFilesOverride: (base: { agentsFiles: { path: string; content: string }[] }) => ({
-            agentsFiles: [...base.agentsFiles, ...context.agentsFiles],
-          }),
+          skillPaths: [],
+          globalSkillDirs: [],
+          loadRemoteContext: () => helperSession(target).readContext(cwd),
           disabledSkills: readDisabledSkills(),
           disabledTools: [...readDisabledTools()].filter(
             (name) => !BUILTIN_TOOL_NAMES.includes(name),

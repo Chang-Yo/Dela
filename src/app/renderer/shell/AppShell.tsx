@@ -173,7 +173,6 @@ type AppShellProps = {
   zoom: ZoomPreference;
   onZoomChange: (zoom: ZoomPreference) => void;
   children: ReactNode;
-  onImportFiles: () => void;
   onNewProject: () => void;
   onSearch: () => void;
   notificationCount: number;
@@ -206,7 +205,6 @@ export function AppShell({
   zoom,
   onZoomChange,
   children,
-  onImportFiles,
   onNewProject,
   onSearch,
   notificationCount,
@@ -290,12 +288,6 @@ export function AppShell({
 
   const runShortcut = useEffectEvent((action: NonNullable<ReturnType<typeof matchShortcut>>) => {
     switch (action) {
-      case 'new-project':
-        onNewProject();
-        break;
-      case 'import-files':
-        onImportFiles();
-        break;
       case 'global-search':
         onSearch();
         break;

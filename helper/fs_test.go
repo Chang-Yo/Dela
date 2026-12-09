@@ -4,12 +4,17 @@ package main
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 func TestSaveTextPreservesFileAndRejectsConflict(t *testing.T) {
@@ -62,5 +67,23 @@ func TestCreateImageDoesNotOverwriteExistingFile(t *testing.T) {
 	data, _ := os.ReadFile(path)
 	if code != http.StatusConflict || string(data) != original {
 		t.Fatal("覆盖了已有图片")
+	}
+}
+
+func TestInterruptedUploadKeepsDestination(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "existing.bin")
+	if err := os.WriteFile(path, []byte("original"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	reader := io.MultiReader(strings.NewReader("partial"), iotest.ErrReader(errors.New("connection interrupted")))
+	request := httptest.NewRequest(http.MethodPut, "/v1/fs/write?path="+url.QueryEscape(path), reader)
+	response := httptest.NewRecorder()
+	s := &server{}
+	s.handleWrite(response, request)
+	content, _ := os.ReadFile(path)
+	entries, _ := os.ReadDir(dir)
+	if response.Code != http.StatusInternalServerError || string(content) != "original" || len(entries) != 1 {
+		t.Fatalf("中断上传影响了目标文件：%d %q %v", response.Code, content, entries)
 	}
 }

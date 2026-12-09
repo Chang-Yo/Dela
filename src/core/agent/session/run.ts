@@ -63,7 +63,7 @@ export async function ensureLive(id: string): Promise<Live> {
     publish: () => publish(id),
     deliver: (notice) => deliverTaskNotice(id, notice, true),
   };
-  const session = await openPiSession({
+  const { session, refreshContext } = await openPiSession({
     cwd,
     file: existsSync(meta.file) ? meta.file : undefined,
     selection,
@@ -88,7 +88,13 @@ export async function ensureLive(id: string): Promise<Live> {
   });
   if (session.sessionFile && session.sessionFile !== meta.file)
     storeSessionFile(id, session.sessionFile);
-  const entry: Live = { session, cwd, providerId: selection.provider.id, unsubscribe: () => {} };
+  const entry: Live = {
+    session,
+    refreshContext,
+    cwd,
+    providerId: selection.provider.id,
+    unsubscribe: () => {},
+  };
   entry.unsubscribe = session.subscribe((event) => onEvent(id, entry, event));
   live.set(id, entry);
   return entry;
@@ -426,6 +432,7 @@ async function runTurn(
   let before: changes.DirectorySnapshot | null = null;
   let captureError: string | undefined;
   try {
+    await entry.refreshContext();
     if (isRemoteSession(meta)) captureError = '远程会话暂不记录目录快照';
     // 模型思考期间不会动文件：快照与请求并行，用户消息不必等它，工具执行前才等（见 beforeTool）。
     else if (!child)

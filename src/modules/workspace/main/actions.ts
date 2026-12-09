@@ -7,7 +7,7 @@ import {
   uploadLocalFile,
   withinRemoteRoot,
 } from '../../remotes';
-import { listRemoteDirectory, remoteFileIndex } from '../../../core/remote/operations';
+import { listRemoteDirectory } from '../../../core/remote/operations';
 import { notifyRemoteChange } from '../../../core/remote/events';
 import { watchRemoteProject } from '../../../core/remote/watch';
 import { helperSession } from '../../../core/remote/helper';
@@ -21,7 +21,7 @@ import { basename, dirname, isAbsolute, join, posix, relative } from 'node:path'
 const watchers = new Map<string, FSWatcher>();
 let changedTimer: ReturnType<typeof setTimeout> | undefined;
 const changedPaths = new Set<string>();
-const REMOTE_REFERENCE_LIMIT = 3000;
+const REMOTE_REFERENCE_LIMIT = 8;
 
 function watchWorkspace(state: WorkspaceState) {
   const roots = new Set([
@@ -203,9 +203,9 @@ export function watchRemote(projectId: string, paths: string[]) {
   });
 }
 
-export async function remoteReferences(projectId: string) {
+export async function remoteReferences(projectId: string, query: string) {
   const { target, root } = remoteTargetOf(projectId);
-  const files = await remoteFileIndex(target, root, REMOTE_REFERENCE_LIMIT);
+  const { files } = await helperSession(target).findFiles(root, query, REMOTE_REFERENCE_LIMIT);
   return files.map((file) => ({ key: remoteJoin(root, file), title: file }));
 }
 
@@ -213,22 +213,8 @@ export async function searchRemote(projectId: string, query: string) {
   const { target, root } = remoteTargetOf(projectId);
   const term = query.trim();
   if (!term) return { files: [], truncated: false };
-  const pattern = [...term]
-    .map((character) => {
-      if (/[a-z]/i.test(character)) return `[${character.toLowerCase()}${character.toUpperCase()}]`;
-      return /[?*[\]\\]/.test(character) ? `\\${character}` : character;
-    })
-    .join('');
-  const helper = helperSession(target);
-  const results = await Promise.all([
-    helper.glob(root, `**/*${pattern}*`, 201),
-    helper.glob(root, `**/*${pattern}*/**`, 201),
-  ]);
-  const files = [...new Set(results.flatMap((result) => result.files))].sort();
-  return {
-    files: files.slice(0, 200),
-    truncated: results.some((result) => result.truncated) || files.length > 200,
-  };
+  const { files, truncated } = await helperSession(target).findFiles(root, term, 200);
+  return { files, truncated };
 }
 
 export async function openLocal(id: string) {

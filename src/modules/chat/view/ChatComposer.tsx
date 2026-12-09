@@ -1,7 +1,8 @@
 import { ReferenceIcon } from './ReferenceIcon';
 import { ModelOptions } from './ModelOptions';
 import { useEffect, useId, useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useDebounce } from 'use-debounce';
 import {
   AtSign,
   Bot,
@@ -54,6 +55,7 @@ import { ComposerEditor, type ComposerEditorHandle } from './ComposerEditor';
 import { releaseChatMedia, stageAttachmentFile } from './media';
 import { MessageImage } from './MessageImage';
 import { useChatDrafts } from './drafts';
+import { referenceContext } from './reference-tokens';
 import {
   agentClient,
   capabilitiesClient,
@@ -70,7 +72,7 @@ function detectMenu(text: string, caret: number): MenuState {
   const before = text.slice(0, caret);
   const slash = /(?:^|\s)\/([^\s]{0,30})$/.exec(before);
   if (slash) return { kind: 'slash', query: slash[1]!, start: caret - slash[1]!.length - 1 };
-  const mention = /(?:^|\s)@([^\s@]{0,50})$/.exec(before);
+  const mention = /(?:^|\s)@([^\s@]{0,200})$/.exec(before);
   if (mention)
     return { kind: 'mention', query: mention[1]!, start: caret - mention[1]!.length - 1 };
   const session = /(?:^|\s)#([^\s#]{0,50})$/.exec(before);
@@ -94,6 +96,7 @@ export function cacheHitRateText(usage: ContextUsageView): string {
 }
 
 const webSearchOptionsKey = ['capabilities', 'webSearchOptions'];
+const noReferences: ChatReference[] = [];
 
 export function ChatComposer({
   value,
@@ -109,7 +112,8 @@ export function ChatComposer({
   effort,
   effortLevels,
   onEffortSelect,
-  referenceOptions,
+  referenceOptions: suppliedReferences,
+  searchReferences,
   attachments,
   comments,
   onCommentsChange,
@@ -140,8 +144,8 @@ export function ChatComposer({
   notice?: string | null;
   onDismissNotice?: () => void;
   value: string;
-  onChange: (value: string) => void;
-  onSend: () => void;
+  onChange: (value: string, references?: ChatReference[]) => void;
+  onSend: (references: ChatReference[]) => void;
   onStop: () => void;
   busy: boolean;
   configured: boolean;
@@ -155,6 +159,7 @@ export function ChatComposer({
   effortLevels: string[];
   onEffortSelect: (level: string) => void;
   referenceOptions: ChatReference[];
+  searchReferences?: (query: string) => Promise<ChatReference[]>;
   attachments: ChatMediaView[];
   comments: ChatComment[];
   onCommentsChange: (comments: ChatComment[]) => void;
@@ -175,6 +180,26 @@ export function ChatComposer({
   const [dragging, setDragging] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   const queryClient = useQueryClient();
+  const query = searchReferences && menu?.kind === 'mention' ? menu.query : null;
+  const [searchTerm] = useDebounce(query, 150);
+  const remoteReferences = useQuery({
+    queryKey: ['chat', 'referenceSearch', draftKey, query],
+    queryFn:
+      searchReferences && query !== null && query === searchTerm
+        ? () => searchReferences(query)
+        : skipToken,
+    gcTime: 0,
+  });
+  const searchResults = remoteReferences.data ?? noReferences;
+  const savedReferences = useChatDrafts(
+    (state) => state.drafts[draftKey]?.references ?? noReferences,
+  );
+  const referenceOptions = [
+    ...new Map(
+      [...suppliedReferences, ...savedReferences, ...searchResults].map((ref) => [ref.key, ref]),
+    ).values(),
+  ];
+  const send = () => onSend(referenceContext(value, referenceOptions));
   const customCommands = useQuery({
     queryKey: ['settings', 'commands'],
     queryFn: () => agentClient['list-commands']({}),
@@ -222,7 +247,7 @@ export function ChatComposer({
       : [];
   const mentionItems =
     menu && menu.kind !== 'slash'
-      ? referenceOptions
+      ? (menu.kind === 'mention' && searchReferences ? searchResults : referenceOptions)
           .filter(
             (option) =>
               Boolean(option.session) === (menu.kind === 'session') &&
@@ -232,7 +257,7 @@ export function ChatComposer({
       : [];
   const items: (typeof slashItems)[number][] | ChatReference[] =
     menu?.kind === 'slash' ? slashItems : mentionItems;
-  const menuOpen = menu !== null && items.length > 0;
+  const menuOpen = menu !== null && (items.length > 0 || query !== null);
 
   const handleCaret = (text: string, caret: number) => {
     if (fileError) setFileError(null);
@@ -321,6 +346,7 @@ export function ChatComposer({
         setIndex(0);
         return true;
       }
+      if (!items.length) return false;
       if (key === 'down') {
         setIndex((current) => (current + 1) % items.length);
         return true;
@@ -436,11 +462,25 @@ export function ChatComposer({
             listId: menuListId,
             open: menuOpen,
           }}
-          onChange={onChange}
+          onChange={(text) => {
+            onChange(
+              text,
+              searchReferences
+                ? [
+                    ...new Map(
+                      [...savedReferences, ...referenceContext(text, searchResults)].map((ref) => [
+                        ref.key,
+                        ref,
+                      ]),
+                    ).values(),
+                  ]
+                : undefined,
+            );
+          }}
           onCaret={handleCaret}
           onFiles={addFiles}
           onSend={() => {
-            if (canSend && !modelUnavailable) onSend();
+            if (canSend && !modelUnavailable) send();
           }}
           placeholderText={
             hero
@@ -640,7 +680,7 @@ export function ChatComposer({
             </Popover>
           )}
           <PromptInputSubmit
-            onSend={onSend}
+            onSend={send}
             onStop={onStop}
             sendable={sendable}
             sendTitle={modelUnavailable ? '这个会话的模型已停用，请先另选模型' : '发送'}
@@ -649,6 +689,15 @@ export function ChatComposer({
         </PromptInputToolbar>
         {menuOpen && (
           <PromptInputMenu activeIndex={index} id={menuListId} itemCount={items.length}>
+            {query !== null && items.length === 0 && (
+              <li className="px-3 py-2 text-xs text-ink-3" role="status">
+                {remoteReferences.isPending
+                  ? '正在查找文件…'
+                  : remoteReferences.isError
+                    ? '文件查找失败，请重新输入重试'
+                    : '未找到匹配文件'}
+              </li>
+            )}
             {items.map((item, position) => (
               <PromptInputMenuItem
                 icon={

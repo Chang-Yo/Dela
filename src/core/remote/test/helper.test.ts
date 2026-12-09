@@ -1,6 +1,9 @@
 // helper 通道的状态机与任务接回：用本机 HTTP 假扮远端 helper，「隧道」是一个可以随时杀掉的子进程。
 // 引导、上传、真隧道与真 helper 在 helper.remote.test.ts，由 pnpm test:remote 运行。
 import { spawn, type ChildProcess } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -78,6 +81,12 @@ class FakeHelper {
     };
     if (url.pathname === '/v1/hello') return json({ protocol: 2, helperVersion: '0.3.0' });
     if (url.pathname === '/v1/heartbeat') return json({ ok: true });
+    if (url.pathname === '/v1/fs/read') {
+      response.writeHead(200, { 'Content-Length': 100 });
+      response.write('partial');
+      setImmediate(() => response.destroy());
+      return;
+    }
     if (url.pathname === '/v1/fs/list') {
       this.lists += 1;
       return json({ entries: [{ name: 'a.txt', directory: false, size: 1, modifiedAt: 0 }] });
@@ -165,6 +174,17 @@ const waitFor = async (check: () => boolean, timeoutMs = 5_000) => {
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
 };
+
+it('文件响应中途断开时拒绝传输，不把半个文件当成成功', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'dela-stream-test-'));
+  try {
+    await expect(
+      helperSession(target).downloadFile('/file', join(directory, 'partial')),
+    ).rejects.toThrow();
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
 
 describe('通道状态机', () => {
   it('首次连接遇到暂时断网会退避重试并恢复', async () => {

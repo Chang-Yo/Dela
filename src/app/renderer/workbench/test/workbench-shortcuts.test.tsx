@@ -9,7 +9,6 @@ const layout = {
   ready: true,
   root: { type: 'group', id: 'group', tabs: ['note'], active: 'note' },
   focus: 'group',
-  maximized: null,
   closeTab: state.closeTab,
 };
 vi.mock('../layout-store', () => ({

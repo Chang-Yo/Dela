@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
@@ -21,6 +21,82 @@ function messages(request: RecordedRequest) {
         : message.content.map((part) => part.text ?? '').join('\n'),
   }));
 }
+
+it('同一个本地会话下一轮读取新增、修改、删除的 skills 与 AGENTS.md，保留历史', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'dela-context-refresh-'));
+  const skillDir = join(cwd, '.agents', 'skills', 'refresh-test');
+  const agentsFile = join(cwd, 'AGENTS.md');
+  const server = await MockOpenAiServer.start();
+  const pi = await loadPi();
+  const { session, refreshContext } = await openPiSession({
+    cwd,
+    inMemory: pi.SessionManager.inMemory(cwd),
+    selection: {
+      provider: {
+        id: 'context-refresh',
+        name: 'mock',
+        baseUrl: server.baseUrl,
+        apiKey: 'test-only',
+        models: ['mock-model'],
+        piProvider: null,
+        enabled: true,
+      },
+      model: 'mock-model',
+      effort: null,
+    },
+    appendSystemPrompt: [],
+    customTools: [],
+    shellPath: 'bash',
+    skillPaths: [],
+    globalSkillDirs: [],
+    disabledSkills: new Set(),
+    disabledTools: [],
+  });
+  const turn = async () => {
+    server.enqueue(reply('已收到'));
+    await refreshContext();
+    await session.prompt('继续处理');
+    return session.agent.state.systemPrompt;
+  };
+  try {
+    await turn();
+    mkdirSync(skillDir, { recursive: true });
+    writeFileSync(
+      join(skillDir, 'SKILL.md'),
+      '---\nname: refresh-test\ndescription: FIRST_SKILL\n---\n正文',
+    );
+    writeFileSync(agentsFile, 'FIRST_RULE');
+    expect(await turn()).toContain('FIRST_SKILL');
+    expect(session.agent.state.systemPrompt).toContain('FIRST_RULE');
+    writeFileSync(
+      join(skillDir, 'SKILL.md'),
+      '---\nname: refresh-test\ndescription: SECOND_SKILL\n---\n新正文',
+    );
+    writeFileSync(agentsFile, 'SECOND_RULE');
+    const changed = await turn();
+    expect(changed).toContain('SECOND_SKILL');
+    expect(changed).toContain('SECOND_RULE');
+    expect(changed).not.toContain('FIRST_SKILL');
+    expect(changed).not.toContain('FIRST_RULE');
+    const request = messages(server.requests.at(-1)!)
+      .map((message) => message.text)
+      .join('\n');
+    expect(request).toContain('SECOND_SKILL');
+    expect(request).toContain('SECOND_RULE');
+    rmSync(skillDir, { recursive: true });
+    rmSync(agentsFile);
+    const removed = await turn();
+    expect(removed).not.toContain('SECOND_SKILL');
+    expect(removed).not.toContain('SECOND_RULE');
+    expect(
+      messages(server.requests.at(-1)!).filter((message) => message.role === 'user'),
+    ).toHaveLength(4);
+  } finally {
+    session.dispose();
+    await server.close();
+    rmSync(cwd, { recursive: true, force: true });
+  }
+}, 30_000);
 
 it.each(['manual', 'threshold', 'split'] as const)(
   '%s 压缩使用提示卡，恢复与重载时注入前缀且不污染历史',
@@ -54,12 +130,13 @@ it.each(['manual', 'threshold', 'split'] as const)(
       globalSkillDirs: [],
       disabledTools: [],
     };
-    let session = await openPiSession(input);
+    let { session, refreshContext } = await openPiSession(input);
     session.settingsManager.applyOverrides({
       compaction: { enabled: mode === 'threshold', reserveTokens: 512, keepRecentTokens: 64 },
     });
     try {
       server.enqueue(reply('已读取资料，待整理。'));
+      await refreshContext();
       await session.prompt('整理资料并生成 note.txt。');
       const initialSystem = messages(server.requests[0]!).filter((m) => m.role === 'system');
       expect(initialSystem.map((m) => m.text).join('\n')).toContain(systemPrompt.trim());
@@ -73,6 +150,7 @@ it.each(['manual', 'threshold', 'split'] as const)(
       server.enqueue(answer);
       if (mode === 'threshold')
         server.enqueue(reply('交接摘要：已整理第一部分，仍需完成 note.txt。'));
+      await refreshContext();
       await session.prompt('保留用户约束。'.repeat(100));
       if (mode !== 'threshold') {
         server.enqueue(reply('交接摘要：已整理第一部分，仍需完成 note.txt。'));
@@ -102,14 +180,15 @@ it.each(['manual', 'threshold', 'split'] as const)(
       for (const reopen of [false, true]) {
         if (reopen) {
           session.dispose();
-          session = await openPiSession({
+          ({ session, refreshContext } = await openPiSession({
             ...input,
             inMemory: undefined,
             file: history.getSessionFile(),
-          });
+          }));
           session.settingsManager.applyOverrides({ compaction: { enabled: false } });
         }
         server.enqueue(reply('继续完成剩余内容。'));
+        await refreshContext();
         await session.prompt('继续。');
         const sent = messages(server.requests.at(-1)!);
         const summary = sent.filter((m) => m.text.includes(summaryPrefix.trim()));
@@ -132,6 +211,7 @@ it.each(['manual', 'threshold', 'split'] as const)(
           compaction: { reserveTokens: 512, keepRecentTokens: 64 },
         });
         server.enqueue(reply('已记录补充约束。'));
+        await refreshContext();
         await session.prompt('继续整理，保留这些补充约束。'.repeat(100));
         const previousLeaf = session.sessionManager.getLeafId();
         server.enqueue({
@@ -149,6 +229,7 @@ it.each(['manual', 'threshold', 'split'] as const)(
         expect(repeated).toContain(compactionPrompt.trim());
         expect(repeated).not.toContain(summaryPrefix.trim());
         server.enqueue(reply('原任务仍可继续。'));
+        await refreshContext();
         await session.prompt('继续原任务。');
         expect(messages(server.requests.at(-1)!).some((m) => m.text.includes('不完整摘要'))).toBe(
           false,

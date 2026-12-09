@@ -7,6 +7,7 @@ import { requirePiSync, row } from './store';
 
 export interface Live {
   session: AgentSession;
+  refreshContext: () => Promise<void>;
   cwd: string;
   providerId: string;
   run?: Run;

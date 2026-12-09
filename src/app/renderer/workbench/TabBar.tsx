@@ -1,6 +1,14 @@
-import { useEffect, useRef, type DragEvent, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type DragEvent,
+  type KeyboardEvent,
+} from 'react';
+import { flushSync } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { X } from 'lucide-react';
+import { Pin, X } from 'lucide-react';
 import type { GroupNode } from '../../../modules/workspace/contract';
 import {
   ContextMenu,
@@ -12,7 +20,15 @@ import { cn } from '../../../ui/lib/cn';
 import { useHorizontalWheel } from '../../../ui/hooks/use-horizontal-wheel';
 import { useWorkbenchLayout } from './layout-store';
 import { iconOf, titleOf } from './registry';
-import { encodeTabDrag, hasTabDrag, parseTabDrag, setCurrentTabDrag, tabDragType } from './tab-dnd';
+import {
+  encodeTabDrag,
+  getCurrentTabDrag,
+  hasTabDrag,
+  parseTabDrag,
+  setCurrentTabDrag,
+  tabDragType,
+  tabMoveIndex,
+} from './tab-dnd';
 import { GroupToolbar } from './GroupToolbar';
 import { Button } from '../../../ui/button';
 import type { TabId } from '../../../core/protocol/workbench';
@@ -27,6 +43,82 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
   const keepTab = useWorkbenchLayout((s) => s.keepTab);
   const listRef = useHorizontalWheel<HTMLDivElement>();
   const tabRefs = useRef(new Map<TabId, HTMLDivElement>());
+  const [preview, setPreview] = useState<{ tabId: TabId; index: number } | null>(null);
+  const previewTabs = [...group.tabs];
+  if (preview && previewTabs.includes(preview.tabId)) {
+    previewTabs.splice(previewTabs.indexOf(preview.tabId), 1);
+    previewTabs.splice(preview.index, 0, preview.tabId);
+  }
+
+  const changeTabLayout = (change: () => void) => {
+    const list = listRef.current;
+    if (!list) return;
+    const first = new Map(
+      [...tabRefs.current].map(([tab, element]) => [tab, element.getBoundingClientRect()]),
+    );
+    for (const element of tabRefs.current.values())
+      for (const animation of element.getAnimations())
+        if (animation.id === 'tab-reorder') animation.cancel();
+    flushSync(change);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const last = new Map(
+      [...tabRefs.current].map(([tab, element]) => [tab, element.getBoundingClientRect()]),
+    );
+    const style = getComputedStyle(list);
+    for (const [tab, element] of tabRefs.current) {
+      const before = first.get(tab);
+      const after = last.get(tab)!;
+      if (!before || before.left === after.left) continue;
+      element.animate(
+        [
+          { transform: `translateX(${before.left - after.left}px)` },
+          { transform: 'translateX(0)' },
+        ],
+        {
+          id: 'tab-reorder',
+          duration: parseFloat(style.getPropertyValue('--transition-duration-base')),
+          easing: style.getPropertyValue('--ease-out-strong').trim(),
+        },
+      );
+    }
+  };
+
+  const clearPreview = () => {
+    if (preview) changeTabLayout(() => setPreview(null));
+  };
+  const finishDrag = useEffectEvent(() => {
+    clearPreview();
+    setCurrentTabDrag(null);
+  });
+  useEffect(() => {
+    const tabs = tabRefs.current;
+    const finish = () => finishDrag();
+    window.addEventListener('dragend', finish);
+    window.addEventListener('drop', finish);
+    window.addEventListener('blur', finish);
+    return () => {
+      window.removeEventListener('dragend', finish);
+      window.removeEventListener('drop', finish);
+      window.removeEventListener('blur', finish);
+      for (const element of tabs.values())
+        for (const animation of element.getAnimations())
+          if (animation.id === 'tab-reorder') animation.cancel();
+    };
+  }, []);
+
+  // 命中区域始终按真实顺序计算，避免让位动画反复改变命中结果。
+  const insertionAt = (clientX: number) => {
+    const list = listRef.current!;
+    const style = getComputedStyle(list);
+    const gap = parseFloat(style.columnGap) || 0;
+    let left = list.getBoundingClientRect().left + parseFloat(style.paddingLeft) - list.scrollLeft;
+    for (const [index, tab] of group.tabs.entries()) {
+      const width = tabRefs.current.get(tab)!.getBoundingClientRect().width;
+      if (clientX < left + width / 2) return index;
+      left += width + gap;
+    }
+    return group.tabs.length;
+  };
 
   useEffect(() => {
     if (!group.active) return;
@@ -77,6 +169,19 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
     event.preventDefault();
     event.stopPropagation();
     event.dataTransfer.dropEffect = 'move';
+    const payload = getCurrentTabDrag();
+    if (payload?.fromGroup !== group.id || !group.tabs.includes(payload.tabId)) {
+      clearPreview();
+      return;
+    }
+    const index = tabMoveIndex(
+      group,
+      payload.tabId,
+      group.pinned?.includes(payload.tabId) ?? false,
+      insertionAt(event.clientX),
+    );
+    if (preview?.tabId === payload.tabId && preview.index === index) return;
+    changeTabLayout(() => setPreview({ tabId: payload.tabId, index }));
   };
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
     if (!hasTabDrag(event.dataTransfer)) return;
@@ -85,16 +190,15 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
     event.stopPropagation();
     const payload = parseTabDrag(event.dataTransfer.getData(tabDragType));
     setCurrentTabDrag(null);
-    if (!payload) return;
-    const target = (event.target as HTMLElement).closest<HTMLElement>('[data-tab]');
-    let index = group.tabs.length;
-    if (target) {
-      const tab = target.dataset.tab as TabId;
-      index = Math.max(0, group.tabs.indexOf(tab));
-      const rect = target.getBoundingClientRect();
-      if (event.clientX > rect.left + rect.width / 2) index += 1;
+    if (!payload) {
+      clearPreview();
+      return;
     }
-    moveTab(payload.tabId, payload.fromGroup, group.id, index);
+    const index = insertionAt(event.clientX);
+    changeTabLayout(() => {
+      setPreview(null);
+      moveTab(payload.tabId, payload.fromGroup, group.id, index);
+    });
   };
 
   const activeTab = group.active;
@@ -106,8 +210,14 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
         ref={listRef}
         role="tablist"
         aria-label={activeTab ? `标签页：${titleOf(activeTab, queryClient)}` : '工作组标签页'}
-        className="ml-7 flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto rounded-card bg-inset p-1 [scrollbar-width:none]"
+        className={cn(
+          'ml-7 flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto rounded-card bg-inset p-1 [scrollbar-width:none]',
+          preview && '[&_[role=tab]]:pointer-events-none',
+        )}
         onDragOver={onDragOver}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) clearPreview();
+        }}
         onDrop={onDrop}
       >
         {group.tabs.map((tab) => {
@@ -119,11 +229,10 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
           return (
             <ContextMenu key={tab}>
               <ContextMenuTrigger asChild>
-                {/* 整个标签外壳即 role=tab：APG 要求 tablist 只拥有 tab；关闭钮对读屏隐藏
-                    （aria-hidden + 不进 Tab 序），键盘关闭走右键菜单的「关闭」项。 */}
                 <div
                   aria-controls={`tabpanel-${group.id}`}
                   aria-selected={active}
+                  aria-label={isPinned ? `${title}（已固定）` : title}
                   data-tab={tab}
                   data-active={active}
                   draggable
@@ -131,8 +240,10 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
                   ref={setTabRef(tab)}
                   role="tab"
                   tabIndex={active ? 0 : -1}
+                  style={{ order: preview ? previewTabs.indexOf(tab) : undefined }}
                   className={cn(
                     'group/tab relative flex h-7 min-w-32 max-w-56 shrink-0 select-none items-center gap-1.5 px-2 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
+                    preview?.tabId === tab && 'opacity-30',
                     active
                       ? 'rounded-control bg-surface text-ink shadow-hairline'
                       : 'rounded-control text-ink-3 hover:bg-hover hover:text-ink',
@@ -167,7 +278,21 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
                   >
                     {title}
                   </span>
-                  {!isPinned && (
+                  {isPinned ? (
+                    <Button
+                      variant="ghost"
+                      size="icon-2xs"
+                      aria-label="取消固定标签"
+                      title="已固定，点击取消固定"
+                      tabIndex={-1}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        togglePin(tab, group.id);
+                      }}
+                    >
+                      <Pin />
+                    </Button>
+                  ) : (
                     <Button
                       variant="ghost"
                       size="icon-2xs"

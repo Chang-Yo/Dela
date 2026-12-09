@@ -1,5 +1,3 @@
-// 标签打开规则（workbench/open-target.ts 顶部那张表）的行为测试：每条规则在项目与资料两种
-// 工作台下各验一遍。规则改了，这里先红。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LayoutNode } from '../../../../modules/workspace/contract';
 import { createDefaultLayout, findGroup, walkGroups } from '../layout-schema';
@@ -13,7 +11,6 @@ function setLayout(projectId: string | null, root: LayoutNode = createDefaultLay
     projectId,
     root,
     focus: walkGroups(root)[0]!.id,
-    maximized: null,
     ready: true,
   });
 }
@@ -32,8 +29,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('项目工作台：文件是预览，单击就地替换', () => {
-  beforeEach(() => setLayout(project));
+describe.each([project, null])('工作台 %s：文件统一预览', (projectId) => {
+  beforeEach(() => setLayout(projectId));
 
   it('连续单击多个文件只占一个标签位，后一个替换前一个', () => {
     openTarget('document:a.ts');
@@ -57,6 +54,22 @@ describe('项目工作台：文件是预览，单击就地替换', () => {
     openTarget('document:b.ts');
     expect(primary().tabs).toEqual(['document:a.ts', 'document:b.ts']);
     expect(primary().preview).toBe('document:b.ts');
+    expect(primary().pinned).toBeUndefined();
+    state().togglePin('document:b.ts', 'primary');
+    expect(primary().pinned).toEqual(['document:b.ts']);
+    expect(primary().preview).toBeUndefined();
+    expect(primary().tabs).toEqual(['document:b.ts', 'document:a.ts']);
+    state().togglePin('document:b.ts', 'primary');
+    openTarget('document:c.ts');
+    expect(primary().tabs).toEqual(['document:b.ts', 'document:a.ts', 'document:c.ts']);
+  });
+
+  it('导航打开遵守预览规则，显式保留后再打开文件不会替换它', () => {
+    state().reveal('document:a', projectId);
+    state().reveal('document:b', projectId, true);
+    state().reveal('document:c', projectId);
+    expect(primary().tabs).toEqual(['document:b', 'document:c']);
+    expect(primary().preview).toBe('document:c');
   });
 
   it('再次单击已打开的常驻文件只聚焦，不降级为预览', () => {

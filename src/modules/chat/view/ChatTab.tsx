@@ -16,7 +16,7 @@ import {
   type ReferenceSource,
 } from './chat-source';
 import { useChat, useChatDraft, type ChatReference } from './use-chat';
-import { referenceContext, sessionReferences } from './reference-tokens';
+import { sessionReferences } from './reference-tokens';
 import { poolKey, useSessions } from './sessions';
 import { useWorkspaceStore } from '../../workspace/view';
 import { showToast } from '../../../ui/toast';
@@ -70,6 +70,7 @@ function ChatComposerArea({
   chatState,
   error,
   files,
+  searchReferences,
   sessionId,
   hero = false,
   sticky = false,
@@ -79,14 +80,13 @@ function ChatComposerArea({
   chatState: ReturnType<typeof useChat>;
   error: string | null;
   files: ReferenceEntry[];
+  searchReferences?: (query: string) => Promise<ReferenceEntry[]>;
   sessionId: string;
   hero?: boolean;
   sticky?: boolean;
 }) {
   const { prompt, images = [], comments = noComments } = useChatDraft(sessionId);
   const referenceOptions = useReferenceOptions(files, chat);
-  // 引用即文本：发送前从草稿文本解析 @token，附件与引用自此分开计数（附件维持上限 5）。
-  const references = referenceContext(prompt, referenceOptions);
   const projectId = chat?.projectId ?? null;
   const project = useWorkspaceStore(
     (state) => state.workspace.entries.find((entry) => entry.id === projectId) ?? null,
@@ -114,13 +114,14 @@ function ChatComposerArea({
       onModelSelect={chatState.selectModel}
       onRemoveAttachment={chatState.removeAttachment}
       contextUsage={chat?.contextUsage ?? null}
-      onSend={() => void chatState.send(references)}
+      onSend={(references) => void chatState.send(references)}
       onStop={chatState.stop}
       queued={chat?.queued}
       onWithdrawQueued={chatState.withdrawQueued}
       tasks={chat?.tasks}
       onStopTask={chatState.stopTask}
       referenceOptions={referenceOptions}
+      searchReferences={searchReferences}
       notice={error}
       onDismissNotice={chatState.clearError}
       value={prompt}
@@ -204,18 +205,24 @@ function ChatSessionView({
   };
 
   const ReferenceEntries = referenceSource?.Entries ?? NoReferenceEntries;
-  const withReferences = (render: (files: ReferenceEntry[]) => ReactNode) => (
+  const withReferences = (
+    render: (
+      files: ReferenceEntry[],
+      search?: (query: string) => Promise<ReferenceEntry[]>,
+    ) => ReactNode,
+  ) => (
     <ReferenceEntries projectId={chat?.projectId ?? null} cwd={chat?.cwd ?? null}>
       {render}
     </ReferenceEntries>
   );
   const composer = (hero: boolean) =>
-    withReferences((files) => (
+    withReferences((files, searchReferences) => (
       <ChatComposerArea
         chat={chat}
         chatState={chatState}
         error={chatState.error}
         files={files}
+        searchReferences={searchReferences}
         sessionId={active}
         hero={hero}
       />
@@ -349,11 +356,12 @@ function ChatSessionView({
         </div>
       )}
       {sidechatOpen &&
-        withReferences((files) => (
+        withReferences((files, searchReferences) => (
           <SidechatPanel
             onOpenSource={onOpenSource}
             parentId={active}
             files={files}
+            searchReferences={searchReferences}
             flushReference={referenceSource?.flushReference}
           />
         ))}

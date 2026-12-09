@@ -9,7 +9,7 @@ import {
 } from './helper';
 import { notifyRemoteChange } from './events';
 import { syncRemoteWatch } from './watch';
-import { shellQuote, type RemoteDirEntry, type RemoteTarget } from './transport';
+import type { RemoteDirEntry, RemoteTarget } from './transport';
 
 function session(target: RemoteTarget): HelperSession {
   syncRemoteWatch(target);
@@ -50,16 +50,8 @@ export function writeRemoteFile(
   return session(target).writeFile(path, content);
 }
 
-/** helper 没有 mkdir 接口走 exec；不加 -p，同名已存在时直接报错。 */
 export async function makeRemoteDirectory(target: RemoteTarget, path: string): Promise<void> {
-  const chunks: Buffer[] = [];
-  const result = await session(target).exec(`mkdir -- ${shellQuote(path)}`, {
-    cwd: '/',
-    timeoutMs: 15_000,
-    onData: (chunk) => chunks.push(chunk),
-  });
-  if (result.code !== 0)
-    throw new Error(Buffer.concat(chunks).toString('utf8').trim() || `无法创建目录 ${path}`);
+  await session(target).mkdir(path);
   notifyRemoteChange(parentOf(path));
 }
 
@@ -67,78 +59,11 @@ export function locateRemote(target: RemoteTarget, path: string): Promise<Helper
   return session(target).locate(path);
 }
 
-export async function remoteFileIndex(
-  target: RemoteTarget,
-  path: string,
-  limit: number,
-): Promise<string[]> {
-  return (await session(target).glob(path, '**', limit)).files;
-}
-
-/** 上下文镜像路由：远端 skills 与 AGENTS.md 必须落到本地文件 Pi 才读得到，
- * 模型拿镜像路径操作时在此翻回远端真身（按项目 key 记路由，最长前缀优先）。 */
-const mirrorRoutes = new Map<string, { mirror: string; remote: string }[]>();
-
-export function setContextMirrors(key: string, routes: { mirror: string; remote: string }[]): void {
-  if (routes.length === 0) mirrorRoutes.delete(key);
-  else mirrorRoutes.set(key, routes);
-}
-
-// 路径归属按路径格式判断，不按宿主系统：Windows 盘符与 UNC 不分大小写与分隔符，
-// POSIX 逐字匹配并保留文件名里的反斜杠。
-const windowsPath = (value: string) => /^(?:[a-z]:[\\/]|\\)/i.test(value);
-const trimSlash = (value: string) =>
-  (windowsPath(value) ? value.replace(/\\/g, '/') : value).replace(/\/+$/, '');
-
-function throughMirror(value: string): string | null {
-  const normalized = windowsPath(value) ? value.replace(/\\/g, '/') : value;
-  let best: { mirror: string; remote: string } | undefined;
-  for (const routes of mirrorRoutes.values()) {
-    for (const route of routes) {
-      const windows = windowsPath(route.mirror);
-      const prefix = windows ? trimSlash(route.mirror).toLowerCase() : trimSlash(route.mirror);
-      const candidate = windows ? normalized.toLowerCase() : normalized;
-      if (candidate === prefix || candidate.startsWith(`${prefix}/`)) {
-        if (!best || prefix.length > trimSlash(best.mirror).length) best = route;
-      }
-    }
-  }
-  return best
-    ? `${trimSlash(best.remote)}${normalized.slice(trimSlash(best.mirror).length)}`
-    : null;
-}
-
-/** 命令正文里的镜像路径也要翻回远端（模型可能直接 cat 镜像路径）；Windows 镜像兼容两种分隔符与大小写。 */
-export function mirrorCommandText(command: string): string {
-  const routes = [...mirrorRoutes.values()]
-    .flat()
-    .sort((left, right) => trimSlash(right.mirror).length - trimSlash(left.mirror).length);
-  let result = command;
-  for (const route of routes) {
-    const windows = windowsPath(route.mirror);
-    const separator = windows ? '[\\\\/]' : '/';
-    const prefix = trimSlash(route.mirror)
-      .split('/')
-      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-      .join(separator);
-    result = result.replace(
-      new RegExp(
-        `${prefix}(?=${separator}|[\\s"'|&;()<>]|$)([^"'|&;()<>\\n]*)`,
-        windows ? 'gi' : 'g',
-      ),
-      (_match, tail: string) =>
-        `${trimSlash(route.remote)}${windows ? tail.replace(/\\/g, '/') : tail}`,
-    );
-  }
-  return result;
-}
-
 export function remotePath(value: string): string {
-  const mapped = throughMirror(value);
-  let path =
-    mapped ?? (windowsPath(value) ? value.replace(/\\/g, '/').replace(/^[A-Za-z]:/, '') : value);
+  const windows = /^(?:[a-z]:[\\/]|\\)/i.test(value);
+  let path = windows ? value.replace(/\\/g, '/').replace(/^[A-Za-z]:/, '') : value;
   path = path.replace(/\/{2,}/g, '/');
-  if (!path.startsWith('/')) path = `/${path}`;
+  if (!path.startsWith('/')) path = '/' + path;
   return path.length > 1 ? path.replace(/\/+$/, '') || '/' : path;
 }
 
@@ -157,24 +82,12 @@ const imageMime: Record<string, string> = {
   '.bmp': 'image/bmp',
 };
 
-/** 目录清单缓存：ls 工具会在 readdir 之后对每个条目再调一次 stat，用刚拉到的清单回答。 */
-const LISTING_TTL_MS = 10_000;
-
 const parentOf = (path: string) => path.slice(0, path.lastIndexOf('/')) || '/';
 
 export type RemoteBackend = ReturnType<typeof remoteBackend>;
 
 export function remoteBackend(target: RemoteTarget) {
-  const listings = new Map<string, { at: number; directories: Map<string, boolean> }>();
   const remote = () => session(target);
-
-  const cacheListing = (path: string, entries: { name: string; directory: boolean }[]) => {
-    if (listings.size > 64) listings.clear();
-    listings.set(path, {
-      at: Date.now(),
-      directories: new Map(entries.map((entry) => [entry.name, entry.directory])),
-    });
-  };
 
   const statOne = async (path: string) => (await remote().stat([path]))[0];
 
@@ -222,7 +135,7 @@ export function remoteBackend(target: RemoteTarget) {
           .map(([key, value]) => [key, String(value)]),
       );
       const remoteCwd = remotePath(cwd);
-      const result = await remote().exec(mirrorCommandText(command), {
+      const result = await remote().exec(command, {
         cwd: remoteCwd,
         signal: options.signal,
         timeoutMs: options.timeout ? options.timeout * 1000 : undefined,
@@ -239,33 +152,9 @@ export function remoteBackend(target: RemoteTarget) {
     },
   };
 
-  const stat = async (absolutePath: string) => {
-    const path = remotePath(absolutePath);
-    const name = path.slice(path.lastIndexOf('/') + 1);
-    const cached = listings.get(parentOf(path));
-    if (cached && Date.now() - cached.at < LISTING_TTL_MS) {
-      const directory = cached.directories.get(name);
-      if (directory !== undefined) return { isDirectory: () => directory };
-    }
-    const found = await statOne(path);
-    if (!found?.exists) throw new Error(`文件不存在：${path}`);
-    return { isDirectory: () => found.directory };
-  };
-
-  const ls = {
+  const find = {
     exists: async (absolutePath: string) =>
       Boolean((await statOne(remotePath(absolutePath)))?.exists),
-    stat,
-    readdir: async (absolutePath: string) => {
-      const path = remotePath(absolutePath);
-      const entries = await remote().list(path);
-      cacheListing(path, entries);
-      return entries.map((entry) => entry.name);
-    },
-  };
-
-  const find = {
-    exists: ls.exists,
     glob: async (
       pattern: string,
       searchPath: string,
@@ -292,7 +181,7 @@ export function remoteBackend(target: RemoteTarget) {
     const cancel = () => void helper.cancelTask(id).catch(() => {});
     signal.addEventListener('abort', cancel, { once: true });
     try {
-      const result = await helper.exec(mirrorCommandText(command), {
+      const result = await helper.exec(command, {
         id,
         cwd,
         timeoutMs: timeout ? timeout * 1000 : undefined,
@@ -317,7 +206,7 @@ export function remoteBackend(target: RemoteTarget) {
     write,
     edit: { ...read, writeFile: write.writeFile },
     bash,
-    ls,
+    listDirectory: (path: string, signal?: AbortSignal) => remote().list(remotePath(path), signal),
     find,
     search,
     runInBackground,

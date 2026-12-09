@@ -26,7 +26,6 @@ import {
 } from '../../../modules/chat/view';
 import { closeTabEverywhere, useWorkbenchLayout } from '../workbench/layout-store';
 import { walkGroups } from '../workbench/layout-schema';
-import { importFromDialog } from '../workspace/entry-actions';
 import { useDocumentDrafts } from '../../../modules/document/view';
 import { useWorkspaceStore } from '../../../modules/workspace/view';
 import { showToast } from '../../../ui/toast';
@@ -179,10 +178,6 @@ export default function App() {
 
   const finishCompletion = () => setLaunchStage('app');
 
-  const importFiles = () => {
-    importFromDialog(view === 'workbench' ? useNavigationStore.getState().projectId : null);
-  };
-
   // 已在通用池时与「通用聊天」对称：把焦点让给已有的文档标签；没有则保持现状。
   const openSources = () => {
     const navigation = useNavigationStore.getState();
@@ -237,7 +232,6 @@ export default function App() {
           projectId={projectId}
           onOpenProject={(id) => void useNavigationStore.getState().openProject(id)}
           onNewProject={() => void useNavigationStore.getState().newProject()}
-          onImportFiles={importFiles}
           onSearch={openSearch}
           onOpenSources={openSources}
           activeTabIsChat={activeTabIsChat}

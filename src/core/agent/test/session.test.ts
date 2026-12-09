@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
   messages: [] as AgentMessage[],
   prompts: [] as string[],
   onPrompt: null as (() => void | Promise<void>) | null,
+  contextError: null as Error | null,
   opened: 0,
   disposed: 0,
   compacting: false,
@@ -59,46 +60,51 @@ vi.mock('../pi', () => ({
   openPiSession: async (input: { beforeTool?: () => Promise<void> | undefined }) => {
     state.beforeTool = input.beforeTool;
     return {
-      setModel: async (model: string) => {
-        state.modelSwitches.push(model);
+      refreshContext: async () => {
+        if (state.contextError) throw state.contextError;
       },
-      setThinkingLevel: () => {},
-      opened: ++state.opened,
-      subscribe: () => () => {},
-      get messages() {
-        return state.messages;
-      },
-      sessionManager: {
-        getBranch: () =>
-          state.messages.map((message, index) => ({
-            type: 'message',
-            id: `e${index}`,
-            message,
-          })),
-        buildSessionProjection: () => ({ messages: state.messages }),
-      },
-      get isCompacting() {
-        return state.compacting;
-      },
-      getSessionStats: () => ({ contextUsage: null }),
-      dispose: () => {
-        state.disposed++;
-      },
-      compact: async (instructions?: string) => {
-        state.compactCalls.push(instructions);
-        return state.compact?.(instructions);
-      },
-      abort: async () => {},
-      clearQueue: () => ({ steering: [], followUp: [] }),
-      getSteeringMessages: () => [],
-      prompt: async (text: string) => {
-        state.prompts.push(text);
-        state.messages.push({
-          role: 'user',
-          content: text,
-          timestamp: Date.now(),
-        });
-        await state.onPrompt?.();
+      session: {
+        setModel: async (model: string) => {
+          state.modelSwitches.push(model);
+        },
+        setThinkingLevel: () => {},
+        opened: ++state.opened,
+        subscribe: () => () => {},
+        get messages() {
+          return state.messages;
+        },
+        sessionManager: {
+          getBranch: () =>
+            state.messages.map((message, index) => ({
+              type: 'message',
+              id: `e${index}`,
+              message,
+            })),
+          buildSessionProjection: () => ({ messages: state.messages }),
+        },
+        get isCompacting() {
+          return state.compacting;
+        },
+        getSessionStats: () => ({ contextUsage: null }),
+        dispose: () => {
+          state.disposed++;
+        },
+        compact: async (instructions?: string) => {
+          state.compactCalls.push(instructions);
+          return state.compact?.(instructions);
+        },
+        abort: async () => {},
+        clearQueue: () => ({ steering: [], followUp: [] }),
+        getSteeringMessages: () => [],
+        prompt: async (text: string) => {
+          state.prompts.push(text);
+          state.messages.push({
+            role: 'user',
+            content: text,
+            timestamp: Date.now(),
+          });
+          await state.onPrompt?.();
+        },
       },
     };
   },
@@ -149,6 +155,7 @@ beforeEach(() => {
   state.messages = [];
   state.prompts = [];
   state.onPrompt = null;
+  state.contextError = null;
   state.opened = 0;
   state.disposed = 0;
   state.compacting = false;
@@ -252,6 +259,21 @@ it('触发资料随模型输入发送，聊天正文只显示任务指令', asyn
     materials,
   });
   expect(state.prompts[0]).toContain('messageId=787667');
+});
+
+it('上下文发现失败不调用模型、不追加用户消息，恢复后原会话可继续', async () => {
+  state.configured = true;
+  const chat = newSession(null);
+  const input = { text: '继续', attachments: [], context: [], comments: [] };
+  await askSession(chat.sessionId!, input);
+  state.contextError = new Error('读取上下文失败');
+  await expect(askSession(chat.sessionId!, input)).rejects.toThrow('读取上下文失败');
+  expect(state.prompts).toHaveLength(1);
+  expect(state.messages).toHaveLength(1);
+  state.contextError = null;
+  await askSession(chat.sessionId!, input);
+  expect(state.prompts).toHaveLength(2);
+  expect(state.opened).toBe(1);
 });
 
 it('prompt 失败仍冻结此前的文件修改，不吞掉原始错误', async () => {

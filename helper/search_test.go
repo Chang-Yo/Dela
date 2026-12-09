@@ -4,6 +4,8 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -53,13 +55,13 @@ func fixture(t *testing.T) string {
 // 有 rg 与没有 rg 时结果要一致：Dela 侧只认一种结构。
 func TestGlobBackendsAgree(t *testing.T) {
 	root := fixture(t)
-	walk, err := globFiles(context.Background(), root, globPattern("*.ts"), 100)
+	walk, err := globFiles(context.Background(), root, []string{globPattern("*.ts")}, 100)
 	if err != nil || walk.Backend == "" {
 		t.Fatal(err)
 	}
 	want := []string{"a.ts", "src/b.ts"}
 	if rg := rgPath(); rg != "" {
-		files, _, err := rgFiles(context.Background(), rg, root, globPattern("*.ts"), 100)
+		files, _, err := rgFiles(context.Background(), rg, root, []string{globPattern("*.ts")}, 100)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -77,6 +79,48 @@ func TestGlobBackendsAgree(t *testing.T) {
 	})
 	if !reflect.DeepEqual(walked, want) {
 		t.Errorf("walk: %v", walked)
+	}
+}
+
+func TestFindFiles(t *testing.T) {
+	root := fixture(t)
+	for _, name := range []string{"needle/needle.md", "needle/deep/extra.txt", "docs[1]/a*.txt", "docs[1]/abc.txt", "notes{old}/x?.md"} {
+		full := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(full), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, nil, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, endpoint := newTestServer(t)
+	backends := map[string]string{"walk": ""}
+	if rg := rgPath(); rg != "" {
+		backends["rg"] = filepath.Dir(rg)
+	}
+	for backend, searchPath := range backends {
+		t.Run(backend, func(t *testing.T) {
+			t.Setenv("PATH", searchPath)
+			for _, tc := range []struct {
+				query     string
+				limit     int
+				files     []any
+				truncated bool
+			}{
+				{" NeEdLe ", 2, []any{"needle/deep/extra.txt", "needle/needle.md"}, false},
+				{"needle", 1, []any{"needle/deep/extra.txt"}, true},
+				{"needle/deep", 1, []any{"needle/deep/extra.txt"}, false},
+				{"[1]/a*", 10, []any{"docs[1]/a*.txt"}, false},
+				{"notes{old}/x?", 10, []any{"notes{old}/x?.md"}, false},
+				{"missing", 1, []any{}, false},
+			} {
+				body, _ := json.Marshal(map[string]any{"path": root, "query": tc.query, "limit": tc.limit})
+				code, result := call(t, endpoint, http.MethodPost, "/v1/fs/find-files", string(body))
+				if code != http.StatusOK || result["backend"] != backend || !reflect.DeepEqual(result["files"], tc.files) || result["truncated"] != tc.truncated {
+					t.Errorf("query=%q limit=%d: %d %v", tc.query, tc.limit, code, result)
+				}
+			}
+		})
 	}
 }
 
