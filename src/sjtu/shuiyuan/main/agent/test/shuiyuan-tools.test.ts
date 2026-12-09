@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShuiyuanPost, ShuiyuanTopicDetail, ShuiyuanTopicSummary } from '../../../contract';
-import type { WorkspaceEntry } from '../../../../../modules/workspace/contract';
-import { shuiyuanDomain } from '../index';
+import { tmpdir } from 'node:os';
+import { shuiyuanCommands } from '../skill/scripts/commands';
 
 vi.mock('../../api', () => ({
   getShuiyuanState: vi.fn(),
@@ -12,7 +12,7 @@ vi.mock('../../api', () => ({
 vi.mock('../../sources', () => ({
   shuiyuanTopicUrl: (id: number) => `https://shuiyuan.sjtu.edu.cn/t/topic/${id}`,
 }));
-vi.mock('../../export', () => ({ exportShuiyuanTopic: vi.fn() }));
+vi.mock('../../export', () => ({ exportShuiyuanTopicToDirectory: vi.fn() }));
 
 import {
   getShuiyuanState,
@@ -20,13 +20,13 @@ import {
   listShuiyuanTopics,
   loadShuiyuanPosts,
 } from '../../api';
-import { exportShuiyuanTopic } from '../../export';
+import { exportShuiyuanTopicToDirectory } from '../../export';
 
 const state = vi.mocked(getShuiyuanState);
 const listTopics = vi.mocked(listShuiyuanTopics);
 const getTopic = vi.mocked(getShuiyuanTopic);
 const loadPosts = vi.mocked(loadShuiyuanPosts);
-const createEntry = vi.mocked(exportShuiyuanTopic);
+const createEntry = vi.mocked(exportShuiyuanTopicToDirectory);
 
 function summary(id: number, title: string): ShuiyuanTopicSummary {
   return {
@@ -81,7 +81,7 @@ describe('search_shuiyuan_topics', () => {
       topics: [summary(1, '选课攻略'), summary(2, '宿舍网络')],
       moreUrl: '/search.json?q=%E9%80%89%E8%AF%BE&page=2',
     });
-    const result = (await shuiyuanDomain.commands.search_shuiyuan_topics.execute({
+    const result = (await shuiyuanCommands.search_shuiyuan_topics.execute({
       query: '选课',
     })) as {
       items: { ref: unknown }[];
@@ -100,7 +100,7 @@ describe('search_shuiyuan_topics', () => {
   it('maps unbound and rate limited failures to contract error codes', async () => {
     state.mockReturnValue({ connected: false, username: null, boundAt: null });
     await expect(
-      shuiyuanDomain.commands.search_shuiyuan_topics.execute({ query: 'x' }),
+      shuiyuanCommands.search_shuiyuan_topics.execute({ query: 'x' }),
     ).rejects.toMatchObject({ code: 'NOT_CONFIGURED' });
 
     state.mockReturnValue({
@@ -110,7 +110,7 @@ describe('search_shuiyuan_topics', () => {
     });
     listTopics.mockRejectedValue(new Error('请求过于频繁，已触发水源限流，请稍后再试'));
     await expect(
-      shuiyuanDomain.commands.search_shuiyuan_topics.execute({ query: 'x' }),
+      shuiyuanCommands.search_shuiyuan_topics.execute({ query: 'x' }),
     ).rejects.toMatchObject({ code: 'RATE_LIMITED' });
   });
 });
@@ -121,14 +121,14 @@ describe('list_shuiyuan_topics', () => {
       topics: [summary(9, '分类帖')],
       moreUrl: '/c/dev/4.json?page=2',
     });
-    const result = (await shuiyuanDomain.commands.list_shuiyuan_topics.execute({
+    const result = (await shuiyuanCommands.list_shuiyuan_topics.execute({
       kind: 'category',
       categoryId: 4,
     })) as { nextCursor: string | null };
     expect(listTopics).toHaveBeenCalledWith({ kind: 'category', categoryId: 4 }, undefined);
     expect(result.nextCursor).toBe('/c/dev/4.json?page=2');
 
-    await shuiyuanDomain.commands.list_shuiyuan_topics.execute({
+    await shuiyuanCommands.list_shuiyuan_topics.execute({
       kind: 'tag',
       tag: '精品',
       nextCursor: '/tag/x.json?page=2',
@@ -138,14 +138,12 @@ describe('list_shuiyuan_topics', () => {
 
   it('rejects feed inputs missing their required discriminator fields', () => {
     // 校验失败在 schema.parse 阶段同步抛出。
-    expect(() =>
-      shuiyuanDomain.commands.list_shuiyuan_topics.execute({ kind: 'category' }),
-    ).toThrow('categoryId');
-    expect(() => shuiyuanDomain.commands.list_shuiyuan_topics.execute({ kind: 'tag' })).toThrow(
-      'tag',
+    expect(() => shuiyuanCommands.list_shuiyuan_topics.execute({ kind: 'category' })).toThrow(
+      'categoryId',
     );
+    expect(() => shuiyuanCommands.list_shuiyuan_topics.execute({ kind: 'tag' })).toThrow('tag');
     expect(() =>
-      shuiyuanDomain.commands.list_shuiyuan_topics.execute({ kind: 'latest', tag: 'x' }),
+      shuiyuanCommands.list_shuiyuan_topics.execute({ kind: 'latest', tag: 'x' }),
     ).toThrow('Use tag only with kind=tag.');
   });
 });
@@ -170,7 +168,7 @@ describe('read_shuiyuan_topic → read_shuiyuan_posts continuation chain', () =>
       posts: Array.from({ length: 20 }, (_, index) => post(100 + index, index + 1)),
     };
     getTopic.mockResolvedValue(detail);
-    const result = (await shuiyuanDomain.commands.read_shuiyuan_topic.execute({ topicId: 42 })) as {
+    const result = (await shuiyuanCommands.read_shuiyuan_topic.execute({ topicId: 42 })) as {
       stream: number[];
       posts: { id: number; cooked: string }[];
       continuation: { nextPostIds: number[]; remainingCount: number };
@@ -187,7 +185,7 @@ describe('read_shuiyuan_topic → read_shuiyuan_posts continuation chain', () =>
 
   it('reads the next posts by id and reports ids the server dropped', async () => {
     loadPosts.mockResolvedValue([post(120, 21)]);
-    const result = (await shuiyuanDomain.commands.read_shuiyuan_posts.execute({
+    const result = (await shuiyuanCommands.read_shuiyuan_posts.execute({
       topicId: 42,
       postIds: [120, 999],
     })) as { posts: { id: number }[]; missingPostIds: number[] };
@@ -199,23 +197,15 @@ describe('read_shuiyuan_topic → read_shuiyuan_posts continuation chain', () =>
 
 describe('link_shuiyuan_topic', () => {
   it('returns the exported Markdown file', async () => {
-    const entry = {
-      id: '6f4b2d2a-1111-4222-8333-444455556666',
-      parentId: null,
-      name: '长帖',
-      kind: 'file',
-      sourceId: null,
-      noteId: null,
-      updatedAt: '2026-09-29T00:00:00.000Z',
-    } as WorkspaceEntry;
-    createEntry.mockResolvedValue(entry);
-    const result = await shuiyuanDomain.commands.link_shuiyuan_topic.execute({
+    const path = '/tmp/exported.md';
+    createEntry.mockResolvedValue(path);
+    const result = await shuiyuanCommands.link_shuiyuan_topic.execute({
       topicId: 42,
-      parentId: '0e2f6f5e-1234-4abc-8ef0-1234567890ab',
+      directory: tmpdir(),
     });
-    expect(createEntry).toHaveBeenCalledWith(42, '0e2f6f5e-1234-4abc-8ef0-1234567890ab');
+    expect(createEntry).toHaveBeenCalledWith(42, tmpdir());
     expect(result).toMatchObject({
-      ref: { type: 'workspace', id: entry.id },
+      ref: { type: 'workspace', id: path },
       onlineRef: { type: 'shuiyuan-online', id: 42 },
     });
   });

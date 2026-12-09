@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { getShuiyuanTopic } from '../api';
-import { shuiyuanTopicUrl } from '../sources';
-import { freshness, tool } from '../../../../core/capabilities/domain-tools';
+import { getShuiyuanTopic } from '../../../api';
+import { shuiyuanTopicUrl } from '../../../sources';
+import { freshness, tool } from '../../../../../../core/capabilities/domain-tools';
 import { requireShuiyuanBound, slimPost, withShuiyuanErrors } from './helpers';
 
 /** continuation.nextPostIds 每批的楼层数（控制单次工具结果体积）。 */

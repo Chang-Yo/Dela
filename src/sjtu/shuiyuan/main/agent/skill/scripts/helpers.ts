@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import type { ShuiyuanPost, ShuiyuanTopicSummary } from '../../contract';
-import { getShuiyuanState } from '../api';
-import { ToolError, toolError } from '../../../../core/capabilities/domain-tools';
+import type { ShuiyuanPost, ShuiyuanTopicSummary } from '../../../../contract';
+import { getShuiyuanState } from '../../../api';
+import { ToolError, toolError } from '../../../../../../core/capabilities/domain-tools';
 
 export function slimTopicSummary(topic: ShuiyuanTopicSummary) {
   return {

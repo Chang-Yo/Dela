@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { freshness } from '../../../core/capabilities/domain-tools';
 import type { ResourceResolver } from '../../../core/capabilities/resources';
 import { getShuiyuanTopic } from './api';
-import { requireShuiyuanBound, withShuiyuanErrors } from './agent/helpers';
+import { requireShuiyuanBound, withShuiyuanErrors } from './agent/skill/scripts/helpers';
 import { shuiyuanPostsHtml, shuiyuanTopicUrl } from './sources';
 
 export const shuiyuanOnlineResourceResolver: ResourceResolver<{

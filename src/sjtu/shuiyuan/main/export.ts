@@ -3,7 +3,7 @@ import { mkdtemp, open, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { load } from 'cheerio';
 import TurndownService from 'turndown';
-import { availablePath, entry, localExportDirectory } from '../../../modules/workspace';
+import { availablePath } from '../../../modules/workspace/runtime';
 import type { ShuiyuanPost } from '../contract';
 import { fetchShuiyuanAsset, imageExtensions } from './media';
 import { shuiyuanTopicUrl, getShuiyuanTopic, loadShuiyuanPosts, SHUIYUAN_ORIGIN } from './api';
@@ -43,15 +43,13 @@ async function downloadAsset(original: URL, attachment: boolean) {
   return { bytes: Buffer.from(await response.arrayBuffer()), ext };
 }
 
-export async function exportShuiyuanTopic(topicId: number, parentId: string | null) {
-  const parent = localExportDirectory(parentId);
+export async function exportShuiyuanTopicToDirectory(topicId: number, parent: string) {
   const topic = await onlineTopic(topicId);
-  return writeTopicMarkdown(topicId, parentId, parent, topic, downloadAsset);
+  return writeTopicMarkdown(topicId, parent, topic, downloadAsset);
 }
 
 export async function writeTopicMarkdown(
   topicId: number,
-  parentId: string | null,
   parent: string,
   topic: {
     title: string;
@@ -189,7 +187,7 @@ export async function writeTopicMarkdown(
       await rm(path, { force: true });
       throw error;
     }
-    return { ...entry(path), parentId };
+    return path;
   } catch (error) {
     if (assets) await rm(assets, { recursive: true, force: true });
     throw error;
