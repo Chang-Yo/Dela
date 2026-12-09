@@ -79,6 +79,10 @@ jobs:
         env:
           PACKAGED_EXECUTABLE: dist/win-unpacked/Dela.exe
         run: '"$PACKAGED_EXECUTABLE" --smoke-test'
+      - name: Smoke test packaged skill scripts
+        env:
+          PACKAGED_EXECUTABLE: dist/win-unpacked/Dela.exe
+        run: node scripts/run-ts-smoke.ts skills-smoke
       - name: Upload unsigned installer
         if: inputs.upload-installer
         id: upload-installer
