@@ -17,7 +17,7 @@ async function post<T>(path: string, body: unknown, apiKey: string): Promise<T> 
   if (!response.ok) {
     const detail = await response.text().catch(() => '');
     throw new Error(
-      `DeepSeek 请求失败（HTTP ${response.status}）${detail ? `：${detail.slice(0, 200)}` : ''}`,
+      `DeepSeek request failed (HTTP ${response.status})${detail ? `: ${detail.slice(0, 200)}` : ''}`,
     );
   }
   return (await response.json()) as T;

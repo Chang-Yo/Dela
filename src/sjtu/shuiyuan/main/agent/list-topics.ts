@@ -16,18 +16,18 @@ const listTopicsInput = z
     if (value.kind === 'category' && value.categoryId === undefined)
       ctx.addIssue({
         code: 'custom',
-        message: 'kind=category 时必须提供 categoryId（可用 list_shuiyuan_categories 发现分类）',
+        message: 'kind=category requires categoryId.',
       });
     if (value.kind === 'tag' && value.tag === undefined)
-      ctx.addIssue({ code: 'custom', message: 'kind=tag 时必须提供标签名 tag' });
+      ctx.addIssue({ code: 'custom', message: 'kind=tag requires tag.' });
     if (value.kind !== 'category' && value.categoryId !== undefined)
-      ctx.addIssue({ code: 'custom', message: 'categoryId 仅在 kind=category 时使用' });
+      ctx.addIssue({ code: 'custom', message: 'Use categoryId only with kind=category.' });
     if (value.kind !== 'tag' && value.tag !== undefined)
-      ctx.addIssue({ code: 'custom', message: 'tag 仅在 kind=tag 时使用' });
+      ctx.addIssue({ code: 'custom', message: 'Use tag only with kind=tag.' });
   });
 
 export const listShuiyuanTopicsTool = tool(
-  '浏览水源社区主题列表（只读联网）：latest 最新、featured 精选、category 按分类（categoryId 见 list_shuiyuan_categories）、tag 按标签。分页：把上一页的 nextCursor 原样回传；远端不提供总数。',
+  'Browse Shuiyuan topics by feed, category, or tag. Get categoryId from list_shuiyuan_categories. Pass nextCursor unchanged to continue.',
   listTopicsInput,
   async (input) => {
     requireShuiyuanBound();

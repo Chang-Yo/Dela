@@ -8,7 +8,7 @@ import { requireShuiyuanBound, slimPost, withShuiyuanErrors } from './helpers';
 const READ_POSTS_CHUNK = 50;
 
 export const readShuiyuanTopicTool = tool(
-  '读取水源主题详情与首段楼层（只读联网）：元信息、楼层 post id 全量 stream 与已加载楼层。剩余楼层按 continuation.nextPostIds 传给 read_shuiyuan_posts 续读；postNumber 可从某楼附近开始加载。',
+  'Read topic details and a batch of posts. Use postNumber to start near a post. Pass continuation.nextPostIds to read_shuiyuan_posts for more.',
   z
     .object({
       topicId: z.number().int().positive(),

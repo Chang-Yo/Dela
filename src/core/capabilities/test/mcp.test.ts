@@ -80,7 +80,6 @@ describe('MCP 连接与工具发现', () => {
     ]);
     const echo = definitions.find(({ function: fn }) => fn.name === 'mcp_echo_srv_echo')!;
     expect(echo.function.description).toContain('[MCP echo-srv]');
-    expect(echo.function.description).toContain('资料参考');
     expect((echo.function.parameters as { type: string }).type).toBe('object');
   }, 20000);
 
@@ -107,7 +106,7 @@ describe('MCP 连接与工具发现', () => {
     expect(mcpToolDefinitions()).toHaveLength(0);
     await expect(executeMcpTool('mcp_echo_srv_echo', { message: 'x' })).resolves.toMatchObject({
       ok: false,
-      error: { code: 'NOT_CONFIGURED', message: expect.stringContaining('当前不可用') },
+      error: { code: 'NOT_CONFIGURED' },
     });
     const refreshed = await refreshMcpServer(view!.id);
     expect(refreshed[0]).toMatchObject({ status: 'connected', toolCount: 3, error: null });

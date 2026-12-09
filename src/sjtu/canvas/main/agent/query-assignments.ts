@@ -12,7 +12,7 @@ import { canvasTaskSource } from '../todo-source';
 import { requireCanvasConfigured } from './helpers';
 
 export const queryAssignmentsTool = tool(
-  '查询 Canvas 作业的截止视图（只读待办缓存）：按课程与截止时间范围筛选，status 为 open/done/unknown，statusLabel 是 Canvas 的提交状态；unknown 既不算已完成也不算未完成。个人待办请用 query_todos，需要更新状态先调用 refresh_todos。',
+  'List cached Canvas assignment deadlines and submission states. Filter by course or time range. Run refresh_todos to update the cache.',
   z
     .object({
       courseId: z.number().int().positive().optional(),
@@ -41,7 +41,7 @@ export const queryAssignmentsTool = tool(
       coverage: coverage(
         'cached_assignments',
         !source?.error,
-        source?.error ? [`上次同步出错：${source.error}`] : undefined,
+        source?.error ? [`Sync failed: ${source.error}`] : undefined,
       ),
     };
   },

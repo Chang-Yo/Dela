@@ -79,7 +79,11 @@ export const canvasModule = defineModule({
     });
     registerSecretLabel('canvas-token', 'Canvas 凭据');
     registerCommandDomain(canvasDomain);
-    registerContextDirectory({ id: 'canvas', label: 'Canvas 课件', directory: coursesDirectory });
+    registerContextDirectory({
+      id: 'canvas',
+      label: 'Canvas course materials',
+      directory: coursesDirectory,
+    });
     registerSearchProvider(courseFileSearch);
     registerTaskSource(canvasTaskSource);
     registerNoticeSource(canvasNoticeSource);

@@ -9,7 +9,7 @@ import { workspaceEntryIdSchema } from '../../contract';
 import { name, tool, toolError } from '../../../../core/capabilities/domain-tools';
 
 export const createEntryTool = tool(
-  '创建项目、文件夹或文件（本地写）。parentId 为 null 时创建在根目录；文件名原样使用（不补扩展名，笔记请写 .md），可带初始正文 text。文件与文件夹的 name 可含 / 表示子路径（如 notes/week1.md，中间文件夹自动建）；同名已存在时报错，不会覆盖或改名。',
+  'Create a local project, folder, or file. Use parentId=null for the root. File and folder names can include subpaths. Names are used as given and existing entries are preserved.',
   z
     .object({
       parentId: workspaceEntryIdSchema.nullable(),
@@ -25,7 +25,7 @@ export const createEntryTool = tool(
 );
 
 export const updateEntryTool = tool(
-  '重命名、移动工作区条目，或在文件夹与项目之间原地转换（本地写；转换只改类型，目录与子条目不动）。返回更新后的条目与路径映射。',
+  'Rename, move, or convert an entry between folder and project. Conversion leaves the directory in place.',
   z
     .object({
       id: workspaceEntryIdSchema,
@@ -45,14 +45,14 @@ export const updateEntryTool = tool(
 );
 
 export const removeEntryTool = tool(
-  '移除工作区条目（本地写）。普通文件与文件夹移入系统回收站；移除项目会删除名下全部会话（含归档），目录与文件保留；资料引用只解除关联。',
+  'Trash a file or folder, or unlink a resource reference. Removing a project deletes all its conversations, including archived ones, and leaves its files on disk.',
   z.object({ id: workspaceEntryIdSchema }).strict(),
   async ({ id }) => {
     try {
       await removeWorkspaceEntry(id);
     } catch (error) {
       if (error instanceof Error && error.message.includes('不存在'))
-        throw toolError('NOT_FOUND', error.message);
+        throw toolError('NOT_FOUND', 'Workspace entry not found.');
       throw error;
     }
     return { removed: true, ref: { type: 'workspace', id } };

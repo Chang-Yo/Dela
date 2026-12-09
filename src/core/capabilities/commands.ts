@@ -9,6 +9,7 @@ export interface Command {
 
 export interface BuiltinSkill {
   name: string;
+  settingsDescription?: string;
   files: { path: string; content: string }[];
 }
 
@@ -33,8 +34,8 @@ export function commandPrompt(disabledSkills: ReadonlySet<string>): string | nul
   const enabled = enabledCommandDomains(disabledSkills);
   if (enabled.length === 0) return null;
   return [
-    "下列能力在 bash 里用 `dela <命令> '<JSON>'` 调用，先 `dela help` 查看命令与参数；对应领域的 skill 有更完整的说明：",
-    ...enabled.map((domain) => `- ${domain.name}：${domain.description}`),
+    "Run `dela <command> '<JSON>'` in bash. Use `dela help` for commands and parameters.",
+    ...enabled.map((domain) => `- ${domain.name}: ${domain.description}`),
   ].join('\n');
 }
 

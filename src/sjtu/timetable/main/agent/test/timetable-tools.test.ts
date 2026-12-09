@@ -53,22 +53,22 @@ describe('query_schedule', () => {
         startAt: '2026-09-27T16:00:00.000Z',
         endAt: '2026-09-28T16:00:00.000Z',
       }),
-    ).toThrow('不能混用');
+    ).toThrow('Use one range');
     expect(() => timetableDomain.commands.query_schedule.execute({})).toThrow('startDate/endDate');
     expect(() =>
       timetableDomain.commands.query_schedule.execute({ startDate: '2026-09-28' }),
-    ).toThrow('成对提供');
+    ).toThrow('Provide startDate and endDate together');
     expect(() =>
       timetableDomain.commands.query_schedule.execute({
         startDate: '2026-09-30',
         endDate: '2026-09-28',
       }),
-    ).toThrow('不能早于');
+    ).toThrow('endDate must be on or after startDate');
     expect(() =>
       timetableDomain.commands.query_schedule.execute({
         startDate: '2026-02-30',
         endDate: '2026-03-01',
       }),
-    ).toThrow('日期不存在');
+    ).toThrow('The date does not exist.');
   });
 });

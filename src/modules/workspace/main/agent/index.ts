@@ -5,7 +5,7 @@ import { listWorkspaceEntriesTool } from './list-entries';
 
 export const workspaceDomain = {
   name: 'workspace',
-  description: '管理项目、关联校园资料与导入附件；普通文件用 read/write/edit/shell',
+  description: 'Manage workspace entries and import resources. Use file tools for ordinary edits.',
   commands: {
     list_workspace_entries: listWorkspaceEntriesTool,
     create_entry: createEntryTool,

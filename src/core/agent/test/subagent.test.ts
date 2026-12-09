@@ -147,7 +147,7 @@ it('子 Agent 历史为空、没有 task 工具，只把最终回复交回父会
   server.enqueue(reply('知道了'));
   await askSession(parent, input('续接一个不存在的'));
   foreign.stop();
-  expect(JSON.stringify(foreign.requests[1]!.body)).toContain('没有这个子 Agent');
+  expect(JSON.stringify(foreign.requests[1]!.body)).toContain('Subagent not found');
 });
 
 it('父会话停止时连带中止子 Agent，子会话保留并记为停止', async ({ server }) => {
@@ -212,7 +212,7 @@ it('后台子 Agent 立即返回并占用并发名额，结束时把最终回复
     status: 'running',
     background: true,
   } satisfies Partial<SubagentDetails>);
-  expect(JSON.stringify(parentRequests[2]!.body)).toContain('上限（1 个）');
+  expect(JSON.stringify(parentRequests[2]!.body)).toContain('subagent limit reached (1)');
   await vi.waitFor(() => expect(parentRequests).toHaveLength(4), {
     timeout: 10_000,
   });

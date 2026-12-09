@@ -240,8 +240,10 @@ interface WebSearchResult {
 
 function searchError(status: number): Error {
   if (status === 401 || status === 403)
-    return new Error(`搜索服务认证失败（HTTP ${status}），请检查 API Key 或端点配置`);
-  return new Error(`搜索失败（HTTP ${status}）`);
+    return new Error(
+      `Search authentication failed (HTTP ${status}). Check the API key and endpoint.`,
+    );
+  return new Error(`Search failed (HTTP ${status}).`);
 }
 
 const compact = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();
@@ -353,10 +355,8 @@ function readResults(payload: unknown): WebSearchResult[] {
       ),
   ).find(Array.isArray);
   if (!list) {
-    const keys = payload && typeof payload === 'object' ? Object.keys(payload).join('、') : '';
-    throw new Error(
-      `无法识别搜索结果：返回的顶层字段为「${keys || '空'}」，需包含 results 等结果数组`,
-    );
+    const keys = payload && typeof payload === 'object' ? Object.keys(payload).join(', ') : '';
+    throw new Error(`Expected a results array. Received fields: ${keys || '(none)'}.`);
   }
   return list.flatMap((item: unknown) => {
     if (!item || typeof item !== 'object') return [];
@@ -408,7 +408,7 @@ async function searchCustomEndpoint(
     const engines = payload
       .unresponsive_engines!.map((entry) => (Array.isArray(entry) ? entry[0] : entry))
       .filter(Boolean);
-    throw new Error(`搜索服务全部引擎无响应（${engines.join('、')}），请检查实例配置`);
+    throw new Error(`No search engine responded: ${engines.join(', ')}.`);
   }
   return results;
 }
@@ -416,9 +416,7 @@ async function searchCustomEndpoint(
 export async function webSearch(query: string, count = 5, freshness?: string) {
   const config = readWebSearchConfig();
   if (!config)
-    throw new Error(
-      '尚未选择搜索服务：请在聊天输入框左下角选择，或在 设置 › 内置能力 的「网络」分组中配置',
-    );
+    throw new Error('Select a search provider in the chat composer or configure one in Settings.');
   const results =
     config.provider === 'brave'
       ? await searchBrave(query, count, freshness, config.apiKey)

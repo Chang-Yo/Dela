@@ -16,15 +16,14 @@ function branchErrors(error: string | null) {
 }
 
 export const refreshCanvasCourseTool = tool(
-  '同步单门 Canvas 课程的内容（联网刷新本地缓存）：文件/作业/通知与讨论/课程模块四个分支独立提交，失败分支保留旧缓存并在 branches 中逐项报告——部分失败不是整体失败。courseId 见 list_canvas_courses。',
+  'Sync a Canvas course by ID from list_canvas_courses. Check branches for partial failures. Failed sections keep their cached data.',
   z.object({ courseId: z.number().int().positive() }).strict(),
   async ({ courseId }) => {
     requireCanvasConfigured();
     const state = await withCanvasErrors(() => syncCanvasCourse(courseId));
     publishCanvasState();
     const course = state.courses.find((item) => item.id === courseId);
-    if (!course)
-      throw toolError('NOT_FOUND', '课程不存在，请先调用 refresh_canvas_courses 刷新课程列表');
+    if (!course) throw toolError('NOT_FOUND', 'Course not found. Run refresh_canvas_courses.');
     const errors = branchErrors(course.error);
     return {
       courseId: course.id,

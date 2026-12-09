@@ -5,7 +5,7 @@ import { coverage, freshness, tool } from '../../../../core/capabilities/domain-
 const semesterPattern = /^\d{4}-\d{4}-[123]$/;
 const dateSchema = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, '日期格式为 YYYY-MM-DD')
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD for dates.')
   .refine((value) => {
     const [year, month, day] = value.split('-').map(Number);
     const date = new Date(Date.UTC(year!, month! - 1, day!));
@@ -14,7 +14,7 @@ const dateSchema = z
       date.getUTCMonth() === month! - 1 &&
       date.getUTCDate() === day
     );
-  }, '日期不存在');
+  }, 'The date does not exist.');
 
 const queryScheduleInput = z
   .object({
@@ -29,25 +29,27 @@ const queryScheduleInput = z
     const hasDates = value.startDate !== undefined || value.endDate !== undefined;
     const hasTimes = value.startAt !== undefined || value.endAt !== undefined;
     if (hasDates && hasTimes) {
-      ctx.addIssue({ code: 'custom', message: '日期对与 UTC 时间对不能混用，请只提供一组' });
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Use one range: dates or UTC timestamps.',
+      });
       return;
     }
     if (!hasDates && !hasTimes) {
       ctx.addIssue({
         code: 'custom',
-        message:
-          '请提供 startDate/endDate（YYYY-MM-DD，按上海时区解释，推荐）或 startAt/endAt（UTC ISO 8601）',
+        message: 'Provide startDate/endDate or startAt/endAt.',
       });
       return;
     }
     if (hasDates) {
       if (value.startDate === undefined || value.endDate === undefined) {
-        ctx.addIssue({ code: 'custom', message: 'startDate 与 endDate 必须成对提供' });
+        ctx.addIssue({ code: 'custom', message: 'Provide startDate and endDate together.' });
       } else if (value.endDate < value.startDate) {
-        ctx.addIssue({ code: 'custom', message: 'endDate 不能早于 startDate' });
+        ctx.addIssue({ code: 'custom', message: 'endDate must be on or after startDate.' });
       }
     } else if (value.startAt === undefined || value.endAt === undefined) {
-      ctx.addIssue({ code: 'custom', message: 'startAt 与 endAt 必须成对提供' });
+      ctx.addIssue({ code: 'custom', message: 'Provide startAt and endAt together.' });
     }
   });
 
@@ -59,7 +61,7 @@ function shanghaiDayToUtc(date: string, edge: 'start' | 'end'): string {
 }
 
 export const queryScheduleTool = tool(
-  '查询时间范围内的课程（只读本地缓存，按 Asia/Shanghai 展开周次）。优先传 startDate/endDate（YYYY-MM-DD，按上海时区解释为当日全天）；也可传 startAt/endAt（UTC ISO 8601）。semester 可选（格式 YYYY-YYYY-[123]），缺省按本机时钟取当前学期。学期未同步或缺学期开始日期时 coverage 带警告。个人安排不在课表里，用 query_todos 查。',
+  'Read cached classes by date range (inclusive, Asia/Shanghai) or UTC timestamps. Defaults to the current term. Check coverage for missing data.',
   queryScheduleInput,
   (input) => {
     const startAt =
@@ -71,17 +73,16 @@ export const queryScheduleTool = tool(
       startAt,
       endAt,
     });
-    const warnings = result.coverage.warnings.map((warning) =>
-      warning === '该学期课表尚未同步'
-        ? '该学期课表尚未同步，请提示用户到课表页面点击同步'
-        : warning,
-    );
     return {
       semester: result.semester,
       timezone: result.timezone,
       items: result.items,
       freshness: freshness('cached', result.coverage.courseSyncedAt ?? undefined),
-      coverage: coverage(`cached_lessons:${result.semester}`, result.coverage.complete, warnings),
+      coverage: coverage(
+        `cached_lessons:${result.semester}`,
+        result.coverage.complete,
+        result.coverage.warnings,
+      ),
     };
   },
 );
