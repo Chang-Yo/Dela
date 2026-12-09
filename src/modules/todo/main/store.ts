@@ -1,4 +1,5 @@
 import { localDatabase } from '../../../core/data/local';
+import { onExternalWrites } from '../../../core/data/external-writes';
 import { randomUUID } from 'node:crypto';
 import { emit } from '../../../core/ports';
 import {
@@ -50,6 +51,9 @@ const sources = new Map<string, TaskSource>();
 let noticeListener: ((notice: TaskNotice) => void) | null = null;
 let changeListener: (() => void) | null = null;
 let activeRefresh: Promise<TodoState> | null = null;
+/** 本进程已弹过桌面通知的条目；启动前产生的通知只留在通知列表里，不补弹。 */
+const announced = new Set<string>();
+const announceSince = new Date().toISOString();
 
 export function registerTaskSource(next: TaskSource): void {
   sources.set(next.id, next);
@@ -204,6 +208,35 @@ export function todoNotifications(): TaskNotice[] {
   });
 }
 
+/**
+ * 技能脚本在独立进程里同步来源时没有通知监听，新条目只写下 notice_at。
+ * 主进程察觉外部写入后调用这里，为启动后产生、尚未弹过且未读的通知补弹一次。
+ */
+export function announceExternalNotices(): void {
+  if (!noticeListener) return;
+  const list = owners();
+  const pending = localDatabase()
+    .prepare(
+      `SELECT data, notice_at FROM todo_items WHERE ${ownerIn(list)} AND notice_at >= ? AND read_at IS NULL ORDER BY notice_at`,
+    )
+    .all(...list, announceSince) as { data: string; notice_at: string }[];
+  for (const row of pending) {
+    const item = JSON.parse(row.data) as TodoItem;
+    const source = sources.get(item.source);
+    if (!source || announced.has(item.id)) continue;
+    announced.add(item.id);
+    noticeListener(newTaskNotice(item, source, row.notice_at, null));
+  }
+}
+
+/** 技能脚本在独立进程里改待办或同步作业：补弹它们产生的通知，再把最新状态推给界面。 */
+export function watchExternalTodoWrites(): () => void {
+  return onExternalWrites(() => {
+    announceExternalNotices();
+    publishTodoState();
+  });
+}
+
 function newTaskNotice(
   item: TodoItem,
   source: TaskSource,
@@ -283,7 +316,10 @@ export async function syncTaskSource(source: TaskSource): Promise<void> {
           db.prepare('ROLLBACK').run();
           throw error;
         }
-        for (const item of freshNotices) noticeListener?.(newTaskNotice(item, source, now, null));
+        for (const item of freshNotices) {
+          announced.add(item.id);
+          noticeListener?.(newTaskNotice(item, source, now, null));
+        }
         successful.add(group.id);
       } catch (error) {
         errors.push(`${group.label}：${error instanceof Error ? error.message : String(error)}`);

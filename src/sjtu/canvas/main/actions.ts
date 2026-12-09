@@ -1,3 +1,4 @@
+import { onExternalWrites } from '../../../core/data/external-writes';
 import { dialog, shell } from 'electron';
 import { copyFile } from 'node:fs/promises';
 import { emit } from '../../../core/ports';
@@ -74,6 +75,11 @@ export function publishCanvasState(): CanvasState {
   const state = getCanvasState();
   emit(canvasContract, 'state', state);
   return state;
+}
+
+/** Canvas 技能脚本在独立进程里刷新课程后，界面立刻拿到新数据，而不是等下一次定时同步。 */
+export function watchExternalCanvasWrites(): () => void {
+  return onExternalWrites(() => void publishCanvasState());
 }
 
 let activeTreeSync: Promise<CanvasState> | null = null;
