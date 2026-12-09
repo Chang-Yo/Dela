@@ -4,8 +4,12 @@ import { queryScheduleTool } from './query-schedule';
 
 export const timetableDomain = {
   name: 'timetable',
-  description: '查询课表',
-  skill: { name: 'curriculum', files: [{ path: 'SKILL.md', content: skill }] },
+  description: 'Read the course timetable.',
+  skill: {
+    name: 'curriculum',
+    settingsDescription: '课表：查询从教学信息服务网同步的课程安排',
+    files: [{ path: 'SKILL.md', content: skill }],
+  },
   commands: {
     query_schedule: queryScheduleTool,
   },

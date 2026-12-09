@@ -82,6 +82,10 @@ async function readDirectory(path: string, parentId: string | null, stored: Work
 
 export async function listLocalDirectory(id: string | null): Promise<WorkspaceEntry[]> {
   prepareStorage();
+  if (id === null)
+    return (await getLocalWorkspaceState()).entries.filter(
+      (item) => item.parentId === null && !item.remoteId,
+    );
   if (id && remoteProjectOf(id)) throw new Error('远程目录请通过远程接口读取');
   const parent = id ? entry(id) : null;
   if (parent && parent.kind !== 'project' && parent.kind !== 'folder')

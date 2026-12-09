@@ -164,7 +164,7 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
 
   const onCreated = async (entry: WorkspaceEntry) => {
     if (entry.kind === 'project') return;
-    if (window.dela && entry.path) {
+    if (window.dela && entry.path && !entry.remoteId) {
       try {
         useWorkspaceStore
           .getState()
@@ -173,10 +173,8 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
         useWorkspaceStore.getState().setError(error);
       }
     }
-    if (entry.kind === 'file' || entry.kind === 'folder')
-      useTreeState
-        .getState()
-        .reveal(ancestorChainOf(useWorkspaceStore.getState().workspace.entries, entry.id));
+    const chain = ancestorChainOf(useWorkspaceStore.getState().workspace.entries, entry.id);
+    useTreeState.getState().reveal(chain);
     if (entry.kind === 'file') useWorkbenchLayout.getState().openTab(documentTabId(entry.id));
     else if (entry.parentId) useTreeState.getState().expand(entry.parentId, true);
   };

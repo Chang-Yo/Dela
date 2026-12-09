@@ -310,7 +310,7 @@ export const scheduleQuerySchema = z
     (value) =>
       Date.parse(value.endAt) > Date.parse(value.startAt) &&
       Date.parse(value.endAt) - Date.parse(value.startAt) <= 366 * 86400000,
-    '查询范围必须为正数且不超过一年',
+    'Choose a time range of up to one year with endAt after startAt.',
   );
 
 export function querySchedule(input: unknown) {
@@ -324,7 +324,8 @@ export function querySchedule(input: unknown) {
     args.endAt,
   );
   const warnings = [...courses.warnings];
-  if (!row?.last_synced_at) warnings.push('该学期课表尚未同步');
+  if (!row?.last_synced_at)
+    warnings.push('This term is not synced. Sync it on the Timetable page.');
   return {
     semester,
     timezone: 'Asia/Shanghai',

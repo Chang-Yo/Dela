@@ -108,7 +108,7 @@ describe('query_todos', () => {
       coverage: { complete: boolean; warnings: string[] };
     };
     expect(result.coverage.complete).toBe(false);
-    expect(result.coverage.warnings[0]).toContain('Canvas 作业未连接');
+    expect(result.coverage.warnings[0]).toBe('Canvas 作业 is disconnected.');
   });
 });
 

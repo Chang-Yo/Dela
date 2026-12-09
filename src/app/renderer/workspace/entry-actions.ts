@@ -9,13 +9,15 @@ import { useTreeState } from '../navigation/store';
 import { localPathsOf, workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import { showToast } from '../../../ui/toast';
 import { errorMessage } from '../../../core/protocol/contract';
+import { parseRemoteNodeId } from '../../../modules/remotes/contract';
+import { walkGroups } from '../workbench/layout-schema';
 
 export async function updateEntry(
   id: string,
   input: { name?: string; parentId?: string | null; kind?: 'folder' | 'project' },
 ) {
   const item = useWorkspaceStore.getState().workspace.entries.find((entry) => entry.id === id);
-  const from = item?.path ?? id;
+  const from = parseRemoteNodeId(id) ? id : (item?.path ?? id);
   for (const key of Object.keys(useDocumentDrafts.getState().drafts))
     if (key === from || relocateWorkspacePath(key, from, '') !== key)
       if (!(await useDocumentDrafts.getState().save(key)))
@@ -45,7 +47,8 @@ export type EntryAction =
   | 'move'
   | 'remove'
   | 'promote'
-  | 'import';
+  | 'import'
+  | 'importFolder';
 
 export const runEntryWork = async (work: () => Promise<void>) => {
   try {
@@ -56,12 +59,73 @@ export const runEntryWork = async (work: () => Promise<void>) => {
 };
 
 export function isDescendant(entries: WorkspaceEntry[], id: string, ancestor: string): boolean {
+  const path = entries.find((entry) => entry.id === id)?.path ?? id;
+  const base = entries.find((entry) => entry.id === ancestor)?.path ?? ancestor;
+  if (
+    !parseRemoteNodeId(id) &&
+    !parseRemoteNodeId(ancestor) &&
+    path !== base &&
+    relocateWorkspacePath(path, base, '') !== path
+  )
+    return true;
+  const node = parseRemoteNodeId(id);
+  const remoteParent = parseRemoteNodeId(ancestor);
+  if (node && remoteParent)
+    return (
+      node.projectId === remoteParent.projectId && node.path.startsWith(`${remoteParent.path}/`)
+    );
   let parent = entries.find((e) => e.id === id)?.parentId;
   while (parent) {
     if (parent === ancestor) return true;
     parent = entries.find((e) => e.id === parent)?.parentId;
   }
   return false;
+}
+
+export function canMoveEntry(
+  entries: WorkspaceEntry[],
+  id: string,
+  target: string | null,
+): boolean {
+  if (
+    id === target ||
+    entries.some((entry) => entry.id === id && entry.kind === 'project' && entry.remoteId)
+  )
+    return false;
+  const source = parseRemoteNodeId(id);
+  const destination = target ? parseRemoteNodeId(target) : null;
+  const targetEntry = entries.find((entry) => entry.id === target);
+  if (source) {
+    if (
+      (destination?.projectId ?? (targetEntry?.remoteId ? targetEntry.id : null)) !==
+      source.projectId
+    )
+      return false;
+  } else if (destination || targetEntry?.remoteId) return false;
+  return !target || !isDescendant(entries, target, id);
+}
+
+export async function removeFileEntry(item: WorkspaceEntry) {
+  const from = parseRemoteNodeId(item.id) ? item.id : (item.path ?? item.id);
+  const affected = (key: string) => key === from || relocateWorkspacePath(key, from, '') !== key;
+  const drafts = useDocumentDrafts.getState();
+  for (const key of Object.keys(drafts.drafts).filter(affected))
+    if (!(await drafts.save(key))) throw new Error('文件尚未保存成功，请先保存后再删除');
+  await workspaceClient.remove(item.id);
+  for (const key of [...new Set([...drafts.openKeys, ...Object.keys(drafts.drafts)])].filter(
+    affected,
+  ))
+    await useDocumentDrafts.getState().close(key);
+  const layout = useWorkbenchLayout.getState();
+  for (const group of walkGroups(layout.root))
+    for (const tab of group.tabs) {
+      const key = tab.startsWith('document:') ? tab.slice('document:'.length) : null;
+      if (key && affected(key)) layout.closeTab(tab, group.id);
+    }
+  useTreeState.setState((state) => ({
+    expanded: state.expanded.filter((key) => !affected(key)),
+    selected: state.selected && affected(state.selected) ? null : state.selected,
+  }));
 }
 
 export function moveEntry(
@@ -72,7 +136,7 @@ export function moveEntry(
 ) {
   const entries = useWorkspaceStore.getState().workspace.entries;
   const parentId = targetId ?? rootId;
-  if (parentId === dragId || (parentId && isDescendant(entries, parentId, dragId))) return;
+  if (!canMoveEntry(entries, dragId, parentId)) return;
   void runEntryWork(async () => {
     await updateEntry(dragId, { parentId });
     await useWorkspaceStore.getState().refresh();
@@ -95,9 +159,9 @@ export function importDroppedFiles(
   });
 }
 
-export function importFromDialog(parentId: string | null) {
+export function importFromDialog(parentId: string | null, kind: 'file' | 'folder') {
   void runEntryWork(async () => {
-    await workspaceClient.importFiles(parentId);
+    await workspaceClient.importFiles({ parentId, kind });
     await useWorkspaceStore.getState().refresh();
   });
 }

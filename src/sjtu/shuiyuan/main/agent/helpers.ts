@@ -38,7 +38,7 @@ export function slimPost(post: ShuiyuanPost) {
 
 export function requireShuiyuanBound() {
   if (!getShuiyuanState().connected)
-    throw toolError('NOT_CONFIGURED', '尚未绑定水源社区，请先在设置中绑定账号后重试');
+    throw toolError('NOT_CONFIGURED', 'Link a Shuiyuan account in Settings.');
 }
 
 /** 水源业务错误 → 细分错误码；未识别的错误原样抛出。 */
@@ -47,13 +47,16 @@ function mapShuiyuanError(error: unknown): Error {
     return error instanceof Error ? error : new Error(String(error));
   const message = error.message;
   if (message.includes('尚未绑定水源社区'))
-    return toolError('NOT_CONFIGURED', '尚未绑定水源社区，请先在设置中绑定账号后重试');
-  if (message.includes('限流')) return toolError('RATE_LIMITED', message);
-  if (/HTTP 40[13]/.test(message)) return toolError('AUTH_EXPIRED', message);
-  if (message.includes('无法连接水源')) return toolError('NETWORK_ERROR', message);
-  if (message.includes('不存在')) return toolError('NOT_FOUND', message);
+    return toolError('NOT_CONFIGURED', 'Link a Shuiyuan account in Settings.');
+  if (message.includes('限流'))
+    return toolError('RATE_LIMITED', 'Shuiyuan rate limit reached. Try again later.');
+  if (/HTTP 40[13]/.test(message))
+    return toolError('AUTH_EXPIRED', 'Shuiyuan login failed. Reconnect in Settings.');
+  if (message.includes('无法连接水源'))
+    return toolError('NETWORK_ERROR', 'Could not reach Shuiyuan.');
+  if (message.includes('不存在')) return toolError('NOT_FOUND', 'Shuiyuan resource not found.');
   if (message.includes('水源返回错误') || message.includes('水源接口返回'))
-    return toolError('UPSTREAM_ERROR', message);
+    return toolError('UPSTREAM_ERROR', 'Shuiyuan API request failed.');
   return error;
 }
 

@@ -113,5 +113,5 @@ it('downloads selected complete lectures, reports partial failure and protects e
   expect(await readFile(path, 'utf8')).toBe(text);
   await expect(
     classroomDomain.commands.download_classroom_transcripts.execute({ ...input, videoIds: [99] }),
-  ).rejects.toThrow('不在指定课程');
+  ).rejects.toThrow('does not belong to this course');
 });

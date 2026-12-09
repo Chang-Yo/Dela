@@ -85,7 +85,7 @@ describe('list_mail_folders', () => {
     vi.mocked(listMailFolders).mockReturnValue([]);
     await expect(listMailFoldersTool.execute({})).resolves.toMatchObject({
       items: [],
-      coverage: { complete: false, warnings: [expect.stringContaining('尚未同步')] },
+      coverage: { complete: false, warnings: ['Mailbox has not synced.'] },
     });
   });
 });

@@ -6,8 +6,12 @@ import { searchMailTool } from './search-mail';
 
 export const mailDomain = {
   name: 'mail',
-  description: '检索邮件、读取附件与准备邮件草稿',
-  skill: { name: 'mail', files: [{ path: 'SKILL.md', content: skill }] },
+  description: 'Search mail and prepare drafts.',
+  skill: {
+    name: 'mail',
+    settingsDescription: '邮箱：搜索邮件、读正文与附件、准备邮件草稿',
+    files: [{ path: 'SKILL.md', content: skill }],
+  },
   commands: {
     search_mail: searchMailTool,
     list_mail_folders: listMailFoldersTool,

@@ -11,7 +11,7 @@ import {
 } from '../../../../core/capabilities/domain-tools';
 
 export const listWorkspaceEntriesTool = tool(
-  '浏览或按名称弱过滤工作区条目（项目、文件夹、笔记和其他本地文件）。只读。query 为空即浏览；parentId 限定直接子条目，缺省列全部。返回条目与可经 dela read_resource 命令读取的资源地址。',
+  'List local entries and registered projects. Filter by name or parentId for direct children. Remote files are not listed.',
   z
     .object({ query, parentId: workspaceEntryIdSchema.nullable().optional(), offset, limit })
     .strict(),

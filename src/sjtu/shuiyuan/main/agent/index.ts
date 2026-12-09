@@ -10,8 +10,12 @@ import { shuiyuanStatusTool } from './status';
 
 export const shuiyuanDomain = {
   name: 'shuiyuan',
-  description: '查看水源分类、话题、搜索与帖子内容',
-  skill: { name: 'shuiyuan', files: [{ path: 'SKILL.md', content: skill }] },
+  description: 'Search, read, and export Shuiyuan topics.',
+  skill: {
+    name: 'shuiyuan',
+    settingsDescription: '上海交大水源社区（BBS）：搜索与浏览话题、读帖子正文、把帖子导出到项目',
+    files: [{ path: 'SKILL.md', content: skill }],
+  },
   commands: {
     shuiyuan_status: shuiyuanStatusTool,
     search_shuiyuan_topics: searchShuiyuanTopicsTool,

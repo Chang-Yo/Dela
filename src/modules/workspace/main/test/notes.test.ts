@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readFileSync,
   renameSync,
+  readdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -19,6 +20,7 @@ vi.mock('node:child_process', () => ({ execFile: state.execFile }));
 
 import {
   createWorkspaceEntry,
+  importWorkspaceFiles,
   linkProjectFolder,
   readWorkspaceEntry,
   removeWorkspaceEntry,
@@ -89,10 +91,81 @@ afterEach(() => {
 });
 
 describe('磁盘工作区', () => {
+  it('移动目标列表包含登记在工作区以外的本地项目', async () => {
+    const path = join(state.root, 'external');
+    mkdirSync(path);
+    const project = linkProjectFolder(path);
+    expect(await listLocalDirectory(null)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: project.id, path })]),
+    );
+  });
+  it('删除普通目录前拒绝其中仍登记为项目的子目录', async () => {
+    const folder = await createWorkspaceEntry({ parentId: null, name: 'parent', kind: 'folder' });
+    const child = join(folder.path!, 'project');
+    mkdirSync(child);
+    linkProjectFolder(child);
+    await expect(removeWorkspaceEntry(folder.id)).rejects.toThrow('已登记项目');
+    expect(existsSync(child)).toBe(true);
+  });
+  it('允许只修改大小写，但重名冲突保留两边的内容', async () => {
+    const file = await createWorkspaceEntry({
+      parentId: null,
+      name: 'note.md',
+      kind: 'file',
+      text: 'source',
+    });
+    const renamed = await updateWorkspaceEntry(file.id, { name: 'NOTE.md' });
+    expect(readdirSync(workspaceRoot())).toContain('NOTE.md');
+    expect(readFileSync(renamed.id, 'utf8')).toBe('source');
+    const other = await createWorkspaceEntry({
+      parentId: null,
+      name: 'other.md',
+      kind: 'file',
+      text: 'target',
+    });
+    await expect(updateWorkspaceEntry(renamed.id, { name: 'other.md' })).rejects.toThrow('已存在');
+    expect(readFileSync(other.path!, 'utf8')).toBe('target');
+    expect(readFileSync(renamed.id, 'utf8')).toBe('source');
+  });
+  it('笔记附件复制失败时，原笔记不先被移动', async () => {
+    const source = await createWorkspaceEntry({ parentId: null, name: 'source', kind: 'folder' });
+    const target = await createWorkspaceEntry({ parentId: null, name: 'target', kind: 'folder' });
+    const note = await createWorkspaceEntry({
+      parentId: source.id,
+      name: 'note.md',
+      kind: 'file',
+      text: '![image](images/a.png)',
+    });
+    mkdirSync(join(source.path!, 'images'));
+    writeFileSync(join(source.path!, 'images/a.png'), 'image');
+    writeFileSync(join(target.path!, 'images'), 'blocked');
+    await expect(updateWorkspaceEntry(note.id, { parentId: target.id })).rejects.toThrow();
+    expect(existsSync(note.path!)).toBe(true);
+    expect(existsSync(join(target.path!, 'note.md'))).toBe(false);
+    expect(() => getWorkspaceState()).not.toThrow();
+  });
+  it('导入文件和文件夹时保留目录结构，并为同名文件夹另建副本', async () => {
+    const source = join(state.root, '资料');
+    mkdirSync(join(source, '空目录'), { recursive: true });
+    mkdirSync(join(source, '子目录'));
+    writeFileSync(join(source, '子目录', '内容.txt'), '内容');
+    const loose = join(state.root, '单文件.txt');
+    writeFileSync(loose, '原文件');
+
+    const [folder, file] = await importWorkspaceFiles(null, [source, loose]);
+    const [duplicate] = await importWorkspaceFiles(null, [source]);
+    expect(folder?.kind).toBe('folder');
+    expect(file?.kind).toBe('file');
+    expect(duplicate?.name).toBe('资料 (2)');
+    expect(readFileSync(join(workspaceRoot(), '资料', '子目录', '内容.txt'), 'utf8')).toBe('内容');
+    expect(statSync(join(workspaceRoot(), '资料', '空目录')).isDirectory()).toBe(true);
+    expect(readFileSync(join(workspaceRoot(), '单文件.txt'), 'utf8')).toBe('原文件');
+  });
+
   it('批量读取 Git 忽略规则，保留反向规则与已跟踪文件，隐藏内部元数据', async () => {
     const git = await vi.importActual<typeof import('node:child_process')>('node:child_process');
     state.execFile.mockImplementation(git.execFile);
-    const project = createWorkspaceEntry({
+    const project = await createWorkspaceEntry({
       parentId: null,
       name: 'repo',
       kind: 'project',
@@ -123,7 +196,7 @@ describe('磁盘工作区', () => {
     ).toBe(false);
   });
   it('目录概览不扫描项目后代，逐层加载与独立搜索保留深层文件', async () => {
-    const project = createWorkspaceEntry({
+    const project = await createWorkspaceEntry({
       parentId: null,
       name: 'large',
       kind: 'project',
@@ -167,7 +240,7 @@ describe('磁盘工作区', () => {
   });
 
   it('外部创建的文件可发现、打开与保存，无需数据库条目或笔记身份', async () => {
-    const project = createWorkspaceEntry({
+    const project = await createWorkspaceEntry({
       parentId: null,
       name: '磁盘项目',
       kind: 'project',
@@ -186,15 +259,15 @@ describe('磁盘工作区', () => {
     expect(db.prepare('SELECT count(*) AS n FROM workspace_entries').get()).toEqual({ n: 1 });
   });
 
-  it('新建普通文件返回路径，重命名返回已有视图的路径映射', () => {
-    const note = createWorkspaceEntry({
+  it('新建普通文件返回路径，重命名返回已有视图的路径映射', async () => {
+    const note = await createWorkspaceEntry({
       parentId: null,
       name: '普通.md',
       kind: 'file',
       text: 'file',
     });
     expect(note.id).toBe(join(workspaceRoot(), '普通.md'));
-    const result = updateWorkspaceEntry(note.id, { name: '新名.md' });
+    const result = await updateWorkspaceEntry(note.id, { name: '新名.md' });
     expect(result).toEqual({
       id: join(workspaceRoot(), '新名.md'),
       fromPath: note.id,
@@ -277,8 +350,8 @@ describe('移动中断后的恢复', () => {
   const pendingMove = () =>
     db.prepare("SELECT value FROM workspace_settings WHERE key='workspace-pending-move'").get();
 
-  it('磁盘已改名、数据库未提交：启动时补完移动并清除标记', () => {
-    const project = createWorkspaceEntry({
+  it('磁盘已改名、数据库未提交：启动时补完移动并清除标记', async () => {
+    const project = await createWorkspaceEntry({
       parentId: null,
       name: '项目',
       kind: 'project',
@@ -291,8 +364,8 @@ describe('移动中断后的恢复', () => {
     expect(pendingMove()).toBeUndefined();
   });
 
-  it('磁盘尚未改名：放弃标记，原目录保留', () => {
-    const project = createWorkspaceEntry({
+  it('磁盘尚未改名：放弃标记，原目录保留', async () => {
+    const project = await createWorkspaceEntry({
       parentId: null,
       name: '项目',
       kind: 'project',
@@ -305,8 +378,8 @@ describe('移动中断后的恢复', () => {
     expect(existsSync(from)).toBe(true);
   });
 
-  it('两端都在或都不在：无法判断，拒绝继续修改文件', () => {
-    const project = createWorkspaceEntry({
+  it('两端都在或都不在：无法判断，拒绝继续修改文件', async () => {
+    const project = await createWorkspaceEntry({
       parentId: null,
       name: '项目',
       kind: 'project',
@@ -323,7 +396,7 @@ describe('移动中断后的恢复', () => {
 describe('createWorkspaceEntry', () => {
   it('文件名原样落盘，不补扩展名：无后缀与点文件都能新建', async () => {
     for (const name of ['log', '.env', 'Makefile', 'demo.cpp']) {
-      const created = createWorkspaceEntry({
+      const created = await createWorkspaceEntry({
         parentId: null,
         name,
         kind: 'file',
@@ -339,7 +412,7 @@ describe('createWorkspaceEntry', () => {
         text: 'x',
       });
     }
-    const note = createWorkspaceEntry({
+    const note = await createWorkspaceEntry({
       parentId: null,
       name: '会议.md',
       kind: 'file',
@@ -349,7 +422,7 @@ describe('createWorkspaceEntry', () => {
   });
 
   it('名称里的 / 与 \\ 是路径分隔符：逐级建文件夹，已有文件夹复用', async () => {
-    const created = createWorkspaceEntry({
+    const created = await createWorkspaceEntry({
       parentId: null,
       name: 'aaa/bbb.md',
       kind: 'file',
@@ -359,36 +432,42 @@ describe('createWorkspaceEntry', () => {
       name: 'bbb.md',
       parentId: join(workspaceRoot(), 'aaa'),
     });
-    createWorkspaceEntry({ parentId: null, name: 'aaa\\ccc.md', kind: 'file' });
+    await createWorkspaceEntry({ parentId: null, name: 'aaa\\ccc.md', kind: 'file' });
     expect(existsSync(join(workspaceRoot(), 'aaa', 'ccc.md'))).toBe(true);
-    createWorkspaceEntry({ parentId: null, name: 'x/y/z/', kind: 'folder' });
+    await createWorkspaceEntry({ parentId: null, name: 'x/y/z/', kind: 'folder' });
     expect(statSync(join(workspaceRoot(), 'x', 'y', 'z')).isDirectory()).toBe(true);
   });
 
-  it('重名报错不改名；. 与 .. 段拒绝；中间段撞上文件时报错', () => {
-    createWorkspaceEntry({ parentId: null, name: 'a.md', kind: 'file' });
-    expect(() => createWorkspaceEntry({ parentId: null, name: 'a.md', kind: 'file' })).toThrow(
-      '「a.md」已存在',
-    );
+  it('重名报错不改名；. 与 .. 段拒绝；中间段撞上文件时报错', async () => {
+    await createWorkspaceEntry({ parentId: null, name: 'a.md', kind: 'file' });
+    await expect(
+      async () => await createWorkspaceEntry({ parentId: null, name: 'a.md', kind: 'file' }),
+    ).rejects.toThrow('「a.md」已存在');
     expect(existsSync(join(workspaceRoot(), 'a (2).md'))).toBe(false);
-    expect(() =>
-      createWorkspaceEntry({
-        parentId: null,
-        name: '../escape.md',
-        kind: 'file',
-      }),
-    ).toThrow('路径段');
-    expect(() => createWorkspaceEntry({ parentId: null, name: 'p/./q', kind: 'folder' })).toThrow(
-      '路径段',
-    );
+    await expect(
+      async () =>
+        await createWorkspaceEntry({
+          parentId: null,
+          name: '../escape.md',
+          kind: 'file',
+        }),
+    ).rejects.toThrow('路径段');
+    await expect(
+      async () => await createWorkspaceEntry({ parentId: null, name: 'p/./q', kind: 'folder' }),
+    ).rejects.toThrow('路径段');
     expect(existsSync(join(state.root, 'Dela', 'escape.md'))).toBe(false);
-    expect(() => createWorkspaceEntry({ parentId: null, name: 'a.md/b', kind: 'file' })).toThrow(
-      '不是文件夹',
-    );
+    await expect(
+      async () => await createWorkspaceEntry({ parentId: null, name: 'a.md/b', kind: 'file' }),
+    ).rejects.toThrow('不是文件夹');
+    for (const name of ['/absolute.md', 'C:\\absolute.md']) {
+      await expect(
+        async () => await createWorkspaceEntry({ parentId: null, name, kind: 'file' }),
+      ).rejects.toThrow('相对于');
+    }
   });
 
-  it('source 引用行的 local_path 是容器目录去重键，不改变该目录的条目身份', () => {
-    const folder = createWorkspaceEntry({
+  it('source 引用行的 local_path 是容器目录去重键，不改变该目录的条目身份', async () => {
+    const folder = await createWorkspaceEntry({
       parentId: null,
       name: '资料夹',
       kind: 'folder',
@@ -398,7 +477,7 @@ describe('createWorkspaceEntry', () => {
     ).run(crypto.randomUUID(), folder.id, new Date().toISOString());
     expect(entry(folder.id).kind).toBe('folder');
     // 同容器继续创建内容不受影响（source 行曾把容器误判成 source 而拒绝操作）。
-    const note = createWorkspaceEntry({
+    const note = await createWorkspaceEntry({
       parentId: folder.id,
       name: '笔记.md',
       kind: 'file',
@@ -420,11 +499,11 @@ it('旧归档按普通目录展开，保留资料引用、项目会话与未完�
   insert.run(id, '归档', 'folder', null, directory, 'now');
   const source = crypto.randomUUID();
   insert.run(source, '课件', 'source', id, null, 'now');
-  const project = createWorkspaceEntry({ parentId: id, name: '课题', kind: 'project' });
+  const project = await createWorkspaceEntry({ parentId: id, name: '课题', kind: 'project' });
   db.prepare(
     "INSERT INTO sessions (id, project_id, file, created_at, updated_at) VALUES ('s1', ?, 'f', 'now', 'now')",
   ).run(project.id);
-  const moved = createWorkspaceEntry({ parentId: null, name: '已移动', kind: 'project' });
+  const moved = await createWorkspaceEntry({ parentId: null, name: '已移动', kind: 'project' });
   const destination = join(directory, moved.name);
   renameSync(moved.path!, destination);
   db.prepare("INSERT INTO workspace_settings VALUES ('workspace-pending-move', ?)").run(
@@ -465,8 +544,8 @@ it('旧归档按普通目录展开，保留资料引用、项目会话与未完�
 });
 
 describe('saveNoteImage / resolveWorkspaceAsset', () => {
-  it('图片原样写入笔记同级目录，使用 image 名称并跳过已有序号', () => {
-    const note = createWorkspaceEntry({
+  it('图片原样写入笔记同级目录，使用 image 名称并跳过已有序号', async () => {
+    const note = await createWorkspaceEntry({
       parentId: null,
       name: '带图笔记.md',
       kind: 'file',
@@ -480,8 +559,8 @@ describe('saveNoteImage / resolveWorkspaceAsset', () => {
     expect(readFileSync(resolved.path)).toEqual(Buffer.from(PNG));
   });
 
-  it('拒绝越界路径、非图片扩展名与非 Markdown 文件', () => {
-    const note = createWorkspaceEntry({
+  it('拒绝越界路径、非图片扩展名与非 Markdown 文件', async () => {
+    const note = await createWorkspaceEntry({
       parentId: null,
       name: '笔记.md',
       kind: 'file',
@@ -504,18 +583,18 @@ describe('saveNoteImage / resolveWorkspaceAsset', () => {
 });
 
 describe('笔记移动携带图片', () => {
-  it('移动到其他目录后图片按原相对路径可用，正文不改写', () => {
-    const folderA = createWorkspaceEntry({
+  it('移动到其他目录后图片按原相对路径可用，正文不改写', async () => {
+    const folderA = await createWorkspaceEntry({
       parentId: null,
       name: 'A',
       kind: 'folder',
     });
-    const folderB = createWorkspaceEntry({
+    const folderB = await createWorkspaceEntry({
       parentId: null,
       name: 'B',
       kind: 'folder',
     });
-    const note = createWorkspaceEntry({
+    const note = await createWorkspaceEntry({
       parentId: folderA.id,
       name: '移动笔记.md',
       kind: 'file',
@@ -524,7 +603,7 @@ describe('笔记移动携带图片', () => {
     mkdirSync(join(localPathOf(folderA.id), 'assets'));
     writeFileSync(join(localPathOf(folderA.id), 'assets', 'fig.png'), PNG);
 
-    const move = updateWorkspaceEntry(note.id, { parentId: folderB.id });
+    const move = await updateWorkspaceEntry(note.id, { parentId: folderB.id });
     const moved = move.toPath!;
     expect(dirname(moved)).toBe(localPathOf(folderB.id));
     expect(readFileSync(moved, 'utf8')).toBe('![图](assets/fig.png)\n');
@@ -533,18 +612,18 @@ describe('笔记移动携带图片', () => {
     expect(resolveWorkspaceAsset(moved, 'assets/fig.png').mime).toBe('image/png');
   });
 
-  it('URI 编码的引用（空格、括号、中文）按解码后的文件名携带', () => {
-    const folderA = createWorkspaceEntry({
+  it('URI 编码的引用（空格、括号、中文）按解码后的文件名携带', async () => {
+    const folderA = await createWorkspaceEntry({
       parentId: null,
       name: 'A',
       kind: 'folder',
     });
-    const folderB = createWorkspaceEntry({
+    const folderB = await createWorkspaceEntry({
       parentId: null,
       name: 'B',
       kind: 'folder',
     });
-    const note = createWorkspaceEntry({
+    const note = await createWorkspaceEntry({
       parentId: folderA.id,
       name: '编码.md',
       kind: 'file',
@@ -552,14 +631,14 @@ describe('笔记移动携带图片', () => {
     });
     mkdirSync(join(localPathOf(folderA.id), 'assets'));
     writeFileSync(join(localPathOf(folderA.id), 'assets', '截图 (1).png'), PNG);
-    const moved = updateWorkspaceEntry(note.id, { parentId: folderB.id }).toPath!;
+    const moved = (await updateWorkspaceEntry(note.id, { parentId: folderB.id })).toPath!;
     expect(existsSync(join(dirname(moved), 'assets', '截图 (1).png'))).toBe(true);
   });
 });
 
 describe('saveWorkspaceNote 外部冲突', () => {
   it('revision 与磁盘不一致时拒绝保存且不改文件；一致时写入并返回新 revision', async () => {
-    const note = createWorkspaceEntry({
+    const note = await createWorkspaceEntry({
       parentId: null,
       name: '冲突笔记.md',
       kind: 'file',
@@ -577,14 +656,14 @@ describe('saveWorkspaceNote 外部冲突', () => {
 });
 
 describe('folder↔project 转换', () => {
-  it('升格生成条目 UUID 并记录项目目录；转换伴随重命名时项目目录跟随移动，降格回到路径身份、名下会话转为随聊', () => {
-    const folder = createWorkspaceEntry({
+  it('升格生成条目 UUID 并记录项目目录；转换伴随重命名时项目目录跟随移动，降格回到路径身份、名下会话转为随聊', async () => {
+    const folder = await createWorkspaceEntry({
       parentId: null,
       name: '课题',
       kind: 'folder',
     });
     expect(isAbsolute(folder.id)).toBe(true);
-    const promoted = updateWorkspaceEntry(folder.id, { kind: 'project' });
+    const promoted = await updateWorkspaceEntry(folder.id, { kind: 'project' });
     expect(promoted.id).not.toBe(folder.id);
     expect(
       db.prepare('SELECT local_path AS path FROM workspace_entries WHERE id=?').get(promoted.id),
@@ -594,7 +673,7 @@ describe('folder↔project 转换', () => {
       kind: 'project',
     });
 
-    updateWorkspaceEntry(promoted.id, { name: '毕业设计' });
+    await updateWorkspaceEntry(promoted.id, { name: '毕业设计' });
     expect(existsSync(join(workspaceRoot(), '毕业设计'))).toBe(true);
     expect(
       db.prepare('SELECT local_path AS path FROM workspace_entries WHERE id=?').get(promoted.id),
@@ -603,7 +682,7 @@ describe('folder↔project 转换', () => {
     db.prepare(
       "INSERT INTO sessions (id, project_id, file, created_at, updated_at) VALUES ('s1', ?, 'f', 'now', 'now')",
     ).run(promoted.id);
-    const demoted = updateWorkspaceEntry(promoted.id, {
+    const demoted = await updateWorkspaceEntry(promoted.id, {
       name: '归档课题',
       kind: 'folder',
     });
@@ -641,12 +720,12 @@ describe('folder↔project 转换', () => {
   });
 
   it('移除带子项目的父项目被拒绝，子项目登记与会话保留', async () => {
-    const parent = createWorkspaceEntry({
+    const parent = await createWorkspaceEntry({
       parentId: null,
       name: '课题',
       kind: 'project',
     });
-    const child = createWorkspaceEntry({
+    const child = await createWorkspaceEntry({
       parentId: parent.id,
       name: '子课题',
       kind: 'project',
@@ -661,13 +740,13 @@ describe('folder↔project 转换', () => {
     });
   });
 
-  it('降格带子项目的父项目被拒绝，子项目登记与会话保留', () => {
-    const parent = createWorkspaceEntry({
+  it('降格带子项目的父项目被拒绝，子项目登记与会话保留', async () => {
+    const parent = await createWorkspaceEntry({
       parentId: null,
       name: '课题',
       kind: 'project',
     });
-    const child = createWorkspaceEntry({
+    const child = await createWorkspaceEntry({
       parentId: parent.id,
       name: '子课题',
       kind: 'project',
@@ -675,7 +754,9 @@ describe('folder↔project 转换', () => {
     db.prepare(
       'INSERT INTO sessions (id, project_id, file, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
     ).run(crypto.randomUUID(), child.id, '', 'now', 'now');
-    expect(() => updateWorkspaceEntry(parent.id, { kind: 'folder' })).toThrow('子课题');
+    await expect(
+      async () => await updateWorkspaceEntry(parent.id, { kind: 'folder' }),
+    ).rejects.toThrow('子课题');
     expect(entry(child.id).kind).toBe('project');
     expect(db.prepare('SELECT count(*) AS n FROM sessions').get()).toEqual({
       n: 1,

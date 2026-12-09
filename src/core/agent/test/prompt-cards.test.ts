@@ -138,9 +138,12 @@ it.each(['manual', 'threshold', 'split'] as const)(
       server.enqueue(reply('已读取资料，待整理。'));
       await refreshContext();
       await session.prompt('整理资料并生成 note.txt。');
-      const initialSystem = messages(server.requests[0]!).filter((m) => m.role === 'system');
-      expect(initialSystem.map((m) => m.text).join('\n')).toContain(systemPrompt.trim());
-      expect(initialSystem.map((m) => m.text).join('\n')).toContain(input.appendSystemPrompt[0]);
+      const initialSystem = messages(server.requests[0]!).find((m) => m.role === 'system')?.text;
+      expect(initialSystem?.startsWith(systemPrompt.trim())).toBe(true);
+      expect(initialSystem?.split(systemPrompt.trim())).toHaveLength(2);
+      expect(initialSystem).toContain('<tools>');
+      expect(initialSystem).toContain('<rules>');
+      expect(initialSystem).toContain(input.appendSystemPrompt[0]);
 
       const answer = reply(
         mode === 'split' ? '保留这段较长的回复。'.repeat(100) : '已整理第一部分。',
@@ -199,7 +202,7 @@ it.each(['manual', 'threshold', 'split'] as const)(
           .filter((m) => m.role === 'system')
           .map((m) => m.text)
           .join('\n');
-        expect(system).toContain(systemPrompt.trim());
+        expect(system.startsWith(systemPrompt.trim())).toBe(true);
         expect(system).not.toContain(compactionPrompt.trim());
       }
       expect(readFileSync(history.getSessionFile()!, 'utf8')).not.toContain(

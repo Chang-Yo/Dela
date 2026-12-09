@@ -14,7 +14,7 @@ import {
 import { courseSummary, requireCanvasConfigured } from './helpers';
 
 export const listCanvasCoursesTool = tool(
-  '列出已缓存的 Canvas 课程（只读本地缓存）。query 按名称/代码/学期弱过滤；默认不含归档课程，includeArchived 为 true 时包含。空结果表示确实没有匹配的课程。',
+  'List cached Canvas courses. Search by name, code, or term. Set includeArchived to include archived courses.',
   z
     .object({
       query,
@@ -27,7 +27,7 @@ export const listCanvasCoursesTool = tool(
     const state = getCanvasState();
     requireCanvasConfigured(state);
     if (!state.syncedAt)
-      throw toolError('NOT_FOUND', '课程列表尚未同步，请先调用 refresh_canvas_courses');
+      throw toolError('NOT_FOUND', 'Course list not synced. Run refresh_canvas_courses.');
     const courses = state.courses.filter(
       (course) =>
         (includeArchived || !course.archived) &&

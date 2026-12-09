@@ -64,10 +64,10 @@ describe('web_fetch', () => {
         ),
     );
     expect((await fetchWebPage('https://example.com/text')).text).toBe('普通 <文本>');
-    await expect(fetchWebPage('https://example.com/file.pdf')).rejects.toThrow('不是网页');
+    await expect(fetchWebPage('https://example.com/file.pdf')).rejects.toThrow('application/pdf');
   });
 
-  it('普通网页仍按 2 MiB 截断并说明内容不完整', async () => {
+  it('普通网页按 2 MiB 限制读取', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
@@ -79,7 +79,6 @@ describe('web_fetch', () => {
     expect(await fetchWebPage('https://example.com/text')).toMatchObject({
       truncated: true,
       totalCharacters: 2 * 1024 * 1024,
-      note: expect.stringContaining('内容可能不完整'),
     });
   });
 

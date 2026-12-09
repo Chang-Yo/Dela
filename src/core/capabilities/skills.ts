@@ -65,7 +65,7 @@ function globalSkills(): SkillView[] {
   const disabled = readDisabledSkills();
   const skills: SkillView[] = [];
   const seen = new Set<string>();
-  const builtin = new Set(builtinSkills().map((skill) => skill.name));
+  const builtin = new Map(builtinSkills().map((skill) => [skill.name, skill]));
   for (const directory of globalSkillDirectories()) {
     if (!existsSync(directory)) continue;
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -77,7 +77,9 @@ function globalSkills(): SkillView[] {
       skills.push({
         id: path,
         name: entry.name,
-        description: description(path),
+        description:
+          (origin === 'builtin' ? builtin.get(entry.name)?.settingsDescription : undefined) ??
+          description(path),
         enabled: !disabled.has(entry.name),
         path,
         origin,

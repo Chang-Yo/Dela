@@ -124,11 +124,12 @@ describe('explainSelection', () => {
     };
     expect(body.tools).toBeUndefined();
     expect(body.messages[0]).toMatchObject({ role: 'system' });
-    expect(body.messages[0]!.content).toContain('文献解释助手');
-    expect(body.messages[1]!.content).toContain('来源：paper.pdf');
-    expect(body.messages[1]!.content).toContain('上文：Text before the selection');
-    expect(body.messages[1]!.content).toContain('选中的文字：Selected passage');
-    expect(body.messages[1]!.content).toContain('下文：Text after the selection');
+    expect(body.messages[0]!.content).toContain('Explain the selected passage in context.');
+    expect(body.messages[0]!.content).toContain('Answer in Chinese by default.');
+    expect(body.messages[1]!.content).toContain('Source: paper.pdf');
+    expect(body.messages[1]!.content).toContain('Before: Text before the selection');
+    expect(body.messages[1]!.content).toContain('Selection: Selected passage');
+    expect(body.messages[1]!.content).toContain('After: Text after the selection');
   });
 
   it('prefers the model last used by the session of the entry’s project', async () => {

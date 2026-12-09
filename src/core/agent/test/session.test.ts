@@ -405,7 +405,7 @@ it('sends document-only messages as file references instead of decoding binary b
     context: [],
     comments: [],
   });
-  expect(state.prompts[0]).toContain('read_document 工具');
+  expect(state.prompts[0]).toContain('Use read_document to read it.');
   expect(state.prompts[0]).toContain(JSON.stringify(attachment.path));
   expect(state.prompts[0]).not.toContain(bytes.toString('utf8'));
   expect(response.messages[0]).toMatchObject({
@@ -432,7 +432,7 @@ it('文档附件按会话归属判断远程：本地路径落在远程项目根�
       comments: [],
     });
   await ask(newSession(null).sessionId!);
-  expect(state.prompts[0]).toContain('read_document 工具');
+  expect(state.prompts[0]).toContain('Use read_document to read it.');
   await expect(ask(newSession('remote-project').sessionId!)).rejects.toThrow(
     '本地附件目前只支持本机会话',
   );
@@ -474,7 +474,7 @@ it('# 引用的会话只把 id 交给模型，由它按需 session_read；历史
     comments: [],
   });
   expect(state.prompts[0]).toContain(
-    '用户引用了同项目的这些会话（需要时用 session_read 读取）：\n- 复习计划（sessionId: s-1）\n',
+    'Referenced project conversations (use session_read):\n- 复习计划 (sessionId: s-1)\n',
   );
   expect(response.messages[0]).toMatchObject({
     role: 'user',

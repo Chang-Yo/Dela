@@ -144,7 +144,9 @@ export function projectMessages(
       }
       out.push({
         role: 'assistant',
-        content: textOf(message.content).slice(bodyStart),
+        content:
+          textOf(message.content).slice(bodyStart) ||
+          (details.kind === 'bash' ? '没有输出' : '没有最终回复'),
         parts: [],
         task: details,
       });
