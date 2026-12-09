@@ -4,7 +4,7 @@
 
 ## 目录
 
-- [架构](#架构)：目录分工、模块结构、启动顺序、注册口、命令域、数据位置。
+- [架构](#架构)：目录分工、模块结构、启动顺序、注册口、Skills 与工具、数据位置。
 - [本地开发](#本地开发)：环境、命令与数据目录注意事项。
 - [新增模块](#新增模块)：九步流程。
 - [替换校园层](#替换校园层)：只摘掉交大，或接入自己的学校。
@@ -88,7 +88,7 @@ declare module '../../app/module' {
 1. `provideHostPorts(electronPorts)` 注入宿主能力。
 2. 旧版数据过渡，打开 `userData/dela.db`，按 core 与各模块的 `schema` 建表、跑迁移。
 3. `registerModuleIpc(modules, …)` 注册契约处理器，生成 preload 名单。
-4. 逐个调用 `module.register()`：登记 IPC、命令域与注册口。
+4. 逐个调用 `module.register()`：登记 IPC、Skills 与工具与注册口。
 5. 逐个调用 `module.start()`：后台同步与定时器，返回的函数在退出时调用。
 
 `register()` 与 `start()` 的分界：冒烟测试（`pnpm smoke`）调用前者、不调用后者。登记放 `register()`，后台任务放 `start()`。
@@ -112,7 +112,8 @@ declare module '../../app/module' {
 
 | 用途                       | 调用                                                       | 引入自                               |
 | -------------------------- | ---------------------------------------------------------- | ------------------------------------ |
-| Agent 能力                 | `registerCommandDomain(domain)`                            | `src/core/capabilities/commands`     |
+| 内置 Skill                 | `registerBuiltinSkill(skill)`                              | `src/core/capabilities/skills`       |
+| 本地 Agent 工具            | `registerBuiltinTool(tool)`                                | `src/core/capabilities/tools`        |
 | Agent 读取的资源地址       | `registerResourceResolver(type, resolver)`                 | `src/core/capabilities/resources`    |
 | 系统提示中的资料目录       | `registerContextDirectory({ id, label, directory })`       | `src/core/agent/context-directories` |
 | 凭据的界面名称             | `registerSecretLabel(namespace, label)`                    | `src/core/ports`                     |
@@ -129,31 +130,23 @@ declare module '../../app/module' {
 
 表中没有需要的接入点时，直接调用通用模块 `index.ts` 导出的函数，或照现有写法在通用模块里加注册口（一个 Map 加一个函数）。不要引用其他模块的 `main/`、`view/` 内部文件，也不要写 SQL 读写别人的表。
 
-### Agent 命令域
+### Agent Skills 与工具
 
-Agent 内核不认识业务。模块把能力登记为命令域：一组命令加一份可选的内置 Skill。
+Agent 内核不认识业务。模块通过 `registerBuiltinSkill` 交付 SKILL.md 与 scripts，在现有 Bash 工具中启动 Electron 的 Node 模式。脚本的依赖随应用打包，凭据由模块自行读取，脚本与桌面共享本地数据库。停用 Skill 只影响发现，不撤销凭据访问。内置 Skills 只装载到本地会话。
 
-```ts
-export const todoDomain = {
-  name: 'todo',
-  description: '查询与管理待办',
-  skill: { name: 'todo', files: [{ path: 'SKILL.md', content: skill }] },
-  commands: { query_todos: queryTodosTool, save_todo: saveTodoTool /* … */ },
-} satisfies CommandDomain;
-```
+参考 `src/modules/todo/main/agent/`。脚本入口由 `scripts/build-skills.ts` 构建；模块登记 Skill 文件，运行时提供可执行文件、数据与依赖目录，不传凭据。
 
-命令用 `tool(description, schema, execute)` 定义（`src/core/capabilities/domain-tools.ts`），Skill 用 `import skill from './skill/SKILL.md?raw'` 引入，在 `register()` 中 `registerCommandDomain(todoDomain)`。完整例子见 `src/modules/todo/main/agent/`。
-
-登记后系统提示列出该领域，Agent 在 Bash 中执行 `dela <命令> '<JSON>'` 调用。`dela` 是运行期开在本机回环地址随机端口的 HTTP 桥，经 `shellCommandPrefix` 注入 Agent 的 Bash，内置终端没有。停用内置 Skill 时，对应命令域从帮助、执行与系统提示中一并消失。
+工作区、资源读取等需要桌面状态的通用能力用 `registerBuiltinTool` 直接登记为工具，参考 `src/modules/workspace/main/agent/`。
 
 ### 数据
 
-| 位置                      | 内容                                                                                            |
-| ------------------------- | ----------------------------------------------------------------------------------------------- |
-| `userData/dela.db`        | 唯一的 SQLite 库，按户主分：`app`（`workspace_settings`）、`core`（会话）、各带 `schema` 的模块 |
-| `userData/<命名空间>.bin` | 凭据，经 `hostPorts().secrets` 读写                                                             |
-| `userData` 其余目录       | 对话记录（`pi/sessions`）、聊天附件、邮件草稿、远端镜像、模块缓存                               |
-| `~/.dela`                 | 模型服务与 MCP 的明文 JSON（`config.json`、`mcp.json`）与 `skills/`，固定在用户主目录           |
+| 位置                         | 内容                                                                                            |
+| ---------------------------- | ----------------------------------------------------------------------------------------------- |
+| `userData/dela.db`           | 唯一的 SQLite 库，按户主分：`app`（`workspace_settings`）、`core`（会话）、各带 `schema` 的模块 |
+| `userData/<命名空间>.secret` | 模块凭据密文；加密密钥在系统钥匙串，桌面与脚本使用相同读写函数                                  |
+| `userData/<命名空间>.bin`    | 尚未迁移的 Electron 凭据；迁移成功后保留改名备份                                                |
+| `userData` 其余目录          | 对话记录（`pi/sessions`）、聊天附件、邮件草稿、远端镜像、模块缓存                               |
+| `~/.dela`                    | 模型服务与 MCP 的明文 JSON（`config.json`、`mcp.json`）与 `skills/`，固定在用户主目录           |
 
 `data/schema.ts` 导出 `{ tables, migrations? }`，经 `defineModule` 的 `schema` 交给宿主：
 
@@ -242,7 +235,7 @@ export const noticeView = defineView({
 
 **第 6 步：凭据。** 用 `hostPorts().secrets.write(命名空间, 明文)` 写、`.read(命名空间)` 读，并 `registerSecretLabel(命名空间, '界面名称')`。凭据不写进数据库或 `~/.dela`。
 
-**第 7 步：Agent 能力。** 可选。按「Agent 命令域」写 `main/agent/` 并在 `register()` 登记；对话中 `dela help` 能看到命令。
+**第 7 步：Agent 能力。** 可选。按「Agent Skills 与工具」写 `main/agent/` 并在 `register()` 登记；Agent 读取 SKILL.md 后，通过脚本的 `help` 发现操作与参数。
 
 **第 8 步：注册口。** 按注册口表登记需要接入的通用功能。
 
@@ -266,7 +259,7 @@ export const noticeView = defineView({
 
 模块将资料添加到本地项目时，自行获取内容并写入用户选定的目录。Canvas 课程文件复制为独立文件，水源楼层导出为 Markdown 和配套资源。通用文件树直接读取目录。
 
-登录态参考 `src/sjtu/campus`：课表、课堂视频、水源共用一个持久会话分区，Cookie 加密快照到 `userData/campus-session.bin`。校园模块的主进程侧可直接使用 Electron（此处用了 `session` 与 `safeStorage`），与 `core` 不同。
+登录态参考 `src/sjtu/campus`：课表、课堂视频、水源共用一个持久会话分区，浏览器登录后把 Cookie 加密保存，独立脚本通过普通 Node 函数读取；旧 `campus-session.bin` 在首次启动时迁移并保留备份。模块管理自己的凭据，公共加密读写位于 `core/data/credentials.ts`。校园模块的桌面入口可以使用 Electron；脚本依赖的 `runtime.ts` 入口保持为普通 Node 代码。
 
 通用模块不能两行删除：宿主直接引用 workspace、terminal、remotes、search、mail、settings，工作台标签引用 chat、note、preview、terminal 的视图。`docs/privacy.md` 列出数据发往交大的服务器，替换后需按自己的学校重写。
 
