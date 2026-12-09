@@ -20,7 +20,6 @@ import { ErrorText } from '../../../ui/error-text';
 
 export interface ExplorerItem {
   gitIgnored?: boolean;
-  remoteId?: string | null;
   id: string;
   parentId: string | null;
   name: string;

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -39,6 +39,9 @@ const { api, desktop, mediaStub } = vi.hoisted(() => {
 import { ancestorChainOf, personalLibraryId, useTreeState } from '../../navigation/store';
 import { useWorkspaceStore } from '../../../../modules/workspace/view';
 import { WorkbenchExplorer, currentContainerOf } from '../WorkbenchExplorer';
+
+// 让 act 在断言前处理目录查询的通知。
+notifyManager.setScheduler(queueMicrotask);
 
 let container: HTMLDivElement;
 let root: Root;
@@ -276,30 +279,38 @@ it('moves a remote file with the same drag interaction and update entry as local
   const from = `${remoteProject.id}:/home/u/proj/note.md`;
   const directory = `${remoteProject.id}:/home/u/proj/docs`;
   const to = `${directory}/note.md`;
-  api.listDirectory = async () => [
-    {
-      id: from,
-      name: 'note.md',
-      path: '/home/u/proj/note.md',
-      kind: 'file',
-      remoteId: remoteProject.remoteId,
-    },
-    {
-      id: directory,
-      name: 'docs',
-      path: '/home/u/proj/docs',
-      kind: 'folder',
-      remoteId: remoteProject.remoteId,
-    },
-  ];
-  const update = vi.fn(async () => ({ id: to, fromPath: from, toPath: to }));
+  const file: WorkspaceEntry = {
+    ...remoteProject,
+    id: from,
+    parentId: remoteProject.id,
+    name: 'note.md',
+    path: '/home/u/proj/note.md',
+    kind: 'file',
+  };
+  const folder: WorkspaceEntry = {
+    ...remoteProject,
+    id: directory,
+    parentId: remoteProject.id,
+    name: 'docs',
+    path: '/home/u/proj/docs',
+    kind: 'folder',
+  };
+  const children = new Map<string, WorkspaceEntry[]>([
+    [remoteProject.id, [file, folder]],
+    [directory, []],
+  ]);
+  api.listDirectory = async (id: string) => children.get(id) ?? [];
+  const update = vi.fn(async () => {
+    children.set(remoteProject.id, [folder]);
+    children.set(directory, [
+      { ...file, id: to, parentId: directory, path: '/home/u/proj/docs/note.md' },
+    ]);
+    return { id: to, fromPath: from, toPath: to };
+  });
   api.update = update;
   api.state = async () => workspace;
   window.dela = desktop;
   await render(remoteProject.id);
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
   const values = new Map<string, string>();
   const dataTransfer = {
     types: [],
@@ -315,6 +326,10 @@ it('moves a remote file with the same drag interaction and update entry as local
   await act(async () => drag('dragstart', treeRow('note.md')!));
   await act(async () => drag('drop', treeRow('docs')!));
   expect(update).toHaveBeenCalledExactlyOnceWith({ id: from, patch: { parentId: directory } });
+  expect(treeRow('docs')?.getAttribute('aria-expanded')).toBe('true');
+  expect(
+    container.querySelector('[role="treeitem"][aria-label="note.md"][aria-level="2"]'),
+  ).not.toBeNull();
 });
 
 it('shows the personal root by default and reopens it for a new library file', async () => {
