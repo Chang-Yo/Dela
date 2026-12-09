@@ -10,8 +10,12 @@ import { getCanvasStatusTool } from './status';
 
 export const canvasDomain = {
   name: 'canvas',
-  description: '查询、同步 Canvas 课程、资料与作业',
-  skill: { name: 'canvas', files: [{ path: 'SKILL.md', content: skill }] },
+  description: 'Read and sync Canvas courses, materials, and assignments.',
+  skill: {
+    name: 'canvas',
+    settingsDescription: 'Canvas 课程平台：课程与资料检索、作业要求阅读、把课件与资料关联进项目',
+    files: [{ path: 'SKILL.md', content: skill }],
+  },
   commands: {
     get_canvas_status: getCanvasStatusTool,
     list_canvas_courses: listCanvasCoursesTool,

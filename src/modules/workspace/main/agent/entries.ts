@@ -1,18 +1,22 @@
 import { z } from 'zod';
 import {
   createWorkspaceEntry,
-  getWorkspaceState,
+  inspectWorkspaceEntry,
   removeWorkspaceEntry,
   updateWorkspaceEntry,
 } from '../api';
 import { workspaceEntryIdSchema } from '../../contract';
 import { name, tool, toolError } from '../../../../core/capabilities/domain-tools';
 
+const entryId = workspaceEntryIdSchema.describe(
+  'Entry ID or local absolute path. Remote files: <projectId>:<absolute-path>.',
+);
+
 export const createEntryTool = tool(
-  '创建项目、文件夹或文件（按项目位置执行）。parentId 为 null 时创建在根目录；文件名原样使用（不补扩展名，笔记请写 .md），可带初始正文 text。文件与文件夹的 name 可含 / 表示子路径（如 notes/week1.md，中间文件夹自动建）；同名已存在时报错，不会覆盖或改名。',
+  'Create a file or folder locally or remotely; new projects are local only. parentId=null uses the local workspace root. Subpaths create missing folders; no extension is added. Existing files/folders are never overwritten.',
   z
     .object({
-      parentId: workspaceEntryIdSchema.nullable(),
+      parentId: entryId.nullable(),
       kind: z.enum(['project', 'folder', 'file']),
       name,
       text: z.string().max(2_000_000).optional(),
@@ -25,12 +29,12 @@ export const createEntryTool = tool(
 );
 
 export const updateEntryTool = tool(
-  '重命名、移动工作区条目，或在文件夹与项目之间原地转换（本地与远端共用；只有本地目录支持项目类型转换）。返回更新后的条目与路径映射。',
+  'Rename or move an entry without overwriting. Remote files move within one project; remote project names are labels only. Folder/project conversion is local and leaves files in place.',
   z
     .object({
-      id: workspaceEntryIdSchema,
+      id: entryId,
       name: name.optional(),
-      parentId: workspaceEntryIdSchema.nullable().optional(),
+      parentId: entryId.nullable().optional(),
       kind: z.enum(['folder', 'project']).optional(),
     })
     .strict(),
@@ -39,20 +43,20 @@ export const updateEntryTool = tool(
     return {
       ref: { type: 'workspace', id: update.id },
       ...(update.fromPath ? { fromPath: update.fromPath, toPath: update.toPath } : {}),
-      entry: getWorkspaceState().entries.find((e) => e.id === update.id),
+      entry: await inspectWorkspaceEntry(update.id),
     };
   },
 );
 
 export const removeEntryTool = tool(
-  '移除工作区条目（按项目位置执行）。本地文件与文件夹移入系统回收站，远端文件与文件夹永久删除；移除项目会删除名下全部会话（含归档），目录与文件保留；资料引用只解除关联。',
-  z.object({ id: workspaceEntryIdSchema }).strict(),
+  'Trash local files/folders or permanently delete remote ones. Removing a project deletes all its conversations, including archived ones, but keeps its files.',
+  z.object({ id: entryId }).strict(),
   async ({ id }) => {
     try {
       await removeWorkspaceEntry(id);
     } catch (error) {
       if (error instanceof Error && error.message.includes('不存在'))
-        throw toolError('NOT_FOUND', error.message);
+        throw toolError('NOT_FOUND', 'Workspace entry not found.');
       throw error;
     }
     return { removed: true, ref: { type: 'workspace', id } };

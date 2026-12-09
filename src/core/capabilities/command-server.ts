@@ -29,7 +29,7 @@ async function executeDomainCommand(name: string, input: unknown) {
       }));
   }
   const command = commands.get(name);
-  if (!command) throw new Error(`命令不存在或所属 Skill 已停用：${name}，请使用 dela help`);
+  if (!command) throw new Error(`Unknown or disabled command: ${name}. See dela help.`);
   return command.execute(input);
 }
 
@@ -42,14 +42,14 @@ export async function startDomainBridge() {
       request.url !== '/' ||
       request.headers.authorization !== `Bearer ${token}`
     ) {
-      response.writeHead(403).end(JSON.stringify({ ok: false, error: '请求不可用' }));
+      response.writeHead(403).end(JSON.stringify({ ok: false, error: 'Request rejected.' }));
       return;
     }
     try {
       let body = '';
       for await (const chunk of request) {
         body += chunk.toString();
-        if (body.length > 2_000_000) throw new Error('命令输入过大');
+        if (body.length > 2_000_000) throw new Error('Command input is too large.');
       }
       const parsed = z
         .object({ command: z.string().min(1), input: z.unknown().default({}) })
@@ -59,7 +59,10 @@ export async function startDomainBridge() {
       response.end(JSON.stringify({ ok: true, result }));
     } catch (error) {
       response.end(
-        JSON.stringify({ ok: false, error: error instanceof Error ? error.message : '命令失败' }),
+        JSON.stringify({
+          ok: false,
+          error: error instanceof Error ? error.message : 'Command failed.',
+        }),
       );
     }
   });

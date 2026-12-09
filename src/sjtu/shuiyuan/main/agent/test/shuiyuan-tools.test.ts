@@ -146,7 +146,7 @@ describe('list_shuiyuan_topics', () => {
     );
     expect(() =>
       shuiyuanDomain.commands.list_shuiyuan_topics.execute({ kind: 'latest', tag: 'x' }),
-    ).toThrow('仅在 kind=tag');
+    ).toThrow('Use tag only with kind=tag.');
   });
 });
 

@@ -296,10 +296,20 @@ export async function openPiSession(input: OpenSessionInput) {
     noThemes: true,
     noSkills: true,
     noContextFiles: true,
-    appendSystemPrompt: [systemPrompt, ...input.appendSystemPrompt],
+    appendSystemPrompt: input.appendSystemPrompt,
     // 内联扩展不受 noExtensions 限制，由 Dela 自己提供。
     extensionFactories: [
       (api) => {
+        api.on('context_with_system', (event) => {
+          if (baseLoader.getSystemPrompt()) return;
+          return {
+            messages: event.messages.map((message) =>
+              message.role === 'system' && typeof message.sections?.preamble === 'string'
+                ? { ...message, sections: { ...message.sections, preamble: systemPrompt.trim() } }
+                : message,
+            ),
+          };
+        });
         api.on('context', (event) => ({
           messages: event.messages.map((message) =>
             message.role === 'compactionSummary'
@@ -339,7 +349,10 @@ export async function openPiSession(input: OpenSessionInput) {
     getThemes: () => baseLoader.getThemes(),
     getSystemPrompt: () => baseLoader.getSystemPrompt(),
     getSystemPromptSource: () => baseLoader.getSystemPromptSource(),
-    getAppendSystemPrompt: () => baseLoader.getAppendSystemPrompt(),
+    getAppendSystemPrompt: () => {
+      const append = baseLoader.getAppendSystemPrompt();
+      return baseLoader.getSystemPrompt() ? [systemPrompt, ...append] : append;
+    },
     getAppendSystemPromptSources: () => baseLoader.getAppendSystemPromptSources(),
     extendResources: (paths) => baseLoader.extendResources(paths),
     reload: () => baseLoader.reload(),

@@ -15,10 +15,14 @@ export function lessonOccurrences(
     endAt: string;
     location: string | null;
   }[] = [];
-  if (!semesterStart) return { items, warnings: ['缺少学期开始日期，无法将课程转换为实际日期'] };
+  if (!semesterStart)
+    return {
+      items,
+      warnings: ['Missing term start date.'],
+    };
   const date = new Date(`${semesterStart}T00:00:00Z`);
   if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== semesterStart)
-    return { items, warnings: ['学期开始日期无效'] };
+    return { items, warnings: ['Invalid term start date.'] };
   const day = 86400000;
   const monday = date.getTime() - ((date.getUTCDay() + 6) % 7) * day - 8 * 3600000;
   const rangeStart = Date.parse(startAt),
@@ -34,7 +38,7 @@ export function lessonOccurrences(
       lesson.weekday < 1 ||
       lesson.weekday > 7
     ) {
-      warnings.push(`${lesson.courseName}：缺少有效周次或节次，未计入时间安排`);
+      warnings.push(`${lesson.courseName}: Omitted due to invalid weeks or periods.`);
       continue;
     }
     for (const week of lesson.weekNumbers) {

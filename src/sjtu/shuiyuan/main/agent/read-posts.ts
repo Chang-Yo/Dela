@@ -4,7 +4,7 @@ import { freshness, tool } from '../../../../core/capabilities/domain-tools';
 import { requireShuiyuanBound, slimPost, withShuiyuanErrors } from './helpers';
 
 export const readShuiyuanPostsTool = tool(
-  '按楼层 post id 续读水源主题（只读联网，每次至多 50 个 id）。postIds 取自 read_shuiyuan_topic 的 stream 或 continuation.nextPostIds；不存在的 id 会在 missingPostIds 中报告。',
+  'Read up to 50 posts by ID from read_shuiyuan_topic. Check missingPostIds for unavailable posts.',
   z
     .object({
       topicId: z.number().int().positive(),

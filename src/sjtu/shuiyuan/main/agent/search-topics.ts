@@ -4,7 +4,7 @@ import { cursorPage, freshness, tool } from '../../../../core/capabilities/domai
 import { requireShuiyuanBound, slimTopicSummary, withShuiyuanErrors } from './helpers';
 
 export const searchShuiyuanTopicsTool = tool(
-  '按关键词实时搜索水源社区主题（只读联网）。返回主题摘要与 topicId 引用，可用 read_shuiyuan_topic 读取。分页：把上一页的 nextCursor 原样回传；远端不提供总数。',
+  'Search Shuiyuan topics by keyword. Use topicId with read_shuiyuan_topic or pass nextCursor unchanged to continue searching.',
   z
     .object({
       query: z.string().trim().min(1).max(200),

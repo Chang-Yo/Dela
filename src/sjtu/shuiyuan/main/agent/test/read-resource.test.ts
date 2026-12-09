@@ -46,7 +46,7 @@ it('reads the forum and reports which floors are available', async () => {
   expect(result).toMatchObject({
     title: '在线',
     freshness: { kind: 'realtime' },
-    note: expect.stringContaining('1/2'),
+    note: expect.stringContaining('1 of 2 posts'),
   });
 });
 
