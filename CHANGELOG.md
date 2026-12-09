@@ -11,7 +11,7 @@ Dela 遵循 [语义化版本规范 2.0.0](https://semver.org/lang/zh-CN/)。请�
 - 不应该将每条 commit 记录都写入CHANGELOG,这里不是 commit 记录清单，而是同时面向开发者和用户的更新文档
 - 架构、边界与开发流程见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
 
-## Unreleased
+## 3.3.1 - 2026-12-09
 
 - 优化远端文件搜索、上传下载与目录操作：搜索由 helper 一次完成，文件使用流式传输，目录清单每次直接读取。
 - 修复项目新增文件未出现在聊天 `@` 候选中的问题；本地与远端 Skills、AGENTS.md 在下一轮对话前自动刷新，远端技能正文与资料按需读取。
