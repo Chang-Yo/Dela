@@ -21,6 +21,12 @@ const { api, desktop } = vi.hoisted(() => {
 });
 import { EntryDialogs } from '../entry-dialogs';
 import { useWorkspaceStore } from '../../../../modules/workspace/view';
+import { useDocumentDrafts } from '../../../../modules/document/view';
+import { useWorkbenchLayout } from '../../workbench/layout-store';
+import { useTreeState } from '../../navigation/store';
+import { updateEntry, canMoveEntry } from '../entry-actions';
+import { purgeRemovedEntries } from '../../workbench/removed-cleanup';
+import type { TabId } from '../../../../core/protocol/workbench';
 
 function entry(
   id: string,
@@ -78,6 +84,13 @@ afterEach(async () => {
   delete window.dela;
   Element.prototype.scrollIntoView = scrollIntoView;
   vi.unstubAllGlobals();
+  useDocumentDrafts.setState({
+    drafts: {},
+    openKeys: [],
+    saving: {},
+    loading: {},
+    scheduledSaves: {},
+  });
 });
 
 async function render(initialTarget?: string) {
@@ -139,4 +152,179 @@ it('clears an unavailable project target instead of silently using the workspace
   );
   await submit();
   expect(create).not.toHaveBeenCalled();
+});
+
+it.each([false, true])(
+  '本地与远端共用移动后的草稿、标签和树状态更新：remote=%s',
+  async (remote) => {
+    const prefix = remote ? '11111111-1111-4111-8111-111111111111:' : '';
+    const from = `${prefix}/repo/docs`;
+    const to = `${prefix}/repo/renamed`;
+    const child = `${from}/note.md`;
+    const sibling = `${prefix}/repo/docs-other/note.md`;
+    const draft = {
+      content: { title: 'note.md', format: 'markdown' as const, revision: 'r1' },
+      text: 'new',
+      saved: 'old',
+      saving: false,
+      error: null,
+    };
+    useDocumentDrafts.setState({
+      drafts: { [child]: draft, [sibling]: draft },
+      openKeys: [child, sibling],
+    });
+    useWorkbenchLayout.setState({
+      root: {
+        type: 'group',
+        id: 'primary',
+        tabs: [`document:${child}`, `document:${sibling}`] as TabId[],
+        active: `document:${child}`,
+      },
+    });
+    useTreeState.setState({ expanded: [from], selected: child });
+    const save = vi.fn(async () => 'r2');
+    const update = vi.fn(async () => ({ id: to, fromPath: from, toPath: to }));
+    api.saveNote = save;
+    api.update = update;
+    await updateEntry(from, { name: 'renamed' });
+    expect(save).toHaveBeenCalledExactlyOnceWith({ id: child, text: 'new', revision: 'r1' });
+    expect(update).toHaveBeenCalledWith({ id: from, patch: { name: 'renamed' } });
+    expect(useDocumentDrafts.getState().drafts[`${to}/note.md`]?.text).toBe('new');
+    expect(useDocumentDrafts.getState().drafts[sibling]).toBe(draft);
+    expect(useTreeState.getState()).toMatchObject({ expanded: [to], selected: `${to}/note.md` });
+    expect(useWorkbenchLayout.getState().root).toMatchObject({
+      tabs: [`document:${to}/note.md`, `document:${sibling}`],
+    });
+  },
+);
+
+it('移除项目只关闭该远端项目文档，保留其他远端和仍在磁盘上的本地文档', () => {
+  const kept = '11111111-1111-4111-8111-111111111111';
+  const removed = '22222222-2222-4222-8222-222222222222';
+  const local: TabId = 'document:/local/deep/note.md';
+  const remote: TabId = `document:${kept}:/repo/deep/note.md`;
+  const deleted: TabId = `document:${removed}:/repo/note.md`;
+  useWorkbenchLayout.setState({
+    root: { type: 'group', id: 'primary', tabs: [local, remote, deleted], active: local },
+  });
+  purgeRemovedEntries(new Set([kept]));
+  expect(useWorkbenchLayout.getState().root).toMatchObject({ tabs: [local, remote] });
+});
+
+it.each([false, true])(
+  '删除使用同一入口和明确的确认，只关闭目标目录文档：remote=%s',
+  async (remote) => {
+    const prefix = remote ? '11111111-1111-4111-8111-111111111111:' : '';
+    const id = `${prefix}/repo/docs`;
+    const child = `${id}/note.md`;
+    const sibling = `${prefix}/repo/docs-other/note.md`;
+    const item = { ...entry(id, 'folder'), path: '/repo/docs', remoteId: remote ? 'ssh-1' : null };
+    const remove = vi.fn(async () => {});
+    api.inspectEntry = async () => item;
+    api.remove = remove;
+    const draft = {
+      content: { title: 'note.md', format: 'markdown' as const, revision: 'r1' },
+      text: 'saved',
+      saved: 'saved',
+      saving: false,
+      error: null,
+    };
+    useDocumentDrafts.setState({
+      drafts: { [child]: draft, [sibling]: draft },
+      openKeys: [child, sibling],
+    });
+    useWorkbenchLayout.setState({
+      root: {
+        type: 'group',
+        id: 'primary',
+        tabs: [`document:${child}`, `document:${sibling}`] as TabId[],
+        active: `document:${child}`,
+      },
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <EntryDialogs request={{ action: 'remove', id }} onClose={() => {}} />
+        </QueryClientProvider>,
+      ),
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+      remote ? '不会进入回收站，无法恢复' : '移至系统回收站',
+    );
+    expect(remove).not.toHaveBeenCalled();
+    await submit();
+    expect(remove).toHaveBeenCalledExactlyOnceWith(id);
+    expect(useWorkbenchLayout.getState().root).toMatchObject({ tabs: [`document:${sibling}`] });
+    expect(useDocumentDrafts.getState().drafts[child]).toBeUndefined();
+    expect(useDocumentDrafts.getState().drafts[sibling]).toBe(draft);
+    client.clear();
+  },
+);
+
+it('远端拖拽可进入同项目目录和根目录，拒绝自身后代和跨项目目标', () => {
+  const project = {
+    ...entry('11111111-1111-4111-8111-111111111111', 'project'),
+    path: '/repo',
+    remoteId: 'ssh',
+  };
+  const id = `${project.id}:/repo/docs`;
+  expect(canMoveEntry([project], id, project.id)).toBe(true);
+  expect(canMoveEntry([project], id, `${project.id}:/repo/other`)).toBe(true);
+  expect(canMoveEntry([project], id, `${id}/nested`)).toBe(false);
+  expect(canMoveEntry([project], id, '/local')).toBe(false);
+});
+
+it.each([false, true])('移动位置选择器通过共同目录入口浏览目标：remote=%s', async (remote) => {
+  const projectId = '11111111-1111-4111-8111-111111111111';
+  const prefix = remote ? `${projectId}:` : '';
+  const parentId = remote ? projectId : '/repo';
+  const source = {
+    ...entry(`${prefix}/repo/docs`, 'folder', parentId),
+    path: '/repo/docs',
+    remoteId: remote ? 'ssh-1' : null,
+  };
+  const parent = { ...entry(parentId, 'project'), path: '/repo', remoteId: source.remoteId };
+  const target = {
+    ...entry(`${prefix}/repo/target`, 'folder', parentId),
+    name: 'target',
+    path: '/repo/target',
+    remoteId: source.remoteId,
+  };
+  useWorkspaceStore.setState({ workspace: { directory: '/repo', entries: [parent] } });
+  api.inspectEntry = async (id: string) => [source, parent, target].find((item) => item.id === id)!;
+  const list = vi.fn(async (id: string) => (id === parentId ? [source, target] : []));
+  api.listDirectory = list;
+  const update = vi.fn(async () => ({ id: `${target.id}/docs` }));
+  api.update = update;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <EntryDialogs
+          request={{ action: 'move', id: source.id, initialTarget: source.id }}
+          onClose={() => {}}
+        />
+      </QueryClientProvider>,
+    ),
+  );
+  for (let step = 0; step < 3; step += 1)
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  expect(list).toHaveBeenCalledWith(parentId);
+  const button = [...document.querySelectorAll('button')].find(
+    (item) => item.textContent === 'target',
+  )!;
+  expect(button).toBeTruthy();
+  await act(async () => button.click());
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  await submit();
+  expect(update).toHaveBeenCalledExactlyOnceWith({ id: source.id, patch: { parentId: target.id } });
+  client.clear();
 });

@@ -17,7 +17,8 @@ import {
   saveRemoteImage,
   remotePortsState,
 } from '../remotes';
-import { parseRemoteNodeId, workspaceContract } from './contract';
+import { remoteNodeId } from '../remotes/contract';
+import { hiddenWorkspaceNames, parseRemoteNodeId, workspaceContract } from './contract';
 import { workspaceSchema } from './data/schema';
 import { registerSearchProvider } from '../search';
 import {
@@ -33,13 +34,13 @@ import {
   searchRemote,
   remoteTargetOf,
   searchLocal,
-  uploadRemote,
   watchRemote,
   workspaceState,
 } from './main/actions';
 import { workspaceDomain } from './main/agent';
 import {
   createWorkspaceEntry,
+  inspectWorkspaceEntry,
   importRemoteProject,
   importWorkspaceFiles,
   linkProjectFolder,
@@ -105,14 +106,32 @@ export const workspaceModule = defineModule({
     moments,
     createMoment,
     state: workspaceState,
-    listLocalDirectory,
     searchLocal: ({ rootId, query }) => searchLocal(rootId, query),
     localReferenceFiles: async (cwd) =>
       (await searchLocalWorkspace(cwd, '')).filter((item) => item.kind === 'file'),
     localAncestors: localEntryAncestors,
     create: createWorkspaceEntry,
-    update: ({ id, patch }) => {
-      const result = updateWorkspaceEntry(id, patch);
+    inspectEntry: inspectWorkspaceEntry,
+    listDirectory: async (id) => {
+      const item = id ? await inspectWorkspaceEntry(id) : null;
+      if (!item?.remoteId) return listLocalDirectory(id);
+      const remote = parseRemoteNodeId(item.id);
+      const projectId = remote?.projectId ?? item.id;
+      const parent = item.path!;
+      return (await listRemote(projectId, parent))
+        .filter((child) => !hiddenWorkspaceNames.has(child.name))
+        .map((child) => ({
+          id: remoteNodeId(projectId, child.path),
+          parentId: item.id,
+          path: child.path,
+          name: child.name,
+          kind: child.directory ? ('folder' as const) : ('file' as const),
+          remoteId: item.remoteId,
+          updatedAt: '',
+        }));
+    },
+    update: async ({ id, patch }) => {
+      const result = await updateWorkspaceEntry(id, patch);
       invalidateSessions();
       return result;
     },
@@ -137,12 +156,12 @@ export const workspaceModule = defineModule({
     projectBranch: projectGitBranch,
     projectBranches: projectGitBranches,
     switchProjectBranch: ({ id, branch }) => projectGitCheckout(id, branch),
-    importFiles: async (parentId) => {
-      const paths = await pickImportFiles();
-      if (paths.length) importWorkspaceFiles(parentId, paths);
+    importFiles: async ({ parentId, kind }) => {
+      const paths = await pickImportFiles(kind);
+      if (paths.length) await importWorkspaceFiles(parentId, paths);
     },
-    importDroppedFiles: ({ parentId, paths }) => {
-      importWorkspaceFiles(parentId, paths);
+    importDroppedFiles: async ({ parentId, paths }) => {
+      await importWorkspaceFiles(parentId, paths);
     },
     importProjectFolder: async () => {
       const path = await pickProjectFolder();
@@ -153,7 +172,6 @@ export const workspaceModule = defineModule({
       invalidateSessions();
       return created;
     },
-    listRemoteDirectory: ({ projectId, path }) => listRemote(projectId, path),
     readRemoteDocument: ({ projectId, path }) => {
       const { target, root } = remoteTargetOf(projectId);
       return readRemoteDocument(projectId, target, remotePathIn(root, path));
@@ -163,8 +181,6 @@ export const workspaceModule = defineModule({
       const { target, root } = remoteTargetOf(projectId);
       await openRemoteFile(target, remotePathIn(root, path));
     },
-    uploadRemoteFiles: ({ projectId, directory, paths }) =>
-      uploadRemote(projectId, directory, paths),
     remotePorts: (projectId) => remotePortsState(remoteTargetOf(projectId).target),
     openRemotePort: async ({ projectId, port }) => ({
       localPort: await openRemotePort(remoteTargetOf(projectId).target, port),

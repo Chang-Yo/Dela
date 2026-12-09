@@ -352,7 +352,11 @@ export async function synchronize(
           throw error;
         });
         if (existing) throw new Error('本机已有同名文件或文件夹，请先将该文件夹登记为项目');
-        const created = createWorkspaceEntry({ parentId: null, name: item.name, kind: 'project' });
+        const created = await createWorkspaceEntry({
+          parentId: null,
+          name: item.name,
+          kind: 'project',
+        });
         const location = projectLocation(created.id);
         if (location.kind !== 'local') throw new Error('只支持拉取到本地项目');
         project = { id: created.id, name: created.name, path: location.path };

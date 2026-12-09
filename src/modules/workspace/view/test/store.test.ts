@@ -58,7 +58,7 @@ describe('workspace store mirror', () => {
     const overview = { ...workspaceState, entries: [left, right] };
     installDela({ workspace: async () => overview });
     const list = vi.fn(async (id: string | null) => (id === left.id ? [] : [file]));
-    api.listLocalDirectory = list;
+    api.listDirectory = list;
     useWorkspaceStore.setState({ workspace: overview, overview, directories: {} });
     await Promise.all([
       useWorkspaceStore.getState().ensureDirectory(left.id),
@@ -81,7 +81,7 @@ describe('workspace store mirror', () => {
   it('does not restore directory data after it was released while a request was pending', async () => {
     installDela({});
     let resolve!: (entries: WorkspaceEntry[]) => void;
-    api.listLocalDirectory = () =>
+    api.listDirectory = () =>
       new Promise((done) => {
         resolve = done;
       });

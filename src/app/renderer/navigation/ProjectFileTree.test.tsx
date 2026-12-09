@@ -48,7 +48,7 @@ const remoteProject: WorkspaceEntry = {
 
 const entries: WorkspaceEntry[] = [remoteProject];
 
-type RemoteListInput = { projectId: string; path: string };
+type RemoteListInput = string;
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -120,7 +120,7 @@ const row = (name: string) =>
 
 it('finds and opens a remote file whose parent directories were never expanded', async () => {
   window.dela = { bridge: workspace.bridge } as unknown as DelaApi;
-  workspace.handlers.listRemoteDirectory = vi.fn(async () => []);
+  workspace.handlers.listDirectory = vi.fn(async () => []);
   const searchRemote = vi.fn(async () => ({ files: ['src/deep/target.ts'], truncated: false }));
   const searchLocal = vi.fn();
   workspace.handlers.searchRemote = searchRemote;
@@ -183,20 +183,20 @@ it('keeps two connections on the same remote path apart', async () => {
   // 两台服务器都开着 /home/u/proj：条目身份必须带项目，否则清单、展开态与选中态会串。
   const first: WorkspaceEntry = { ...remoteProject, id: 'p-a', name: 'a', remoteId: 'r-1' };
   const second: WorkspaceEntry = { ...remoteProject, id: 'p-b', name: 'b', remoteId: 'r-2' };
-  const listRemoteDirectory = vi.fn(async ({ projectId }: RemoteListInput) =>
-    projectId === 'p-a'
+  const listDirectory = vi.fn(async (id: RemoteListInput) =>
+    id === 'p-a'
       ? [
           {
             name: 'src-a',
             path: '/home/u/proj/src-a',
-            directory: true,
+            kind: 'folder',
             size: null,
             modifiedAt: null,
           },
           {
             name: 'only-a.txt',
             path: '/home/u/proj/only-a.txt',
-            directory: false,
+            kind: 'file',
             size: 1,
             modifiedAt: null,
           },
@@ -205,14 +205,14 @@ it('keeps two connections on the same remote path apart', async () => {
           {
             name: 'src-b',
             path: '/home/u/proj/src-b',
-            directory: true,
+            kind: 'folder',
             size: null,
             modifiedAt: null,
           },
           {
             name: 'only-b.txt',
             path: '/home/u/proj/only-b.txt',
-            directory: false,
+            kind: 'file',
             size: 1,
             modifiedAt: null,
           },
@@ -220,7 +220,7 @@ it('keeps two connections on the same remote path apart', async () => {
   );
   window.dela = { bridge: workspace.bridge } as unknown as DelaApi;
   workspace.remotes.list = async () => [];
-  workspace.handlers.listRemoteDirectory = listRemoteDirectory;
+  workspace.handlers.listDirectory = listDirectory;
   const onExpand = vi.fn();
 
   await act(async () =>
@@ -239,8 +239,8 @@ it('keeps two connections on the same remote path apart', async () => {
   );
   await settle();
 
-  expect(listRemoteDirectory).toHaveBeenCalledWith({ projectId: 'p-a', path: '/home/u/proj' });
-  expect(listRemoteDirectory).toHaveBeenCalledWith({ projectId: 'p-b', path: '/home/u/proj' });
+  expect(listDirectory).toHaveBeenCalledWith('p-a');
+  expect(listDirectory).toHaveBeenCalledWith('p-b');
   expect(row('only-a.txt')).toBeTruthy();
   expect(row('only-b.txt')).toBeTruthy();
 
@@ -249,55 +249,55 @@ it('keeps two connections on the same remote path apart', async () => {
 });
 
 it('refreshes a remote directory after the tools changed it', async () => {
-  const listRemoteDirectory = vi.fn(async ({ path }: RemoteListInput) =>
-    path === '/home/u/proj'
-      ? [{ name: 'src', path: '/home/u/proj/src', directory: true, size: null, modifiedAt: null }]
-      : [{ name: 'new.txt', path: `${path}/new.txt`, directory: false, size: 1, modifiedAt: null }],
+  const listDirectory = vi.fn(async (id: RemoteListInput) =>
+    (id === remoteProject.id ? remoteProject.path : id.slice(id.indexOf(':/') + 1)) ===
+    '/home/u/proj'
+      ? [{ name: 'src', path: '/home/u/proj/src', kind: 'folder', size: null, modifiedAt: null }]
+      : [
+          {
+            name: 'new.txt',
+            path: `${id.slice(id.indexOf(':/') + 1)}/new.txt`,
+            kind: 'file',
+            size: 1,
+            modifiedAt: null,
+          },
+        ],
   );
   window.dela = { bridge: workspace.bridge } as unknown as DelaApi;
   workspace.remotes.list = async () => [];
-  workspace.handlers.listRemoteDirectory = listRemoteDirectory;
+  workspace.handlers.listDirectory = listDirectory;
 
   await renderTree(['p-remote', 'p-remote:/home/u/proj/src']);
-  expect(listRemoteDirectory).toHaveBeenCalledTimes(2);
-  expect(listRemoteDirectory).toHaveBeenLastCalledWith({
-    projectId: 'p-remote',
-    path: '/home/u/proj/src',
-  });
+  expect(listDirectory).toHaveBeenCalledTimes(2);
+  expect(listDirectory).toHaveBeenLastCalledWith('p-remote:/home/u/proj/src');
 
   await act(async () => {
     workspace.listeners.get('workspace:remoteChange')!('/elsewhere/dir');
     await new Promise((resolve) => setTimeout(resolve, 350));
   });
-  expect(listRemoteDirectory).toHaveBeenCalledTimes(2);
+  expect(listDirectory).toHaveBeenCalledTimes(2);
 
   await act(async () => {
     workspace.listeners.get('workspace:remoteChange')!('/home/u/proj/src');
     await new Promise((resolve) => setTimeout(resolve, 350));
   });
-  expect(listRemoteDirectory).toHaveBeenCalledTimes(3);
-  expect(listRemoteDirectory).toHaveBeenLastCalledWith({
-    projectId: 'p-remote',
-    path: '/home/u/proj/src',
-  });
+  expect(listDirectory).toHaveBeenCalledTimes(3);
+  expect(listDirectory).toHaveBeenLastCalledWith('p-remote:/home/u/proj/src');
 
   await act(async () => {
     workspace.listeners.get('workspace:remoteChange')!('/home/u/proj');
     workspace.listeners.get('workspace:remoteChange')!('/home/u/proj');
     await new Promise((resolve) => setTimeout(resolve, 350));
   });
-  expect(listRemoteDirectory).toHaveBeenLastCalledWith({
-    projectId: 'p-remote',
-    path: '/home/u/proj',
-  });
-  expect(listRemoteDirectory).toHaveBeenCalledTimes(4);
+  expect(listDirectory).toHaveBeenLastCalledWith('p-remote');
+  expect(listDirectory).toHaveBeenCalledTimes(4);
 });
 
 it('keeps cached entries visible when a directory is reopened and refreshes them in the background', async () => {
   const item = {
     name: 'old.txt',
     path: '/home/u/proj/old.txt',
-    directory: false,
+    kind: 'file',
     size: 1,
     modifiedAt: null,
   };
@@ -312,7 +312,7 @@ it('keeps cached entries visible when a directory is reopened and refreshes them
         }),
     );
   window.dela = { bridge: workspace.bridge } as unknown as DelaApi;
-  workspace.handlers.listRemoteDirectory = list;
+  workspace.handlers.listDirectory = list;
   await renderTree(['p-remote']);
   await renderTree([]);
   await renderTree(['p-remote']);
@@ -328,7 +328,7 @@ it('waits for an in-flight read and then fetches changes received during it once
   const item = {
     name: 'old.txt',
     path: '/home/u/proj/old.txt',
-    directory: false,
+    kind: 'file',
     size: 1,
     modifiedAt: null,
   };
@@ -344,7 +344,7 @@ it('waits for an in-flight read and then fetches changes received during it once
     )
     .mockResolvedValue([{ ...item, name: 'new.txt', path: '/home/u/proj/new.txt' }]);
   window.dela = { bridge: workspace.bridge } as unknown as DelaApi;
-  workspace.handlers.listRemoteDirectory = list;
+  workspace.handlers.listDirectory = list;
   await renderTree(['p-remote']);
   const change = async () =>
     act(async () => {

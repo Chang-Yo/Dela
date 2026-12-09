@@ -17,7 +17,7 @@ const CHANGE_DEBOUNCE_MS = 300;
 
 const WATCH_DEBOUNCE_MS = 150;
 
-const directoryQueries = ['workspace', 'listRemoteDirectory'];
+const directoryQueries = ['workspace', 'listDirectory'];
 
 function createRemoteWatcher() {
   const reported = new Map<string, string>();
@@ -108,7 +108,16 @@ export function useRemoteTree(
         if (root && !queryClient.getQueryData([...directoryQueries, projectId, path]))
           setPhase(projectId, 'connecting');
         try {
-          const items = await workspaceClient.listRemoteDirectory({ projectId, path });
+          const entries = await workspaceClient.listDirectory(
+            root ? projectId : remoteNodeId(projectId, path),
+          );
+          const items = entries.map((entry) => ({
+            name: entry.name,
+            path: entry.path!,
+            directory: entry.kind !== 'file',
+            size: null,
+            modifiedAt: null,
+          }));
           if (root) if (!signal.aborted) setPhase(projectId, 'ready');
           return items;
         } catch (cause) {
@@ -185,7 +194,7 @@ export function useRemoteTree(
           parentId,
           name: child.name,
           container: child.directory,
-          readOnly: true,
+          readOnly: false,
           importable: child.directory,
           accent,
           title: remoteTitle(destination, child.path),

@@ -197,30 +197,33 @@ app
     }
     assert.equal((await readCanvasSource('canvas-assignment:4')).format, 'html');
 
-    const folder = createWorkspaceEntry({ name: '主题资料', kind: 'folder', parentId: null });
-    const child = createWorkspaceEntry({ name: '参考', kind: 'folder', parentId: folder.id });
+    const folder = await createWorkspaceEntry({ name: '主题资料', kind: 'folder', parentId: null });
+    const child = await createWorkspaceEntry({ name: '参考', kind: 'folder', parentId: folder.id });
     const outsideFile = join(profile, '外部文件.txt');
     writeFileSync(outsideFile, '原文件');
-    const [imported] = importWorkspaceFiles(child.id, [outsideFile]);
+    const [imported] = await importWorkspaceFiles(child.id, [outsideFile]);
     assert.equal(readFileSync(outsideFile, 'utf8'), '原文件');
     assert.equal(
       readFileSync(join(profile, 'notes', 'workspace', '主题资料', '参考', '外部文件.txt'), 'utf8'),
       '原文件',
     );
     assert.equal((await readWorkspaceEntry(imported!.id)).text, '原文件');
-    const promoted = updateWorkspaceEntry(folder.id, { kind: 'project' });
+    const promoted = await updateWorkspaceEntry(folder.id, { kind: 'project' });
     assert.equal(
       getWorkspaceState().entries.find((entry) => entry.id === promoted.id)?.kind,
       'project',
     );
-    assert.throws(() => updateWorkspaceEntry(folder.id, { parentId: child.id }), /子文件夹/);
-    const note = createWorkspaceEntry({
+    await assert.rejects(
+      async () => await updateWorkspaceEntry(folder.id, { parentId: child.id }),
+      /子文件夹/,
+    );
+    const note = await createWorkspaceEntry({
       name: '笔记.md',
       kind: 'file',
       parentId: child.id,
       text: '# 初稿',
     });
-    const other = createWorkspaceEntry({ name: '独立项目', kind: 'project', parentId: null });
+    const other = await createWorkspaceEntry({ name: '独立项目', kind: 'project', parentId: null });
     const ref2 = await exportCanvasSource('canvas-assignment:4', other.id);
     assert.equal(ref2.kind, 'file');
     const opened = await readWorkspaceEntry(note.id);
@@ -228,11 +231,11 @@ app
     // 路径笔记不落 workspace_notes 行：文件路径即条目 id。
     let path = note.id;
     assert.equal(path, join(profile, 'notes', 'workspace', '主题资料', '参考', '笔记.md'));
-    assert.throws(
-      () => createWorkspaceEntry({ name: '笔记.md', kind: 'file', parentId: child.id }),
+    await assert.rejects(
+      async () => await createWorkspaceEntry({ name: '笔记.md', kind: 'file', parentId: child.id }),
       /已存在/,
     );
-    const duplicateNote = createWorkspaceEntry({
+    const duplicateNote = await createWorkspaceEntry({
       name: '笔记 (2).md',
       kind: 'file',
       parentId: child.id,
@@ -245,11 +248,14 @@ app
     assert.equal(readFileSync(path, 'utf8'), '# 外部编辑');
     const disk = await readWorkspaceEntry(note.id);
     saveWorkspaceNote(note.id, '# 恢复测试', disk.revision!);
-    const moved = updateWorkspaceEntry(note.id, { parentId: folder.id, name: '记录.md' });
+    const moved = await updateWorkspaceEntry(note.id, { parentId: folder.id, name: '记录.md' });
     assert(!existsSync(path));
     path = join(profile, 'notes', 'workspace', '主题资料', '记录.md');
     assert.equal(readFileSync(path, 'utf8'), '# 恢复测试');
-    const movedFolder = updateWorkspaceEntry(child.id, { name: '参考改名', parentId: other.id });
+    const movedFolder = await updateWorkspaceEntry(child.id, {
+      name: '参考改名',
+      parentId: other.id,
+    });
     assert.equal(
       readFileSync(
         join(profile, 'notes', 'workspace', '独立项目', '参考改名', '笔记 (2).md'),
@@ -258,11 +264,11 @@ app
       '独立副本',
     );
     // 越出父目录的路径段直接拒绝；Windows 保留名仍按段替换成安全名字。
-    assert.throws(
-      () => createWorkspaceEntry({ name: '../CON', kind: 'file', parentId: folder.id }),
+    await assert.rejects(
+      async () => await createWorkspaceEntry({ name: '../CON', kind: 'file', parentId: folder.id }),
       /路径段/,
     );
-    const odd = createWorkspaceEntry({
+    const odd = await createWorkspaceEntry({
       name: 'CON',
       kind: 'file',
       parentId: folder.id,
@@ -271,11 +277,11 @@ app
     assert.equal((await readWorkspaceEntry(odd.id)).text, '安全路径');
     assert(existsSync(join(profile, 'notes', 'workspace', '主题资料', '_CON')));
     renameSync(path, `${path}.external`);
-    assert.throws(() => updateWorkspaceEntry(moved.id, { name: '不应生效.md' }));
+    await assert.rejects(async () => await updateWorkspaceEntry(moved.id, { name: '不应生效.md' }));
     // 目录树按磁盘扫描：文件被外部移走时不列出，重命名失败也不得在磁盘上留下新名字。
     assert(!existsSync(join(dirname(path), '不应生效.md')));
     renameSync(`${path}.external`, path);
-    createWorkspaceEntry({
+    await createWorkspaceEntry({
       name: '未选资料',
       kind: 'file',
       parentId: other.id,

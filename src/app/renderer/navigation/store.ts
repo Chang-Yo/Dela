@@ -1,8 +1,26 @@
 // 导航视图状态（不持久化）；条目与会话事实由 workspace 镜像与注入的 sessions 数据提供。
 import { create } from 'zustand';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
+import {
+  parseRemoteNodeId,
+  remoteNodeId,
+  withinRemotePath,
+} from '../../../modules/remotes/contract';
 
 export function ancestorChainOf(entries: WorkspaceEntry[], id: string): string[] {
+  const remote = parseRemoteNodeId(id);
+  const root = remote && entries.find((entry) => entry.id === remote.projectId)?.path;
+  if (remote && root) {
+    let path = root.replace(/\/+$/, '') || '/';
+    if (withinRemotePath(path, remote.path)) {
+      const chain = [remote.projectId];
+      for (const segment of remote.path.slice(path.length).split('/').filter(Boolean)) {
+        path = `${path === '/' ? '' : path}/${segment}`;
+        chain.push(remoteNodeId(remote.projectId, path));
+      }
+      return chain;
+    }
+  }
   const chain = [id];
   let parent = entries.find((e) => e.id === id)?.parentId;
   while (parent) {

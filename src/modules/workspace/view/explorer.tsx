@@ -459,7 +459,14 @@ export function Explorer({
                 );
                 if (trigger) {
                   event.preventDefault();
-                  trigger.click();
+                  trigger.focus();
+                  trigger.dispatchEvent(
+                    new KeyboardEvent('keydown', {
+                      key: 'ArrowDown',
+                      bubbles: true,
+                      cancelable: true,
+                    }),
+                  );
                 }
               }}
               className={cn(
