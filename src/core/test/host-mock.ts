@@ -11,6 +11,8 @@ const bundledInRepo: Record<BundledResource, string> = {
   'dela-helper': 'vendor/dela-helper',
   'remote-rg': '.build/remote-rg',
   openssh: 'vendor/openssh',
+  skills: 'out/skills',
+  'node-modules': 'node_modules',
 };
 
 const testPorts: HostPorts = {
