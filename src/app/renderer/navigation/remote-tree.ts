@@ -194,6 +194,7 @@ export function useRemoteTree(
           parentId,
           name: child.name,
           container: child.directory,
+          remoteId: project.remoteId,
           readOnly: false,
           importable: child.directory,
           accent,

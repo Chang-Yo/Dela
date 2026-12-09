@@ -277,8 +277,20 @@ it('moves a remote file with the same drag interaction and update entry as local
   const directory = `${remoteProject.id}:/home/u/proj/docs`;
   const to = `${directory}/note.md`;
   api.listDirectory = async () => [
-    { id: from, name: 'note.md', path: '/home/u/proj/note.md', kind: 'file' },
-    { id: directory, name: 'docs', path: '/home/u/proj/docs', kind: 'folder' },
+    {
+      id: from,
+      name: 'note.md',
+      path: '/home/u/proj/note.md',
+      kind: 'file',
+      remoteId: remoteProject.remoteId,
+    },
+    {
+      id: directory,
+      name: 'docs',
+      path: '/home/u/proj/docs',
+      kind: 'folder',
+      remoteId: remoteProject.remoteId,
+    },
   ];
   const update = vi.fn(async () => ({ id: to, fromPath: from, toPath: to }));
   api.update = update;
