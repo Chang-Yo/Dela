@@ -2,7 +2,6 @@
 import { defineModule } from '../../app/module';
 import { moments, createMoment } from './main/moments';
 import { invalidateSessions } from '../../core/agent/session/run';
-import { registerCommandDomain } from '../../core/capabilities/commands';
 import { registerResourceResolver } from '../../core/capabilities/resources';
 import { onRemoteChange } from '../../core/remote/events';
 import { emit } from '../../core/ports';
@@ -37,7 +36,7 @@ import {
   watchRemote,
   workspaceState,
 } from './main/actions';
-import { workspaceDomain } from './main/agent';
+import { registerWorkspaceTools } from './main/agent';
 import {
   createWorkspaceEntry,
   inspectWorkspaceEntry,
@@ -60,7 +59,7 @@ import {
   projectGitCheckout,
 } from './main/project';
 import { chatSearch, projectSearch } from './main/search';
-import { resourceDomain, workspaceResourceResolver } from './main/read-resource';
+import { workspaceResourceResolver } from './main/read-resource';
 
 export {
   createWorkspaceEntry,
@@ -84,7 +83,7 @@ export {
 export {
   documentHint,
   readDocument,
-  resourceDomain,
+  readResourceTool,
   workspaceResourceResolver,
 } from './main/read-resource';
 export { readWorkspaceResource, type ResourceContent } from './main/resources';
@@ -197,8 +196,7 @@ export const workspaceModule = defineModule({
     saveLayout: ({ projectId, layout }) => saveWorkspaceLayout(projectId, layout),
   }),
   register() {
-    registerCommandDomain(resourceDomain);
-    registerCommandDomain(workspaceDomain);
+    registerWorkspaceTools();
     registerResourceResolver('workspace', workspaceResourceResolver);
     registerContextDirectory({
       id: 'workspace',

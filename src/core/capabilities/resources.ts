@@ -56,5 +56,5 @@ export const resourceAddressSchema = z
     return parsed.data;
   })
   .meta({
-    description: `Resource reference. Fields depend on type. See dela help '{"command":"read_resource"}' for examples.`,
+    description: `Resource reference. Fields depend on type. See read_resource for supported references.`,
   });

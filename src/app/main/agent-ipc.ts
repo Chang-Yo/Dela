@@ -68,7 +68,6 @@ import {
   webSearchEntryInputSchema,
 } from '../../core/capabilities/web-search';
 
-export { closeDomainBridge, domainBridge } from '../../core/agent/environment';
 export { gcChatMedia, hasLiveSessions, invalidateSessions, loadPi, shutdownSessions };
 
 function hasLiveSessions() {

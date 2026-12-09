@@ -1,11 +1,10 @@
-/** Dela 对 Pi 会话的全部附加物（系统提示、命令桥、skills、MCP 与工具开关）都在这里组装。 */
+/** Dela 对 Pi 会话的全部附加物（系统提示、skills、MCP 与工具开关）都在这里组装。 */
 import { join } from 'node:path';
+import { z } from 'zod';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { hostPorts } from '../ports';
 import { remoteBackend, remotePath } from '../remote/operations';
 import { helperSession } from '../remote/helper';
-import { COMMAND_BRIDGE, startDomainBridge } from '../capabilities/command-server';
-import { commandPrompt } from '../capabilities/commands';
 import { contextDirectories } from './context-directories';
 import { getAgentInstruction } from './instruction';
 import {
@@ -17,24 +16,13 @@ import {
 } from '../capabilities/skills';
 import { piAgentDir, type OpenSessionInput } from './pi';
 import { mcpToolDefinitions, executeMcpTool } from '../capabilities/mcp';
-import { readDisabledTools } from '../capabilities/tools';
+import { readDisabledTools, builtinToolDefinitions } from '../capabilities/tools';
 import { readWebSearchConfig, webSearch } from '../capabilities/web-search';
 import { fetchWebPage } from '../capabilities/web-fetch';
 import { readDocument } from '../capabilities/documents';
 import { remoteTools } from './remote-tools';
 import { sessionTools } from './session-read';
 import remotePrompt from './prompts/remote.md?raw';
-
-let bridge: ReturnType<typeof startDomainBridge> | undefined;
-export function domainBridge() {
-  bridge ??= startDomainBridge();
-  return bridge;
-}
-
-export function closeDomainBridge() {
-  void bridge?.then((handle) => handle.close());
-  bridge = undefined;
-}
 
 function projectContext(projectId: string | null, cwd: string): string | null {
   if (projectId === null) return null;
@@ -88,7 +76,14 @@ export function agentEnvironment() {
           disabledSkillPaths,
         };
       }
-      const handle = await domainBridge();
+      const scriptEnvironment = Object.entries({
+        DELA_EXECUTABLE: process.execPath,
+        DELA_USER_DATA: hostPorts().paths.userData(),
+        DELA_STORAGE: hostPorts().paths.storage(),
+        NODE_PATH: hostPorts().paths.bundled('node-modules'),
+      })
+        .map(([key, value]) => `export ${key}='${value.replaceAll("'", "'\\''")}'`)
+        .join('\n');
       const directories = projectId === null ? contextDirectories() : [];
       const directoryPrompt = directories.length
         ? [
@@ -97,18 +92,16 @@ export function agentEnvironment() {
           ].join('\n')
         : null;
       return {
-        appendSystemPrompt: [
-          commandPrompt(readDisabledSkills()),
-          directoryPrompt,
-          ...shared,
-        ].filter((part): part is string => Boolean(part)),
+        appendSystemPrompt: [directoryPrompt, ...shared].filter((part): part is string =>
+          Boolean(part),
+        ),
         shellPath: hostPorts().paths.bash(),
-        commandPrefix: `export DELA_COMMAND_URL='${handle.url}' DELA_COMMAND_TOKEN='${handle.token}'\n${COMMAND_BRIDGE}`,
+        commandPrefix: scriptEnvironment,
         skillPaths: [builtinSkillsDirectory()],
         globalSkillDirs: [...globalSkillDirectories(), join(piAgentDir(), 'skills')],
         disabledSkills: readDisabledSkills(),
         disabledTools: [...readDisabledTools()],
-        customTools: [...webTools, ...mcpTools(), ...sessionTools(projectId)],
+        customTools: [...moduleTools(), ...webTools, ...mcpTools(), ...sessionTools(projectId)],
         disabledSkillPaths,
       };
     },
@@ -119,6 +112,34 @@ const text = (value: unknown) => ({
   content: [{ type: 'text' as const, text: JSON.stringify(value) }],
   details: undefined,
 });
+
+function moduleTools(): ToolDefinition[] {
+  return builtinToolDefinitions().map((tool) => ({
+    name: tool.name,
+    label: tool.label,
+    description: tool.description,
+    parameters: z.toJSONSchema(tool.schema, { io: 'input' }) as ToolDefinition['parameters'],
+    async execute(_id, input) {
+      const result = await tool.execute(input);
+      const withImages = z
+        .object({ images: z.array(z.object({ dataUrl: z.string() })) })
+        .passthrough()
+        .safeParse(result);
+      if (!withImages.success) return text(result);
+      const { images, ...details } = withImages.data;
+      return {
+        ...text(details),
+        content: [
+          ...text(details).content,
+          ...images.flatMap(({ dataUrl }) => {
+            const match = /^data:([^;]+);base64,(.*)$/s.exec(dataUrl);
+            return match ? [{ type: 'image' as const, mimeType: match[1]!, data: match[2]! }] : [];
+          }),
+        ],
+      };
+    },
+  }));
+}
 
 const webTools: ToolDefinition[] = [
   {
