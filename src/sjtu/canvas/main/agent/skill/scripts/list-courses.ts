@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getCanvasState } from '../api';
+import { getCanvasState } from '../../../api';
 import {
   coverage,
   freshness,
@@ -10,7 +10,7 @@ import {
   query,
   tool,
   toolError,
-} from '../../../../core/capabilities/domain-tools';
+} from '../../../../../../core/capabilities/domain-tools';
 import { courseSummary, requireCanvasConfigured } from './helpers';
 
 export const listCanvasCoursesTool = tool(

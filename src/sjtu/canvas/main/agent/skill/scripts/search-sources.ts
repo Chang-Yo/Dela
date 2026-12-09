@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getCanvasState } from '../api';
+import { getCanvasState } from '../../../api';
 import {
   coverage,
   freshness,
@@ -9,11 +9,11 @@ import {
   page,
   query,
   tool,
-} from '../../../../core/capabilities/domain-tools';
+} from '../../../../../../core/capabilities/domain-tools';
 import { requireCanvasConfigured } from './helpers';
 
 export const searchCanvasSourcesTool = tool(
-  'Search cached Canvas material titles. Use dela read_resource with the returned ref. Check courses for missing or failed syncs.',
+  'Search cached Canvas material titles. Use the read_resource tool with the returned ref. Check courses for missing or failed syncs.',
   z
     .object({
       query,

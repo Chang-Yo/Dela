@@ -1,7 +1,6 @@
 import { z } from 'zod';
-import { publishCanvasState } from '../actions';
-import { syncCanvasCourse } from '../api';
-import { freshness, tool, toolError } from '../../../../core/capabilities/domain-tools';
+import { syncCanvasCourse } from '../../../api';
+import { freshness, tool, toolError } from '../../../../../../core/capabilities/domain-tools';
 import { canvasSyncBranches, requireCanvasConfigured, withCanvasErrors } from './helpers';
 
 /** 从 course.error（branch() 以「标签：消息」逐行拼接）解析各分支的错误。 */
@@ -21,7 +20,6 @@ export const refreshCanvasCourseTool = tool(
   async ({ courseId }) => {
     requireCanvasConfigured();
     const state = await withCanvasErrors(() => syncCanvasCourse(courseId));
-    publishCanvasState();
     const course = state.courses.find((item) => item.id === courseId);
     if (!course) throw toolError('NOT_FOUND', 'Course not found. Run refresh_canvas_courses.');
     const errors = branchErrors(course.error);

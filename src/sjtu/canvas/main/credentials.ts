@@ -1,13 +1,22 @@
-import { hostPorts } from '../../../core/ports';
+import {
+  readCredential,
+  writeCredential,
+  removeCredential,
+  migrateCredential,
+} from '../../../core/data/credentials';
+
+export function migrateCanvasToken(): void {
+  migrateCredential('canvas-token');
+}
 
 export function saveCanvasToken(token: string): void {
-  hostPorts().secrets.write('canvas-token', token);
+  writeCredential('canvas-token', token);
 }
 
 export function loadCanvasToken(): string | null {
-  return hostPorts().secrets.read('canvas-token');
+  return readCredential('canvas-token');
 }
 
 export function clearCanvasToken(): void {
-  hostPorts().secrets.remove('canvas-token');
+  removeCredential('canvas-token');
 }
