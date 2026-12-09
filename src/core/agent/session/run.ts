@@ -299,6 +299,10 @@ function undeliveredNotices(entry: Live, run: Run): TaskNotice[] {
         : [],
     ),
   );
+  for (const item of entry.session.sessionManager.getBranch()) {
+    if (item.type === 'custom_message' && item.customType === TASK_NOTICE)
+      delivered.add((item.details as TaskNoticeDetails).noticeId);
+  }
   return run.notices.filter((notice) => !delivered.has(notice.details.noticeId));
 }
 
