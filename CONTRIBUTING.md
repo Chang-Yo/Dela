@@ -207,7 +207,7 @@ Dela/
 - **优化目标**：单用户桌面应用，响应速度取决于 LLM。不追求可伸缩与极致性能，保持单一部署单元，脚本按需启动子进程，不引入微服务；单应用、单 `package.json`，不做 monorepo。按功能组织目录，让改动范围能从目录预测。
 - **本地优先**：无服务端与账号系统。模型服务、联网搜索与 MCP 是 `~/.dela` 下的明文 JSON，与 Claude Code、Codex 的做法一致，方便 magpie 等工具管理，读写时保留不认识的字段与条目；校园账号由所属模块管理凭据命名和登录、退出、迁移，公共 Node 函数只负责加密读写；系统钥匙串保存短密钥，较大的 token 和 Cookie 以加密文件保存。
 - **Pi 是 core 的私有引擎**：执行循环、会话树、上下文组装与压缩、重试与 Skills 加载都交给 Pi，Dela 不另写。Pi 的类型不出 `core`，界面只看 Dela 自己的视图类型。模型厂商以 Pi 的目录为准，Dela 不维护自己的预设。第三方能力只经 Agent Skills（项目级只认 `.agents/skills`）与 MCP 接入，不支持 Pi Packages 与代码钩子。
-- **提示卡**：Dela 的全局工作规则、摘要要求、压缩后的交接说明与远端环境说明保存在 `src/core/agent/prompts/` 的 Markdown 文件中，随构建内联。system card 替换 Pi 默认身份前言，保留 Pi 的工具与环境信息；显式自定义 system prompt 时，system card 作为追加规则。面向模型的工具说明与操作指引用精炼英文，保留必要的参数和副作用约束。历史截取、摘要生成和保存继续使用 Pi；交接前缀仅进入模型请求，不写回历史。
+- **提示卡**：Dela 的全局工作规则、摘要要求与压缩后的交接说明保存在 `src/core/agent/prompts/` 的 Markdown 文件中，随构建内联；远端环境的一句说明直接在 `environment.ts` 中组装。system card 替换 Pi 默认身份前言，保留 Pi 的工具与环境信息；显式自定义 system prompt 时，system card 作为追加规则。面向模型的工具说明与操作指引用精炼英文，保留必要的参数和副作用约束。摘要要求与交接前缀改编自 Codex，来源与许可见 `LICENSES/codex.txt`。历史截取、摘要生成和保存继续使用 Pi；交接前缀仅进入模型请求，不写回历史。
 - **领域能力外置**：校园模块交付 SKILL.md 与 scripts，Agent 用现有 Bash 工具启动 Electron 的 Node 模式执行脚本。Dela 只向本地会话提供可执行文件、数据目录与依赖路径，不传 token。脚本直接读取所属模块凭据，与桌面共用业务函数和数据库，不经命令桥，也不向界面推送刷新通知。校园 Skill 不传到远端。邮件与待办同样使用独立脚本；工作区与资源读取直接登记为本地工具。
 - **两种契约**：模块的 `contract.ts` 只连接同一模块的 main 与 view，可以随时改。Agent 协议（`core/protocol/agent.ts`）由桌面与移动端共用，只能新增，不兼容的改动要升 `AGENT_PROTOCOL_VERSION`。新功能先判断它属于 Agent 交互（进协议）还是桌面便利功能（不进协议）。协议 v1 以单用户为前提：不做多端冲突处理，不加事件序号，本地路径照传。
 - **进程边界**：renderer 不导入 main，不直接访问文件系统、数据库或凭据，只经 preload 按契约白名单放行的 `bridge` 通信。校园网页使用独立 Session 与 sandbox，不加载主界面 preload。

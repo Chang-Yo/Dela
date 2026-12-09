@@ -7,7 +7,8 @@ import type { SessionEntry, ToolDefinition } from '@earendil-works/pi-coding-age
 import type { TaskNoticeDetails } from '../protocol/agent';
 import { hostPorts } from '../ports';
 import { sessionBranch, sessionRunning } from './session/live';
-import { splitMeta, textOf, TASK_NOTICE } from './session/projection';
+import { textOf, TASK_NOTICE } from './session/projection';
+import { messageMetadata, readUserMessage } from './session/message-meta';
 import { listSessions } from './session/store';
 
 export type SessionTurnStatus = 'completed' | 'stopped' | 'interrupted' | 'running';
@@ -30,6 +31,7 @@ const READ_LIMIT = 20_000;
 
 export function sessionTurns(branch: SessionEntry[], runningTurn?: string): SessionTurn[] {
   const turns: { turn: SessionTurn; last?: AssistantMessage }[] = [];
+  const metadata = messageMetadata(branch);
   for (const entry of branch) {
     if (entry.type === 'custom_message' && entry.customType === TASK_NOTICE) {
       const { turnId } = entry.details as TaskNoticeDetails;
@@ -48,7 +50,7 @@ export function sessionTurns(branch: SessionEntry[], runningTurn?: string): Sess
     if (entry.type !== 'message') continue;
     const { message } = entry;
     if (message.role === 'user') {
-      const { meta, text } = splitMeta(textOf(message.content));
+      const { meta, text } = readUserMessage(message, metadata.get(entry.id));
       const turnId = meta.turnId ?? entry.id;
       const files = [...(meta.images ?? []), ...(meta.attachments ?? [])].map(({ name }) => name);
       const references = [
@@ -196,7 +198,7 @@ export function sessionTools(projectId: string | null): ToolDefinition[] {
     {
       name: 'session_read',
       label: 'session_read',
-      description: `Read user messages and final replies on another project conversation's current branch, including compacted turns. Tool traces and reasoning are omitted.
+      description: `Read user messages and final replies from a project conversation, including compacted turns.
 Use turns (default 10) and before to page backward, or turnId alone for a single turn.`,
       parameters: schema({
         type: 'object',

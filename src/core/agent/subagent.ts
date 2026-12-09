@@ -46,9 +46,9 @@ export type RunSubagent = (
 
 let running = 0;
 
-const DESCRIPTION = `Delegate an independent task. Subagents share the working directory and tools, but cannot delegate or see this conversation.
-Give the subagent the context, deliverable, and files it may edit. Parallel calls must edit separate files.
-Pass taskId to resume a subagent. Set background to return immediately and receive the result on completion. For large conversation summaries, delegate the reading with session_read.`;
+const DESCRIPTION = `Delegate a task to an agent with its own conversation and the same working directory.
+Provide context, deliverables, and editable files. Assign separate files to parallel tasks.
+Pass taskId to resume a task or background to receive its result later. Use session_read to retrieve referenced conversations.`;
 
 export function taskTool(
   parent: TaskParent,

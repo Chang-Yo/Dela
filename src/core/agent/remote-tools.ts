@@ -11,10 +11,10 @@ const asTool = (definition: unknown): ToolDefinition => definition as ToolDefini
 
 export async function remoteGrepTool(cwd: string, backend: RemoteBackend): Promise<ToolDefinition> {
   const pi = await loadPi();
-  const base = pi.createGrepToolDefinition(cwd);
-  return asTool({
+  const base = asTool(pi.createGrepToolDefinition(cwd));
+  return {
     ...base,
-    execute: async (_toolCallId: string, rawParams: unknown, signal?: AbortSignal) => {
+    execute: async (_toolCallId, rawParams, signal, _onUpdate, ctx) => {
       const params = rawParams as {
         pattern: string;
         path?: string;
@@ -26,7 +26,7 @@ export async function remoteGrepTool(cwd: string, backend: RemoteBackend): Promi
       };
       const result = await backend.search(
         {
-          path: params.path && params.path !== '.' ? params.path : cwd,
+          path: toolFilePath(params.path || '.', ctx.cwd || cwd, remotePath),
           pattern: params.pattern,
           glob: params.glob,
           ignoreCase: params.ignoreCase,
@@ -64,7 +64,7 @@ export async function remoteGrepTool(cwd: string, backend: RemoteBackend): Promi
       const text = cut ? `${truncated.content}\n\n[Output truncated]` : truncated.content;
       return { content: [{ type: 'text' as const, text }], details: undefined };
     },
-  });
+  };
 }
 
 export async function remoteTools(cwd: string, backend: RemoteBackend): Promise<ToolDefinition[]> {

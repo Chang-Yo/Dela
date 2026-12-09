@@ -1,5 +1,4 @@
-// 投影：Pi 的消息与会话状态 → 界面的 WorkspaceChat。<dela-meta> 的编解码只在这里，
-// 界面与跨会话读取都看不到 Pi 的记录格式。
+// Pi 的消息与会话状态映射为界面的 WorkspaceChat。
 import { existsSync } from 'node:fs';
 import type { AgentSession, SessionManager } from '@earendil-works/pi-coding-agent';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
@@ -15,38 +14,19 @@ import { agentContract } from '../../protocol/agent';
 import { runningTasks } from '../tasks';
 import { live, liveSteps, type Live } from './live';
 import { modelChoice, requirePiSync, row, sessionCwd, type ModelChoice } from './store';
+import {
+  messageMetadata,
+  readUserMessage,
+  splitMeta,
+  textOf,
+  withUserMetadata,
+} from './message-meta';
+
+export { encodeMeta, splitMeta, textOf } from './message-meta';
 
 type ChatMessage = WorkspaceChat['messages'][number];
 
 export const TASK_NOTICE = 'dela-task';
-
-export const textOf = (content: string | (TextContent | ImageContent)[]) =>
-  typeof content === 'string'
-    ? content
-    : content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
-
-const META_PREFIX = '<dela-meta>';
-const META_SUFFIX = '</dela-meta>\n';
-
-type UserMessageMeta = Omit<Partial<ChatMessage>, 'attachments'> & {
-  body?: string;
-  attachments?: { id?: string; name: string; path?: string; kind?: 'text' | 'document' }[];
-};
-
-export const encodeMeta = (meta: UserMessageMeta & { turnId: string }) =>
-  `${META_PREFIX}${JSON.stringify(meta)}${META_SUFFIX}`;
-
-export function splitMeta(text: string): { meta: UserMessageMeta; text: string } {
-  if (!text.startsWith(META_PREFIX)) return { meta: {}, text };
-  const end = text.indexOf(META_SUFFIX);
-  if (end < 0) return { meta: {}, text };
-  try {
-    const meta = JSON.parse(text.slice(META_PREFIX.length, end)) as UserMessageMeta;
-    return { meta, text: meta.body ?? '' };
-  } catch {
-    return { meta: {}, text };
-  }
-}
 
 export const queuedTexts = (steering: readonly string[]) =>
   steering.map((text) => splitMeta(text).text);
@@ -79,7 +59,7 @@ export function projectMessages(
     const entryId = entryIds?.[index];
     if (message.role === 'user') {
       lastUserAt = message.timestamp;
-      const { meta, text } = splitMeta(textOf(message.content));
+      const { meta, text } = readUserMessage(message);
       lastTurnId = meta.turnId;
       out.push({ role: 'user', content: text, ...meta });
       reply = null;
@@ -194,9 +174,11 @@ export function projectMessages(
 // 压缩前的历史照常可见，压缩标记落在压缩发生的位置。
 function branchMessages(manager: Pick<SessionManager, 'getBranch'>) {
   const { sessionEntryToContextMessages } = requirePiSync();
-  return manager.getBranch().flatMap((entry) =>
+  const branch = manager.getBranch();
+  const metadata = messageMetadata(branch);
+  return branch.flatMap((entry) =>
     sessionEntryToContextMessages(entry).map((message) => ({
-      message,
+      message: withUserMetadata(message, metadata.get(entry.id)),
       entryId: entry.type === 'message' ? entry.id : undefined,
     })),
   );

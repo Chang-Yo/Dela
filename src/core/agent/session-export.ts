@@ -6,7 +6,8 @@ import { pipeline } from 'node:stream/promises';
 import type { ImageContent } from '@earendil-works/pi-ai';
 import { ZipFile } from 'yazl';
 import { sessionExportBranch } from './session/commands';
-import { splitMeta, textOf } from './session/projection';
+import { textOf } from './session/projection';
+import { messageMetadata, readUserMessage } from './session/message-meta';
 import { row } from './session/store';
 import { hostPorts, type ClientHandle } from '../ports';
 
@@ -65,12 +66,13 @@ async function writeSessionArchive(
     return { path, name, mimeType: image.mimeType };
   };
 
+  const metadata = messageMetadata(branch);
   for (const entry of branch) {
     if (entry.type !== 'message') continue;
     const message = entry.message;
     const { timestamp } = message;
     if (message.role === 'user') {
-      const { meta, text } = splitMeta(textOf(message.content));
+      const { meta, text } = readUserMessage(message, metadata.get(entry.id));
       const images = (typeof message.content === 'string' ? [] : message.content)
         .filter((block) => block.type === 'image')
         .map((image, index) => addImage(image, meta.images?.[index]?.name));

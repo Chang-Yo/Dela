@@ -22,12 +22,11 @@ import { fetchWebPage } from '../capabilities/web-fetch';
 import { readDocument } from '../capabilities/documents';
 import { remoteTools } from './remote-tools';
 import { sessionTools } from './session-read';
-import remotePrompt from './prompts/remote.md?raw';
 
-function projectContext(projectId: string | null, cwd: string): string | null {
+function projectContext(projectId: string | null): string | null {
   if (projectId === null) return null;
   const project = hostPorts().projects.find(projectId);
-  return `Current project: ${project?.name ?? ''}\nProject directory: ${cwd}\nResolve relative paths from this directory. Keep project edits within it.`;
+  return `Project: ${project?.name ?? ''}\nUse project-relative paths for project files and absolute paths for external files and skill scripts.`;
 }
 
 /** 内置工具名：远程会话用同名自定义工具覆盖它们，所以绝不能进 excludeTools（会被一起过滤掉）。 */
@@ -40,20 +39,19 @@ export function agentEnvironment() {
       cwd: string,
     ): Promise<Omit<OpenSessionInput, 'cwd' | 'file' | 'selection'>> {
       const instruction = getAgentInstruction();
-      const project = projectContext(projectId, cwd);
+      const project = projectContext(projectId);
       ensureBuiltinSkills();
       const remote = projectId ? hostPorts().projects.remoteOf(projectId) : null;
-      const shared = [
-        project,
-        instruction && `Additional user instructions:\n${instruction}`,
-      ].filter((part): part is string => Boolean(part));
+      const shared = [project, instruction && `User instructions:\n${instruction}`].filter(
+        (part): part is string => Boolean(part),
+      );
       const disabledSkillPaths = readDisabledSkillPaths();
       if (remote && projectId) {
         const { target } = remote;
         return {
           appendSystemPrompt: [
-            remotePrompt,
-            `Remote connection: ${remote.label} (${target.host})\nRemote project directory: ${cwd}`,
+            'Bash and file tools run in the remote Linux project. Use remote paths, files, and skills.',
+            `Remote connection: ${remote.label} (${target.host})`,
             ...shared,
           ],
           shellPath: hostPorts().paths.bash(),
@@ -87,7 +85,7 @@ export function agentEnvironment() {
       const directories = projectId === null ? contextDirectories() : [];
       const directoryPrompt = directories.length
         ? [
-            'Additional directories (use absolute paths):',
+            'External directories:',
             ...directories.map((item) => `- ${item.label}: ${item.directory()}`),
           ].join('\n')
         : null;
