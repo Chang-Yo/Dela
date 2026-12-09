@@ -12,6 +12,7 @@ import { terminalModule } from '../modules/terminal';
 import { todoModule } from '../modules/todo';
 import { updateModule } from '../modules/update';
 import { workspaceModule } from '../modules/workspace';
+import { campusModule } from '../sjtu/campus';
 import { canvasModule } from '../sjtu/canvas';
 import { classroomModule } from '../sjtu/classroom';
 import { jwcModule } from '../sjtu/jwc';
@@ -33,6 +34,7 @@ export const modules: ModuleDefinition[] = [
   todoModule,
   automationModule,
   notificationsModule,
+  campusModule,
   canvasModule,
   shuiyuanModule,
   classroomModule,

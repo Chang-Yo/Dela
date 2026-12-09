@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const server = vi.hoisted(() => ({ request: vi.fn(), watch: vi.fn() }));
 vi.mock('../../../campus', () => ({
+  CampusAuthError: class extends Error {},
   campusRequest: server.request,
   getCampusSession: async () => ({ cookies: { on: server.watch } }),
 }));
