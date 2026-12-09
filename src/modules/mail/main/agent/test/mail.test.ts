@@ -11,8 +11,8 @@ vi.mock('../../api', async () => {
 });
 
 import { getMailState, listMailFolders, searchMail } from '../../api';
-import { listMailFoldersTool } from '../list-folders';
-import { searchMailTool } from '../search-mail';
+import { listMailFoldersTool } from '../skill/scripts/list-folders';
+import { searchMailTool } from '../skill/scripts/search-mail';
 
 const account = {
   account: { address: 'user@sjtu.edu.cn', lastSyncedAt: '2026-09-01T08:00:00Z' },

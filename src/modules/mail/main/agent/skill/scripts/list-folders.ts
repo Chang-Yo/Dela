@@ -1,6 +1,11 @@
 import { z } from 'zod';
-import { getMailState, listMailFolders } from '../api';
-import { coverage, freshness, tool, toolError } from '../../../../core/capabilities/domain-tools';
+import { getMailState, listMailFolders } from '../../../api';
+import {
+  coverage,
+  freshness,
+  tool,
+  toolError,
+} from '../../../../../../core/capabilities/domain-tools';
 
 export const listMailFoldersTool = tool(
   'List mailbox folders and sync status. Use a folder ID from the result in search_mail.',

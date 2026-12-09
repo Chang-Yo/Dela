@@ -1,4 +1,3 @@
-import { sendMailMessage } from './send';
 import { randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { rename, rm } from 'node:fs/promises';
@@ -6,7 +5,8 @@ import { basename, dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { z } from 'zod';
 import type { MailMessageDetail, MailMessageSummary, MailResult, MailTrashItem } from '../contract';
-import { hostPorts, type SqlDatabase } from '../../../core/ports';
+import type { SqlDatabase } from '../../../core/ports';
+import { localDatabase } from '../../../core/data/local';
 import { loadMailCredentials } from './credentials';
 import {
   downloadMessageBody,
@@ -68,8 +68,7 @@ async function fetchMissingBody(row: MessageRow, folderPath: string): Promise<vo
       const textPart = message ? pickTextPart(message.bodyStructure) : null;
       if (!message || !textPart) throw new Error('邮件没有可显示的正文');
       const body = await downloadMessageBody(client, row.uid, textPart, message.bodyStructure);
-      hostPorts()
-        .database()
+      localDatabase()
         .prepare(
           `UPDATE mail_messages
            SET body_text = ?, body_html = ?, body_version = 1, snippet = COALESCE(?, snippet)
@@ -123,7 +122,7 @@ export function searchMail(input: unknown) {
     conditions.push('julianday(date) < julianday(?)');
     values.push(args.endAt);
   }
-  const db = hostPorts().database();
+  const db = localDatabase();
   const rows = db
     .prepare(
       `SELECT id, subject, sender_name AS senderName, sender_address AS senderAddress,
@@ -168,8 +167,7 @@ export function listMailMessages(folderId: unknown, limit: unknown = 100): MailM
     .max(500)
     .safeParse(limit ?? 100);
   if (!parsedFolderId.success || !parsedLimit.success) throw new Error('参数无效');
-  const rows = hostPorts()
-    .database()
+  const rows = localDatabase()
     .prepare(
       `SELECT * FROM mail_messages WHERE folder_id = ? AND deleted_at IS NULL
        ORDER BY (date IS NULL), date DESC, uid DESC LIMIT ?`,
@@ -181,7 +179,7 @@ export function listMailMessages(folderId: unknown, limit: unknown = 100): MailM
 export async function readMailMessage(messageId: unknown): Promise<MailMessageDetail> {
   const parsed = z.number().int().positive().safeParse(messageId);
   if (!parsed.success) throw new Error('参数无效');
-  const db = hostPorts().database();
+  const db = localDatabase();
   const row = getMessageRow(db, parsed.data);
   if (!row) throw new Error('邮件不存在');
   const mutableRow: MessageRow & { folder_path: string } = { ...row };
@@ -212,7 +210,7 @@ export function mailAttachment(messageId: unknown, part: unknown) {
     .regex(/^\d+(?:\.\d+)*$/)
     .safeParse(part);
   if (!parsedMessageId.success || !parsedPart.success) throw new Error('参数无效');
-  const row = getMessageRow(hostPorts().database(), parsedMessageId.data);
+  const row = getMessageRow(localDatabase(), parsedMessageId.data);
   const attachment = row
     ? parseAttachments(row.attachments).find((item) => item.part === parsedPart.data)
     : null;
@@ -251,7 +249,7 @@ export async function saveMailAttachment(
 }
 
 export function getMailState() {
-  const db = hostPorts().database();
+  const db = localDatabase();
   const account = getAccountRow();
   let configured = false;
   let credentialError: string | null = null;
@@ -283,8 +281,7 @@ export function getMailState() {
 export function listMailFolders() {
   const account = getAccountRow();
   if (!account) return [];
-  const rows = hostPorts()
-    .database()
+  const rows = localDatabase()
     .prepare(
       `SELECT id, path, name, special_use, uid_validity, total, unread, synced_at
        FROM mail_folders WHERE account_id = ?`,
@@ -313,7 +310,7 @@ export function listMailFolders() {
 export async function markMailSeen(messageId: unknown): Promise<MailResult> {
   const parsed = z.number().int().positive().safeParse(messageId);
   if (!parsed.success) return { ok: false, error: '参数无效' };
-  const db = hostPorts().database();
+  const db = localDatabase();
   const row = getMessageRow(db, parsed.data);
   if (!row) return { ok: false, error: '邮件不存在' };
   // 已读直接返回；通知跳转与邮件视图打开都会触发标记，避免重复建立 IMAP 连接。
@@ -352,7 +349,7 @@ export async function markAllMailSeen(): Promise<MailResult> {
   const account = getAccountRow();
   const credential = account ? loadMailCredentials() : null;
   if (!account || !credential) return { ok: false, error: '邮箱未配置' };
-  const db = hostPorts().database();
+  const db = localDatabase();
   const rows = db
     .prepare(
       `SELECT m.id, m.uid, m.folder_id FROM mail_messages m
@@ -414,7 +411,7 @@ export async function markAllMailSeen(): Promise<MailResult> {
 export function deleteMailMessage(messageId: unknown): MailResult {
   const parsed = z.number().int().positive().safeParse(messageId);
   if (!parsed.success) return { ok: false, error: '参数无效' };
-  const db = hostPorts().database();
+  const db = localDatabase();
   const row = db
     .prepare('SELECT id, folder_id, seen, deleted_at FROM mail_messages WHERE id = ?')
     .get(parsed.data) as
@@ -442,7 +439,7 @@ export function deleteMailMessage(messageId: unknown): MailResult {
 export function restoreMailMessage(messageId: unknown): MailResult {
   const parsed = z.number().int().positive().safeParse(messageId);
   if (!parsed.success) return { ok: false, error: '参数无效' };
-  const db = hostPorts().database();
+  const db = localDatabase();
   const row = db
     .prepare('SELECT id, folder_id, seen, deleted_at FROM mail_messages WHERE id = ?')
     .get(parsed.data) as
@@ -469,8 +466,7 @@ export function restoreMailMessage(messageId: unknown): MailResult {
 export function purgeMailMessage(messageId: unknown): MailResult {
   const parsed = z.number().int().positive().safeParse(messageId);
   if (!parsed.success) return { ok: false, error: '参数无效' };
-  const result = hostPorts()
-    .database()
+  const result = localDatabase()
     .prepare('DELETE FROM mail_messages WHERE id = ?')
     .run(parsed.data) as { changes: number };
   if (result.changes === 0) return { ok: false, error: '邮件不存在' };
@@ -478,13 +474,12 @@ export function purgeMailMessage(messageId: unknown): MailResult {
 }
 
 export function emptyMailTrash(): MailResult {
-  hostPorts().database().prepare('DELETE FROM mail_messages WHERE deleted_at IS NOT NULL').run();
+  localDatabase().prepare('DELETE FROM mail_messages WHERE deleted_at IS NOT NULL').run();
   return { ok: true };
 }
 
 export function listMailTrash(): MailTrashItem[] {
-  const rows = hostPorts()
-    .database()
+  const rows = localDatabase()
     .prepare(
       `SELECT m.*, f.name AS folder_name FROM mail_messages m
        LEFT JOIN mail_folders f ON f.id = m.folder_id
@@ -510,14 +505,14 @@ export async function sendMessage(input: unknown): Promise<MailResult> {
   const account = getAccountRow();
   let sentPath: string | null = null;
   if (account) {
-    const sent = hostPorts()
-      .database()
+    const sent = localDatabase()
       .prepare(
         "SELECT path FROM mail_folders WHERE account_id = ? AND special_use = '\\Sent' LIMIT 1",
       )
       .get(account.id) as { path: string } | undefined;
     sentPath = sent?.path ?? null;
   }
+  const { sendMailMessage } = await import('./send');
   return sendMailMessage(credential, input, async (message) => {
     const client = connectImap(credential.address, credential.password);
     try {

@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { getTodoState } from '../store';
-import { todoInRange, todoSyncedAt } from '../../contract';
+import { getTodoState } from '../../../store';
+import { todoInRange, todoSyncedAt } from '../../../../contract';
 import {
   coverage,
   freshness,
@@ -10,7 +10,7 @@ import {
   page,
   query,
   tool,
-} from '../../../../core/capabilities/domain-tools';
+} from '../../../../../../core/capabilities/domain-tools';
 import { slimTodo } from './slim';
 
 export const queryTodosTool = tool(

@@ -1,5 +1,10 @@
-import { getMailState, mailSearchSchema, searchMail } from '../api';
-import { coverage, freshness, tool, toolError } from '../../../../core/capabilities/domain-tools';
+import { getMailState, mailSearchSchema, searchMail } from '../../../api';
+import {
+  coverage,
+  freshness,
+  tool,
+  toolError,
+} from '../../../../../../core/capabilities/domain-tools';
 
 export const searchMailTool = tool(
   'Search cached mail subjects and previews. Filter by sender, date, or folder. Get folderId from list_mail_folders.',

@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { getTodoState, removeTodo } from '../store';
-import { tool, toolError } from '../../../../core/capabilities/domain-tools';
+import { getTodoState, removeTodo } from '../../../store';
+import { tool, toolError } from '../../../../../../core/capabilities/domain-tools';
 import { slimTodo } from './slim';
 
 export const removeTodoTool = tool(
