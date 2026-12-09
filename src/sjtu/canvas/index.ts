@@ -19,6 +19,7 @@ import {
   exportCourseFiles,
   openCanvasLink,
   refreshCanvasTrees,
+  watchExternalCanvasWrites,
   revealSource,
 } from './main/actions';
 import { canvasSkill } from './main/agent';
@@ -100,7 +101,11 @@ export const canvasModule = defineModule({
   start() {
     syncTrees();
     const timer = setInterval(syncTrees, TREE_REFRESH_MS);
-    return () => clearInterval(timer);
+    const stopWatching = watchExternalCanvasWrites();
+    return () => {
+      clearInterval(timer);
+      stopWatching();
+    };
   },
   openLink: openCanvasLink,
 });

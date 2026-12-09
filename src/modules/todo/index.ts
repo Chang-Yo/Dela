@@ -7,7 +7,14 @@ import { todoContract } from './contract';
 import { todoSchema } from './data/schema';
 import { todoSkill } from './main/agent';
 import { todoSearch } from './main/search';
-import { getTodoState, markTodoRead, refreshTodos, removeTodo, saveTodo } from './main/store';
+import {
+  getTodoState,
+  markTodoRead,
+  refreshTodos,
+  removeTodo,
+  saveTodo,
+  watchExternalTodoWrites,
+} from './main/store';
 
 export {
   getTodoState,
@@ -49,6 +56,10 @@ export const todoModule = defineModule({
   start() {
     syncInBackground();
     const timer = setInterval(syncInBackground, REFRESH_MS);
-    return () => clearInterval(timer);
+    const stopWatching = watchExternalTodoWrites();
+    return () => {
+      clearInterval(timer);
+      stopWatching();
+    };
   },
 });
