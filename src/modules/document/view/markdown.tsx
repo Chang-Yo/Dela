@@ -1,5 +1,6 @@
 import 'katex/dist/katex.min.css';
 import type { ComponentProps } from 'react';
+import { cjk } from '@streamdown/cjk';
 import { code } from '@streamdown/code';
 import { createMathPlugin } from '@streamdown/math';
 import type { MermaidConfig } from '@streamdown/mermaid';
@@ -15,7 +16,7 @@ const mermaid: DiagramPlugin = {
     render: (id, chart) => renderMermaid(id, chart, config),
   }),
 };
-const plugins = { code, math: createMathPlugin({ singleDollarTextMath: true }), mermaid };
+const plugins = { cjk, code, math: createMathPlugin({ singleDollarTextMath: true }), mermaid };
 const translations = {
   ...defaultTranslations,
   copyCode: '复制代码',
@@ -35,6 +36,7 @@ export function Markdown({ mode = 'static', ...props }: ComponentProps<typeof St
     <Streamdown
       mode={mode}
       plugins={plugins}
+      remend={{ katex: false }}
       controls={false}
       codeBlockMaxHeight={0}
       mermaid={{ config: mermaidConfig() }}
