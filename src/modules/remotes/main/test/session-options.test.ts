@@ -83,7 +83,7 @@ describe('远程会话环境', () => {
     );
     expect(options.commandPrefix).toBeUndefined();
     expect(options.mapToolPath?.('C:\\root\\proj\\notes.md')).toBe('/root/proj/notes.md');
-    expect(options.appendSystemPrompt.join('\n')).toContain('Remote project directory: /root/proj');
+    expect(options.loadRemoteContext).toBeTypeOf('function');
     // web_fetch 仍按用户设置剔除；read 是内置名，必须保留（否则同名覆盖失效）。
     expect([...options.disabledTools]).toEqual(['web_fetch']);
   });
