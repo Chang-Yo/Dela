@@ -74,9 +74,8 @@ export async function exportLegacySnapshot(
   })) {
     if (/^[0-9a-f]{32}\.[a-z]+$/.test(name)) cached.set(name.slice(0, 32), name);
   }
-  return writeTopicMarkdown(
+  const path = await writeTopicMarkdown(
     topicId,
-    parentId,
     parent,
     topic,
     async (address) => {
@@ -93,6 +92,7 @@ export async function exportLegacySnapshot(
     },
     note,
   );
+  return { ...entry(path), parentId };
 }
 
 export function migrateShuiyuanSnapshots() {

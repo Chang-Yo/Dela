@@ -1,4 +1,4 @@
-// 直接执行 Pi 的本地工具与真实 dela 命令桥，不调用模型或真实校园接口。
+// 直接执行 Pi 的本地工具与本地模块工具与脚本，不调用模型或真实校园接口。
 import { app } from 'electron';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -8,8 +8,7 @@ import { join, resolve } from 'node:path';
 import { locateBash, prependRuntimePath } from '../src/modules/terminal';
 import { locateSsh } from '../src/core/remote/transport';
 import { loadPi } from '../src/core/agent/pi';
-import { closeDomainBridge, domainBridge } from '../src/core/agent/environment';
-import { COMMAND_BRIDGE } from '../src/core/capabilities/command-server';
+import { agentEnvironment } from '../src/core/agent/environment';
 import { closeDatabase, openDatabase } from '../src/app/main/database';
 import { modules } from '../src/app/modules';
 import { provideHostPorts } from '../src/core/ports';
@@ -64,17 +63,22 @@ app.whenReady().then(async () => {
       assert.equal(found, join(tools, `${tool}${process.platform === 'win32' ? '.exe' : ''}`));
     }
     execFileSync(locateSsh(), ['-V'], { stdio: 'pipe', timeout: 5000 });
-    const bridge = await domainBridge();
+    const options = await agentEnvironment().sessionOptions(null, profile);
     const pi = await loadPi();
     const bash = pi.createBashTool(profile, {
       shellPath: locateBash(),
-      commandPrefix: `export DELA_COMMAND_URL='${bridge.url}' DELA_COMMAND_TOKEN='${bridge.token}'\n${COMMAND_BRIDGE}`,
+      commandPrefix: options.commandPrefix,
     });
     const response = JSON.parse(
-      text(await bash.execute('smoke-bash', { command: 'dela help', timeout: 5 })),
+      text(
+        await bash.execute('smoke-bash', {
+          command:
+            'ELECTRON_RUN_AS_NODE=1 "$DELA_EXECUTABLE" -e \'console.log(JSON.stringify({profile:process.env.DELA_USER_DATA}))\'',
+          timeout: 5,
+        }),
+      ),
     );
-    assert.equal(response.ok, true);
-    assert.ok(response.result.some((command: { name: string }) => command.name === 'query_todos'));
+    assert.equal(response.profile, profile);
     writeFileSync(join(profile, 'fixture 测试.txt'), 'dela-runtime-needle 中文\n');
     assert.match(
       text(
@@ -86,15 +90,41 @@ app.whenReady().then(async () => {
       text(await pi.createFindTool(profile).execute('smoke-find', { pattern: '*.txt' })),
       /fixture 测试\.txt/,
     );
+    const reader = options.customTools.find((tool) => tool.name === 'read_resource')!;
+    const result = await reader.execute(
+      'smoke-resource',
+      {
+        ref: { type: 'workspace', id: join(profile, 'fixture 测试.txt') },
+      },
+      undefined,
+      undefined,
+      undefined as never,
+    );
+    assert.match(text(result), /dela-runtime-needle/);
+    const png =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a12sAAAAASUVORK5CYII=';
+    const imagePath = join(profile, 'fixture.png');
+    writeFileSync(imagePath, Buffer.from(png, 'base64'));
+    const imageResult = await reader.execute(
+      'smoke-image',
+      {
+        ref: { type: 'workspace', id: imagePath },
+      },
+      undefined,
+      undefined,
+      undefined as never,
+    );
+    assert.ok(
+      imageResult.content.some((item) => item.type === 'image' && item.mimeType === 'image/png'),
+    );
     console.log(
-      'Runtime smoke passed: platform Bash/SSH, bundled rg/fd, Pi bash/grep/find, real dela help bridge.',
+      'Runtime smoke passed: platform Bash/SSH, bundled rg/fd, Pi bash/grep/find, native resource tool and Electron Node script.',
     );
     exitCode = 0;
   } catch (error) {
     console.error(error);
   } finally {
     clearTimeout(timeout);
-    closeDomainBridge();
     closeDatabase();
     // Windows 上 Chromium 退出前一直占着 userData 里的着色器缓存，目录留给系统临时目录回收。
     if (process.platform !== 'win32') rmSync(profile, { recursive: true, force: true });

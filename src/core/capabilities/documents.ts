@@ -37,7 +37,7 @@ export function hasDocumentToken(): boolean {
 /** 查询一个不存在的任务：有效 Token 得到「任务不存在」，无效得到 401；不提交任务，不耗额度。 */
 export async function saveDocumentToken(token: string): Promise<void> {
   const trimmed = z.string().trim().min(1, '请粘贴 MinerU Token').max(4096).parse(token);
-  await request(trimmed, '/extract/task/00000000-0000-0000-0000-000000000000');
+  await request(trimmed, '/extract/task/00000000-0000-0000-0000-000000000000', {}, true);
   hostPorts().secrets.write(TOKEN, trimmed);
 }
 
@@ -63,19 +63,30 @@ const resultSchema = z.object({
     .length(1),
 });
 
-async function request(token: string, path: string, init: RequestInit = {}) {
+async function request(token: string, path: string, init: RequestInit = {}, forSettings = false) {
   const response = await hostPorts().network.fetch(API + path, {
     ...init,
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
   });
-  if (response.status === 401) throw new Error(`MinerU Token 无效或已过期，${TOKEN_HINT}`);
-  if (!response.ok) throw new Error(`MinerU 请求失败（HTTP ${response.status}）`);
+  if (response.status === 401)
+    throw new Error(
+      forSettings
+        ? `MinerU Token 无效或已过期，${TOKEN_HINT}`
+        : 'MinerU token invalid or expired. Update it in Settings.',
+    );
+  if (!response.ok)
+    throw new Error(
+      forSettings
+        ? `MinerU 请求失败（HTTP ${response.status}）`
+        : `MinerU request failed (HTTP ${response.status}).`,
+    );
   return envelopeSchema.parse(await response.json());
 }
 
 async function mineru<T>(token: string, path: string, schema: z.ZodType<T>, init?: RequestInit) {
   const body = await request(token, path, init);
-  if (body.code !== 0) throw new Error(`MinerU：${body.msg ?? '请求失败'}（${String(body.code)}）`);
+  if (body.code !== 0)
+    throw new Error(`MinerU: ${body.msg ?? 'Request failed'} (${String(body.code)}).`);
   return schema.parse(body.data);
 }
 
@@ -103,7 +114,7 @@ async function extract(
     body: await openAsBlob(path),
     signal,
   });
-  if (!upload.ok) throw new Error(`上传到 MinerU 失败（HTTP ${upload.status}）`);
+  if (!upload.ok) throw new Error(`Upload to MinerU failed (HTTP ${upload.status}).`);
   const deadline = Date.now() + PARSE_TIMEOUT_MS;
   for (;;) {
     await delay(POLL_INTERVAL_MS, undefined, { signal });
@@ -112,12 +123,12 @@ async function extract(
     ).extract_result;
     if (result!.state === 'done' && result!.full_zip_url) {
       const archive = await hostPorts().network.fetch(result!.full_zip_url, { signal });
-      if (!archive.ok) throw new Error(`下载 MinerU 解析结果失败（HTTP ${archive.status}）`);
+      if (!archive.ok) throw new Error(`MinerU result download failed (HTTP ${archive.status}).`);
       return Buffer.from(await archive.arrayBuffer());
     }
     if (result!.state === 'failed')
-      throw new Error(`MinerU 解析失败：${result!.err_msg || '未知原因'}`);
-    if (Date.now() > deadline) throw new Error('MinerU 解析超过 15 分钟仍未完成，请稍后重试');
+      throw new Error(`MinerU parsing failed: ${result!.err_msg || 'Unknown error'}`);
+    if (Date.now() > deadline) throw new Error('MinerU parsing timed out after 15 minutes.');
   }
 }
 
@@ -143,7 +154,7 @@ async function extension(path: string, name: string): Promise<string> {
   if (EXTENSIONS.has(named)) return named;
   const detected = (await fileTypeFromBlob(await openAsBlob(path)))?.ext ?? '';
   if (EXTENSIONS.has(detected)) return detected;
-  throw new Error('不支持的文档格式：只能读取 PDF、Word、PowerPoint 与 Excel');
+  throw new Error('Expected a PDF, Word, PowerPoint, or Excel file.');
 }
 
 async function contentHash(path: string): Promise<string> {
@@ -162,7 +173,7 @@ async function parseCached(
   const directory = join(root, await contentHash(path));
   const content = join(directory, 'content.md');
   if (existsSync(content)) return { directory, markdown: await readFile(content, 'utf8') };
-  if ((await stat(path)).size > FILE_BYTE_LIMIT) throw new Error('文档超过 MinerU 的 200 MB 上限');
+  if ((await stat(path)).size > FILE_BYTE_LIMIT) throw new Error('MinerU limit: 200 MB.');
   const upload = `document.${await extension(path, name)}`;
   const staging = `${directory}.${randomUUID()}`;
   try {
@@ -186,7 +197,10 @@ const inputSchema = z
 export async function readDocument(input: unknown, signal?: AbortSignal) {
   const { ref, offset = 0 } = inputSchema.parse(input);
   const token = hostPorts().secrets.read(TOKEN);
-  if (!token) throw new Error(`未配置 MinerU Token，${TOKEN_HINT}`);
+  if (!token)
+    throw new Error(
+      `Missing MinerU token. Configure it in Settings > Built-in Capabilities > Documents.`,
+    );
   const root = join(hostPorts().paths.temp(), 'dela-documents');
   await mkdir(root, { recursive: true });
   for (const entry of await readdir(root)) {
@@ -202,17 +216,15 @@ export async function readDocument(input: unknown, signal?: AbortSignal) {
   const images = (await readdir(join(directory, 'images'))).length;
   const nextOffset = offset + TEXT_LIMIT < markdown.length ? offset + TEXT_LIMIT : null;
   const notes = [
-    !markdown.trim() && '没有识别出正文，不能声称已读完',
-    images > 0 &&
-      `正文中的 ${images} 张图片链接指向本机文件，图片内容未解读；需要时用 read 打开对应路径`,
-    nextOffset !== null &&
-      `正文共 ${markdown.length} 字符，本次返回第 ${offset}–${nextOffset} 字符；传 offset=${nextOffset} 续读，不会重新解析`,
+    !markdown.trim() && 'No text extracted.',
+    images > 0 && `${images} images were extracted separately. Use read to inspect them.`,
+    nextOffset !== null && `Continue with offset=${nextOffset}.`,
   ].filter(Boolean);
   return {
     title,
     text: markdown.slice(offset, offset + TEXT_LIMIT),
     totalCharacters: markdown.length,
     nextOffset,
-    ...(notes.length ? { note: notes.join('；') } : {}),
+    ...(notes.length ? { note: notes.join(' ') } : {}),
   };
 }

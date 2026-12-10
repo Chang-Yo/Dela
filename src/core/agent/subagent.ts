@@ -46,11 +46,9 @@ export type RunSubagent = (
 
 let running = 0;
 
-const DESCRIPTION = `派一个子 Agent 独立完成一项任务，等它做完后返回它的最终回复。
-子 Agent 看不到当前对话的历史，工具与你相同（不能再派子 Agent），工作目录相同。prompt 里写清背景、目标、要交回什么，以及允许修改的文件范围；并行的子 Agent 改同一个文件会互相覆盖，派活时划好边界。
-同一条回复里调用多次 task，这些子 Agent 会并行运行。返回结果里的 taskId 可用来续接这个子 Agent 追问（它保留之前的对话）。
-background 为 true 时立即返回 taskId，子 Agent 在后台运行，结束时你会自动收到它的最终回复；期间可用 task_output 查看、task_stop 停止。
-需要总结或梳理另一个会话时，派一个子 Agent 用 session_read 读完目标会话再汇报，不要自己把整段会话读进上下文。`;
+const DESCRIPTION = `Delegate a task to an agent with its own conversation and the same working directory.
+Provide context, deliverables, and editable files. Assign separate files to parallel tasks.
+Pass taskId to resume a task or background to receive its result later. Use session_read to retrieve referenced conversations.`;
 
 export function taskTool(
   parent: TaskParent,
@@ -66,16 +64,16 @@ export function taskTool(
       properties: {
         description: {
           type: 'string',
-          description: '几个字的任务名，显示给用户',
+          description: 'Short task title shown to the user.',
         },
-        prompt: { type: 'string', description: '交给子 Agent 的完整任务说明' },
+        prompt: { type: 'string', description: 'Task instructions.' },
         taskId: {
           type: 'string',
-          description: '续接之前派出的子 Agent；省略时新派一个',
+          description: 'ID of a subagent to resume.',
         },
         background: {
           type: 'boolean',
-          description: 'true 时在后台运行，不等它结束',
+          description: 'Return before the task finishes.',
         },
       },
       required: ['description', 'prompt'],
@@ -94,7 +92,7 @@ export function taskTool(
       const limit = readSubagentLimit();
       if (running >= limit)
         throw new Error(
-          `同时运行的子 Agent 已达上限（${limit} 个）：等已有的结束后再派，或请用户在设置 › 内置能力里调高上限`,
+          `Concurrent subagent limit reached (${limit}). Wait for a running task to finish.`,
         );
       if (params.taskId) {
         let owner: string | null = null;
@@ -103,9 +101,9 @@ export function taskTool(
         } catch {
           // 不存在的 taskId 与别人的子 Agent 一样报错。
         }
-        if (owner !== parent.id) throw new Error(`没有这个子 Agent：${params.taskId}`);
+        if (owner !== parent.id) throw new Error(`Subagent not found: ${params.taskId}`);
         if (taskRunning(params.taskId) || sessionRunning(params.taskId))
-          throw new Error('这个子 Agent 还在运行，等它结束再续接');
+          throw new Error('Subagent is still running.');
       }
       const taskId = params.taskId ?? insertSubagentSession(parent.id, params.description, cwd);
       running += 1;
@@ -125,7 +123,7 @@ export function taskTool(
           content: [
             {
               type: 'text',
-              text: `taskId: ${taskId}\n\n已在后台运行。结束时会自动通知你，不需要轮询。`,
+              text: `taskId: ${taskId}\n\nRunning in the background. Completion will be reported.`,
             },
           ],
           details: {
@@ -149,10 +147,10 @@ export function taskTool(
         };
         const text =
           result.status === 'completed'
-            ? (result.reply ?? '（子 Agent 没有给出最终回复）')
+            ? (result.reply ?? 'No final reply.')
             : result.status === 'stopped'
-              ? `子 Agent 已停止。${result.reply ? `停止前最后的回复：\n${result.reply}` : ''}`
-              : `子 Agent 执行失败：${result.error ?? '未知错误'}`;
+              ? `Subagent stopped.${result.reply ? ` Last reply:\n${result.reply}` : ''}`
+              : `Subagent failed: ${result.error ?? 'Unknown error'}`;
         return {
           content: [{ type: 'text', text: `taskId: ${taskId}\n\n${text}` }],
           details: final,

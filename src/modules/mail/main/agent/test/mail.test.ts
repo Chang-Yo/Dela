@@ -11,8 +11,8 @@ vi.mock('../../api', async () => {
 });
 
 import { getMailState, listMailFolders, searchMail } from '../../api';
-import { listMailFoldersTool } from '../list-folders';
-import { searchMailTool } from '../search-mail';
+import { listMailFoldersTool } from '../skill/scripts/list-folders';
+import { searchMailTool } from '../skill/scripts/search-mail';
 
 const account = {
   account: { address: 'user@sjtu.edu.cn', lastSyncedAt: '2026-09-01T08:00:00Z' },
@@ -85,7 +85,7 @@ describe('list_mail_folders', () => {
     vi.mocked(listMailFolders).mockReturnValue([]);
     await expect(listMailFoldersTool.execute({})).resolves.toMatchObject({
       items: [],
-      coverage: { complete: false, warnings: [expect.stringContaining('尚未同步')] },
+      coverage: { complete: false, warnings: ['Mailbox has not synced.'] },
     });
   });
 });

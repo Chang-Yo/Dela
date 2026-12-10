@@ -146,34 +146,33 @@ export async function stopAllTasks() {
 
 const statusText = (outcome: TaskOutcome) =>
   outcome.status === 'completed'
-    ? '完成'
+    ? 'Completed'
     : outcome.status === 'stopped'
-      ? '已停止'
+      ? 'Stopped'
       : outcome.exitCode != null
-        ? `失败（退出码 ${outcome.exitCode}）`
-        : `失败${outcome.error ? `：${outcome.error}` : ''}`;
+        ? `Failed with exit code ${outcome.exitCode}`
+        : `Failed${outcome.error ? `: ${outcome.error}` : ''}`;
 
 function notice(task: BackgroundTask): TaskNotice {
   const outcome = task.outcome!;
   const durationMs = task.finishedAt! - task.startedAt;
   const tail = task.tail.split('\n').slice(-NOTICE_LINES).join('\n').trimEnd();
+  const body =
+    task.kind === 'bash' ? (tail ? `\`\`\`\n${tail}\n\`\`\`` : '') : (outcome.reply ?? '');
   const header = [
-    `后台任务结束（taskId: ${task.id}）`,
+    `Background task finished (taskId: ${task.id})`,
+    task.kind === 'bash' ? `Command: ${task.label}` : `Subagent task: ${task.label}`,
+    `Status: ${statusText(outcome)}`,
+    ...(task.stoppedBy === 'user' ? ['The user stopped the task.'] : []),
     task.kind === 'bash'
-      ? `来源：bash\n命令：${task.label}`
-      : `来源：子 Agent\n任务：${task.label}`,
-    `状态：${statusText(outcome)}`,
-    `用时：${(durationMs / 1000).toFixed(1)} 秒`,
-    ...(task.stoppedBy === 'user' ? ['用户手动停止了它。'] : []),
-    ...(task.kind === 'bash' ? (tail ? ['输出末尾：'] : []) : outcome.reply ? ['最终回复：'] : []),
+      ? body
+        ? 'Output tail:'
+        : 'No output.'
+      : body
+        ? 'Final reply:'
+        : 'No final reply.',
     '',
   ].join('\n');
-  const body =
-    task.kind === 'bash'
-      ? tail
-        ? `\`\`\`\n${tail}\n\`\`\``
-        : '没有输出'
-      : outcome.reply || '没有最终回复';
   return {
     text: header + body,
     details: {
@@ -257,7 +256,8 @@ function localBash(
         child.stdout?.destroy();
         child.stderr?.destroy();
         if (outcome) resolve(outcome);
-        else if (timedOut) resolve({ status: 'failed', error: `超时（${timeout} 秒）` });
+        else if (timedOut)
+          resolve({ status: 'failed', error: `Timed out after ${timeout} seconds.` });
         else
           resolve({
             status: exitCode === 0 ? 'completed' : 'failed',
@@ -329,7 +329,7 @@ function readLog(log: string, offset: number | undefined) {
 
 function ownTask(parentId: string, id: string): BackgroundTask {
   const task = tasks.get(id);
-  if (task?.parent.id !== parentId) throw new Error(`没有这个后台任务：${id}`);
+  if (task?.parent.id !== parentId) throw new Error(`Background task not found: ${id}`);
   return task;
 }
 
@@ -362,7 +362,7 @@ export async function backgroundTools(
           background: {
             type: 'boolean',
             description:
-              'true 时在后台运行并立即返回 taskId，适合开发服务器、长时间构建等不必等它结束的命令。结束时你会自动收到通知；期间可用 task_output 查看输出、task_stop 停止。',
+              'Return a taskId immediately. Completion will be reported. Use task_output to inspect or task_stop to stop.',
           },
         },
       } as unknown as ToolDefinition['parameters'],
@@ -379,7 +379,7 @@ export async function backgroundTools(
           : localBash(cwd, pi.getShellConfig(shellPath), commandPrefix);
         const id = startBash(parent, params.command, params.timeout, run);
         return {
-          ...text(`已在后台运行（taskId: ${id}）。结束时会自动通知你，不需要轮询。`),
+          ...text(`Started background task (taskId: ${id}). Completion will be reported.`),
           details: {
             taskId: id,
             background: true,
@@ -391,31 +391,31 @@ export async function backgroundTools(
       name: 'task_output',
       label: 'task_output',
       description:
-        '查看后台任务（后台 bash 或后台子 Agent）的状态与输出。bash 返回状态、退出码和一段输出：不给 offset 时从头读（输出太长时只读末尾），给 offset 时从这个字节位置读，用上次返回的 nextOffset 只看新增的输出。子 Agent 返回状态和最终回复。任务结束时你会自动收到通知，不需要轮询。',
+        'Read a background task status and command output or subagent reply. Pass nextOffset as offset to read new command output.',
       parameters: {
         type: 'object',
         properties: {
           taskId: { type: 'string' },
-          offset: { type: 'number', description: '从日志的这个字节位置读起' },
+          offset: { type: 'number', description: 'Starting byte offset.' },
         },
         required: ['taskId'],
       } as unknown as ToolDefinition['parameters'],
       async execute(_id, params: { taskId: string; offset?: number }) {
         const task = ownTask(parent.id, params.taskId);
-        const status = task.outcome ? statusText(task.outcome) : '运行中';
+        const status = task.outcome ? statusText(task.outcome) : 'Running';
         if (task.kind === 'subagent')
           return text(
             [
-              `状态：${status}`,
-              ...(task.outcome?.reply ? [`最终回复：\n${task.outcome.reply}`] : []),
+              `Status: ${status}`,
+              ...(task.outcome?.reply ? [`Final reply:\n${task.outcome.reply}`] : []),
             ].join('\n'),
           );
         const output = readLog(task.log!, params.offset);
         return text(
           [
-            `状态：${status}`,
-            `输出（字节 ${output.start}–${output.end}，共 ${output.size}）：`,
-            output.text || '（没有输出）',
+            `Status: ${status}`,
+            `Output (bytes ${output.start}–${output.end} of ${output.size}):`,
+            output.text || '(No output.)',
             `nextOffset: ${output.end}`,
           ].join('\n'),
         );
@@ -424,7 +424,8 @@ export async function backgroundTools(
     {
       name: 'task_stop',
       label: 'task_stop',
-      description: '停止一个后台任务：bash 连同它启动的子进程一起结束，子 Agent 中止当前这一轮。',
+      description:
+        'Terminate a background command and its child processes, or abort a subagent turn.',
       parameters: {
         type: 'object',
         properties: { taskId: { type: 'string' } },
@@ -432,9 +433,10 @@ export async function backgroundTools(
       } as unknown as ToolDefinition['parameters'],
       async execute(_id, params: { taskId: string }) {
         const task = ownTask(parent.id, params.taskId);
-        if (task.status !== 'running') return text(`任务已经结束：${statusText(task.outcome!)}`);
+        if (task.status !== 'running')
+          return text(`Already finished: ${statusText(task.outcome!)}`);
         stopTask(task.id, 'model');
-        return text('已停止。');
+        return text('Stopped.');
       },
     },
   ];

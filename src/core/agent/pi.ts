@@ -11,7 +11,7 @@ import type {
   SessionManager,
   ToolDefinition,
 } from '@earendil-works/pi-coding-agent';
-import type { Api, Model } from '@earendil-works/pi-ai';
+import type { Api, Model, UserMessage } from '@earendil-works/pi-ai';
 import type { LlmCatalogProvider } from '../protocol/llm';
 import type { StoredLlmProvider } from './llm-config';
 import {
@@ -24,6 +24,14 @@ import type { HelperSession } from '../remote/helper';
 import systemPrompt from './prompts/system.md?raw';
 import compactionPrompt from './prompts/compaction.md?raw';
 import summaryPrefix from './prompts/summary-prefix.md?raw';
+import {
+  cleanSessionHistory,
+  cleanUserMessage,
+  splitMeta,
+  textOf,
+  USER_META,
+  type UserMessageMeta,
+} from './session/message-meta';
 
 type Sdk = typeof import('@earendil-works/pi-coding-agent');
 
@@ -278,6 +286,7 @@ export async function openPiSession(input: OpenSessionInput) {
   const runtime = await modelRuntime();
   const { model, thinking } = await resolveModel(input.selection);
   const agentDir = piAgentDir();
+  const pendingUserMeta = new WeakMap<UserMessage, UserMessageMeta>();
   const settingsManager = pi.SettingsManager.inMemory({
     shellPath: input.shellPath,
     shellCommandPrefix: input.commandPrefix,
@@ -296,10 +305,40 @@ export async function openPiSession(input: OpenSessionInput) {
     noThemes: true,
     noSkills: true,
     noContextFiles: true,
-    appendSystemPrompt: [systemPrompt, ...input.appendSystemPrompt],
+    appendSystemPrompt: input.appendSystemPrompt,
     // 内联扩展不受 noExtensions 限制，由 Dela 自己提供。
     extensionFactories: [
       (api) => {
+        api.on('message_end', ({ message }) => {
+          if (message.role !== 'user') return;
+          const clean = cleanUserMessage(message);
+          if (clean === message) return;
+          pendingUserMeta.set(message, splitMeta(textOf(message.content)).meta);
+          return { message: clean };
+        });
+        api.on('session_tree', () => {
+          if (cleanSessionHistory(sessionManager))
+            session.agent.state.messages = sessionManager.buildSessionProjection().messages;
+        });
+        api.on('context_with_system', (event) => {
+          return {
+            messages: event.messages.map((message) =>
+              message.role === 'system' && message.sections
+                ? {
+                    ...message,
+                    sections: {
+                      ...message.sections,
+                      docs: null,
+                      ...(!baseLoader.getSystemPrompt() &&
+                      typeof message.sections.preamble === 'string'
+                        ? { preamble: systemPrompt.trim() }
+                        : {}),
+                    },
+                  }
+                : message,
+            ),
+          };
+        });
         api.on('context', (event) => ({
           messages: event.messages.map((message) =>
             message.role === 'compactionSummary'
@@ -339,7 +378,10 @@ export async function openPiSession(input: OpenSessionInput) {
     getThemes: () => baseLoader.getThemes(),
     getSystemPrompt: () => baseLoader.getSystemPrompt(),
     getSystemPromptSource: () => baseLoader.getSystemPromptSource(),
-    getAppendSystemPrompt: () => baseLoader.getAppendSystemPrompt(),
+    getAppendSystemPrompt: () => {
+      const append = baseLoader.getAppendSystemPrompt();
+      return baseLoader.getSystemPrompt() ? [systemPrompt, ...append] : append;
+    },
     getAppendSystemPromptSources: () => baseLoader.getAppendSystemPromptSources(),
     extendResources: (paths) => baseLoader.extendResources(paths),
     reload: () => baseLoader.reload(),
@@ -353,6 +395,7 @@ export async function openPiSession(input: OpenSessionInput) {
           piSessionsDir(),
           input.parentSession ? { parentSession: input.parentSession } : undefined,
         ));
+  cleanSessionHistory(sessionManager);
   const { session } = await pi.createAgentSession({
     cwd: input.cwd,
     agentDir,
@@ -364,6 +407,14 @@ export async function openPiSession(input: OpenSessionInput) {
     sessionManager,
     customTools: input.customTools,
     excludeTools: input.disabledTools,
+  });
+  session.subscribe((event) => {
+    if (event.type !== 'message_end' || event.message.role !== 'user') return;
+    const meta = pendingUserMeta.get(event.message);
+    if (!meta) return;
+    pendingUserMeta.delete(event.message);
+    // Pi 在通知订阅者后同步保存消息；元数据随后追加，避免改变压缩时的用户轮次边界。
+    queueMicrotask(() => sessionManager.appendCustomEntry(USER_META, meta));
   });
   // 沿用 Pi 的压缩、分支摘要与重试，只给摘要请求追加交接规则。
   const stream = session.agent.streamFunction;

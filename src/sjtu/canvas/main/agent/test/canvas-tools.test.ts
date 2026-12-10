@@ -1,22 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CanvasState } from '../../../contract';
-import { canvasDomain } from '../index';
+import { canvasCommands } from '../skill/scripts/commands';
+import { tmpdir } from 'node:os';
 
 vi.mock('../../api', () => ({
   getCanvasState: vi.fn(),
   syncCanvasCourses: vi.fn(),
   syncCanvasCourse: vi.fn(),
 }));
-vi.mock('../../resources', () => ({ exportCanvasSource: vi.fn() }));
-vi.mock('../../../../../modules/todo', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../../../modules/todo')>()),
-  getTodoState: vi.fn(),
+vi.mock('../../export', () => ({ exportCanvasSourceToDirectory: vi.fn() }));
+vi.mock('../../../../../modules/todo/runtime', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../modules/todo/runtime')>()),
+  getTaskSourceState: vi.fn(),
 }));
 vi.mock('../../actions', () => ({ publishCanvasState: vi.fn() }));
 
 import { getCanvasState, syncCanvasCourse, syncCanvasCourses } from '../../api';
-import { exportCanvasSource } from '../../resources';
-import { getTodoState } from '../../../../../modules/todo';
+import { exportCanvasSourceToDirectory } from '../../export';
+import { getTaskSourceState } from '../../../../../modules/todo/runtime';
 
 const state = vi.mocked(getCanvasState);
 const syncCourses = vi.mocked(syncCanvasCourses);
@@ -68,7 +69,7 @@ function expectSyncToolError(run: () => unknown, code: string) {
 
 describe('get_canvas_status', () => {
   it('separates credential presence from verification and per-course sync state', () => {
-    const result = canvasDomain.commands.get_canvas_status.execute({});
+    const result = canvasCommands.get_canvas_status.execute({});
     expect(result).toEqual({
       credentialSaved: true,
       courseListSyncedAt: '2026-09-01T00:00:00.000Z',
@@ -99,7 +100,7 @@ describe('get_canvas_status', () => {
 
 describe('list_canvas_courses', () => {
   it('filters archived courses out by default and keeps them on request', async () => {
-    const result = (await canvasDomain.commands.list_canvas_courses.execute({ query: '' })) as {
+    const result = (await canvasCommands.list_canvas_courses.execute({ query: '' })) as {
       items: { id: number; archived: boolean }[];
       total: number;
       freshness: unknown;
@@ -107,7 +108,7 @@ describe('list_canvas_courses', () => {
     expect(result.items.map((item) => item.id)).toEqual([1]);
     expect(result.freshness).toEqual({ kind: 'cached', syncedAt: '2026-09-01T00:00:00.000Z' });
 
-    const all = (await canvasDomain.commands.list_canvas_courses.execute({
+    const all = (await canvasCommands.list_canvas_courses.execute({
       query: '',
       includeArchived: true,
     })) as { items: { id: number }[]; total: number };
@@ -118,13 +119,13 @@ describe('list_canvas_courses', () => {
   it('returns NOT_CONFIGURED without a token and NOT_FOUND before the first list sync', () => {
     state.mockReturnValue(canvasState({ connected: false }));
     expectSyncToolError(
-      () => canvasDomain.commands.list_canvas_courses.execute({ query: '' }),
+      () => canvasCommands.list_canvas_courses.execute({ query: '' }),
       'NOT_CONFIGURED',
     );
 
     state.mockReturnValue(canvasState({ syncedAt: null }));
     expectSyncToolError(
-      () => canvasDomain.commands.list_canvas_courses.execute({ query: '' }),
+      () => canvasCommands.list_canvas_courses.execute({ query: '' }),
       'NOT_FOUND',
     );
   });
@@ -141,7 +142,7 @@ describe('search_canvas_sources', () => {
       kind: 'file' as const,
     };
     state.mockReturnValue(canvasState({ items: [source, { ...source, id: 'node2' }] }));
-    const result = (await canvasDomain.commands.search_canvas_sources.execute({
+    const result = (await canvasCommands.search_canvas_sources.execute({
       query: 'slides',
     })) as {
       items: { ref: unknown; title: string }[];
@@ -180,20 +181,12 @@ describe('query_assignments', () => {
       readAt: null,
       createdAt: '2026-09-01T00:00:00.000Z',
     };
-    vi.mocked(getTodoState).mockReturnValue({
+    vi.mocked(getTaskSourceState).mockReturnValue({
       items: [assignment, { ...assignment, id: 'p', source: 'personal', group: undefined }],
-      sources: [
-        {
-          id: 'canvas',
-          label: 'Canvas 作业',
-          connected: true,
-          syncedAt: '2026-09-28T00:00:00.000Z',
-          error: null,
-        },
-      ],
-      syncing: false,
+      syncedAt: '2026-09-28T00:00:00.000Z',
+      error: null,
     });
-    const result = canvasDomain.commands.query_assignments.execute({
+    const result = canvasCommands.query_assignments.execute({
       courseId: 1,
       startAt: '2026-10-01T00:00:00.000Z',
       endAt: '2026-10-02T00:00:00.000Z',
@@ -202,7 +195,7 @@ describe('query_assignments', () => {
     expect(result.items[0]).toMatchObject({ id: 'canvas:owner:1:2', statusLabel: '已提交' });
     expect(result.items[0]!.bodyHtml).toBeUndefined();
     expect(result.coverage).toEqual({ scope: 'cached_assignments', complete: true });
-    const other = canvasDomain.commands.query_assignments.execute({ courseId: 2 }) as {
+    const other = canvasCommands.query_assignments.execute({ courseId: 2 }) as {
       total: number;
     };
     expect(other.total).toBe(0);
@@ -212,7 +205,7 @@ describe('query_assignments', () => {
 describe('refresh_canvas_courses', () => {
   it('refreshes only the course list and reports the synced time', async () => {
     syncCourses.mockResolvedValue(canvasState());
-    const result = (await canvasDomain.commands.refresh_canvas_courses.execute({})) as {
+    const result = (await canvasCommands.refresh_canvas_courses.execute({})) as {
       courseListSyncedAt: string;
       courses: unknown[];
     };
@@ -223,18 +216,18 @@ describe('refresh_canvas_courses', () => {
 
   it('maps upstream failures to contract error codes', async () => {
     state.mockReturnValue(canvasState({ connected: false }));
-    await expect(canvasDomain.commands.refresh_canvas_courses.execute({})).rejects.toMatchObject({
+    await expect(canvasCommands.refresh_canvas_courses.execute({})).rejects.toMatchObject({
       code: 'NOT_CONFIGURED',
     });
 
     state.mockReturnValue(canvasState());
     syncCourses.mockRejectedValue(new Error('Canvas HTTP 401：令牌失效或无权访问此内容'));
-    await expect(canvasDomain.commands.refresh_canvas_courses.execute({})).rejects.toMatchObject({
+    await expect(canvasCommands.refresh_canvas_courses.execute({})).rejects.toMatchObject({
       code: 'AUTH_EXPIRED',
     });
 
     syncCourses.mockRejectedValue(new Error('无法连接 Canvas，请检查网络后重试'));
-    await expect(canvasDomain.commands.refresh_canvas_courses.execute({})).rejects.toMatchObject({
+    await expect(canvasCommands.refresh_canvas_courses.execute({})).rejects.toMatchObject({
       code: 'NETWORK_ERROR',
     });
   });
@@ -256,7 +249,7 @@ describe('refresh_canvas_course', () => {
       ],
     });
     syncCourse.mockResolvedValue(partialState);
-    const result = (await canvasDomain.commands.refresh_canvas_course.execute({ courseId: 1 })) as {
+    const result = (await canvasCommands.refresh_canvas_course.execute({ courseId: 1 })) as {
       branches: { key: string; ok: boolean; error: string | null }[];
       complete: boolean;
       warnings: string[];
@@ -276,20 +269,14 @@ describe('link_canvas_source', () => {
   const id = 'da21ec6f-71ae-414c-ae59-7618b0dac93e';
 
   it('复制课件并返回磁盘文件', async () => {
-    vi.mocked(exportCanvasSource).mockResolvedValue({
-      id,
-      parentId: null,
-      name: 'slides',
-      kind: 'file',
-      updatedAt: '2026-01-01T00:00:00Z',
-    });
+    vi.mocked(exportCanvasSourceToDirectory).mockResolvedValue(id);
     await expect(
-      canvasDomain.commands.link_canvas_source.execute({
-        parentId: id,
+      canvasCommands.link_canvas_source.execute({
+        directory: tmpdir(),
         sourceId: 'canvas-file:1',
         name: 'slides',
       }),
     ).resolves.toMatchObject({ ref: { type: 'workspace', id } });
-    expect(exportCanvasSource).toHaveBeenCalledWith('canvas-file:1', id, 'slides');
+    expect(exportCanvasSourceToDirectory).toHaveBeenCalledWith('canvas-file:1', tmpdir(), 'slides');
   });
 });

@@ -7,6 +7,7 @@ directories:
   output: dist
 files:
   - out/main/**/*
+  - out/skills/**/*
   - out/preload/**/*
   - out/renderer/**/*
   - package.json
@@ -32,6 +33,7 @@ electronLanguages:
   - zh-CN
   - zh-TW
 asarUnpack:
+  - node_modules/@napi-rs/keyring*/**/*
   - node_modules/better-sqlite3/**/*
   - node_modules/node-pty/**/*
   # 引导开场的可选视频；文件不存在时该行无副作用

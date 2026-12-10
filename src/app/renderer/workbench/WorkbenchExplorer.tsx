@@ -3,16 +3,18 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ChevronsDownUp,
   Cloud,
+  Download,
   FilePlus2,
   FileInput,
+  FolderInput,
   FolderPlus,
   HardDrive,
   Globe,
   Plus,
-  Upload,
+  ArrowDownUp,
 } from 'lucide-react';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
-import { parseRemoteNodeId } from '../../../modules/remotes/contract';
+import { parseRemoteNodeId, remoteNodeId } from '../../../modules/remotes/contract';
 import { Button } from '../../../ui/button';
 import { PanelHeader } from '../../../ui/panel-header';
 import { CollapsibleChevron } from '../../../ui/collapsible';
@@ -26,7 +28,11 @@ import {
   DropdownMenuTrigger,
   useAfterMenuClose,
 } from '../../../ui/dropdown-menu';
-import { ProjectFileTree, type EntryAction } from '../navigation/ProjectFileTree';
+import {
+  ProjectFileTree,
+  type EntryAction,
+  type RemoteEntryAction,
+} from '../navigation/ProjectFileTree';
 import type { ExplorerPending } from '../../../modules/workspace/view';
 import { useRemoteActivity } from '../navigation/remote-activity';
 import { RemoteConnectionTip } from '../navigation/remote-connection-tip';
@@ -37,7 +43,7 @@ import { useNavigationStore as useAppNavigation } from '../navigation/view';
 import {
   importDroppedFiles,
   importFromDialog,
-  isDescendant,
+  canMoveEntry,
   moveEntry,
   promoteEntry,
   runEntryWork,
@@ -49,7 +55,7 @@ import { useExplorerState } from './explorer-state';
 import { useViewportWidth } from '../../../ui/hooks/use-viewport-width';
 import { cn } from '../../../ui/lib/cn';
 import { overlayFade } from '../../../ui/lib/motion';
-import { localPathsOf, workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
+import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import { errorMessage } from '../../../core/protocol/contract';
 
 const SIDEBAR_MIN_WIDTH = 160;
@@ -99,8 +105,6 @@ export function WorkbenchExplorer({
   const libraryRoot = useWorkspaceStore((s) => `${s.workspace.directory}/workspace`);
   const rootId = entries.some((entry) => entry.id === projectId) ? projectId : null;
   const root = entries.find((e) => e.id === rootId);
-  // 打开的若是远程项目，这棵树本轮只读：拖入的落点是远端 POSIX 路径，
-  // 本地写入入口（importDroppedFiles / moveEntry）会把它当本地目录，必须关掉。
   const remoteRoot = Boolean(root?.remoteId);
   const connections = useRemoteConnections();
   const activity = useRemoteActivity((s) => s.byProject);
@@ -164,29 +168,13 @@ export function WorkbenchExplorer({
     importDroppedFiles(files, targetId, rootId, (target) => {
       if (target) expand(target, true);
     });
-  const importDroppedAnywhere = (files: File[], targetId: string | null) => {
-    const remote = targetId ? parseRemoteNodeId(targetId) : null;
-    const projectId = remote?.projectId ?? (remoteRoot ? rootId : null);
-    const directory = remote?.path ?? (remoteRoot ? root?.path : null);
-    if (!projectId || !directory) return importDropped(files, targetId);
-    if (targetId) expand(targetId, true);
-    void runEntryWork(async () => {
-      await workspaceClient.uploadRemoteFiles({ projectId, directory, paths: localPathsOf(files) });
-    });
-  };
   const [portsForProject, setPortsForProject] = useState<string | null>(null);
-  const remoteAction = (action: 'download' | 'open' | 'upload', id: string) => {
+  const remoteAction = (action: RemoteEntryAction, id: string) => {
     const remote = parseRemoteNodeId(id);
     if (!remote) return;
     void runEntryWork(async () => {
       if (action === 'download') await workspaceClient.downloadRemoteFile(remote);
-      else if (action === 'open') await workspaceClient.openRemoteFile(remote);
-      else
-        await workspaceClient.uploadRemoteFiles({
-          projectId: remote.projectId,
-          directory: remote.path,
-          paths: null,
-        });
+      else await workspaceClient.openRemoteFile(remote);
     });
   };
   const startCreate = (kind: 'file' | 'folder', parentId: string | null) => {
@@ -203,11 +191,8 @@ export function WorkbenchExplorer({
     onCancel: () => useTreeState.getState().cancelCreate(),
     onSubmit: async (name) => {
       try {
-        const created = await workspaceClient.create({
-          name,
-          parentId: pendingCreate.parentId,
-          kind: pendingCreate.kind,
-        });
+        const { parentId, kind } = pendingCreate;
+        const created = await workspaceClient.create({ name, parentId, kind });
         useTreeState.getState().cancelCreate();
         await useWorkspaceStore.getState().refresh();
         onCreated(created);
@@ -221,7 +206,8 @@ export function WorkbenchExplorer({
   const treeAction = (action: EntryAction, id: string | null) => {
     if (action === 'note') startCreate('file', id);
     else if (action === 'folder') startCreate('folder', id);
-    else if (action === 'import') importFromDialog(id);
+    else if (action === 'import' || action === 'importFolder')
+      importFromDialog(id, action === 'import' ? 'file' : 'folder');
     else if (action === 'promote' && id)
       promoteEntry(id, (pid) => void useAppNavigation.getState().openProject(pid));
     else onAction(action, id);
@@ -248,14 +234,14 @@ export function WorkbenchExplorer({
 
   const fileTree = (
     <ProjectFileTree
-      canDrop={(dragId, targetId) => !isDescendant(entries, targetId, dragId)}
+      canDrop={(dragId, targetId) => canMoveEntry(entries, dragId, targetId)}
       entries={entries}
       expanded={expanded}
       pending={pending}
       onAction={treeAction}
       onExpand={expand}
-      onImportFiles={rootId ? importDroppedAnywhere : undefined}
-      onMove={remoteRoot ? undefined : move}
+      onImportFiles={rootId ? importDropped : undefined}
+      onMove={move}
       onOpenProject={openProject}
       onOpenToSide={openToSide}
       onActivate={keepDocument}
@@ -356,70 +342,84 @@ export function WorkbenchExplorer({
                   >
                     <Globe />
                   </Button>
-                  <Button
-                    aria-label="上传本地文件"
-                    className="hover:bg-hover-strong"
-                    onClick={() => {
-                      const directory = root?.path;
-                      if (!directory) return;
-                      void runEntryWork(async () => {
-                        await workspaceClient.uploadRemoteFiles({
-                          projectId: rootId,
-                          directory,
-                          paths: null,
-                        });
-                      });
-                    }}
-                    size="icon-xs"
-                    title="上传本地文件到项目根目录"
-                    variant="ghost"
-                  >
-                    <Upload />
-                  </Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        aria-label="传输远端项目文件"
+                        className="hover:bg-hover-strong"
+                        size="icon-xs"
+                        title="传输远端项目文件"
+                        variant="ghost"
+                      >
+                        <ArrowDownUp />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={() => importFromDialog(rootId, 'file')}>
+                        <FileInput />
+                        上传本地文件
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => importFromDialog(rootId, 'folder')}>
+                        <FolderInput />
+                        上传本地文件夹
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onSelect={() =>
+                          root?.path && remoteAction('download', remoteNodeId(rootId, root.path))
+                        }
+                      >
+                        <Download />
+                        下载项目文件夹到本地
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </>
               )}
-              {!remoteRoot && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      aria-label="新建"
-                      className="hover:bg-hover-strong"
-                      size="icon-xs"
-                      title="新建"
-                      variant="ghost"
-                    >
-                      <Plus />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent
-                    align="end"
-                    onCloseAutoFocus={afterMenuClose.onCloseAutoFocus}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    aria-label="新建"
+                    className="hover:bg-hover-strong"
+                    size="icon-xs"
+                    title="新建"
+                    variant="ghost"
                   >
-                    <DropdownMenuItem
-                      onSelect={() => {
-                        const parentId = container();
-                        afterMenuClose.defer(() => startCreate('file', parentId));
-                      }}
-                    >
-                      <FilePlus2 />
-                      新建文件
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onSelect={() => {
-                        const parentId = container();
-                        afterMenuClose.defer(() => startCreate('folder', parentId));
-                      }}
-                    >
-                      <FolderPlus />
-                      新建文件夹
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => importFromDialog(container())}>
-                      <FileInput />
-                      导入本地文件
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
+                    <Plus />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" onCloseAutoFocus={afterMenuClose.onCloseAutoFocus}>
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      const parentId = container();
+                      afterMenuClose.defer(() => startCreate('file', parentId));
+                    }}
+                  >
+                    <FilePlus2 />
+                    新建文件
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      const parentId = container();
+                      afterMenuClose.defer(() => startCreate('folder', parentId));
+                    }}
+                  >
+                    <FolderPlus />
+                    新建文件夹
+                  </DropdownMenuItem>
+                  {!remoteRoot && (
+                    <>
+                      <DropdownMenuItem onSelect={() => importFromDialog(container(), 'file')}>
+                        <FileInput />
+                        导入本地文件
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => importFromDialog(container(), 'folder')}>
+                        <FolderInput />
+                        导入本地文件夹
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
               <Button
                 aria-label="全部收起"
                 className="hover:bg-hover-strong"
@@ -447,7 +447,6 @@ export function WorkbenchExplorer({
                 if (event.target === event.currentTarget) useTreeState.getState().select(rootId);
               }}
               onDoubleClick={(event) => {
-                if (remoteRoot) return;
                 if (event.target === event.currentTarget) startCreate('file', container());
               }}
               onDragOver={(event) => {
@@ -465,7 +464,7 @@ export function WorkbenchExplorer({
                 if (event.dataTransfer.types.includes('Files')) {
                   if (event.defaultPrevented) return;
                   event.preventDefault();
-                  importDroppedAnywhere(Array.from(event.dataTransfer.files), null);
+                  importDropped(Array.from(event.dataTransfer.files), null);
                   return;
                 }
                 if (event.target !== event.currentTarget) return;

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { timetableDomain } from '../index';
+import { timetableCommands } from '../skill/scripts/commands';
 
-vi.mock('../../api', async () => {
+vi.mock('../../store', async () => {
   const { z } = await import('zod');
   return {
     scheduleQuerySchema: z.object({}).passthrough(),
@@ -9,7 +9,7 @@ vi.mock('../../api', async () => {
   };
 });
 
-import { querySchedule } from '../../api';
+import { querySchedule } from '../../store';
 
 const schedule = vi.mocked(querySchedule);
 
@@ -25,7 +25,7 @@ describe('query_schedule', () => {
       items: [],
       coverage: { courseSyncedAt: '2026-09-20T00:00:00.000Z', complete: true, warnings: [] },
     });
-    const result = (await timetableDomain.commands.query_schedule.execute({
+    const result = (await timetableCommands.query_schedule.execute({
       startDate: '2026-09-28',
       endDate: '2026-09-28',
     })) as {
@@ -47,28 +47,28 @@ describe('query_schedule', () => {
   it('rejects mixed, missing or unordered time inputs at the schema layer', () => {
     // schema 校验失败同步抛出（registry 映射为 INVALID_INPUT）。
     expect(() =>
-      timetableDomain.commands.query_schedule.execute({
+      timetableCommands.query_schedule.execute({
         startDate: '2026-09-28',
         endDate: '2026-09-29',
         startAt: '2026-09-27T16:00:00.000Z',
         endAt: '2026-09-28T16:00:00.000Z',
       }),
-    ).toThrow('不能混用');
-    expect(() => timetableDomain.commands.query_schedule.execute({})).toThrow('startDate/endDate');
+    ).toThrow('Use one range');
+    expect(() => timetableCommands.query_schedule.execute({})).toThrow('startDate/endDate');
+    expect(() => timetableCommands.query_schedule.execute({ startDate: '2026-09-28' })).toThrow(
+      'Provide startDate and endDate together',
+    );
     expect(() =>
-      timetableDomain.commands.query_schedule.execute({ startDate: '2026-09-28' }),
-    ).toThrow('成对提供');
-    expect(() =>
-      timetableDomain.commands.query_schedule.execute({
+      timetableCommands.query_schedule.execute({
         startDate: '2026-09-30',
         endDate: '2026-09-28',
       }),
-    ).toThrow('不能早于');
+    ).toThrow('endDate must be on or after startDate');
     expect(() =>
-      timetableDomain.commands.query_schedule.execute({
+      timetableCommands.query_schedule.execute({
         startDate: '2026-02-30',
         endDate: '2026-03-01',
       }),
-    ).toThrow('日期不存在');
+    ).toThrow('The date does not exist.');
   });
 });

@@ -1,7 +1,8 @@
+import { migrateShuiyuanCredential } from './main/credentials';
 // 水源社区：阅读、通知与帖子导出；水源链接在应用内打开。
 import { shell, type WebContents } from 'electron';
 import { defineModule } from '../../app/module';
-import { registerCommandDomain } from '../../core/capabilities/commands';
+import { registerBuiltinSkill } from '../../core/capabilities/skills';
 import { registerResourceResolver } from '../../core/capabilities/resources';
 import { hostPorts, registerSecretLabel } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
@@ -15,8 +16,8 @@ import { registerPreviewHost } from '../../modules/workspace';
 import { shuiyuanContract } from './contract';
 import { shuiyuanSchema } from './data/schema';
 import { migrateShuiyuanSnapshots } from './data/legacy-export';
-import { exportShuiyuanTopic } from './main/export';
-import { shuiyuanDomain } from './main/agent';
+import { exportShuiyuanTopic } from './main/desktop-export';
+import { shuiyuanSkill } from './main/agent';
 import {
   bindShuiyuan,
   createShuiyuanMessage,
@@ -48,7 +49,14 @@ import { shuiyuanTopicUrl } from './main/api';
 export const shuiyuanModule = defineModule({
   id: 'shuiyuan',
   schema: shuiyuanSchema,
-  migrateFiles: migrateShuiyuanSnapshots,
+  async migrateFiles() {
+    try {
+      migrateShuiyuanCredential();
+    } catch (error) {
+      return [`水源凭据迁移失败：${error instanceof Error ? error.message : String(error)}`];
+    }
+    return migrateShuiyuanSnapshots();
+  },
   ipc: implement(shuiyuanContract, {
     state: () => getShuiyuanState(),
     startAuth: () => startShuiyuanAuth(hostPorts().workspaceClient() as WebContents),
@@ -81,7 +89,7 @@ export const shuiyuanModule = defineModule({
       keywords: ['连接', '水源', '社区', '论坛', 'shuiyuan'],
     });
     registerSecretLabel('shuiyuan-key', '水源凭据');
-    registerCommandDomain(shuiyuanDomain);
+    registerBuiltinSkill(shuiyuanSkill);
     registerNoticeSource(shuiyuanNoticeSource);
     registerResourceResolver('shuiyuan-online', shuiyuanOnlineResourceResolver);
     registerPreviewHost('shuiyuan', handleShuiyuanMediaRequest);

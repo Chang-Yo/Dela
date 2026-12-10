@@ -79,6 +79,10 @@ jobs:
           node scripts/ci-smoke.ts "Packaged desktop behavior" pnpm smoke:desktop "$PACKAGED_APP/Contents/Resources/app.asar"
           node scripts/ci-smoke.ts "Packaged shuiyuan authorization window" pnpm exec electron scripts/shuiyuan-auth-smoke.cjs "$PACKAGED_APP/Contents/Resources/app.asar"
           node scripts/ci-smoke.ts "Packaged terminal behavior" pnpm exec electron scripts/terminal-smoke.cjs "$PACKAGED_APP/Contents/Resources/app.asar"
+      - name: Smoke test packaged skill scripts
+        env:
+          PACKAGED_EXECUTABLE: dist/mac-arm64/Dela.app/Contents/MacOS/Dela
+        run: node scripts/ci-smoke.ts "Packaged skill scripts" node scripts/run-ts-smoke.ts skills-smoke
       - uses: actions/upload-artifact@v6
         if: inputs.archives
         with:

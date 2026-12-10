@@ -1,16 +1,10 @@
-import type { CommandDomain } from '../../../../core/capabilities/commands';
+import type { BuiltinSkill } from '../../../../core/capabilities/skills';
 import skill from './skill/SKILL.md?raw';
-import { listMailFoldersTool } from './list-folders';
-import { prepareEmailTool } from './prepare-email';
-import { searchMailTool } from './search-mail';
-
-export const mailDomain = {
+export const mailSkill: BuiltinSkill = {
   name: 'mail',
-  description: '检索邮件、读取附件与准备邮件草稿',
-  skill: { name: 'mail', files: [{ path: 'SKILL.md', content: skill }] },
-  commands: {
-    search_mail: searchMailTool,
-    list_mail_folders: listMailFoldersTool,
-    prepare_email: prepareEmailTool,
-  },
-} satisfies CommandDomain;
+  settingsDescription: '邮箱：搜索邮件、读正文与附件、准备邮件草稿',
+  files: [
+    { path: 'SKILL.md', content: skill },
+    { path: 'scripts/run.cjs', bundled: 'mail/scripts/run.cjs' },
+  ],
+};

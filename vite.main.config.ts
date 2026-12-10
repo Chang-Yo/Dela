@@ -52,6 +52,7 @@ export default defineConfig({
         'openai',
         'typebox',
         'better-sqlite3',
+        '@napi-rs/keyring',
         'node-pty',
         'imapflow',
         'nodemailer',

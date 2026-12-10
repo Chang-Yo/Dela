@@ -1,5 +1,11 @@
 import { z } from 'zod';
 
+export interface Operation {
+  description: string;
+  schema: z.ZodType;
+  execute(input: unknown): unknown;
+}
+
 export const uuid = z.string().uuid();
 export const query = z.string().max(500).default('');
 export const offset = z.number().int().min(0).default(0);

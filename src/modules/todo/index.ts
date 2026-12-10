@@ -1,13 +1,20 @@
 // 待办：个人待办与外部作业来源（经 registerTaskSource 注册）的同步，状态以 todo:state 推送。
 import { defineModule } from '../../app/module';
-import { registerCommandDomain } from '../../core/capabilities/commands';
+import { registerBuiltinSkill } from '../../core/capabilities/skills';
 import { implement } from '../../core/protocol/contract';
 import { registerSearchProvider } from '../search';
 import { todoContract } from './contract';
 import { todoSchema } from './data/schema';
-import { todoDomain } from './main/agent';
+import { todoSkill } from './main/agent';
 import { todoSearch } from './main/search';
-import { getTodoState, markTodoRead, refreshTodos, removeTodo, saveTodo } from './main/store';
+import {
+  getTodoState,
+  markTodoRead,
+  refreshTodos,
+  removeTodo,
+  saveTodo,
+  watchExternalTodoWrites,
+} from './main/store';
 
 export {
   getTodoState,
@@ -43,12 +50,16 @@ export const todoModule = defineModule({
     markRead: markTodoRead,
   }),
   register() {
-    registerCommandDomain(todoDomain);
+    registerBuiltinSkill(todoSkill);
     registerSearchProvider(todoSearch);
   },
   start() {
     syncInBackground();
     const timer = setInterval(syncInBackground, REFRESH_MS);
-    return () => clearInterval(timer);
+    const stopWatching = watchExternalTodoWrites();
+    return () => {
+      clearInterval(timer);
+      stopWatching();
+    };
   },
 });

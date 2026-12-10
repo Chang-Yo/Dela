@@ -141,7 +141,7 @@ export function Explorer({
   const pendingAnchor = pendingAt ? Math.min(pendingAt.index, visible.length - 1) : -1;
   const virtualized = visible.length > 100;
   const [scrollMargin, setScrollMargin] = useState(0);
-  const [rowHeight, setRowHeight] = useState(28);
+  const [rowHeight, setRowHeight] = useState(24);
   const scrollElement = () => {
     let element = root.current?.parentElement ?? null;
     while (element && !/(auto|scroll)/.test(getComputedStyle(element).overflowY))
@@ -183,7 +183,7 @@ export function Explorer({
       const unit = token.endsWith('rem')
         ? Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
         : 1;
-      if (Number.isFinite(spacing)) setRowHeight(spacing * unit * 7);
+      if (Number.isFinite(spacing)) setRowHeight(spacing * unit * 6);
       setScrollMargin(
         root.current.getBoundingClientRect().top -
           element.getBoundingClientRect().top +
@@ -363,7 +363,7 @@ export function Explorer({
       ref={root}
       role="tree"
       aria-label={label}
-      className="grid min-w-0 w-full content-start gap-0 p-1"
+      className="grid min-w-0 w-full content-start gap-0 py-1"
       style={
         virtualized
           ? {
@@ -415,8 +415,8 @@ export function Explorer({
               virtualized
                 ? {
                     position: 'absolute',
-                    left: '0.25rem',
-                    right: '0.25rem',
+                    left: 0,
+                    right: 0,
                     top: 0,
                     transform: `translateY(calc(${start - scrollMargin}px + 0.25rem))`,
                   }
@@ -459,11 +459,18 @@ export function Explorer({
                 );
                 if (trigger) {
                   event.preventDefault();
-                  trigger.click();
+                  trigger.focus();
+                  trigger.dispatchEvent(
+                    new KeyboardEvent('keydown', {
+                      key: 'ArrowDown',
+                      bubbles: true,
+                      cancelable: true,
+                    }),
+                  );
                 }
               }}
               className={cn(
-                'group isolate relative flex h-7 min-w-0 cursor-default items-center gap-1 rounded-chip pr-1 text-sm outline-none before:pointer-events-none before:absolute before:inset-y-0 before:left-(--highlight-left) before:right-0 before:-z-10 before:rounded-chip before:transition-colors focus-visible:ring-2 focus-visible:ring-accent',
+                'group isolate relative flex h-6 min-w-0 cursor-default items-center gap-1 pr-1 text-sm outline-none before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:transition-colors focus-visible:ring-2 focus-visible:ring-accent',
                 selected === item.id
                   ? 'before:bg-selected font-medium text-ink'
                   : 'text-ink-2 hover:text-ink hover:before:bg-hover-strong',
@@ -472,7 +479,6 @@ export function Explorer({
               style={
                 {
                   paddingLeft: `calc(var(--spacing) * ${2 + (level - 1) * 4})`,
-                  '--highlight-left': `calc(var(--spacing) * ${(branch ? 2 : 6) + (level - 1) * 4})`,
                 } as CSSProperties
               }
             >
@@ -487,24 +493,28 @@ export function Explorer({
                   style={{ left: `calc(var(--spacing) * ${4 + guide * 4})` }}
                 />
               ))}
-              <button
-                type="button"
-                aria-label={`${open.has(item.id) ? '收起' : '展开'} ${item.name}`}
-                tabIndex={-1}
-                className={cn('grid size-4 shrink-0 place-items-center', !branch && 'invisible')}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onExpand(item.id, !open.has(item.id));
-                }}
-              >
-                <CollapsibleChevron open={open.has(item.id)} />
-              </button>
+              {branch && (
+                <button
+                  type="button"
+                  aria-label={`${open.has(item.id) ? '收起' : '展开'} ${item.name}`}
+                  tabIndex={-1}
+                  className="grid size-4 shrink-0 place-items-center"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onExpand(item.id, !open.has(item.id));
+                  }}
+                >
+                  <CollapsibleChevron open={open.has(item.id)} />
+                </button>
+              )}
               {showIcon &&
                 (fileIcon ? (
-                  <img alt="" className="mr-1 size-4 shrink-0" draggable={false} src={fileIcon} />
+                  <span className="grid size-4 shrink-0 place-items-center">
+                    <img alt="" className="size-3.5" draggable={false} src={fileIcon} />
+                  </span>
                 ) : (
                   <Icon
-                    className="mr-1 size-4 shrink-0 text-ink-3"
+                    className={cn('size-4 shrink-0 text-ink-3', branch && 'mr-1')}
                     strokeWidth={1.8}
                     style={accent}
                   />

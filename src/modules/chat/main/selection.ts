@@ -9,6 +9,7 @@ import type { Handlers } from '../../../core/protocol/contract';
 import { entry } from '../../workspace';
 import { parseRemoteNodeId } from '../../workspace/contract';
 import { chatContract } from '../contract';
+import selectionPrompt from './selection-prompt.md?raw';
 
 const requests = createStore(() => ({ active: new Map<string, AbortController>() }));
 
@@ -56,9 +57,6 @@ function explainModel(projectId: string | null) {
   };
 }
 
-const SYSTEM_PROMPT =
-  '你是文献解释助手。用户选中了一段文字，请解释它的含义：讲清概念、作用与它在上下文里的角色。区分原文、推断与常识；你只有选区及有限上下文，不得声称读过全文。默认中文回答，简洁准确。';
-
 export const selectionHandlers: Pick<
   Handlers<typeof chatContract>,
   'explainSelection' | 'cancelExplanation'
@@ -79,12 +77,12 @@ export const selectionHandlers: Pick<
     try {
       const choice = explainModel(projectOf(input.entryId));
       const answer = await completeText(choice, {
-        systemPrompt: SYSTEM_PROMPT,
+        systemPrompt: selectionPrompt.trim(),
         prompt: [
-          `来源：${input.title}`,
-          `上文：${input.context.before || '（无）'}`,
-          `选中的文字：${input.context.quote}`,
-          `下文：${input.context.after || '（无）'}`,
+          `Source: ${input.title}`,
+          `Before: ${input.context.before || '(none)'}`,
+          `Selection: ${input.context.quote}`,
+          `After: ${input.context.after || '(none)'}`,
         ].join('\n\n'),
         signal: controller.signal,
         onText(text) {

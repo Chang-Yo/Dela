@@ -23,7 +23,7 @@ export interface ModuleDefinition {
   /** 数据库打开后迁移本模块的旧文件，返回需要在下次启动重试的错误。 */
   migrateFiles?(): Promise<string[]>;
   ipc?: Implementation;
-  /** 应用就绪后、窗口创建前调用：登记 IPC、命令域与各类注册口。冒烟测试同样调用。 */
+  /** 应用就绪后、窗口创建前调用：登记 IPC、工具、Skills与各类注册口。冒烟测试同样调用。 */
   register?(): void;
   /** 应用就绪后调用：启动后台同步；返回值在退出时调用。冒烟测试不调用。 */
   start?(): (() => void) | void;

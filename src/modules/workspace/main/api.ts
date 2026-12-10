@@ -7,17 +7,16 @@ import {
   readFileSync,
   readdirSync,
   writeFileSync,
-  renameSync,
   statSync,
-  unlinkSync,
 } from 'node:fs';
+import { copyFile, cp, lstat, mkdir, readdir, realpath, rm } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { hostPorts, type Projects } from '../../../core/ports';
 import { remoteById, targetOf } from '../../remotes';
 import { locateRemote } from '../../../core/remote/operations';
 import { detachProjectSessions, projectSessionIds } from '../../../core/agent/session/store';
-import { availablePath, diskName } from './disk-name';
+import { availablePath } from './disk-name';
 import { officeZipMime } from '../../document';
 import {
   workspaceEntryIdSchema,
@@ -29,7 +28,14 @@ import {
   type WorkspaceEntry,
   type WorkspaceState,
 } from '../contract';
-import { parseRemoteNodeId } from '../../remotes/contract';
+import { parseRemoteNodeId, remoteNodeId, withinRemotePath } from '../../remotes/contract';
+import { helperSession } from '../../../core/remote/helper';
+import {
+  workspaceFileSystem,
+  createFilePath,
+  validateFileMove,
+  importFilePath,
+} from './file-system';
 import { imageMimeOf, pastedImageExtension } from '../../../core/protocol/files';
 import { localFileFormat, readLocalText, textRevision, writeLocalText } from './files';
 import type { DocumentContent } from '../../../core/protocol/workbench';
@@ -68,9 +74,8 @@ const underRemoteRoot = (root: string, path: string) => {
   return path === base || path.startsWith(`${base}/`);
 };
 
-/** 条目所属的远程项目根，本地条目返回 null。远端路径在 Windows 上会被 isAbsolute 判真，
- *  所有会碰本地文件系统的入口都必须先问这里，否则读到错位置。 */
-export function remoteProjectOf(id: string): RemoteRoot | null {
+// 文件操作只按项目身份区分本地与远端；裸路径推断只供明确的远端专用入口使用。
+export function remoteProjectOf(id: string, inferFromPath = false): RemoteRoot | null {
   const roots = remoteRoots();
   const byId = roots.find((root) => root.id === id);
   if (byId) return byId;
@@ -79,7 +84,8 @@ export function remoteProjectOf(id: string): RemoteRoot | null {
     const owner = roots.find((root) => root.id === node.projectId);
     return owner && underRemoteRoot(owner.path, node.path) ? owner : null;
   }
-  // 裸远端路径只在唯一匹配时归属：多个项目都装得下它时宁可报错也不猜。
+  if (!inferFromPath) return null;
+  // 仅兼容明确要求远端路径的旧入口；文件操作始终依赖项目身份。
   const normalized = id.replace(/\\/g, '/');
   const matches = roots.filter((root) => underRemoteRoot(root.path, normalized));
   if (matches.length > 1) throw new Error('远端路径同时属于多个项目，无法确定归属');
@@ -123,8 +129,9 @@ export async function importRemoteProject(
     .refine((value) => value.startsWith('/') && !value.includes('\0'), {
       message: '远端项目路径必须是绝对路径',
     })
-    .parse(path)
-    .replace(/\/+$/, '');
+    .refine((value) => value === value.trim(), { message: '路径首尾不能有空白' })
+    .transform((value) => posix.normalize(value).replace(/\/+$/, '') || '/')
+    .parse(path);
   const projectName = nameSchema.optional().parse(name || undefined);
   const location = await locateRemote(targetOf(connection), remotePath);
   if (location.kind !== 'directory') throw new Error(`远端目录不存在：${remotePath}`);
@@ -278,7 +285,12 @@ function rewriteStoredPaths(from: string, to: string) {
   };
   for (const table of ['workspace_entries', 'workspace_legacy_references']) {
     const rows = db
-      .prepare('SELECT id,local_path AS path FROM ' + table + ' WHERE local_path IS NOT NULL')
+      .prepare(
+        'SELECT id,local_path AS path FROM ' +
+          table +
+          ' WHERE local_path IS NOT NULL' +
+          (table === 'workspace_entries' ? ' AND remote_id IS NULL' : ''),
+      )
       .all() as { id: string; path: string }[];
     const update = db.prepare('UPDATE ' + table + ' SET local_path=? WHERE id=?');
     for (const row of rows) {
@@ -375,7 +387,6 @@ export function getWorkspaceState(): WorkspaceState {
 export function entry(id: string): WorkspaceEntry {
   workspaceEntryIdSchema.parse(id);
   if (isAbsolute(id)) {
-    if (remoteProjectOf(id)) throw new Error('远程条目请通过远程接口访问，本地没有对应文件');
     const stored = hostPorts()
       .database()
       .prepare(
@@ -437,36 +448,54 @@ function checkParent(parentId: string | null, movingId?: string) {
   }
 }
 
-/** 新建名里的路径分隔符（与 VS Code 一致）会建出中间文件夹，`aaa/` 一律建文件夹；
- *  `.` 与 `..` 段拒绝，结果必定落在父目录之内。最后一段已存在时报错而不是自动改名。 */
-function createAtPath(
-  parentId: string | null,
-  name: string,
-  kind: 'folder' | 'file',
-  text?: string,
-): WorkspaceEntry {
-  const folder = kind === 'folder' || /[\\/]$/.test(name);
-  const segments = name.split(/[\\/]+/).filter(Boolean);
-  if (!segments.length) throw new Error('请输入名称');
-  if (segments.some((segment) => segment === '.' || segment === '..'))
-    throw new Error('名称不能包含「.」或「..」路径段');
-  let directory = containerPath(parentId);
-  let parent = parentId;
-  for (const segment of segments.slice(0, -1)) {
-    directory = join(directory, diskName(segment));
-    const stats = statSync(directory, { throwIfNoEntry: false });
-    if (stats && !stats.isDirectory()) throw new Error(`「${segment}」已存在且不是文件夹`);
-    if (!stats) mkdirSync(directory);
-    parent = directory;
-  }
-  const path = join(directory, diskName(segments.at(-1)!));
-  if (existsSync(path)) throw new Error(`「${basename(path)}」已存在`);
-  if (folder) mkdirSync(path);
-  else writeFileSync(path, text ?? '', { flag: 'wx' });
-  return fileEntry(path, parent);
+function remoteLocation(id: string) {
+  const project = remoteProjectOf(id);
+  const node = parseRemoteNodeId(id);
+  if (node && !project) throw new Error('只能访问远程项目目录之内的路径');
+  if (!project) return null;
+  const root = project.path.replace(/\/+$/, '') || '/';
+  const path = posix.normalize(node?.path ?? root);
+  if (!withinRemotePath(root, path)) throw new Error('只能访问远程项目目录之内的路径');
+  return {
+    project,
+    path,
+    fs: workspaceFileSystem({ target: targetOf(remoteById(project.remoteId)), root }),
+  };
 }
 
-export function createWorkspaceEntry(input: WorkspaceCreateInput): WorkspaceEntry {
+export async function inspectWorkspaceEntry(id: string): Promise<WorkspaceEntry> {
+  workspaceEntryIdSchema.parse(id);
+  const remote = remoteLocation(id);
+  if (!remote) {
+    const item = entry(id);
+    if (item.kind === 'project' || !item.path) return item;
+    const parent = dirname(item.path);
+    if (parent === workspaceRootDirectory() || parent === item.path)
+      return { ...item, parentId: null };
+    const stored = hostPorts()
+      .database()
+      .prepare('SELECT id FROM workspace_entries WHERE local_path=? AND remote_id IS NULL')
+      .get(parent) as { id: string } | undefined;
+    return { ...item, parentId: stored?.id ?? parent };
+  }
+  if (id === remote.project.id) return entry(id);
+  await remote.fs.directory(posix.dirname(remote.path));
+  const [info] = await remote.fs.inspect([remote.path]);
+  if (!info?.exists) throw new Error('文件不存在');
+  const parent = posix.dirname(remote.path);
+  return {
+    id: remoteNodeId(remote.project.id, remote.path),
+    parentId:
+      parent === remote.project.path ? remote.project.id : remoteNodeId(remote.project.id, parent),
+    path: remote.path,
+    name: posix.basename(remote.path),
+    kind: info.directory ? 'folder' : 'file',
+    remoteId: remote.project.remoteId,
+    updatedAt: '',
+  };
+}
+
+export async function createWorkspaceEntry(input: WorkspaceCreateInput): Promise<WorkspaceEntry> {
   const parsed = z
     .object({
       parentId: workspaceEntryIdSchema.nullable(),
@@ -475,13 +504,30 @@ export function createWorkspaceEntry(input: WorkspaceCreateInput): WorkspaceEntr
       text: z.string().max(2_000_000).optional(),
     })
     .parse(input);
-  checkParent(parsed.parentId);
   prepareStorage();
-  if (parsed.parentId && remoteProjectOf(parsed.parentId))
-    throw new Error('远程项目内暂不支持新建文件与文件夹');
+  const remote = parsed.parentId ? remoteLocation(parsed.parentId) : null;
+  if (parsed.kind === 'project' && remote) throw new Error('请通过项目入口登记远端项目');
+  if (!remote) checkParent(parsed.parentId);
   const db = hostPorts().database();
-  if (parsed.kind === 'folder' || parsed.kind === 'file')
-    return createAtPath(parsed.parentId, parsed.name, parsed.kind, parsed.text);
+  if (parsed.kind === 'folder' || parsed.kind === 'file') {
+    const fs = remote?.fs ?? workspaceFileSystem();
+    const parent = remote?.path ?? containerPath(parsed.parentId);
+    const created = await createFilePath(fs, parent, parsed.name, parsed.kind, parsed.text);
+    const directory = fs.path.dirname(created.path);
+    if (remote)
+      return {
+        ...created,
+        id: remoteNodeId(remote.project.id, created.path),
+        parentId:
+          directory === remote.project.path
+            ? remote.project.id
+            : remoteNodeId(remote.project.id, directory),
+        name: fs.path.basename(created.path),
+        remoteId: remote.project.remoteId,
+        updatedAt: new Date().toISOString(),
+      };
+    return fileEntry(created.path, directory === parent ? parsed.parentId : directory);
+  }
   const id = randomUUID();
   const path = availablePath(containerPath(parsed.parentId), parsed.name, true);
   parsed.name = basename(path);
@@ -525,7 +571,10 @@ export function linkProjectFolder(path: unknown): WorkspaceEntry {
   return entry(id);
 }
 
-export function updateWorkspaceEntry(id: string, input: unknown): WorkspaceEntryUpdate {
+export async function updateWorkspaceEntry(
+  id: string,
+  input: unknown,
+): Promise<WorkspaceEntryUpdate> {
   prepareStorage();
   const parsed = z
     .object({
@@ -535,28 +584,58 @@ export function updateWorkspaceEntry(id: string, input: unknown): WorkspaceEntry
     })
     .strict()
     .parse(input);
-  const current = entry(id);
-  if (remoteProjectOf(id)) {
-    if (parsed.parentId !== undefined || parsed.kind) throw new Error('远程项目不能移动');
-    if (parsed.name !== undefined)
-      hostPorts()
-        .database()
-        .prepare('UPDATE workspace_entries SET name=?, updated_at=? WHERE id=?')
-        .run(parsed.name, new Date().toISOString(), id);
-    return { id };
+  const current = await inspectWorkspaceEntry(id);
+  const remote = remoteLocation(id);
+  if (remote) {
+    if (id === remote.project.id) {
+      if (parsed.parentId !== undefined || parsed.kind) throw new Error('远程项目不能移动');
+      if (parsed.name !== undefined)
+        hostPorts()
+          .database()
+          .prepare('UPDATE workspace_entries SET name=?, updated_at=? WHERE id=?')
+          .run(parsed.name, new Date().toISOString(), id);
+      return { id };
+    }
+    if (parsed.kind) throw new Error('请通过项目入口登记远端项目');
+    const parent = parsed.parentId === undefined ? current.parentId : parsed.parentId;
+    const destination = parent ? remoteLocation(parent) : null;
+    if (!destination || destination.project.id !== remote.project.id)
+      throw new Error('请选择同一项目内的文件夹；跨本地与远端请使用上传或下载');
+    const from = remote.path;
+    const to = posix.join(destination.path, remote.fs.name(parsed.name ?? current.name));
+    await validateFileMove(remote.fs, from, to);
+    if (from !== to) {
+      assertNoContainedProjects(from, remote.project.remoteId);
+      await remote.fs.move(from, to);
+      remote.fs.changed(posix.dirname(from));
+      remote.fs.changed(posix.dirname(to));
+    }
+    return {
+      id: remoteNodeId(remote.project.id, to),
+      ...(from !== to
+        ? {
+            fromPath: id,
+            toPath: remoteNodeId(remote.project.id, to),
+          }
+        : {}),
+    };
   }
+  if (parsed.parentId && remoteLocation(parsed.parentId))
+    throw new Error('跨本地与远端请使用上传或下载');
+  const fs = workspaceFileSystem();
   if (parsed.parentId !== undefined) checkParent(parsed.parentId, id);
   if (parsed.kind && current.kind !== 'folder' && current.kind !== 'project')
     throw new Error('只有文件夹可以作为项目开展');
   if (parsed.kind === 'folder' && current.kind === 'project') assertNoChildProjects(current.id);
   const from = managedPath(current)!;
-  const name = parsed.name ?? current.name;
+  const name = fs.name(parsed.name ?? current.name);
   const parentId = parsed.parentId === undefined ? current.parentId : parsed.parentId;
   let to = from;
   if (name !== current.name || parsed.parentId !== undefined) {
     const parent = parentId === current.parentId ? dirname(from) : containerPath(parentId);
-    to = availablePath(parent, name, statSync(from).isDirectory());
+    to = join(parent, name);
     if (parent === dirname(from) && name === current.name) to = from;
+    await validateFileMove(fs, from, to);
     const move: PendingMove = {
       from,
       to,
@@ -574,8 +653,8 @@ export function updateWorkspaceEntry(id: string, input: unknown): WorkspaceEntry
         current.kind === 'file' && localFileFormat(from) === 'markdown'
           ? readFileSync(from, 'utf8')
           : null;
-      if (from !== to) renameSync(from, to);
       if (noteText !== null) carryNoteAssets(from, to, noteText);
+      if (from !== to) await fs.move(from, to);
     } catch (error) {
       hostPorts()
         .database()
@@ -615,21 +694,82 @@ export function updateWorkspaceEntry(id: string, input: unknown): WorkspaceEntry
   return { id: nextId, ...(from !== to ? { fromPath: from, toPath: to } : {}) };
 }
 
-export function importWorkspaceFiles(parentId: string | null, paths: string[]): WorkspaceEntry[] {
+export async function importWorkspaceFiles(
+  parentId: string | null,
+  paths: string[],
+): Promise<WorkspaceEntry[]> {
+  const remote = parentId ? remoteLocation(parentId) : null;
+  if (remote) {
+    await remote.fs.directory(remote.path);
+    const target = targetOf(remoteById(remote.project.remoteId));
+    const imported: string[] = [];
+    try {
+      for (const source of paths) {
+        const info = await lstat(source);
+        if (!info.isFile() && !info.isDirectory())
+          throw new Error(`不是普通文件或文件夹：${source}`);
+        const path = await importFilePath(
+          remote.fs,
+          remote.path,
+          basename(source),
+          info.isDirectory(),
+        );
+        if (info.isDirectory()) await helperSession(target).uploadDirectory(path, source);
+        else await helperSession(target).uploadFile(path, source, true);
+        imported.push(path);
+      }
+      return await Promise.all(
+        imported.map((path) => inspectWorkspaceEntry(remoteNodeId(remote.project.id, path))),
+      );
+    } catch (error) {
+      for (const path of imported) await remote.fs.remove(path);
+      throw error;
+    } finally {
+      remote.fs.changed(remote.path);
+    }
+  }
   checkParent(parentId);
-  if (parentId && remoteProjectOf(parentId))
-    throw new Error('远程项目内暂不支持导入本地文件，请拖到远端目录上上传');
   prepareStorage();
-  const imported: { id: string; name: string; path: string }[] = [];
+  const directory = containerPath(parentId);
+  const imported: string[] = [];
   try {
     for (const source of paths) {
-      const path = availablePath(containerPath(parentId), basename(source), false);
-      copyFileSync(source, path, constants.COPYFILE_EXCL);
-      imported.push({ id: randomUUID(), name: basename(path), path });
+      const info = await lstat(source);
+      const path = await importFilePath(
+        workspaceFileSystem(),
+        directory,
+        basename(source),
+        info.isDirectory(),
+      );
+      if (info.isDirectory()) {
+        const suffix = relative(await realpath(source), await realpath(directory));
+        if (!suffix || (!isAbsolute(suffix) && suffix !== '..' && !suffix.startsWith(`..${sep}`)))
+          throw new Error('不能把文件夹复制到自身或子文件夹');
+        await mkdir(path);
+        imported.push(path);
+        for (const name of await readdir(source)) {
+          await cp(join(source, name), join(path, name), {
+            recursive: true,
+            force: false,
+            errorOnExist: true,
+            filter: async (item) => {
+              const entry = await lstat(item);
+              if (!entry.isDirectory() && !entry.isFile()) {
+                throw new Error(`文件夹包含不支持复制的条目：${item}`);
+              }
+              return true;
+            },
+          });
+        }
+      } else {
+        if (!info.isFile()) throw new Error(`不是普通文件：${source}`);
+        await copyFile(source, path, constants.COPYFILE_EXCL);
+        imported.push(path);
+      }
     }
-    return imported.map((item) => fileEntry(item.path, parentId));
+    return imported.map((path) => fileEntry(path, parentId));
   } catch (error) {
-    for (const item of imported) if (existsSync(item.path)) unlinkSync(item.path);
+    for (const path of imported) await rm(path, { recursive: true, force: true });
     throw error;
   }
 }
@@ -731,9 +871,36 @@ function assertNoChildProjects(projectId: string): void {
     );
 }
 
+function assertNoContainedProjects(path: string, remoteId: string | null = null) {
+  const projects = hostPorts()
+    .database()
+    .prepare(
+      "SELECT name, local_path AS path FROM workspace_entries WHERE kind='project' AND remote_id IS ? AND local_path IS NOT NULL",
+    )
+    .all(remoteId) as { name: string; path: string }[];
+  const pathRelative = remoteId ? posix.relative : relative;
+  const separator = remoteId ? '/' : sep;
+  const absolute = remoteId ? posix.isAbsolute : isAbsolute;
+  const contained = projects.filter((project) => {
+    const suffix = pathRelative(path, project.path);
+    return !absolute(suffix) && suffix !== '..' && !suffix.startsWith(`..${separator}`);
+  });
+  if (contained.length)
+    throw new Error(
+      `目录中有已登记项目（${contained.map((project) => project.name).join('、')}），请先移除这些项目的登记`,
+    );
+}
+
 export async function removeWorkspaceEntry(value: unknown): Promise<void> {
   const id = workspaceEntryIdSchema.parse(value);
-  const item = entry(id);
+  const item = await inspectWorkspaceEntry(id);
+  const remote = remoteLocation(id);
+  if (remote && id !== remote.project.id) {
+    assertNoContainedProjects(remote.path, remote.project.remoteId);
+    await remote.fs.remove(remote.path);
+    remote.fs.changed(posix.dirname(remote.path));
+    return;
+  }
   if (item.kind === 'project') {
     assertNoChildProjects(item.id);
     // 「移除项目」＝项目终结：名下会话（含归档）一并删除，目录与文件保留。
@@ -745,5 +912,7 @@ export async function removeWorkspaceEntry(value: unknown): Promise<void> {
     hostPorts().database().prepare('DELETE FROM workspace_entries WHERE id=?').run(item.id);
     return;
   }
-  await hostPorts().desktop.trash(entryLocalPath(item));
+  const path = entryLocalPath(item);
+  assertNoContainedProjects(path);
+  await workspaceFileSystem().remove(path);
 }

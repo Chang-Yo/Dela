@@ -96,7 +96,7 @@ export function remoteBackend(target: RemoteTarget) {
     access: async (absolutePath: string) => {
       const path = remotePath(absolutePath);
       const stat = await statOne(path);
-      if (!stat?.exists || !stat.readable) throw new Error(`文件不存在或不可读：${path}`);
+      if (!stat?.exists || !stat.readable) throw new Error(`File not found or unreadable: ${path}`);
     },
     detectImageMimeType: (absolutePath: string) => {
       const match = /\.[A-Za-z0-9]+$/.exec(remotePath(absolutePath));
@@ -143,7 +143,9 @@ export function remoteBackend(target: RemoteTarget) {
         onData: options.onData,
       });
       if (result.lost > 0)
-        options.onData(Buffer.from(`\n[连接中断期间有 ${result.lost} 字节输出未能接回]\n`, 'utf8'));
+        options.onData(
+          Buffer.from(`\n[${result.lost} bytes of output were lost while disconnected]\n`, 'utf8'),
+        );
       // 命令可能建目录或改文件（mkdir、git clone 都走 bash）：以 cwd 为界让目录树重读。
       notifyRemoteChange(remoteCwd);
       if (options.signal?.aborted) throw new Error('aborted');
@@ -188,9 +190,12 @@ export function remoteBackend(target: RemoteTarget) {
         onData,
       });
       if (result.lost > 0)
-        onData(Buffer.from(`\n[连接中断期间有 ${result.lost} 字节输出未能接回]\n`, 'utf8'));
+        onData(
+          Buffer.from(`\n[${result.lost} bytes of output were lost while disconnected]\n`, 'utf8'),
+        );
       notifyRemoteChange(cwd);
-      if (result.state === 'timeout') return { status: 'failed', error: `超时（${timeout} 秒）` };
+      if (result.state === 'timeout')
+        return { status: 'failed', error: `Timed out after ${timeout} seconds.` };
       if (result.state === 'cancelled') return { status: 'stopped' };
       return {
         status: result.code === 0 ? 'completed' : 'failed',

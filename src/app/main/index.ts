@@ -33,7 +33,6 @@ import { modules } from '../modules';
 import { hasMailComposer } from '../../modules/mail';
 import { mailContract } from '../../modules/mail/contract';
 import {
-  closeDomainBridge,
   gcChatMedia,
   hasLiveSessions,
   loadPi,
@@ -446,7 +445,6 @@ app.on('before-quit', (event) => {
   }
 });
 app.on('will-quit', () => {
-  closeDomainBridge();
   tray?.destroy();
   for (const stop of stopModules) stop();
   // 远端 helper 靠心跳消失后自行退出，这里只关本地隧道；先收掉 watch，免得退出中重建通道。

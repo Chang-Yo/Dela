@@ -1,4 +1,4 @@
-// 条目动作与远端上传/下载都经 props 交给接线方；远端条目只读，不参与内部拖拽与移动。
+// 两端共用文件菜单与拖拽入口，远端附加传输动作。
 import {
   Cloud,
   Download,
@@ -15,7 +15,6 @@ import {
   PanelRightOpen,
   SquareArrowOutUpRight,
   TriangleAlert,
-  Upload,
 } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -49,6 +48,7 @@ import { errorMessage } from '../../../core/protocol/contract';
 import { projectMenus } from '../../views';
 
 export type { EntryAction };
+export type RemoteEntryAction = 'download' | 'open';
 
 /** 热通道列一层只要几十毫秒，立刻画转圈会每次都闪；冷启动（约 3 秒）才越过它。 */
 const CONNECT_HINT_DELAY_MS = 200;
@@ -101,7 +101,7 @@ export function ProjectFileTree({
   onImportFiles?: (files: File[], targetId: string | null) => void;
   onOpenToSide?: (id: string) => void;
   onOpenProject?: (id: string) => void;
-  onRemoteAction?: (action: 'download' | 'open' | 'upload', id: string) => void;
+  onRemoteAction?: (action: RemoteEntryAction, id: string) => void;
   libraryRoot?: string;
   query: string;
   excludeIds?: string[];
@@ -207,7 +207,7 @@ export function ProjectFileTree({
     rootId,
   );
   const nodes: ExplorerItem[] = visible.map((e) => {
-    const accent = e.remoteId ? remoteAccent(e.remoteId, 'text') : undefined;
+    const accent = e.remoteId && e.kind !== 'folder' ? remoteAccent(e.remoteId, 'text') : undefined;
     return {
       id: e.id,
       parentId: e.parentId === rootId ? null : e.parentId,
@@ -217,7 +217,7 @@ export function ProjectFileTree({
       icon: e.remoteId ? Cloud : undefined,
       title:
         e.remoteId && e.path ? remoteTitle(remote.destinations[e.remoteId], e.path) : undefined,
-      readOnly: Boolean(e.remoteId),
+      readOnly: false,
       gitIgnored: e.gitIgnored,
       accent,
     };
@@ -238,9 +238,9 @@ export function ProjectFileTree({
           parentId,
           name: parts[index]!,
           container: directory,
-          readOnly: true,
+          readOnly: false,
           importable: directory,
-          accent: remoteAccent(remoteProject.remoteId, 'text'),
+          accent: directory ? undefined : remoteAccent(remoteProject.remoteId, 'text'),
           title: remoteTitle(remote.destinations[remoteProject.remoteId!], path),
         });
         if (!directory) remoteMatches.add(id);
@@ -275,6 +275,9 @@ export function ProjectFileTree({
     filtered = all.filter((n) => keep.has(n.id));
     open = [...keep];
   }
+  const remoteProjects = new Set(
+    entries.filter((entry) => entry.kind === 'project' && entry.remoteId).map((entry) => entry.id),
+  );
   const remoteIds = new Set(remoteItems.map((item) => item.id));
   const remoteDirs = new Set(remoteItems.filter((item) => item.container).map((item) => item.id));
   const rememberResult = (id: string) => {
@@ -301,8 +304,7 @@ export function ProjectFileTree({
     rememberResult(id);
     onSelect(id);
   };
-  const runRemote = (action: 'download' | 'open' | 'upload', id: string) =>
-    onRemoteAction?.(action, id);
+  const runRemote = (action: RemoteEntryAction, id: string) => onRemoteAction?.(action, id);
   const menuTrigger = (name: string) => (
     <DropdownMenuTrigger asChild>
       <Button
@@ -326,30 +328,17 @@ export function ProjectFileTree({
       在侧边打开
     </DropdownMenuItem>
   );
-  const remoteMenu = (item: ExplorerItem) => (
-    <DropdownMenu>
-      {menuTrigger(item.name)}
-      <DropdownMenuContent align="start">
-        {item.container ? (
-          <DropdownMenuItem onSelect={() => runRemote('upload', item.id)}>
-            <Upload />
-            上传本地文件
-          </DropdownMenuItem>
-        ) : (
-          <>
-            <DropdownMenuItem onSelect={() => runRemote('download', item.id)}>
-              <Download />
-              下载到本地
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => runRemote('open', item.id)}>
-              <ExternalLink />
-              用系统默认程序打开
-            </DropdownMenuItem>
-          </>
-        )}
-        {!item.container && onOpenToSide && openToSideItem(item.id)}
-      </DropdownMenuContent>
-    </DropdownMenu>
+  const createItems = (id: string) => (
+    <>
+      <DropdownMenuItem onSelect={() => afterMenuClose.defer(() => onAction('folder', id))}>
+        <FolderPlus />
+        新建文件夹
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => afterMenuClose.defer(() => onAction('note', id))}>
+        <FilePlus2 />
+        新建文件
+      </DropdownMenuItem>
+    </>
   );
   return (
     <>
@@ -419,98 +408,102 @@ export function ProjectFileTree({
         pending={
           pending && { ...pending, parentId: pending.parentId === rootId ? null : pending.parentId }
         }
-        actions={(item) =>
-          remoteIds.has(item.id) ? (
-            onRemoteAction ? (
-              remoteMenu(item)
-            ) : null
-          ) : (
-            <DropdownMenu>
-              {menuTrigger(item.name)}
-              <DropdownMenuContent align="start" onCloseAutoFocus={afterMenuClose.onCloseAutoFocus}>
-                {item.project && !item.readOnly && projectMenus.length > 0 && (
-                  <>
-                    {projectMenus.map((Menu, index) => (
-                      <Menu key={index} projectId={item.id} />
-                    ))}
-                    <DropdownMenuSeparator />
-                  </>
-                )}
-                {item.project && onOpenProject && (
-                  <DropdownMenuItem onSelect={() => onOpenProject(item.id)}>
-                    <SquareArrowOutUpRight />
-                    打开项目
+        actions={(item) => (
+          <DropdownMenu>
+            {menuTrigger(item.name)}
+            <DropdownMenuContent align="start" onCloseAutoFocus={afterMenuClose.onCloseAutoFocus}>
+              {item.project && !remoteProjects.has(item.id) && projectMenus.length > 0 && (
+                <>
+                  {projectMenus.map((Menu, index) => (
+                    <Menu key={index} projectId={item.id} />
+                  ))}
+                  <DropdownMenuSeparator />
+                </>
+              )}
+              {item.project && onOpenProject && (
+                <DropdownMenuItem onSelect={() => onOpenProject(item.id)}>
+                  <SquareArrowOutUpRight />
+                  打开项目
+                </DropdownMenuItem>
+              )}
+              {item.container && (!item.readOnly || item.project) && (
+                <>
+                  {createItems(item.id)}
+                  <DropdownMenuItem onSelect={() => onAction('import', item.id)}>
+                    <FileInput />
+                    导入本地文件
                   </DropdownMenuItem>
-                )}
-                {/* 远端项目行没有本地目录，main 对它的新建一律拒绝，入口就不必给。 */}
-                {item.container && !item.readOnly && (
-                  <>
-                    <DropdownMenuItem
-                      onSelect={() => afterMenuClose.defer(() => onAction('folder', item.id))}
-                    >
-                      <FolderPlus />
-                      新建文件夹
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onSelect={() => afterMenuClose.defer(() => onAction('note', item.id))}
-                    >
-                      <FilePlus2 />
-                      新建文件
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => onAction('import', item.id)}>
-                      <FileInput />
-                      导入本地文件
-                    </DropdownMenuItem>
-                  </>
-                )}
-                {item.container && !item.project && (
-                  <DropdownMenuItem onSelect={() => onAction('promote', item.id)}>
-                    <FolderKanban />
-                    作为项目开展
+                  <DropdownMenuItem onSelect={() => onAction('importFolder', item.id)}>
+                    <FolderInput />
+                    导入本地文件夹
                   </DropdownMenuItem>
-                )}
-                {!item.container && (
-                  <>
-                    <DropdownMenuItem
-                      onSelect={() =>
-                        runFileCommand('定位失败', () => workspaceClient.openLocal(item.id))
-                      }
-                    >
-                      <FolderOpen />
-                      在文件夹中显示
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onSelect={() =>
-                        runFileCommand('打开失败', () => workspaceClient.openFile(item.id))
-                      }
-                    >
+                </>
+              )}
+              {item.container && !item.project && !remoteIds.has(item.id) && (
+                <DropdownMenuItem onSelect={() => onAction('promote', item.id)}>
+                  <FolderKanban />
+                  作为项目开展
+                </DropdownMenuItem>
+              )}
+              {!item.container && !remoteIds.has(item.id) && (
+                <>
+                  <DropdownMenuItem
+                    onSelect={() =>
+                      runFileCommand('定位失败', () => workspaceClient.openLocal(item.id))
+                    }
+                  >
+                    <FolderOpen />
+                    在文件夹中显示
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() =>
+                      runFileCommand('打开失败', () => workspaceClient.openFile(item.id))
+                    }
+                  >
+                    <ExternalLink />
+                    用系统默认程序打开
+                  </DropdownMenuItem>
+                </>
+              )}
+              {remoteIds.has(item.id) && onRemoteAction && (
+                <>
+                  <DropdownMenuItem onSelect={() => runRemote('download', item.id)}>
+                    <Download />
+                    下载到本地
+                  </DropdownMenuItem>
+                  {!item.container && (
+                    <DropdownMenuItem onSelect={() => runRemote('open', item.id)}>
                       <ExternalLink />
                       用系统默认程序打开
                     </DropdownMenuItem>
-                  </>
-                )}
-                {onOpenToSide && openToSideItem(item.id)}
-                <DropdownMenuItem onSelect={() => onAction('rename', item.id)}>
-                  <Pencil />
-                  重命名
-                </DropdownMenuItem>
-                {!item.readOnly && (
-                  <DropdownMenuItem onSelect={() => onAction('move', item.id)}>
-                    <FolderInput />
-                    移动到…
-                  </DropdownMenuItem>
-                )}
+                  )}
+                </>
+              )}
+              {onOpenToSide && openToSideItem(item.id)}
+              <DropdownMenuItem
+                onSelect={() => afterMenuClose.defer(() => onAction('rename', item.id))}
+              >
+                <Pencil />
+                重命名
+              </DropdownMenuItem>
+              {!item.readOnly && !remoteProjects.has(item.id) && (
                 <DropdownMenuItem
-                  variant="destructive"
-                  onSelect={() => onAction('remove', item.id)}
+                  onSelect={() => afterMenuClose.defer(() => onAction('move', item.id))}
                 >
-                  <Trash2 />
-                  移除
+                  <FolderInput />
+                  移动到…
                 </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )
-        }
+              )}
+              <DropdownMenuItem
+                variant="destructive"
+                onSelect={() => afterMenuClose.defer(() => onAction('remove', item.id))}
+              >
+                <Trash2 />
+                {remoteIds.has(item.id) ? '永久删除…' : '移除'}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       />
     </>
   );

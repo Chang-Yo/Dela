@@ -176,6 +176,9 @@ func listEntries(path string) ([]dirEntry, error) {
 		if err != nil {
 			continue // 单条读不到不该让整层失败
 		}
+		if !info.IsDir() && !info.Mode().IsRegular() {
+			continue
+		}
 		entries = append(entries, dirEntry{
 			Name:       info.Name(),
 			Path:       filepath.Join(path, info.Name()),
