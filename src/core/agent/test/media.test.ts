@@ -29,6 +29,23 @@ import {
 } from '../media';
 
 import { composePrompt } from '../session/prompt';
+import { splitMeta } from '../session/projection';
+
+it.each([
+  ['E:\\project', 'E:\\project\\src\\main.ts', 'E:\\project-other\\notes.txt'],
+  ['/home/user/project', '/home/user/project/src/main.ts', '/home/user/project-other/notes.txt'],
+])('项目引用按会话目录展示，历史保留原路径：%s', (cwd, inside, outside) => {
+  const { prompt } = composePrompt(
+    { text: '读取文件', attachments: [], context: [inside, outside], comments: [] },
+    'project',
+    cwd,
+  );
+  const body = prompt.slice(prompt.indexOf('</dela-meta>\n') + '</dela-meta>\n'.length);
+  expect(body).toContain('- src/main.ts\n');
+  expect(body).toContain(`- ${outside}\n`);
+  expect(body).not.toContain(inside);
+  expect(splitMeta(prompt).meta.sources?.map((source) => source.key)).toEqual([inside, outside]);
+});
 
 beforeEach(() => {
   provideTestHostPorts({
@@ -104,7 +121,11 @@ it('图号顺序与发给模型的图片及消息记录一致，同名图片也�
     return { id, name };
   });
   const text = '比较图 2 与图 1';
-  const result = composePrompt({ text, images, attachments: [], context: [], comments: [] }, null);
+  const result = composePrompt(
+    { text, images, attachments: [], context: [], comments: [] },
+    null,
+    state.root,
+  );
   expect(result.userText).toBe(text);
   expect(result.images.map((image) => image.data)).toEqual(
     bytes.map((data) => data.toString('base64')),

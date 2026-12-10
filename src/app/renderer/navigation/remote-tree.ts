@@ -196,7 +196,7 @@ export function useRemoteTree(
           container: child.directory,
           readOnly: false,
           importable: child.directory,
-          accent,
+          accent: child.directory ? undefined : accent,
           title: remoteTitle(destination, child.path),
         });
         if (child.directory && expanded.includes(childKey)) walk(child.path, childKey);

@@ -1,4 +1,9 @@
-import { hostPorts } from '../../../core/ports';
+import {
+  readCredential,
+  writeCredential,
+  removeCredential,
+  migrateCredential,
+} from '../../../core/data/credentials';
 
 export interface MailCredential {
   address: string;
@@ -6,11 +11,11 @@ export interface MailCredential {
 }
 
 export function saveMailCredentials(credential: MailCredential): void {
-  hostPorts().secrets.write('mail-credentials', JSON.stringify(credential));
+  writeCredential('mail-credentials', JSON.stringify(credential));
 }
 
 export function loadMailCredentials(): MailCredential | null {
-  const payload = hostPorts().secrets.read('mail-credentials');
+  const payload = readCredential('mail-credentials');
   if (payload === null) return null;
   const parsed = JSON.parse(payload) as Partial<MailCredential>;
   if (typeof parsed.address !== 'string' || typeof parsed.password !== 'string') {
@@ -20,5 +25,9 @@ export function loadMailCredentials(): MailCredential | null {
 }
 
 export function clearMailCredentials(): void {
-  hostPorts().secrets.remove('mail-credentials');
+  removeCredential('mail-credentials');
+}
+
+export function migrateMailCredentials(): void {
+  migrateCredential('mail-credentials');
 }

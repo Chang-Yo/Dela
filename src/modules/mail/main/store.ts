@@ -2,7 +2,8 @@ import { ImapFlow } from 'imapflow';
 import type { ListResponse } from 'imapflow';
 import { z } from 'zod';
 import type { MailMessageSummary, MailServerConfig, MailTrashRetention } from '../contract';
-import { hostPorts, type SqlDatabase } from '../../../core/ports';
+import type { SqlDatabase } from '../../../core/ports';
+import { localDatabase } from '../../../core/data/local';
 import { storedMailServer } from './server';
 
 export const SPECIAL_USE_LABELS: Record<string, string> = {
@@ -97,8 +98,7 @@ export function connectImap(
 
 export function getAccountRow(): AccountRow | null {
   return (
-    (hostPorts()
-      .database()
+    (localDatabase()
       .prepare(
         'SELECT id, address, imap_host, imap_port, last_synced_at FROM mail_accounts ORDER BY id LIMIT 1',
       )
@@ -107,16 +107,14 @@ export function getAccountRow(): AccountRow | null {
 }
 
 export function readMailSetting(key: string): string | undefined {
-  const row = hostPorts()
-    .database()
+  const row = localDatabase()
     .prepare('SELECT value FROM workspace_settings WHERE key=?')
     .get(key) as { value: string } | undefined;
   return row?.value;
 }
 
 export function writeMailSetting(key: string, value: string): void {
-  hostPorts()
-    .database()
+  localDatabase()
     .prepare('INSERT OR REPLACE INTO workspace_settings VALUES (?, ?)')
     .run(key, value);
 }

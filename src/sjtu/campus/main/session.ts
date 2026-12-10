@@ -8,14 +8,25 @@ import {
   type Session,
   type WebContents,
 } from 'electron';
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { readCredential } from '../../../core/data/credentials';
+import {
+  CampusAuthError,
+  readCampusCookies,
+  writeCampusCookies,
+  updateCampusCookie,
+} from './cookies';
 import { attachContextMenu } from '../../../modules/workspace';
+
+export { CampusAuthError } from './cookies';
 
 const CAMPUS_PARTITION = 'persist:dela-campus';
 let ready: Promise<Session> | undefined;
 let persistenceError: Error | undefined;
+let importedCookies: string | null | undefined;
+let importingCookies: Promise<void> | undefined;
 
 function snapshotPath(): string {
   return join(app.getPath('userData'), 'campus-session.bin');
@@ -26,47 +37,28 @@ function campusCookie(cookie: Cookie): boolean {
   return domain === 'sjtu.edu.cn' || domain.endsWith('.sjtu.edu.cn');
 }
 
-function cookieKey(cookie: Cookie): string {
-  return JSON.stringify([cookie.domain, cookie.path, cookie.name]);
-}
-
-// Chromium 保存持久 Cookie；额外加密保存 session Cookie，不人为延长服务端有效期。
 export function getCampusSession(): Promise<Session> {
   ready ??= (async () => {
     const campus = session.fromPartition(CAMPUS_PARTITION);
-    const cookies = new Map<string, Cookie>();
-    for (const cookie of await campus.cookies.get({})) cookies.set(cookieKey(cookie), cookie);
     const path = snapshotPath();
-    if (existsSync(path)) {
-      if (!safeStorage.isEncryptionAvailable()) throw new Error('当前系统不支持校园会话解密');
-      const saved = JSON.parse(safeStorage.decryptString(readFileSync(path))) as Cookie[];
-      for (const cookie of saved) {
-        if (!campusCookie(cookie) || !cookie.session || cookies.has(cookieKey(cookie))) continue;
-        await campus.cookies.set({
-          url: `http${cookie.secure ? 's' : ''}://${cookie.domain!.replace(/^\./, '')}${cookie.path || '/'}`,
-          name: cookie.name,
-          value: cookie.value,
-          domain: cookie.hostOnly ? undefined : cookie.domain,
-          path: cookie.path,
-          secure: cookie.secure,
-          httpOnly: cookie.httpOnly,
-          sameSite: cookie.sameSite,
-        });
-        cookies.set(cookieKey(cookie), cookie);
+    const jar = readCampusCookies();
+    if (readCredential('campus-cookies') === null) {
+      if (existsSync(path)) {
+        if (!safeStorage.isEncryptionAvailable()) throw new Error('当前系统不支持校园会话解密');
+        const saved = JSON.parse(safeStorage.decryptString(readFileSync(path))) as Cookie[];
+        for (const cookie of saved) updateCampusCookie(jar, cookie);
       }
+      for (const cookie of await campus.cookies.get({})) updateCampusCookie(jar, cookie);
+      writeCampusCookies(jar);
     }
+    await importCampusCookies(campus);
+    if (existsSync(path)) renameSync(path, `${path}.migrated-${Date.now()}`);
     campus.cookies.on('changed', (_event, cookie, _cause, removed) => {
-      if (!campusCookie(cookie)) return;
-      if (removed) cookies.delete(cookieKey(cookie));
-      else cookies.set(cookieKey(cookie), cookie);
+      if (importingCookies || !campusCookie(cookie)) return;
       try {
-        const saved = [...cookies.values()].filter((value) => value.session && campusCookie(value));
-        if (saved.length === 0) rmSync(path, { force: true });
-        else {
-          if (!safeStorage.isEncryptionAvailable()) throw new Error('当前系统不支持校园会话加密');
-          writeFileSync(`${path}.tmp`, safeStorage.encryptString(JSON.stringify(saved)));
-          renameSync(`${path}.tmp`, path);
-        }
+        const current = readCampusCookies();
+        updateCampusCookie(current, cookie, removed);
+        writeCampusCookies(current);
         persistenceError = undefined;
       } catch {
         persistenceError = new Error('校园登录会话保存失败，请检查本机存储后重新登录');
@@ -74,7 +66,50 @@ export function getCampusSession(): Promise<Session> {
     });
     return campus;
   })();
-  return ready;
+  return ready.then(async (campus) => {
+    await importCampusCookies(campus);
+    return campus;
+  });
+}
+
+function importCampusCookies(campus: Session): Promise<void> {
+  importingCookies ??= (async () => {
+    const saved = readCredential('campus-cookies');
+    if (saved === importedCookies) return;
+    const jar = readCampusCookies();
+    for (const cookie of await campus.cookies.get({})) {
+      if (!campusCookie(cookie)) continue;
+      await campus.cookies.remove(
+        `http${cookie.secure ? 's' : ''}://${cookie.domain!.replace(/^\./, '')}${cookie.path || '/'}`,
+        cookie.name,
+      );
+    }
+    for (const cookie of await jar.store.getAllCookies()) {
+      const expiry = cookie.expiryTime() ?? Infinity;
+      const expires = Number.isFinite(expiry) ? expiry / 1000 : undefined;
+      if (expires !== undefined && expires <= Date.now() / 1000) continue;
+      await campus.cookies.set({
+        url: `http${cookie.secure ? 's' : ''}://${cookie.domain}${cookie.path || '/'}`,
+        name: cookie.key!,
+        value: cookie.value!,
+        domain: cookie.hostOnly ? undefined : (cookie.domain ?? undefined),
+        path: cookie.path ?? undefined,
+        secure: cookie.secure,
+        httpOnly: cookie.httpOnly,
+        expirationDate: expires,
+        sameSite:
+          cookie.sameSite === 'none'
+            ? 'no_restriction'
+            : cookie.sameSite === 'strict' || cookie.sameSite === 'lax'
+              ? cookie.sameSite
+              : 'unspecified',
+      });
+    }
+    importedCookies = saved;
+  })().finally(() => {
+    importingCookies = undefined;
+  });
+  return importingCookies;
 }
 
 export async function flushCampusSession(): Promise<void> {
@@ -93,8 +128,6 @@ export interface CampusRequestOptions {
   headers?: Record<string, string>;
   body?: string;
 }
-
-export class CampusAuthError extends Error {}
 
 /**
  * 直接消费 Chromium 响应：session.fetch 内部构造 Response 可能抛出未捕获的状态码异常。

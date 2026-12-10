@@ -1,6 +1,6 @@
 // 邮箱服务器参数的唯一读取口：IMAP 连接与发信共用，连接时写入账号行。
 import type { MailServerConfig } from '../contract';
-import { hostPorts } from '../../../core/ports';
+import { localDatabase } from '../../../core/data/local';
 
 interface ServerRow {
   imap_host: string;
@@ -10,8 +10,7 @@ interface ServerRow {
 }
 
 export function storedMailServer(): MailServerConfig {
-  const row = hostPorts()
-    .database()
+  const row = localDatabase()
     .prepare('SELECT imap_host, imap_port, smtp_host, smtp_port FROM mail_accounts LIMIT 1')
     .get() as ServerRow | undefined;
   if (!row) throw new Error('邮箱未连接');

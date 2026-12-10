@@ -20,14 +20,13 @@ vi.mock('../../sources', () => ({
 
 import {
   readWorkspaceResource,
-  resourceDomain,
+  readResourceTool,
   workspaceResourceResolver,
 } from '../../../../../modules/workspace';
 import { shuiyuanOnlineResourceResolver } from '../../resources';
 import { registerResourceResolver } from '../../../../../core/capabilities/resources';
 import { getShuiyuanTopic } from '../../api';
 
-const readResourceTool = resourceDomain.commands.read_resource;
 registerResourceResolver('workspace', workspaceResourceResolver);
 registerResourceResolver('shuiyuan-online', shuiyuanOnlineResourceResolver);
 

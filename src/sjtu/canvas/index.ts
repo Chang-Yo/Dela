@@ -1,6 +1,7 @@
 import { registerResourceResolver } from '../../core/capabilities/resources';
 import { defineModule } from '../../app/module';
-import { registerCommandDomain } from '../../core/capabilities/commands';
+import { migrateCanvasToken } from './main/credentials';
+import { registerBuiltinSkill } from '../../core/capabilities/skills';
 import { registerContextDirectory } from '../../core/agent/context-directories';
 import { registerSecretLabel } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
@@ -18,9 +19,10 @@ import {
   exportCourseFiles,
   openCanvasLink,
   refreshCanvasTrees,
+  watchExternalCanvasWrites,
   revealSource,
 } from './main/actions';
-import { canvasDomain } from './main/agent';
+import { canvasSkill } from './main/agent';
 import {
   archiveCanvasCourse,
   cachedCourseFiles,
@@ -51,11 +53,17 @@ function syncTrees() {
 export const canvasModule = defineModule({
   id: 'canvas',
   schema: canvasSchema,
-  migrateFiles: () =>
-    upgradeProjectFiles({
+  async migrateFiles() {
+    try {
+      migrateCanvasToken();
+    } catch (error) {
+      return [`Canvas 凭据迁移失败：${error instanceof Error ? error.message : String(error)}`];
+    }
+    return upgradeProjectFiles({
       prefix: 'canvas-',
       write: (id, parent) => exportCanvasSource(id, parent),
-    }),
+    });
+  },
   ipc: implement(canvasContract, {
     state: getCanvasState,
     preview: readCanvasSource,
@@ -78,7 +86,7 @@ export const canvasModule = defineModule({
       keywords: ['连接', 'canvas', '令牌', 'token', '课程', '作业'],
     });
     registerSecretLabel('canvas-token', 'Canvas 凭据');
-    registerCommandDomain(canvasDomain);
+    registerBuiltinSkill(canvasSkill);
     registerContextDirectory({
       id: 'canvas',
       label: 'Canvas course materials',
@@ -93,7 +101,11 @@ export const canvasModule = defineModule({
   start() {
     syncTrees();
     const timer = setInterval(syncTrees, TREE_REFRESH_MS);
-    return () => clearInterval(timer);
+    const stopWatching = watchExternalCanvasWrites();
+    return () => {
+      clearInterval(timer);
+      stopWatching();
+    };
   },
   openLink: openCanvasLink,
 });

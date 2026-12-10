@@ -1,6 +1,7 @@
+import { migrateMailCredentials } from './main/credentials';
 // 邮件：IMAP/SMTP 通用收发，常用邮箱的服务器预设由其他模块登记；收件箱未读注册为通知来源。
 import { defineModule } from '../../app/module';
-import { registerCommandDomain } from '../../core/capabilities/commands';
+import { registerBuiltinSkill } from '../../core/capabilities/skills';
 import { registerResourceResolver } from '../../core/capabilities/resources';
 import { registerSecretLabel } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
@@ -14,7 +15,7 @@ import {
   pickComposeAttachments,
   setComposeActive,
 } from './main/actions';
-import { mailDomain } from './main/agent';
+import { mailSkill } from './main/agent';
 import {
   configureMailAccount,
   deleteMailMessage,
@@ -64,6 +65,14 @@ function syncInBackground() {
 export const mailModule = defineModule({
   id: 'mail',
   schema: mailSchema,
+  async migrateFiles() {
+    try {
+      migrateMailCredentials();
+      return [];
+    } catch (error) {
+      return [`邮箱凭据迁移失败：${error instanceof Error ? error.message : String(error)}`];
+    }
+  },
   ipc: implement(mailContract, {
     state: getMailState,
     configure: configureMailAccount,
@@ -108,7 +117,7 @@ export const mailModule = defineModule({
       keywords: ['邮件', '邮箱', '删除', '回收站', '保留', 'trash'],
     });
     registerSecretLabel('mail-credentials', '邮箱凭据');
-    registerCommandDomain(mailDomain);
+    registerBuiltinSkill(mailSkill);
     registerResourceResolver('mail', mailResourceResolver);
     registerResourceResolver('attachment', attachmentResourceResolver);
     registerSearchProvider(mailSearch);

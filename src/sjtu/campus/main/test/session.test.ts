@@ -80,6 +80,10 @@ vi.mock('electron', () => {
   };
 });
 vi.mock('../../../../modules/workspace', () => ({ attachContextMenu: () => {} }));
+vi.mock('../../../../core/data/credentials', () => ({
+  readCredential: () => null,
+  writeCredential: vi.fn(),
+}));
 
 import {
   CampusAuthError,

@@ -6,7 +6,21 @@ import { z } from 'zod';
 import type { SkillOrigin, SkillView } from '../protocol/capabilities';
 import { discoverProjectSkills } from './discovery';
 import { hostPorts } from '../ports';
-import { builtinSkills } from './commands';
+export interface BuiltinSkill {
+  name: string;
+  settingsDescription?: string;
+  files: ({ path: string; content: string } | { path: string; bundled: string })[];
+}
+
+const registeredSkills: BuiltinSkill[] = [];
+
+export function registerBuiltinSkill(skill: BuiltinSkill): void {
+  registeredSkills.push(skill);
+}
+
+function builtinSkills(): BuiltinSkill[] {
+  return registeredSkills;
+}
 
 const SKILL_ENTRY_FILE = 'SKILL.md';
 
@@ -19,17 +33,21 @@ export function globalSkillDirectories(): string[] {
 }
 
 let builtinEnsured = false;
-/** 进程内首次使用时把内置 Skill 覆写到 ~/.dela/skills（与 dela 命令面强绑定，用户的编辑会被还原）；先比后写，避开文件被占用。 */
+/** 首次使用时同步随应用分发的内置 Skill；先比后写，避开文件被占用。 */
 export function ensureBuiltinSkills(): void {
   if (builtinEnsured) return;
-  builtinEnsured = true;
   for (const skill of builtinSkills())
     for (const file of skill.files) {
       const path = join(builtinSkillsDirectory(), skill.name, file.path);
-      if (existsSync(path) && readFileSync(path, 'utf8') === file.content) continue;
+      const content =
+        'content' in file
+          ? file.content
+          : readFileSync(join(hostPorts().paths.bundled('skills'), file.bundled), 'utf8');
+      if (existsSync(path) && readFileSync(path, 'utf8') === content) continue;
       mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, file.content, 'utf8');
+      writeFileSync(path, content, 'utf8');
     }
+  builtinEnsured = true;
 }
 
 function description(path: string): string {

@@ -2,15 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { WebContents } from 'electron';
 import { z } from 'zod';
 import type { ClassroomVideo, VideoCourse, VideoTranscript } from '../contract';
-import {
-  CampusAuthError,
-  campusRequest,
-  flushCampusSession,
-  getCampusSession,
-  hiddenCampusLogin,
-  openCampusLoginWindow,
-} from '../../campus';
-import { classroomLoginUrl, loadCanvasToken } from '../../canvas';
+import { CampusAuthError, fetchCampusScript, requestCampusScript } from '../../campus/runtime';
 import { parseTranscript } from './transcript';
 
 export { formatSegments, formatTranscript } from './transcript';
@@ -30,6 +22,8 @@ const identityOptions = { ...requestOptions, loginStatus: 500 };
 const object = z.record(z.string(), z.unknown());
 const id = z.coerce.number().int().positive();
 const requests = new Map<string, Promise<unknown>>();
+let campusApi: Promise<typeof import('../../campus')> | undefined;
+const desktopCampus = () => (campusApi ??= import('../../campus'));
 
 function requestJson(url: string, key = url): Promise<unknown> {
   const pending = requests.get(key);
@@ -52,15 +46,28 @@ function requestJson(url: string, key = url): Promise<unknown> {
 }
 
 async function requestOnce(url: string): Promise<unknown> {
-  const campus = await getCampusSession();
   const options = url === ME ? identityOptions : requestOptions;
   let text: string;
-  try {
-    text = await campusRequest(campus, url, options);
-  } catch (error) {
-    if (!(error instanceof CampusAuthError) || !loadCanvasToken()) throw error;
-    await loginWithCanvas();
-    text = await campusRequest(campus, url, options);
+  if (process.env.ELECTRON_RUN_AS_NODE === '1') {
+    const { loadCanvasToken } = await import('../../canvas/runtime');
+    try {
+      text = await requestCampusScript(url, options);
+    } catch (error) {
+      if (!(error instanceof CampusAuthError) || !loadCanvasToken()) throw error;
+      await loginWithCanvas();
+      text = await requestCampusScript(url, options);
+    }
+  } else {
+    const { CampusAuthError, campusRequest, getCampusSession } = await desktopCampus();
+    const { loadCanvasToken } = await import('../../canvas');
+    const campus = await getCampusSession();
+    try {
+      text = await campusRequest(campus, url, options);
+    } catch (error) {
+      if (!(error instanceof CampusAuthError) || !loadCanvasToken()) throw error;
+      await loginWithCanvas();
+      text = await campusRequest(campus, url, options);
+    }
   }
   try {
     return JSON.parse(text);
@@ -72,9 +79,16 @@ async function requestOnce(url: string): Promise<unknown> {
 let canvasLogin: Promise<void> | undefined;
 
 /** 已连接 Canvas 时以令牌登录交大视频，免去官方窗口；同时失效的请求共用一次登录。 */
-function loginWithCanvas(): Promise<void> {
+async function loginWithCanvas(): Promise<void> {
   canvasLogin ??= (async () => {
     try {
+      if (process.env.ELECTRON_RUN_AS_NODE === '1') {
+        await loginWithCanvasScript();
+        return;
+      }
+      const { hiddenCampusLogin, campusRequest, getCampusSession, flushCampusSession } =
+        await desktopCampus();
+      const { classroomLoginUrl } = await import('../../canvas');
       // 探测直接请求，不经 requestOnce，避免等待自身这次登录。
       await hiddenCampusLogin(await classroomLoginUrl(), async () =>
         checkIdentity(
@@ -93,6 +107,71 @@ function loginWithCanvas(): Promise<void> {
   return canvasLogin;
 }
 
+async function loginWithCanvasScript(): Promise<void> {
+  const { classroomLoginUrl } = await import('../../canvas/runtime');
+  const { load } = await import('cheerio');
+  let url = new URL(await classroomLoginUrl());
+  let method = 'GET';
+  let body: string | undefined;
+  for (let step = 0; step < 15; step++) {
+    if (!['https://oc.sjtu.edu.cn', 'https://v.sjtu.edu.cn'].includes(url.origin))
+      throw new Error('课堂登录跳转到了非预期站点，请在课堂视频页面重新登录');
+    if (url.origin === 'https://v.sjtu.edu.cn' && url.pathname === new URL(VIDEO_HOME).pathname) {
+      const token =
+        url.searchParams.get('jwt_token') ??
+        new URLSearchParams(url.hash.split('?')[1]).get('jwt_token');
+      if (token) {
+        checkIdentity(
+          JSON.parse(
+            await requestCampusScript(ME, {
+              ...identityOptions,
+              headers: { ...identityOptions.headers, 'jwt-token': token },
+            }),
+          ),
+        );
+        return;
+      }
+    }
+    let response: Response;
+    try {
+      response = await fetchCampusScript(url.href, {
+        method,
+        body,
+        headers:
+          body === undefined ? undefined : { 'Content-Type': 'application/x-www-form-urlencoded' },
+      });
+    } catch {
+      throw new Error('无法连接课堂登录服务，请稍后重试');
+    }
+    const location = response.headers.get('location');
+    if ([301, 302, 303, 307, 308].includes(response.status) && location) {
+      url = new URL(location, url);
+      if (![307, 308].includes(response.status)) {
+        method = 'GET';
+        body = undefined;
+      }
+      await response.body?.cancel();
+      continue;
+    }
+    if (response.status !== 200) {
+      await response.body?.cancel();
+      throw new Error(`课堂登录服务返回 ${response.status}`);
+    }
+    const $ = load(await response.text());
+    const form = $('#tool_form, #authorization_redirect_form').first();
+    if (!form.length || form.attr('method')?.toLowerCase() !== 'post' || !form.attr('action'))
+      throw new Error('课堂登录页面已变化，请在课堂视频页面重新登录');
+    const values = new URLSearchParams();
+    form.find('input[name]').each((_, element) => {
+      values.append($(element).attr('name')!, $(element).attr('value') ?? '');
+    });
+    url = new URL(form.attr('action')!, url);
+    method = 'POST';
+    body = values.toString();
+  }
+  throw new Error('课堂登录跳转次数过多，请在课堂视频页面重新登录');
+}
+
 function checkIdentity(response: unknown): void {
   const payload = object.safeParse(response);
   if (
@@ -108,6 +187,8 @@ export async function checkVideoLogin(): Promise<void> {
 }
 
 export async function connectClassroom(parent: WebContents) {
+  const { loadCanvasToken } = await import('../../canvas');
+  const { openCampusLoginWindow, flushCampusSession } = await desktopCampus();
   if (loadCanvasToken())
     try {
       await loginWithCanvas();
@@ -302,16 +383,19 @@ function clearTranscriptCache(): void {
 
 export async function getTranscript(videoId: number): Promise<VideoTranscript | null> {
   videoId = id.parse(videoId);
-  const campus = await getCampusSession();
-  if (!transcriptSessionWatched) {
-    campus.cookies.on('changed', (_event, cookie) => {
-      const domain = cookie.domain?.replace(/^\./, '');
-      if (domain && ('v.sjtu.edu.cn' === domain || 'v.sjtu.edu.cn'.endsWith(`.${domain}`))) {
-        transcriptGeneration++;
-        clearTranscriptCache();
-      }
-    });
-    transcriptSessionWatched = true;
+  if (process.env.ELECTRON_RUN_AS_NODE !== '1') {
+    const { getCampusSession } = await desktopCampus();
+    const campus = await getCampusSession();
+    if (!transcriptSessionWatched) {
+      campus.cookies.on('changed', (_event, cookie) => {
+        const domain = cookie.domain?.replace(/^\./, '');
+        if (domain && ('v.sjtu.edu.cn' === domain || 'v.sjtu.edu.cn'.endsWith(`.${domain}`))) {
+          transcriptGeneration++;
+          clearTranscriptCache();
+        }
+      });
+      transcriptSessionWatched = true;
+    }
   }
   const generation = transcriptGeneration;
   try {

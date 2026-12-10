@@ -8,6 +8,9 @@ import systemPrompt from '../prompts/system.md?raw';
 import compactionPrompt from '../prompts/compaction.md?raw';
 import summaryPrefix from '../prompts/summary-prefix.md?raw';
 import { MockOpenAiServer, mockFrames, type RecordedRequest } from './mock-openai-server';
+import { encodeMeta } from '../session/projection';
+import { messageMetadata, readUserMessage, USER_META } from '../session/message-meta';
+import { sessionTurns } from '../session-read';
 
 function messages(request: RecordedRequest) {
   const body = request.body as {
@@ -55,7 +58,25 @@ it('同一个本地会话下一轮读取新增、修改、删除的 skills 与 A
   const turn = async () => {
     server.enqueue(reply('已收到'));
     await refreshContext();
-    await session.prompt('继续处理');
+    const metadata = encodeMeta({ turnId: 'context-test', body: '继续处理' });
+    await session.prompt(`${metadata}继续处理`);
+    expect(
+      messages(server.requests.at(-1)!)
+        .filter((m) => m.role === 'user')
+        .at(-1)?.text,
+    ).toBe('继续处理');
+    const branch = session.sessionManager.getBranch();
+    const user = branch.findLast(
+      (entry) => entry.type === 'message' && entry.message.role === 'user',
+    );
+    expect(
+      user?.type === 'message' && user.message.role === 'user' && user.message.content,
+    ).toEqual([{ type: 'text', text: '继续处理' }]);
+    expect(messageMetadata(branch).get(user!.id)).toMatchObject({
+      type: 'custom',
+      customType: USER_META,
+      data: { turnId: 'context-test', body: '继续处理' },
+    });
     return session.agent.state.systemPrompt;
   };
   try {
@@ -98,7 +119,7 @@ it('同一个本地会话下一轮读取新增、修改、删除的 skills 与 A
   }
 }, 30_000);
 
-it.each(['manual', 'threshold', 'split'] as const)(
+it.each(['manual', 'threshold', 'split', 'legacy'] as const)(
   '%s 压缩使用提示卡，恢复与重载时注入前缀且不污染历史',
   async (mode) => {
     const cwd = mkdtempSync(join(tmpdir(), 'dela-prompt-cards-'));
@@ -130,6 +151,18 @@ it.each(['manual', 'threshold', 'split'] as const)(
       globalSkillDirs: [],
       disabledTools: [],
     };
+    const meta = {
+      turnId: 'UI_META_ONLY',
+      body: '整理资料并生成 note.txt。',
+      sources: [{ key: join(cwd, 'note.txt'), title: 'UI_SOURCE_TITLE' }],
+      comments: [{ quote: '先前的回答', comment: '保留例题' }],
+    };
+    if (mode === 'legacy')
+      history.appendMessage({
+        role: 'user',
+        content: `${encodeMeta({ ...meta, turnId: 'OLD_UI_META_ONLY', body: '历史问题' })}历史资料：保留原始公式。`,
+        timestamp: 1,
+      });
     let { session, refreshContext } = await openPiSession(input);
     session.settingsManager.applyOverrides({
       compaction: { enabled: mode === 'threshold', reserveTokens: 512, keepRecentTokens: 64 },
@@ -137,7 +170,22 @@ it.each(['manual', 'threshold', 'split'] as const)(
     try {
       server.enqueue(reply('已读取资料，待整理。'));
       await refreshContext();
-      await session.prompt('整理资料并生成 note.txt。');
+      await session.prompt(`${encodeMeta(meta)}Files (read to load):\n- note.txt\n${meta.body}`);
+      const branch = history.getBranch();
+      const user = branch.findLast(
+        (entry) => entry.type === 'message' && entry.message.role === 'user',
+      );
+      if (user?.type !== 'message' || user.message.role !== 'user')
+        throw new Error('Missing user message');
+      expect(readUserMessage(user.message, messageMetadata(branch).get(user.id))).toEqual({
+        meta,
+        text: meta.body,
+      });
+      expect(sessionTurns(branch).at(-1)).toMatchObject({
+        turnId: meta.turnId,
+        user: meta.body,
+        references: [meta.sources[0]!.key],
+      });
       const initialSystem = messages(server.requests[0]!).find((m) => m.role === 'system')?.text;
       expect(initialSystem?.startsWith(systemPrompt.trim())).toBe(true);
       expect(initialSystem?.split(systemPrompt.trim())).toHaveLength(2);
@@ -154,7 +202,10 @@ it.each(['manual', 'threshold', 'split'] as const)(
       if (mode === 'threshold')
         server.enqueue(reply('交接摘要：已整理第一部分，仍需完成 note.txt。'));
       await refreshContext();
-      await session.prompt('保留用户约束。'.repeat(100));
+      const nextText = '保留用户约束。'.repeat(100);
+      await session.prompt(
+        `${encodeMeta({ turnId: 'NEXT_UI_META_ONLY', body: nextText })}${nextText}`,
+      );
       if (mode !== 'threshold') {
         server.enqueue(reply('交接摘要：已整理第一部分，仍需完成 note.txt。'));
         if (mode === 'split') server.enqueue(reply('当前轮交接：继续整理资料。'));
@@ -163,6 +214,24 @@ it.each(['manual', 'threshold', 'split'] as const)(
 
       const summaries = server.requests.slice(2);
       expect(summaries).toHaveLength(mode === 'split' ? 2 : 1);
+      const sentText = server.requests
+        .flatMap(messages)
+        .map((message) => message.text)
+        .join('\n');
+      expect(sentText).not.toMatch(/dela-meta|UI_META_ONLY|UI_SOURCE_TITLE/);
+      expect(
+        summaries
+          .flatMap(messages)
+          .map((message) => message.text)
+          .join('\n'),
+      ).toContain('note.txt');
+      if (mode === 'legacy') {
+        expect(sentText).toContain('历史资料：保留原始公式。');
+        expect(sessionTurns(history.getBranch())[0]).toMatchObject({
+          user: '历史问题',
+          turnId: 'OLD_UI_META_ONLY',
+        });
+      }
       for (const request of summaries) {
         const system = messages(request).filter((m) => m.role === 'system');
         expect(system.map((m) => m.text).join('\n')).toContain(compactionPrompt.trim());
@@ -204,6 +273,17 @@ it.each(['manual', 'threshold', 'split'] as const)(
           .join('\n');
         expect(system.startsWith(systemPrompt.trim())).toBe(true);
         expect(system).not.toContain(compactionPrompt.trim());
+        expect(sent.map((message) => message.text).join('\n')).not.toMatch(
+          /dela-meta|UI_META_ONLY|UI_SOURCE_TITLE/,
+        );
+        expect(
+          sessionTurns(session.sessionManager.getBranch()).find(
+            (turn) => turn.turnId === meta.turnId,
+          ),
+        ).toMatchObject({
+          user: meta.body,
+          references: [meta.sources[0]!.key],
+        });
       }
       expect(readFileSync(history.getSessionFile()!, 'utf8')).not.toContain(
         JSON.stringify(summaryPrefix.trim()).slice(1, -1),

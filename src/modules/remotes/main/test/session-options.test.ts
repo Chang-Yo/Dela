@@ -1,5 +1,4 @@
-// 远程会话必须是「七个远程工具 + 本机工具（联网/MCP）」，且不能带 dela 命令桥：工具名一旦被
-// excludeTools 过滤，同名覆盖就会失效，模型会拿远端路径调用 Pi 内置工具，在 Windows 上写到本地盘。
+// 远端工具保留同名覆盖，本地会话提供模块工具与脚本环境。
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 
@@ -19,10 +18,6 @@ vi.mock('../../../../core/agent/remote-tools', () => ({
       execute: async () => ({ content: [], details: undefined }),
     })),
 }));
-vi.mock('../../../../core/capabilities/command-server', () => ({
-  COMMAND_BRIDGE: 'dela() { :; }',
-  startDomainBridge: () => ({ url: 'http://127.0.0.1:1', token: 'token' }),
-}));
 vi.mock('../../../../core/capabilities/skills', () => ({
   builtinSkillsDirectory: () => 'C:\\skills',
   ensureBuiltinSkills: () => {},
@@ -36,6 +31,7 @@ vi.mock('../../../../core/capabilities/mcp', () => ({
 }));
 vi.mock('../../../../core/capabilities/tools', () => ({
   readDisabledTools: () => state.disabled,
+  builtinToolDefinitions: () => [],
 }));
 
 import { agentEnvironment } from '../../../../core/agent/environment';
@@ -68,7 +64,7 @@ beforeEach(() => {
 });
 
 describe('远程会话环境', () => {
-  it('给七个远程工具加本机工具，且不带 dela 命令桥', async () => {
+  it('给七个远程工具加联网与会话工具', async () => {
     const options = await agentEnvironment().sessionOptions('p-remote', '/root/proj');
     expect(names(options.customTools)).toEqual(
       [
@@ -87,15 +83,14 @@ describe('远程会话环境', () => {
     );
     expect(options.commandPrefix).toBeUndefined();
     expect(options.mapToolPath?.('C:\\root\\proj\\notes.md')).toBe('/root/proj/notes.md');
-    expect(options.appendSystemPrompt.join('\n')).toContain('Remote project directory: /root/proj');
-    expect(options.appendSystemPrompt.join('\n')).not.toContain('dela help');
+    expect(options.loadRemoteContext).toBeTypeOf('function');
     // web_fetch 仍按用户设置剔除；read 是内置名，必须保留（否则同名覆盖失效）。
     expect([...options.disabledTools]).toEqual(['web_fetch']);
   });
 });
 
 describe('本地会话环境', () => {
-  it('保留 dela 命令桥与内置工具，不给远程工具', async () => {
+  it('提供本地脚本环境与内置工具', async () => {
     state.remote = false;
     const options = await agentEnvironment().sessionOptions('p-local', 'E:\\proj');
     expect(names(options.customTools)).toEqual([
@@ -105,6 +100,8 @@ describe('本地会话环境', () => {
       'web_fetch',
       'web_search',
     ]);
-    expect(options.commandPrefix).toContain('DELA_COMMAND_URL');
+    expect(options.commandPrefix).toContain('DELA_EXECUTABLE');
+    expect(options.commandPrefix).toContain('DELA_USER_DATA');
+    expect(options.commandPrefix).toContain('NODE_PATH');
   });
 });

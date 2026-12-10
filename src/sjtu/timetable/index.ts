@@ -1,13 +1,13 @@
 // 课表：从教学信息网同步个人课表，只读；个人安排归待办。
 import type { WebContents } from 'electron';
 import { defineModule } from '../../app/module';
-import { registerCommandDomain } from '../../core/capabilities/commands';
+import { registerBuiltinSkill } from '../../core/capabilities/skills';
 import { hostPorts } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
 import { registerSettingsSearch } from '../../modules/settings';
 import { timetableContract } from './contract';
 import { timetableSchema } from './data/schema';
-import { timetableDomain } from './main/agent';
+import { timetableSkill } from './main/agent';
 import {
   currentSemester,
   getTimetableState,
@@ -35,6 +35,6 @@ export const timetableModule = defineModule({
       title: '教学信息服务网',
       keywords: ['连接', '教务', '课表', 'timetable', '课程表', 'jaccount'],
     });
-    registerCommandDomain(timetableDomain);
+    registerBuiltinSkill(timetableSkill);
   },
 });

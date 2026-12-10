@@ -7,7 +7,18 @@ vi.mock('electron', () => ({
 }));
 
 import { remoteBackend, remotePath } from '../operations';
-import { remoteLsTool } from '../../agent/remote-tools';
+import { remoteGrepTool, remoteLsTool } from '../../agent/remote-tools';
+
+it.each(['src', './src', '.', '/other/src'])('grep 按远程会话目录解析 %s', async (path) => {
+  const backend = remoteBackend({ host: 'unused' });
+  const search = vi.spyOn(backend, 'search').mockResolvedValue({ matches: [], truncated: false });
+  const tool = await remoteGrepTool('/project', backend);
+  await tool.execute!('grep-1', { pattern: 'hello', path }, undefined, undefined, {
+    cwd: '/project',
+  } as never);
+  const expected = path === '/other/src' ? path : path === '.' ? '/project' : '/project/src';
+  expect(search).toHaveBeenCalledWith(expect.objectContaining({ path: expected }), undefined);
+});
 
 describe('remotePath', () => {
   it('还原被 node:path 改写过的远端路径', () => {

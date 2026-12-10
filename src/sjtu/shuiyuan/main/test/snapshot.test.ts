@@ -18,7 +18,7 @@ import { remotesModule } from '../../../../modules/remotes';
 import { getWorkspaceState, workspaceModule } from '../../../../modules/workspace';
 import { shuiyuanSchema } from '../../data/schema';
 import { getShuiyuanTopic, loadShuiyuanPosts } from '../api';
-import { exportShuiyuanTopic } from '../export';
+import { exportShuiyuanTopic } from '../desktop-export';
 import { exportLegacySnapshot, migrateShuiyuanSnapshots } from '../../data/legacy-export';
 import { safeStorage } from 'electron';
 let userData = '';

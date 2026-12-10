@@ -207,7 +207,7 @@ export function ProjectFileTree({
     rootId,
   );
   const nodes: ExplorerItem[] = visible.map((e) => {
-    const accent = e.remoteId ? remoteAccent(e.remoteId, 'text') : undefined;
+    const accent = e.remoteId && e.kind !== 'folder' ? remoteAccent(e.remoteId, 'text') : undefined;
     return {
       id: e.id,
       parentId: e.parentId === rootId ? null : e.parentId,
@@ -240,7 +240,7 @@ export function ProjectFileTree({
           container: directory,
           readOnly: false,
           importable: directory,
-          accent: remoteAccent(remoteProject.remoteId, 'text'),
+          accent: directory ? undefined : remoteAccent(remoteProject.remoteId, 'text'),
           title: remoteTitle(remote.destinations[remoteProject.remoteId!], path),
         });
         if (!directory) remoteMatches.add(id);

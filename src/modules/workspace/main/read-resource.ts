@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { workspaceEntryIdSchema } from '../contract';
 import { workspaceFilePath } from './api';
 import { readWorkspaceResource, type ResourceContent } from './resources';
-import type { CommandDomain } from '../../../core/capabilities/commands';
 import {
   resourceAddressGuide,
   resourceAddressSchema,
@@ -98,16 +97,10 @@ export const workspaceResourceResolver: ResourceResolver<{ type: 'workspace'; id
   path: (ref) => workspaceFilePath(ref.id),
 };
 
-export const resourceDomain = {
-  name: 'resource',
-  description: 'Read project files and registered resources by reference.',
-  commands: {
-    read_resource: {
-      get description() {
-        return `Read text or images by reference. Pass nextOffset as offset to continue. Use read_document for PDF and Office files. Supported references:\n${resourceAddressGuide()}`;
-      },
-      schema: readResourceSchema,
-      execute: readResource,
-    },
+export const readResourceTool = {
+  get description() {
+    return `Read text or images by reference. Pass nextOffset as offset to continue. Use read_document for PDF and Office files. Supported references:\n${resourceAddressGuide()}`;
   },
-} satisfies CommandDomain;
+  schema: readResourceSchema,
+  execute: readResource,
+};
