@@ -1,7 +1,9 @@
 import { defineModule } from '../../app/module';
+import { registerBuiltinSkill } from '../../core/capabilities/skills';
 import { implement } from '../../core/protocol/contract';
 import { registerNoticeSource } from '../../modules/notifications';
 import { websiteTrackerContract } from './contract';
+import { websiteTrackerSkill } from './main/agent';
 import {
   addWebsiteSite,
   grantWebsiteConsent,
@@ -28,6 +30,7 @@ export const websiteTrackerModule = defineModule({
   }),
   register() {
     registerNoticeSource(websiteTrackerNoticeSource);
+    registerBuiltinSkill(websiteTrackerSkill);
   },
   start() {
     void startWebsiteTracker().catch((error: unknown) => {
