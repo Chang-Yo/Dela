@@ -140,8 +140,8 @@ importers:
         specifier: 1.1.0
         version: 1.1.0
       nodemailer:
-        specifier: 10.0.1
-        version: 10.0.1
+        specifier: 10.1.4
+        version: 10.1.4
       tar:
         specifier: 7.5.22
         version: 7.5.22
@@ -4589,8 +4589,8 @@ packages:
     resolution: {integrity: sha512-6li2QanLsAXpIH2R6j77MzRyvOyrvdTqlKtO4CgBdHGNvN99ZZfyxszHc5o5+IZBWD5u6Hzwg83JoGXmqZNG9Q==}
     engines: {node: '>=18'}
 
-  nodemailer@10.0.1:
-    resolution: {integrity: sha512-c+gU9cL9HLDax3vjxL88kW+6NOgdtEUWaZ+AUtxdJR6LLhf0kGdCLExof7yiKW7zdO9EfXCSIgmhGyFmUM0mYQ==}
+  nodemailer@10.1.4:
+    resolution: {integrity: sha512-EsMnOR2oRv4LGnWvHgcVYkkQ4O2j8KO4WTw6l+PHR4sOXo8SAgIraxtEnGDmotjbhv0hDsu3IuDIFZm8iXwO4A==}
     engines: {node: '>=20.0.0'}
 
   nopt@9.0.0:
@@ -10441,7 +10441,7 @@ snapshots:
 
   node-releases@2.0.63: {}
 
-  nodemailer@10.0.1: {}
+  nodemailer@10.1.4: {}
 
   nopt@9.0.0:
     dependencies:

@@ -55,7 +55,7 @@
     "electron-updater": "6.8.10",
     "imapflow": "2.0.0",
     "node-pty": "1.1.0",
-    "nodemailer": "10.0.1",
+    "nodemailer": "10.1.4",
     "tar": "7.5.22",
     "tough-cookie": "6.1.0",
     "turndown": "7.2.5",
