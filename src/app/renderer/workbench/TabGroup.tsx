@@ -1,13 +1,12 @@
 // 标签组：标签栏 + 内容宿主 + 边缘拖放分屏。
 // 同组只挂载活动标签；组内非活动标签状态由内容组件本地保留与否自决。
 import { Suspense, useEffect, useRef, useState, type DragEvent } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import type { GroupNode } from '../../../modules/workspace/contract';
 import { ErrorBoundary } from '../shell/ErrorBoundary';
 import { cn } from '../../../ui/lib/cn';
 import { GroupEmptyState } from './GroupEmptyState';
 import { useWorkbenchLayout } from './layout-store';
-import { kindOf, registry, titleOf } from './registry';
+import { kindOf, registry, useTabTitles } from './registry';
 import { TabBar } from './TabBar';
 import {
   getCurrentTabDrag,
@@ -116,11 +115,11 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
   };
 
   const active = group.active;
-  const queryClient = useQueryClient();
+  const titleOf = useTabTitles();
 
   return (
     <section
-      aria-label={active ? `工作组：${titleOf(active, queryClient)}` : '工作组'}
+      aria-label={active ? `工作组：${titleOf(active)}` : '工作组'}
       className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden @container"
       onPointerDown={() => focusGroup(group.id)}
       onDragOverCapture={onDragOver}

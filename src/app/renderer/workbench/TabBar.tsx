@@ -7,7 +7,6 @@ import {
   type KeyboardEvent,
 } from 'react';
 import { flushSync } from 'react-dom';
-import { useQueryClient } from '@tanstack/react-query';
 import { Pin, X } from 'lucide-react';
 import type { GroupNode } from '../../../modules/workspace/contract';
 import {
@@ -19,7 +18,7 @@ import {
 import { cn } from '../../../ui/lib/cn';
 import { useHorizontalWheel } from '../../../ui/hooks/use-horizontal-wheel';
 import { useWorkbenchLayout } from './layout-store';
-import { iconOf, titleOf } from './registry';
+import { iconOf, useTabTitles } from './registry';
 import {
   encodeTabDrag,
   getCurrentTabDrag,
@@ -34,7 +33,7 @@ import { Button } from '../../../ui/button';
 import type { TabId } from '../../../core/protocol/workbench';
 
 export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: boolean }) {
-  const queryClient = useQueryClient();
+  const titleOf = useTabTitles();
   const openTab = useWorkbenchLayout((s) => s.openTab);
   const closeTab = useWorkbenchLayout((s) => s.closeTab);
   const closeTabs = useWorkbenchLayout((s) => s.closeTabs);
@@ -214,7 +213,7 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
       <div
         ref={listRef}
         role="tablist"
-        aria-label={activeTab ? `标签页：${titleOf(activeTab, queryClient)}` : '工作组标签页'}
+        aria-label={activeTab ? `标签页：${titleOf(activeTab)}` : '工作组标签页'}
         className={cn(
           'ml-7 flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto rounded-card bg-inset p-1 [scrollbar-width:none]',
           preview && '[&_[role=tab]]:pointer-events-none',
@@ -230,7 +229,7 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
           const isPinned = group.pinned?.includes(tab) ?? false;
           const isPreview = group.preview === tab;
           const Icon = iconOf(tab);
-          const title = titleOf(tab, queryClient);
+          const title = titleOf(tab);
           return (
             <ContextMenu key={tab}>
               <ContextMenuTrigger asChild>

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import type { MockOpenAiServer } from './mock-openai-server';
+import type { MockOpenAiServer, ScriptedResponse } from './mock-openai-server';
 
 const root = mkdtempSync(join(tmpdir(), 'dela-fork-'));
 const state = vi.hoisted(() => ({
@@ -32,10 +32,11 @@ vi.mock('../environment', () => ({
 
 import { provideTestHostPorts } from '../../test/host-mock';
 import { reply, startMockModel, stopMockModel } from '../../test/mock-model';
+import { hostPorts } from '../../ports';
 
-import { forkSession, newSession, openSession } from '../session/commands';
+import { forkSession, newSession, openSession, runSessionCommand } from '../session/commands';
 import { askSession, shutdownSessions } from '../session/run';
-import { preloadPi } from '../session/store';
+import * as store from '../session/store';
 
 const ask = (id: string, text: string) =>
   askSession(id, { text, attachments: [], context: [], comments: [] });
@@ -48,7 +49,7 @@ beforeAll(async () => {
   server = mock.server;
   state.provider = mock.provider;
   state.db = mock.db;
-  await preloadPi();
+  await store.preloadPi();
 });
 
 afterAll(async () => {
@@ -56,10 +57,48 @@ afterAll(async () => {
   await stopMockModel({ server, db: state.db }, root);
 });
 
-it('从中间一条回复分支：新会话只含到那里为止的历史，原会话照常继续', async () => {
+it('只用首问正文生成一次标题，等待期间可以追问和手动改名', async ({ onTestFinished }) => {
+  const id = newSession(null).sessionId!;
+  const save = vi.spyOn(store, 'storeGeneratedTitle');
+  onTestFinished(() => save.mockRestore());
+  let finishTitle!: (response: ScriptedResponse) => void;
+  server.titleResponse = new Promise<ScriptedResponse>((resolve) => {
+    finishTitle = resolve;
+  });
+  const before = server.titleRequests.length;
+  server.enqueue(reply('first answer'));
+  await askSession(id, {
+    text: '帮我制定复习计划',
+    attachments: [],
+    context: ['file.txt'],
+    comments: [],
+  });
+  expect(store.row(id).title).toBe('帮我制定复习计划');
+  server.enqueue(reply('second answer'));
+  const continued = await ask(id, '第二问');
+  expect(continued.messages).toHaveLength(4);
+  await runSessionCommand(id, 'name', '我的标题');
+  finishTitle(reply('{"title":"复习计划"}'));
+  await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+  expect(store.row(id).title).toBe('我的标题');
+  const requests = server.titleRequests.slice(before);
+  expect(requests).toHaveLength(1);
+  expect(requests[0]?.body).toMatchObject({
+    model: 'mock-model',
+    messages: [{ role: 'system' }, { role: 'user', content: '帮我制定复习计划' }],
+  });
+  expect(requests[0]?.body).not.toHaveProperty('tools');
+});
+
+it('从中间一条回复分支：继承生成的标题和截至该处的历史，原会话照常继续', async () => {
   const source = newSession(null).sessionId!;
+  server.titleResponse = reply('{"title":"复习计划"}');
   server.enqueue(reply('first answer'));
   await ask(source, '第一问');
+  await vi.waitFor(() => expect(store.row(source).title).toBe('复习计划'));
+  expect(hostPorts().broadcaster.send).toHaveBeenCalledWith('agent:session-title-changed', {
+    projectId: null,
+  });
   server.enqueue(reply('second answer'));
   const asked = await ask(source, '第二问');
 
