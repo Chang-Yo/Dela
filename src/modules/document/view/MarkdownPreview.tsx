@@ -1,8 +1,11 @@
 import type { ComponentProps, RefObject } from 'react';
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useRef } from 'react';
+import { Info, Lightbulb, MessageSquareWarning, OctagonAlert, TriangleAlert } from 'lucide-react';
+import { visit } from 'unist-util-visit';
 import type { Root, Table, TableCell } from 'mdast';
 import remarkFrontmatter from 'remark-frontmatter';
 import {
+  defaultComponents,
   defaultRehypePlugins,
   defaultRemarkPlugins,
   defaultUrlTransform,
@@ -10,10 +13,21 @@ import {
 } from 'streamdown';
 import { isMap, isScalar, isSeq, parseDocument } from 'yaml';
 import { cn } from '../../../ui/lib/cn';
+import { showToast } from '../../../ui/toast';
+import { errorMessage } from '../../../core/protocol/contract';
+import { markdownAnchorTop } from './DocumentOutline';
 import { Markdown, codeBlockStyles } from './markdown';
-import { scrollFractionOf } from './view-memory';
+import { scrollFractionOf, useDocumentViews } from './view-memory';
 
-const ImageResolver = createContext<(src: string, alt: string) => string | null>((src) => src);
+type PreviewResources = {
+  resolveImage: (src: string, alt: string) => string | null;
+  onOpenFile?: (href: string, fragment?: string) => Promise<void>;
+};
+
+const PreviewContext = createContext<PreviewResources & { onAnchor: (fragment: string) => void }>({
+  resolveImage: (src) => src,
+  onAnchor: () => {},
+});
 
 function PreviewImage({
   src,
@@ -21,7 +35,7 @@ function PreviewImage({
   node: _node,
   ...props
 }: ComponentProps<'img'> & { node?: unknown }) {
-  const resolveImage = useContext(ImageResolver);
+  const { resolveImage } = useContext(PreviewContext);
   const resolved = typeof src === 'string' ? resolveImage(src, alt ?? '') : null;
   const allowed =
     resolved &&
@@ -37,7 +51,96 @@ function PreviewImage({
   );
 }
 
-const components = { img: PreviewImage };
+function PreviewLink(props: ComponentProps<typeof defaultComponents.a>) {
+  const { onAnchor, onOpenFile } = useContext(PreviewContext);
+  const { href, children, title } = props;
+  if (!href) return <>{children}</>;
+  if (href.startsWith('//') || (/^[a-z][a-z0-9+.-]*:/i.test(href) && !/^file:/i.test(href)))
+    return <defaultComponents.a {...props} />;
+  if (!onOpenFile && !href.startsWith('#')) return <>{children}</>;
+  const follow = async () => {
+    try {
+      const hash = href.indexOf('#');
+      const path = (hash < 0 ? href : href.slice(0, hash)).split('?')[0]!;
+      const fragment = hash < 0 ? undefined : decodeURIComponent(href.slice(hash + 1));
+      if (path) await onOpenFile?.(path, fragment);
+      else onAnchor(fragment ?? '');
+    } catch (cause) {
+      showToast({ variant: 'error', title: '无法打开文档链接', description: errorMessage(cause) });
+    }
+  };
+  return (
+    <button
+      id={props.id}
+      type="button"
+      role="link"
+      className="inline cursor-pointer wrap-anywhere text-left font-medium text-accent-ink underline"
+      title={title ?? href}
+      onClick={follow}
+    >
+      {children}
+    </button>
+  );
+}
+
+const alerts = {
+  NOTE: { title: 'Note', icon: Info, tone: 'text-accent-ink' },
+  TIP: { title: 'Tip', icon: Lightbulb, tone: 'text-success' },
+  IMPORTANT: { title: 'Important', icon: MessageSquareWarning, tone: 'text-important' },
+  WARNING: { title: 'Warning', icon: TriangleAlert, tone: 'text-warning' },
+  CAUTION: { title: 'Caution', icon: OctagonAlert, tone: 'text-danger' },
+};
+
+function PreviewQuote(
+  props: ComponentProps<typeof defaultComponents.blockquote> & { 'data-alert'?: string },
+) {
+  const type = props['data-alert'];
+  if (!type || !Object.hasOwn(alerts, type)) return <defaultComponents.blockquote {...props} />;
+  const { title, icon: Icon, tone } = alerts[type as keyof typeof alerts];
+  return (
+    <aside className={cn('space-y-2 border-l-4 border-current px-4 py-2', tone)}>
+      <div className="flex items-center gap-2 font-semibold">
+        <Icon aria-hidden className="size-4" />
+        {title}
+      </div>
+      <div className="space-y-3 text-ink">{props.children}</div>
+    </aside>
+  );
+}
+
+const components = { img: PreviewImage, a: PreviewLink, blockquote: PreviewQuote };
+
+function remarkPreviewLinks() {
+  return (tree: Root) => {
+    // 在 URL 清洗前将 Windows 盘符转换为文件 URL，以免被当作未知协议。
+    visit(tree, ['link', 'definition'], (node) => {
+      if ((node.type === 'link' || node.type === 'definition') && /^[a-z]:[\\/]/i.test(node.url))
+        node.url = 'file:///' + node.url.replaceAll('\\', '/');
+    });
+  };
+}
+
+function remarkAlerts() {
+  return (tree: Root) => {
+    for (const quote of tree.children) {
+      if (quote.type !== 'blockquote') continue;
+      const paragraph = quote.children[0];
+      if (paragraph?.type !== 'paragraph') continue;
+      const first = paragraph.children[0];
+      if (first?.type !== 'text') continue;
+      const marker = /^\[!(\w+)\][ \t]*(?:\r?\n|$)/.exec(first.value);
+      const type = marker?.[1]?.toUpperCase();
+      if (!marker || !type || !Object.hasOwn(alerts, type)) continue;
+      quote.data = { hProperties: { dataAlert: type } };
+      first.value = first.value.slice(marker[0].length);
+      if (!first.value) {
+        paragraph.children.shift();
+        if (paragraph.children[0]?.type === 'break') paragraph.children.shift();
+        if (!paragraph.children.length) quote.children.shift();
+      }
+    }
+  };
+}
 
 function remarkFrontmatterTable() {
   return (tree: Root) => {
@@ -98,6 +201,8 @@ const previewRemarkPlugins = [
   ...Object.values(defaultRemarkPlugins),
   remarkFrontmatter,
   remarkFrontmatterTable,
+  remarkPreviewLinks,
+  remarkAlerts,
 ];
 // 保留 HTML 清洗；图片先交给调用方解析本地路径，再由 PreviewImage 检查实际加载地址。
 const previewPlugins = Object.entries(defaultRehypePlugins)
@@ -105,7 +210,21 @@ const previewPlugins = Object.entries(defaultRehypePlugins)
   .map(([name, plugin]): (typeof defaultRehypePlugins)[string] => {
     if (name !== 'sanitize' || !Array.isArray(plugin)) return plugin;
     const [sanitize, schema] = plugin;
-    return [sanitize, { ...schema, protocols: { ...schema.protocols, src: undefined } }];
+    return [
+      sanitize,
+      {
+        ...schema,
+        attributes: {
+          ...schema.attributes,
+          blockquote: [...schema.attributes.blockquote, 'dataAlert'],
+        },
+        protocols: {
+          ...schema.protocols,
+          href: [...schema.protocols.href, 'file'],
+          src: undefined,
+        },
+      },
+    ];
   });
 const previewUrl: UrlTransform = (url, key, node) =>
   key === 'src' ? url : defaultUrlTransform(url, key, node);
@@ -117,20 +236,36 @@ export function MarkdownPreview({
   onScroll,
   className,
   scrollerRef,
-}: {
+  viewKey,
+  onOpenFile,
+}: PreviewResources & {
   text: string;
-  resolveImage: (src: string, alt: string) => string | null;
   initialScroll: (scroller: HTMLDivElement) => number;
   onScroll: (top: number, fraction: number) => void;
   className?: string;
   scrollerRef?: RefObject<HTMLDivElement | null>;
+  viewKey?: string;
 }) {
+  const ownRef = useRef<HTMLDivElement>(null);
+  const root = scrollerRef ?? ownRef;
+  const onAnchor = (fragment: string) => {
+    if (root.current) root.current.scrollTop = markdownAnchorTop(root.current, fragment);
+  };
+  const pending = useDocumentViews((state) =>
+    state.pendingHeading?.key === viewKey ? state.pendingHeading : undefined,
+  );
   return (
     <div
       className={cn('min-h-0 flex-1 overflow-auto', className)}
       ref={(element) => {
-        if (scrollerRef) scrollerRef.current = element;
-        if (element) element.scrollTop = initialScroll(element);
+        root.current = element;
+        if (!element) return;
+        element.scrollTop = initialScroll(element);
+        if (pending) {
+          element.scrollTop = markdownAnchorTop(element, pending.fragment);
+          onScroll(element.scrollTop, scrollFractionOf(element));
+          useDocumentViews.setState({ pendingHeading: undefined });
+        }
       }}
       onScroll={(event) =>
         onScroll(event.currentTarget.scrollTop, scrollFractionOf(event.currentTarget))
@@ -140,7 +275,7 @@ export function MarkdownPreview({
         aria-label="Markdown 只读预览"
         className="mx-auto max-w-4xl px-6 py-6 font-sans text-sm leading-relaxed text-ink"
       >
-        <ImageResolver value={resolveImage}>
+        <PreviewContext value={{ resolveImage, onOpenFile, onAnchor }}>
           <Markdown
             components={components}
             controls={{
@@ -159,7 +294,7 @@ export function MarkdownPreview({
           >
             {text}
           </Markdown>
-        </ImageResolver>
+        </PreviewContext>
       </article>
     </div>
   );

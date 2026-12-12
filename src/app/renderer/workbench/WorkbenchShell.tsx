@@ -232,6 +232,12 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
         watchesDisk: entry?.kind === 'file',
       };
     },
+    openDocument: (entryId) => {
+      const tab = documentTabId(entryId);
+      useWorkbenchLayout.getState().openTab(tab);
+      const { root, focus } = useWorkbenchLayout.getState();
+      return walkGroups(root).find((group) => group.id === focus && group.active === tab)?.id;
+    },
     openLink: (url) => {
       const sourceId = sources.fromLink(url, queryClient);
       if (sourceId) void useNavigationStore.getState().openDocument(`source:${sourceId}`);

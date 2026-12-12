@@ -272,6 +272,9 @@ importers:
       gemoji:
         specifier: 8.1.0
         version: 8.1.0
+      github-slugger:
+        specifier: 2.0.0
+        version: 2.0.0
       jsdom:
         specifier: 30.1.0
         version: 30.1.0(@noble/hashes@2.4.0)
@@ -323,6 +326,9 @@ importers:
       typescript:
         specifier: 7.0.2
         version: 7.0.2
+      unist-util-visit:
+        specifier: 5.1.0
+        version: 5.1.0
       use-debounce:
         specifier: 10.1.1
         version: 10.1.1(react@19.2.8)
@@ -3812,6 +3818,9 @@ packages:
   get-stream@5.2.0:
     resolution: {integrity: sha512-nBF+F1rAZVCu/p7rjzgA+Yb4lfYXrpl7a6VmJrU8wF9I1CKvP/QwPNZHnOlwbTkY6dvtFIzFMSyQXbLoTQPRpA==}
     engines: {node: '>=8'}
+
+  github-slugger@2.0.0:
+    resolution: {integrity: sha512-IaOQ9puYtjrkq7Y0Ygl9KDZnrf/aiUJYUpVf89y8kyaxbRG7Y1SrX/jaumrv81vc61+kiMempujsM3Yw7w5qcw==}
 
   glob@7.2.3:
     resolution: {integrity: sha512-nFR0zLpU2YCaRxwoCJvL6UvCH2JFyFVIvwTLsIf21AuHlMskA1hhTdk+LlYJtOlYt9v6dvszD2BGRqBL+iQK9Q==}
@@ -9311,6 +9320,8 @@ snapshots:
   get-stream@5.2.0:
     dependencies:
       pump: 3.0.4
+
+  github-slugger@2.0.0: {}
 
   glob@7.2.3:
     dependencies:

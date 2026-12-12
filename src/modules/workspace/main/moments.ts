@@ -5,7 +5,7 @@ import { helperSession } from '../../../core/remote/helper';
 import { notifyRemoteChange } from '../../../core/remote/events';
 import { remoteNodeId } from '../../remotes/contract';
 import { workspaceContract, parseRemoteNodeId, type MomentTarget } from '../contract';
-import { workspaceFilePath } from './api';
+import { localProjectOf, workspaceFilePath } from './api';
 
 async function remoteMomentEntries(project: RemoteProject) {
   const helper = helperSession(project.target);
@@ -41,13 +41,7 @@ export async function moments(target: MomentTarget) {
     !target.entryId.startsWith('source:') &&
     !parseRemoteNodeId(target.entryId)
   ) {
-    const path = await workspaceFilePath(target.entryId);
-    project = projects
-      .filter((item) => {
-        const suffix = relative(item.path, path);
-        return !isAbsolute(suffix) && suffix !== '..' && !suffix.startsWith(`..${sep}`);
-      })
-      .sort((a, b) => b.path.length - a.path.length)[0];
+    project = localProjectOf(await workspaceFilePath(target.entryId), projects);
   }
   if (!project)
     return {

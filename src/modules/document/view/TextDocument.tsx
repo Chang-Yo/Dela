@@ -29,6 +29,7 @@ import { useDocumentDrafts } from './drafts';
 import { Spinner } from '../../../ui/spinner';
 import { ConfirmDialog } from '../../../ui/dialog';
 import { errorMessage } from '../../../core/protocol/contract';
+import { formatByName } from '../../../core/protocol/files';
 import { InlineButton } from '../../../ui/inline-button';
 import type { DocumentContent } from '../../../core/protocol/workbench';
 
@@ -55,7 +56,7 @@ export function TextDocument({
   groupId: string;
   initialContent?: DocumentContent;
 }) {
-  const { onEdit, saveAsNewFile } = useContentLoader();
+  const { onEdit, saveAsNewFile, openDocument } = useContentLoader();
   const scrollKey = `document:${entryId}:${groupId}`;
   const previewRef = useRef<HTMLDivElement | null>(null);
   const { load, edit, save } = useDocumentDrafts.getState();
@@ -245,6 +246,18 @@ export function TextDocument({
           scrollerRef={previewRef}
           className="pt-14"
           text={draft.text}
+          viewKey={scrollKey}
+          onOpenFile={async (href, fragment) => {
+            const id = await workspaceClient.resolveDocumentLink({ id: entryId, href });
+            const group = id === entryId ? groupId : openDocument?.(id);
+            if (group && fragment !== undefined && formatByName(href) === 'markdown') {
+              const key = `document:${id}:${group}`;
+              useDocumentViews.setState((state) => ({
+                modes: { ...state.modes, [key]: 'preview' },
+                pendingHeading: { key, fragment },
+              }));
+            }
+          }}
           resolveImage={(src) => {
             if (!isRelativeAssetPath(src)) return src;
             const remote = parseRemoteNodeId(entryId);

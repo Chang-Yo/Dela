@@ -45,6 +45,7 @@ import {
   linkProjectFolder,
   readWorkspaceEntry,
   removeWorkspaceEntry,
+  resolveDocumentLink,
   saveNoteImage,
   saveWorkspaceNote,
   updateWorkspaceEntry,
@@ -111,6 +112,7 @@ export const workspaceModule = defineModule({
     localAncestors: localEntryAncestors,
     create: createWorkspaceEntry,
     inspectEntry: inspectWorkspaceEntry,
+    resolveDocumentLink,
     listDirectory: async (id) => {
       const item = id ? await inspectWorkspaceEntry(id) : null;
       if (!item?.remoteId) return listLocalDirectory(id);

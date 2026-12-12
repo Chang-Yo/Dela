@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { copyFile, cp, lstat, mkdir, readdir, realpath, rm } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { hostPorts, type Projects } from '../../../core/ports';
 import { remoteById, targetOf } from '../../remotes';
@@ -90,6 +91,15 @@ export function remoteProjectOf(id: string, inferFromPath = false): RemoteRoot |
   const matches = roots.filter((root) => underRemoteRoot(root.path, normalized));
   if (matches.length > 1) throw new Error('远端路径同时属于多个项目，无法确定归属');
   return matches[0] ?? null;
+}
+
+export function localProjectOf(path: string, projects = hostPorts().projects.local()) {
+  return projects
+    .filter((item) => {
+      const suffix = relative(item.path, path);
+      return !isAbsolute(suffix) && suffix !== '..' && !suffix.startsWith(`..${sep}`);
+    })
+    .sort((a, b) => b.path.length - a.path.length)[0];
 }
 
 export const workspaceProjects: Projects = {
@@ -461,6 +471,40 @@ function remoteLocation(id: string) {
     path,
     fs: workspaceFileSystem({ target: targetOf(remoteById(project.remoteId)), root }),
   };
+}
+
+/** 只解析到工作台文件，链接不能调用操作系统的默认程序。 */
+export async function resolveDocumentLink({ id, href }: { id: string; href: string }) {
+  const remote = parseRemoteNodeId(id);
+  const fileUrl = /^file:/i.test(href) ? new URL(href) : null;
+  if (fileUrl && (fileUrl.host || remote)) throw new Error('只能打开本机的文件链接');
+  const path = fileUrl ? fileURLToPath(fileUrl) : decodeURIComponent(href);
+  if (/^[\\/]{2}/.test(path) || path.includes('\0')) throw new Error('文件路径无效');
+  let target: string;
+  if (remote) {
+    const project = remoteProjectOf(id);
+    if (!project) throw new Error('找不到远程项目');
+    const destination =
+      path.startsWith('/') && !withinRemotePath(project.path, path)
+        ? posix.join(project.path, path)
+        : posix.resolve(posix.dirname(remote.path), path);
+    target = remoteNodeId(remote.projectId, destination);
+  } else {
+    const source = await workspaceFilePath(id);
+    // 项目里的 /docs/… 优先从项目根目录查找，file: 始终按本机绝对路径处理。
+    const project = !fileUrl && path.startsWith('/') ? localProjectOf(source) : undefined;
+    const inProject = project && join(project.path, path);
+    target = inProject && existsSync(inProject) ? inProject : resolve(dirname(source), path);
+  }
+  try {
+    const item = await inspectWorkspaceEntry(target);
+    if (item.kind !== 'file') throw new Error('链接指向的不是文件');
+    return item.id;
+  } catch (error) {
+    if (['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? ''))
+      throw new Error(`找不到文件“${basename(path)}”`);
+    throw error;
+  }
 }
 
 export async function inspectWorkspaceEntry(id: string): Promise<WorkspaceEntry> {

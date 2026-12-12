@@ -7,6 +7,7 @@ export type EditorSession = { state: EditorState; scrollTop: number };
 
 export const useDocumentViews = create<{
   modes: Record<string, DocumentMode>;
+  pendingHeading?: { key: string; fragment: string };
   scrolls: Record<string, number>;
   fractions: Record<string, number>;
   editors: Map<string, EditorSession>;
@@ -41,6 +42,7 @@ export function forgetDocumentViews(entryId: string) {
     Object.fromEntries(Object.entries(values).filter(([key]) => !key.startsWith(prefix)));
   useDocumentViews.setState((state) => ({
     modes: keep(state.modes),
+    pendingHeading: state.pendingHeading?.key.startsWith(prefix) ? undefined : state.pendingHeading,
     scrolls: keep(state.scrolls),
     fractions: keep(state.fractions),
     editors: new Map([...state.editors].filter(([key]) => !key.startsWith(prefix))),

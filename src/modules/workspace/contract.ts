@@ -104,6 +104,10 @@ export const workspaceContract = defineContract(
     localAncestors: { input: entryId, output: entries },
     create: { input: z.custom<WorkspaceCreateInput>(), output: z.custom<WorkspaceEntry>() },
     inspectEntry: { input: entryId, output: z.custom<WorkspaceEntry>() },
+    resolveDocumentLink: {
+      input: z.object({ id: entryId, href: z.string().min(1).max(32_767) }),
+      output: entryId,
+    },
     listDirectory: { input: entryId.nullable(), output: entries },
     update: {
       input: z.object({
