@@ -196,10 +196,10 @@ export function ComposerEditor({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
-  const emitChange = useEffectEvent((text: string) => onChange(text));
-  const emitSend = useEffectEvent(() => onSend());
-  const emitCaret = useEffectEvent((text: string, caret: number) => onCaret(text, caret));
-  const emitFiles = useEffectEvent((files: File[]) => onFiles(files));
+  const emitChange = useEffectEvent(onChange);
+  const emitSend = useEffectEvent(onSend);
+  const emitCaret = useEffectEvent(onCaret);
+  const emitFiles = useEffectEvent(onFiles);
   const pressMenuKey = useEffectEvent((key: 'down' | 'up' | 'select' | 'close') => menu.onKey(key));
 
   useEffect(() => {

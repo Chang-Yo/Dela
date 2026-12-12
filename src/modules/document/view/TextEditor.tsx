@@ -163,8 +163,8 @@ export function TextEditor({
     latestValue.current = text;
     onChange(text);
   });
-  const save = useEffectEvent(() => onSave());
-  const reportScroll = useEffectEvent((top: number, fraction: number) => onScroll(top, fraction));
+  const save = useEffectEvent(onSave);
+  const reportScroll = useEffectEvent(onScroll);
   /* 外部值同步：IME 组文期间全量替换文档会打断输入法，推迟到组文结束后再补。 */
   const syncValue = () => {
     const current = view.current;
