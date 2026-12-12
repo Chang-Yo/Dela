@@ -14,7 +14,7 @@ const DOWNLOAD_PAGE_URL = 'https://openlist.frameneo.com/@s/Dela_latest_release'
 export const BACKGROUND_CHECK_INTERVAL = 2 * 60 * 60 * 1000;
 export const BACKGROUND_CHECK_DELAY = 30_000;
 export const PENDING_INSTALL_DELAY = 5_000;
-// 目前只有 Windows 与 macOS 发布更新产物；其余平台保持 unsupported，不发起任何更新请求。
+
 function updatesAvailable(): boolean {
   return process.platform === 'win32' || process.platform === 'darwin';
 }
@@ -39,8 +39,10 @@ export function currentState(): UpdateSnapshot {
 
 function dispatch(event: UpdateEvent): UpdateSnapshot {
   const previous = currentState();
-  snapshot = reduceUpdate(previous, event);
-  if (snapshot !== previous) emit(updateContract, 'state', snapshot);
+  const next = reduceUpdate(previous, event);
+  if (next === previous) return previous;
+  snapshot = { ...next, revision: previous.revision + 1 };
+  emit(updateContract, 'state', snapshot);
   return snapshot;
 }
 
@@ -66,14 +68,12 @@ function fail(step: UpdateStep, error: unknown): UpdateSnapshot {
 function configureUpdater(): void {
   if (configured) return;
   configured = true;
-  // 检查、下载和安装分别由用户流程驱动，退出或推迟提醒不能绕过保存工作区。
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = false;
   autoUpdater.autoRunAppAfterInstall = true;
   autoUpdater.allowPrerelease = false;
   autoUpdater.channel = 'latest';
   autoUpdater.allowDowngrade = false;
-  // 进度 100% 只表示传输完成，仍要校验。
   autoUpdater.on('download-progress', ({ percent, transferred, total }) => {
     dispatch({ type: 'download/progress', progress: percent / 100, transferred, total });
   });
@@ -81,7 +81,6 @@ function configureUpdater(): void {
     if (currentState().version === version) dispatch({ type: 'download/finished' });
   });
   autoUpdater.on('error', (error) => {
-    // check/download 的 Promise 处理失败；安装器启动后只能通过事件报告错误。
     if (currentState().phase === 'installing') fail('install', error);
     else console.error('Update failed', error);
   });
@@ -127,8 +126,6 @@ export async function beginInstall(): Promise<UpdateSnapshot> {
   if (started === previous) return started;
   try {
     setPendingInstall(false);
-    // 返回只表示已请求安装，不能宣称安装成功；新进程会从实际版本重新开始。
-    // quitAndInstall 会结束终端任务且无法恢复。
     autoUpdater.quitAndInstall(false, true);
     return currentState();
   } catch (error) {
@@ -153,7 +150,6 @@ function backgroundCheck(): void {
 }
 
 export function startBackgroundUpdateCheck(): () => void {
-  // Windows 与 macOS 的更新产物发布在同一 CDN 目录，后台检查共用同一条流程。
   if (!updatesAvailable()) return () => {};
   const timer = setInterval(backgroundCheck, BACKGROUND_CHECK_INTERVAL);
   const initial = setTimeout(backgroundCheck, BACKGROUND_CHECK_DELAY);
@@ -167,7 +163,6 @@ export function startBackgroundUpdateCheck(): () => void {
   };
 }
 
-/** 重启后重新核对更新并复用 updater 的下载缓存，只准备到 ready，仍需用户确认。 */
 async function preparePendingUpdate(): Promise<void> {
   if (!app.isPackaged || !hasWindow() || !savedPendingInstall()) return;
   setPendingInstall(false);
