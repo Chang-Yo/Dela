@@ -7,5 +7,23 @@
     ":semanticCommits"
   ],
   "timezone": "Asia/Shanghai",
-  "schedule": ["before 9am on monday"]
+  "schedule": ["before 9am on monday"],
+  "vulnerabilityAlerts": {
+    "minimumGroupSize": 1
+  },
+  "packageRules": [
+    {
+      "matchManagers": ["npm"],
+      "matchPackageNames": [
+        "@earendil-works/pi-agent-core",
+        "@earendil-works/pi-ai",
+        "@earendil-works/pi-coding-agent",
+        "@earendil-works/pi-mcp"
+      ],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "Pi SDK",
+      "groupSlug": "pi-sdk",
+      "minimumGroupSize": 4
+    }
+  ]
 }
