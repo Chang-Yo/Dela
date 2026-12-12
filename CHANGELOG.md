@@ -11,6 +11,10 @@ Dela 遵循 [语义化版本规范 2.0.0](https://semver.org/lang/zh-CN/)。请�
 - 不应该将每条 commit 记录都写入CHANGELOG,这里不是 commit 记录清单，而是同时面向开发者和用户的更新文档
 - 架构、边界与开发流程见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
 
+## Unreleased
+
+- 新增工作台标签组锁定功能。锁定后，新标签会在其他组打开，锁定状态随项目布局保存。
+
 ## 3.4.1 - 2026-12-12
 
 - 增强 Markdown 预览，支持跳转到本页或其他文件的章节、打开项目和本机文件，并渲染 GitHub 风格的提示块。
