@@ -44,9 +44,7 @@ beforeEach(() => {
   document.body.append(container);
   root = createRoot(container);
   useDocumentViews.setState({
-    modes: { 'document:note:right': 'source' },
-    scrolls: {},
-    fractions: {},
+    views: { 'document:note:right': { mode: 'source' } },
   });
   useDocumentDrafts.setState({
     load: loadDraft,
@@ -117,7 +115,7 @@ it('外壳操作变化不重新读取，隐藏页面保留草稿，窗口聚焦�
 });
 
 it.each([false, true])('文本默认只读，切换复用同一编辑器（文件只读：%s）', async (readOnly) => {
-  useDocumentViews.setState({ modes: {} });
+  useDocumentViews.setState({ views: {} });
   const store = useDocumentDrafts.getState();
   useDocumentDrafts.setState({
     drafts: {
@@ -166,7 +164,7 @@ it('预览与编辑共享滚动比例，模式切换按对方容器换算位置'
     value: 250,
     configurable: true,
   });
-  useDocumentViews.setState({ modes: {} });
+  useDocumentViews.setState({ views: {} });
   await act(async () => {
     root.render(
       <ContentLoaderProvider loader={loader}>
@@ -177,7 +175,7 @@ it('预览与编辑共享滚动比例，模式切换按对方容器换算位置'
   const preview = container.querySelector<HTMLDivElement>('.overflow-auto')!;
   preview.scrollTop = 750;
   await act(async () => preview.dispatchEvent(new Event('scroll')));
-  expect(useDocumentViews.getState().fractions['document:note:right']).toBe(0.5);
+  expect(useDocumentViews.getState().views['document:note:right']?.scroll?.fraction).toBe(0.5);
   await act(async () => {
     container.querySelector<HTMLButtonElement>('[aria-label="切换到代码"]')!.click();
   });

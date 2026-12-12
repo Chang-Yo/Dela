@@ -17,7 +17,7 @@ import { showToast } from '../../../ui/toast';
 import { errorMessage } from '../../../core/protocol/contract';
 import { markdownAnchorTop } from './DocumentOutline';
 import { Markdown, codeBlockStyles } from './markdown';
-import { scrollFractionOf, useDocumentViews } from './view-memory';
+import { rememberDocumentView, scrollFractionOf, useDocumentViews } from './view-memory';
 
 type PreviewResources = {
   resolveImage: (src: string, alt: string) => string | null;
@@ -252,19 +252,20 @@ export function MarkdownPreview({
     if (root.current) root.current.scrollTop = markdownAnchorTop(root.current, fragment);
   };
   const pending = useDocumentViews((state) =>
-    state.pendingHeading?.key === viewKey ? state.pendingHeading : undefined,
+    viewKey ? state.views[viewKey]?.pendingHeading : undefined,
   );
   return (
     <div
       className={cn('min-h-0 flex-1 overflow-auto', className)}
+      style={{ overflowAnchor: 'none' }}
       ref={(element) => {
         root.current = element;
         if (!element) return;
         element.scrollTop = initialScroll(element);
-        if (pending) {
-          element.scrollTop = markdownAnchorTop(element, pending.fragment);
+        if (viewKey && pending !== undefined) {
+          element.scrollTop = markdownAnchorTop(element, pending);
           onScroll(element.scrollTop, scrollFractionOf(element));
-          useDocumentViews.setState({ pendingHeading: undefined });
+          rememberDocumentView(viewKey, { pendingHeading: undefined });
         }
       }}
       onScroll={(event) =>

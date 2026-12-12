@@ -20,9 +20,9 @@ import { useContentLoader } from './loader';
 import { remoteAssetUrl } from '../../remotes/contract';
 import { TextEditor, markdownImageInsert } from './TextEditor';
 import {
-  documentFractionOf,
-  rememberDocumentFraction,
-  rememberDocumentMode,
+  documentScrollOf,
+  documentViewKey,
+  rememberDocumentView,
   useDocumentViews,
 } from './view-memory';
 import { hasUnsavedText, useDocumentDrafts } from './drafts';
@@ -57,14 +57,14 @@ export function TextDocument({
   initialContent?: DocumentContent;
 }) {
   const { onEdit, saveAsNewFile, openDocument } = useContentLoader();
-  const scrollKey = `document:${entryId}:${groupId}`;
+  const scrollKey = documentViewKey(`document:${entryId}`, groupId);
   const previewRef = useRef<HTMLDivElement | null>(null);
   const { load, edit, save } = useDocumentDrafts.getState();
   const draft = useDocumentDrafts((state) => state.drafts[entryId]);
   const entries = useWorkspaceStore((state) => state.workspace.entries);
   const [error, setError] = useState<string | null>(null);
   const [confirmReload, setConfirmReload] = useState(false);
-  const mode = useDocumentViews((state) => state.modes[scrollKey] ?? 'preview');
+  const mode = useDocumentViews((state) => state.views[scrollKey]?.mode ?? 'preview');
   const wordWrap = useEditorSettings((state) => state.wordWrap);
   const reload = (mode: 'refresh' | 'discard') => {
     setError(null);
@@ -127,11 +127,9 @@ export function TextDocument({
   const markdown = draft.content.format === 'markdown';
   const readOnly = draft.content.readOnly === true;
   const preview = mode === 'preview';
-  // 阅读位置按可滚动深度的比例记在预览与编辑器共用的 scrollKey 上，切换模式时互相换算。
-  const initialScroll = (scroller: HTMLElement) =>
-    documentFractionOf(scrollKey) * (scroller.scrollHeight - scroller.clientHeight);
-  const onScroll = (_top: number, fraction: number) =>
-    rememberDocumentFraction(scrollKey, fraction);
+  const initialScroll = (scroller: HTMLElement) => documentScrollOf(scrollKey, scroller, mode);
+  const onScroll = (top: number, fraction: number) =>
+    rememberDocumentView(scrollKey, { scroll: { top, fraction, mode } });
   const dirty = hasUnsavedText(draft);
   const requestReload = () => {
     if (dirty) setConfirmReload(true);
@@ -156,7 +154,7 @@ export function TextDocument({
       <DocumentToolbar
         items={markdown && preview ? <MarkdownOutline rootRef={previewRef} /> : undefined}
         mode={mode}
-        onModeChange={(next) => rememberDocumentMode(scrollKey, next)}
+        onModeChange={(next) => rememberDocumentView(scrollKey, { mode: next })}
         status={
           <span role="status" aria-live="polite" className="shrink-0 text-xs text-ink-3">
             {draft.saving ? '保存中…' : dirty ? '未保存' : readOnly ? '只读' : null}
@@ -251,11 +249,8 @@ export function TextDocument({
             const id = await workspaceClient.resolveDocumentLink({ id: entryId, href });
             const group = id === entryId ? groupId : openDocument?.(id);
             if (group && fragment !== undefined && formatByName(href) === 'markdown') {
-              const key = `document:${id}:${group}`;
-              useDocumentViews.setState((state) => ({
-                modes: { ...state.modes, [key]: 'preview' },
-                pendingHeading: { key, fragment },
-              }));
+              const key = documentViewKey(`document:${id}`, group);
+              rememberDocumentView(key, { mode: 'preview', pendingHeading: fragment });
             }
           }}
           resolveImage={(src) => {
@@ -272,7 +267,7 @@ export function TextDocument({
         <TextEditor
           value={draft.text}
           filename={draft.content.title}
-          editorStateKey={`document:${entryId}:${groupId}:source`}
+          editorStateKey={scrollKey}
           initialScroll={initialScroll}
           readOnly={readOnly || preview}
           topInset

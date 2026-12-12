@@ -4,7 +4,7 @@ import { useMomentSelection } from './moments';
 import { relocateWorkspacePath } from '../../workspace/contract';
 import { workspaceClient } from '../../workspace/view';
 import type { DocumentContent } from '../../../core/protocol/workbench';
-import { forgetDocumentViews } from './view-memory';
+import { updateDocumentViews } from './view-memory';
 import { errorMessage } from '../../../core/protocol/contract';
 
 export type DocumentDraft = {
@@ -57,6 +57,7 @@ export const useDocumentDrafts = create<Store>((set, get) => {
     openKeys: [],
     relocatePaths: (from, to) => {
       useMomentSelection.getState().relocate(from, to);
+      updateDocumentViews(from, to);
       const drafts: Record<string, DocumentDraft> = {};
       for (const [key, draft] of Object.entries(get().drafts)) {
         const next = relocateWorkspacePath(key, from, to);
@@ -132,7 +133,7 @@ export const useDocumentDrafts = create<Store>((set, get) => {
       const current = get().drafts[key];
       if (current && (current.saving || hasUnsavedText(current))) return false;
       if (get().openKeys.includes(key)) return true;
-      forgetDocumentViews(key);
+      updateDocumentViews(key, null);
       set((state) => {
         const drafts = { ...state.drafts };
         delete drafts[key];
