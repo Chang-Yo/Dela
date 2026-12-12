@@ -6,8 +6,11 @@ vi.mock('electron', () => ({
   app: { isPackaged: false, getAppPath: () => process.cwd(), getPath: () => process.cwd() },
 }));
 
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { link, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
 import { exec, type RemoteTarget } from '../transport';
 import {
   HELPER_VERSION,
@@ -73,6 +76,25 @@ describe('helper 通道（真机）', () => {
     );
     await exec(target, 'rm -rf /tmp/dela-helper-test');
   }, 60_000);
+
+  it('文件夹经 Linux helper 往返后保留空目录，硬链接按独立文件传输', async ({ onTestFinished }) => {
+    const session = helperSession(target);
+    const local = await mkdtemp(join(tmpdir(), 'dela-directory-'));
+    onTestFinished(() => rm(local, { recursive: true, force: true }));
+    const remote = `/tmp/${basename(local)}`;
+    const copy = join(local, 'copy');
+    const content = randomBytes(128 * 1024);
+    await mkdir(join(local, '空目录'));
+    await writeFile(join(local, 'a.bin'), content);
+    await link(join(local, 'a.bin'), join(local, 'b.bin'));
+
+    await session.uploadDirectory(remote, local);
+    onTestFinished(() => session.remove('/tmp', remote));
+    await session.downloadDirectory(remote, copy);
+    expect(await readdir(join(copy, '空目录'))).toEqual([]);
+    await writeFile(join(copy, 'a.bin'), 'changed');
+    expect((await readFile(join(copy, 'b.bin'))).equals(content)).toBe(true);
+  });
 
   it('执行命令拿到退出码、工作目录与注入的环境变量', async () => {
     const chunks: Buffer[] = [];
