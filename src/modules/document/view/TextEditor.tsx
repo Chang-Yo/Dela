@@ -3,7 +3,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { markdown, markdownKeymap, markdownLanguage } from '@codemirror/lang-markdown';
 import { LanguageDescription, syntaxHighlighting } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
-import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/state';
+import { Annotation, Compartment, EditorState, Text, Transaction } from '@codemirror/state';
 import type { Extension } from '@codemirror/state';
 import {
   Decoration,
@@ -75,6 +75,7 @@ const wrappingConf = new Compartment();
 const layoutConf = new Compartment();
 const contentAttributesConf = new Compartment();
 const readOnlyConf = new Compartment();
+const lineSeparatorConf = new Compartment();
 const externalSync = Annotation.define<boolean>();
 
 type EditorHandlers = {
@@ -87,7 +88,12 @@ type EditorHandlers = {
 // 切换标签保留编辑状态，回调通过当前挂载的处理函数转发。
 const handlers = new Map<string, EditorHandlers>();
 
-function replaceDocument(current: string, next: string) {
+function replaceDocument(state: EditorState, value: string) {
+  const separator = lineSeparatorOf(value);
+  // CodeMirror 的位置把一次换行计为一格，即使文件中是 CRLF。
+  const current = state.doc.toString();
+  const doc = Text.of(value.split(separator));
+  const next = doc.toString();
   let from = 0;
   while (from < current.length && from < next.length && current[from] === next[from]) from += 1;
   let currentEnd = current.length;
@@ -96,7 +102,14 @@ function replaceDocument(current: string, next: string) {
     currentEnd -= 1;
     nextEnd -= 1;
   }
-  return { from, to: currentEnd, insert: next.slice(from, nextEnd) };
+  return {
+    changes: { from, to: currentEnd, insert: doc.slice(from, nextEnd) },
+    effects:
+      separator === state.lineBreak
+        ? undefined
+        : lineSeparatorConf.reconfigure(EditorState.lineSeparator.of(separator)),
+    annotations: [externalSync.of(true), Transaction.addToHistory.of(false)],
+  };
 }
 
 // 换行符跟随文件，避免编辑一处后整篇换行变化。
@@ -176,10 +189,7 @@ export function TextEditor({
       return;
     }
     lastPublishedValue.current = null;
-    current.dispatch({
-      changes: replaceDocument(text, latestValue.current),
-      annotations: [externalSync.of(true), Transaction.addToHistory.of(false)],
-    });
+    current.dispatch(replaceDocument(current.state, latestValue.current));
   };
   const appliedFilename = useRef(filename);
   const loadLanguage = (
@@ -199,7 +209,7 @@ export function TextEditor({
     const transient: { current?: EditorSession } = {};
     const previous = persistent ? sessions.get(instanceKey) : undefined;
     const extensions: Extension[] = [
-      EditorState.lineSeparator.of(lineSeparatorOf(value)),
+      lineSeparatorConf.of(EditorState.lineSeparator.of(lineSeparatorOf(value))),
       history(),
       languageConf.of(
         initial.kind === 'markdown'
@@ -277,11 +287,7 @@ export function TextEditor({
     ];
     let state = previous?.state;
     if (!state) state = EditorState.create({ doc: value, extensions });
-    else if (state.sliceDoc() !== value)
-      state = state.update({
-        changes: replaceDocument(state.sliceDoc(), value),
-        annotations: [externalSync.of(true), Transaction.addToHistory.of(false)],
-      }).state;
+    else if (state.sliceDoc() !== value) state = state.update(replaceDocument(state, value)).state;
     const session: EditorSession = { state, scrollTop: 0 };
     transient.current = session;
     if (persistent) sessions.set(instanceKey, session);
