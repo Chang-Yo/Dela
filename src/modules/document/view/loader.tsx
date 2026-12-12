@@ -13,6 +13,8 @@ export interface ContentLoader {
   loadDocument(tabKey: TabId): Promise<LoadedDocument>;
   /** 文档内链接分流：站内文件开预览标签，其余交主进程（模块认领的回应用内，否则走系统浏览器）。 */
   openLink(url: string): void;
+  /** 打开文件并返回所在分栏，供文档定位到指定章节。 */
+  openDocument?(entryId: string): string | undefined;
   navigate: Navigate;
   onEdit?(entryId: string): void;
   saveAsNewFile?(entryId: string, text: string): void;

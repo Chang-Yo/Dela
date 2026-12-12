@@ -3,6 +3,7 @@ import {
   constants,
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -11,6 +12,7 @@ import {
 } from 'node:fs';
 import { copyFile, cp, lstat, mkdir, readdir, realpath, rm } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { hostPorts, type Projects } from '../../../core/ports';
 import { remoteById, targetOf } from '../../remotes';
@@ -90,6 +92,15 @@ export function remoteProjectOf(id: string, inferFromPath = false): RemoteRoot |
   const matches = roots.filter((root) => underRemoteRoot(root.path, normalized));
   if (matches.length > 1) throw new Error('远端路径同时属于多个项目，无法确定归属');
   return matches[0] ?? null;
+}
+
+export function localProjectOf(path: string, projects = hostPorts().projects.local()) {
+  return projects
+    .filter((item) => {
+      const suffix = relative(item.path, path);
+      return !isAbsolute(suffix) && suffix !== '..' && !suffix.startsWith(`..${sep}`);
+    })
+    .sort((a, b) => b.path.length - a.path.length)[0];
 }
 
 export const workspaceProjects: Projects = {
@@ -334,7 +345,7 @@ export function prepareStorage() {
   }
 }
 
-export function getWorkspaceState(): WorkspaceState {
+export function getWorkspaceState(parentId?: string | null): WorkspaceState {
   prepareStorage();
   const stored = hostPorts()
     .database()
@@ -346,19 +357,24 @@ export function getWorkspaceState(): WorkspaceState {
     stored.filter((item) => !item.remoteId && item.path).map((item) => [resolve(item.path!), item]),
   );
   const visited = new Set<string>();
-  const scan = (path: string, parentId: string | null) => {
+  const scan = (path: string, parent: string | null) => {
     path = resolve(path);
     if (visited.has(path)) return;
     let item: WorkspaceEntry;
     try {
-      item = fileEntry(path, parentId, paths.get(path));
+      item = fileEntry(path, parent, paths.get(path));
     } catch {
       return;
     }
     visited.add(path);
     entries.push(item);
+    if (parentId !== undefined) return;
     if (item.kind !== 'folder' && item.kind !== 'project') return;
-    if (['node_modules', '.git'].includes(item.name)) return;
+    scanChildren(path, item.id);
+  };
+  const skipDirectory = (path: string) => ['node_modules', '.git'].includes(basename(path));
+  const scanChildren = (path: string, id: string) => {
+    if (skipDirectory(path)) return;
     let children;
     try {
       children = readdirSync(path, { withFileTypes: true });
@@ -367,17 +383,47 @@ export function getWorkspaceState(): WorkspaceState {
     }
     for (const child of children) {
       if (child.isSymbolicLink()) continue;
-      scan(join(path, child.name), item.id);
+      scan(join(path, child.name), id);
     }
   };
-  for (const child of readdirSync(root, { withFileTypes: true }))
-    if (!child.isSymbolicLink()) scan(join(root, child.name), null);
-  // 远程项目的 local_path 是远端路径，跳过本地扫描。
-  for (const item of stored)
-    if (item.path && !item.remoteId && !visited.has(resolve(item.path))) scan(item.path, null);
-  for (const item of stored)
-    if (item.remoteId)
-      entries.push({ ...item, parentId: null, path: item.path, updatedAt: item.updatedAt });
+  const isDirectory = (path: string) => {
+    try {
+      return lstatSync(path).isDirectory();
+    } catch {
+      return false;
+    }
+  };
+  // 先按路径确认归属，再从项目根逐级检查，避免穿过目录链接访问其他项目。
+  const hasParent = (path: string) => {
+    const parents: string[] = [];
+    let dir = dirname(path);
+    while (!skipDirectory(dir)) {
+      if (dir === root || paths.has(dir)) return parents.reverse().every(isDirectory);
+      if (dir === dirname(dir)) return false;
+      parents.push(dir);
+      dir = dirname(dir);
+    }
+    return false;
+  };
+  if (typeof parentId === 'string') {
+    const registered = stored.find((item) => !item.remoteId && item.id === parentId);
+    if (registered?.path) scanChildren(registered.path, parentId);
+    else if (
+      isAbsolute(parentId) &&
+      resolve(parentId) === parentId &&
+      !paths.has(parentId) &&
+      hasParent(parentId) &&
+      isDirectory(parentId)
+    ) {
+      scanChildren(parentId, parentId);
+    }
+  } else {
+    for (const child of readdirSync(root, { withFileTypes: true }))
+      if (!child.isSymbolicLink()) scan(join(root, child.name), null);
+    for (const path of paths.keys())
+      if (!visited.has(path) && (parentId === undefined || !hasParent(path))) scan(path, null);
+    for (const item of stored) if (item.remoteId) entries.push({ ...item, parentId: null });
+  }
   return {
     entries,
     directory: hostPorts().paths.storage(),
@@ -461,6 +507,40 @@ function remoteLocation(id: string) {
     path,
     fs: workspaceFileSystem({ target: targetOf(remoteById(project.remoteId)), root }),
   };
+}
+
+/** 只解析到工作台文件，链接不能调用操作系统的默认程序。 */
+export async function resolveDocumentLink({ id, href }: { id: string; href: string }) {
+  const remote = parseRemoteNodeId(id);
+  const fileUrl = /^file:/i.test(href) ? new URL(href) : null;
+  if (fileUrl && (fileUrl.host || remote)) throw new Error('只能打开本机的文件链接');
+  const path = fileUrl ? fileURLToPath(fileUrl) : decodeURIComponent(href);
+  if (/^[\\/]{2}/.test(path) || path.includes('\0')) throw new Error('文件路径无效');
+  let target: string;
+  if (remote) {
+    const project = remoteProjectOf(id);
+    if (!project) throw new Error('找不到远程项目');
+    const destination =
+      path.startsWith('/') && !withinRemotePath(project.path, path)
+        ? posix.join(project.path, path)
+        : posix.resolve(posix.dirname(remote.path), path);
+    target = remoteNodeId(remote.projectId, destination);
+  } else {
+    const source = await workspaceFilePath(id);
+    // 项目里的 /docs/… 优先从项目根目录查找，file: 始终按本机绝对路径处理。
+    const project = !fileUrl && path.startsWith('/') ? localProjectOf(source) : undefined;
+    const inProject = project && join(project.path, path);
+    target = inProject && existsSync(inProject) ? inProject : resolve(dirname(source), path);
+  }
+  try {
+    const item = await inspectWorkspaceEntry(target);
+    if (item.kind !== 'file') throw new Error('链接指向的不是文件');
+    return item.id;
+  } catch (error) {
+    if (['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? ''))
+      throw new Error(`找不到文件“${basename(path)}”`);
+    throw error;
+  }
 }
 
 export async function inspectWorkspaceEntry(id: string): Promise<WorkspaceEntry> {

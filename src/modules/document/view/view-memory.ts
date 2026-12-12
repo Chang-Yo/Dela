@@ -2,32 +2,35 @@
 import { create } from 'zustand';
 import type { EditorState } from '@codemirror/state';
 import type { DocumentMode } from '../../../ui/document-toolbar';
+import { relocateWorkspacePath } from '../../workspace/contract';
 
-export type EditorSession = { state: EditorState; scrollTop: number };
+type DocumentView = {
+  mode?: DocumentMode;
+  scroll?: { top: number; fraction?: number; mode?: DocumentMode };
+  editor?: { state: EditorState };
+  pendingHeading?: string;
+};
 
-export const useDocumentViews = create<{
-  modes: Record<string, DocumentMode>;
-  scrolls: Record<string, number>;
-  fractions: Record<string, number>;
-  editors: Map<string, EditorSession>;
-}>(() => ({ modes: {}, scrolls: {}, fractions: {}, editors: new Map() }));
+// 只编码分栏名，最后一个冒号之前保留完整的盘符、远程项目编号和文件名。
+export const documentViewKey = (tabId: string, groupId: string) =>
+  `${tabId}:${encodeURIComponent(groupId)}`;
 
-export const rememberDocumentMode = (viewKey: string, mode: DocumentMode) =>
-  useDocumentViews.setState((state) => ({ modes: { ...state.modes, [viewKey]: mode } }));
+export const useDocumentViews = create<{ views: Record<string, DocumentView> }>(() => ({
+  views: {},
+}));
 
-export const rememberDocumentScroll = (scrollKey: string, top: number) =>
-  useDocumentViews.setState((state) => ({ scrolls: { ...state.scrolls, [scrollKey]: top } }));
-
-export const documentScrollOf = (scrollKey: string) =>
-  useDocumentViews.getState().scrolls[scrollKey] ?? 0;
-
-export const rememberDocumentFraction = (scrollKey: string, fraction: number) =>
+export const rememberDocumentView = (key: string, changes: DocumentView) =>
   useDocumentViews.setState((state) => ({
-    fractions: { ...state.fractions, [scrollKey]: fraction },
+    views: { ...state.views, [key]: { ...state.views[key], ...changes } },
   }));
 
-export const documentFractionOf = (scrollKey: string) =>
-  useDocumentViews.getState().fractions[scrollKey] ?? 0;
+export function documentScrollOf(key: string, scroller?: HTMLElement, mode?: DocumentMode) {
+  const scroll = useDocumentViews.getState().views[key]?.scroll;
+  if (!scroll) return 0;
+  if (scroller && scroll.mode !== mode && scroll.fraction !== undefined)
+    return scroll.fraction * (scroller.scrollHeight - scroller.clientHeight);
+  return scroll.top;
+}
 
 /** 可滚动深度上的相对位置（0..1）。预览与编辑器高度不同，切换模式时按比例换算而不是复用像素。 */
 export function scrollFractionOf(element: HTMLElement) {
@@ -35,14 +38,19 @@ export function scrollFractionOf(element: HTMLElement) {
   return depth > 0 ? element.scrollTop / depth : 0;
 }
 
-export function forgetDocumentViews(entryId: string) {
-  const prefix = `document:${entryId}:`;
-  const keep = <T>(values: Record<string, T>) =>
-    Object.fromEntries(Object.entries(values).filter(([key]) => !key.startsWith(prefix)));
-  useDocumentViews.setState((state) => ({
-    modes: keep(state.modes),
-    scrolls: keep(state.scrolls),
-    fractions: keep(state.fractions),
-    editors: new Map([...state.editors].filter(([key]) => !key.startsWith(prefix))),
-  }));
+export function updateDocumentViews(from: string, to: string | null) {
+  useDocumentViews.setState((state) => {
+    const views: Record<string, DocumentView> = {};
+    for (const [key, view] of Object.entries(state.views)) {
+      const split = key.lastIndexOf(':');
+      const path = key.slice('document:'.length, split);
+      if (to === null) {
+        if (path !== from) views[key] = view;
+      } else {
+        const next = relocateWorkspacePath(path, from, to);
+        views[`document:${next}${key.slice(split)}`] = view;
+      }
+    }
+    return { views };
+  });
 }

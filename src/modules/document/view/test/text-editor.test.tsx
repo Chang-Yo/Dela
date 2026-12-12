@@ -32,6 +32,32 @@ describe('lineSeparatorOf', () => {
 });
 
 describe('TextEditor', () => {
+  it('外部改写 CRLF 文件的中间行并追加内容后，继续输入只改动指定位置', async () => {
+    const onChange = vi.fn();
+    const render = (value: string) =>
+      act(async () =>
+        root.render(
+          <TextEditor
+            value={value}
+            filename="a.md"
+            onChange={onChange}
+            onSave={() => {}}
+            onScroll={() => {}}
+          />,
+        ),
+      );
+    await render('a\r\nbcd\r\nend');
+    const view = EditorView.findFromDOM(container.querySelector('.cm-editor') as HTMLElement)!;
+    await render('a\r\nXcd\r\nend');
+    expect(view.state.sliceDoc()).toBe('a\r\nXcd\r\nend');
+    await render('a\r\nXcd\r\nend\r\nlast');
+    expect(onChange).not.toHaveBeenCalled();
+    await act(async () =>
+      view.dispatch({ changes: { from: view.state.doc.line(2).to, insert: '!' } }),
+    );
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('a\r\nXcd!\r\nend\r\nlast');
+  });
+
   it.each([
     ['CRLF', '第一行\r\n第二行\r\n', '第一行\r\n第二行!\r\n'],
     ['LF', '第一行\n第二行\n', '第一行\n第二行!\n'],
