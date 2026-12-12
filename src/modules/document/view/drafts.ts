@@ -10,14 +10,19 @@ import { errorMessage } from '../../../core/protocol/contract';
 export type DocumentDraft = {
   content: DocumentContent;
   text: string;
-  saved: string;
   saving: boolean;
   error: string | null;
 };
 
+export const hasUnsavedText = (draft: DocumentDraft) => draft.text !== (draft.content.text ?? '');
+
 type Store = {
   drafts: Record<string, DocumentDraft>;
-  load: (key: string, force?: boolean, initialContent?: DocumentContent) => Promise<void>;
+  load: (
+    key: string,
+    mode?: 'open' | 'refresh' | 'discard',
+    initialContent?: DocumentContent,
+  ) => Promise<void>;
   close: (key: string) => Promise<boolean>;
   edit: (key: string, text: string) => void;
   save: (key: string) => Promise<boolean>;
@@ -68,42 +73,48 @@ export const useDocumentDrafts = create<Store>((set, get) => {
       }
       set({ drafts, openKeys: get().openKeys.map((key) => relocateWorkspacePath(key, from, to)) });
     },
-    load: async (key, force = false, initialContent) => {
-      if (!force && !get().openKeys.includes(key)) set({ openKeys: [...get().openKeys, key] });
-      if (!window.dela || (!force && get().drafts[key])) return;
-      if (force && get().drafts[key]?.saving) {
+    load: async (key, mode = 'open', initialContent) => {
+      if (mode === 'open') {
+        if (!get().openKeys.includes(key)) set({ openKeys: [...get().openKeys, key] });
+        if (get().drafts[key]) return;
+        const pending = get().loading[key];
+        if (pending) return pending;
+      }
+      if (!window.dela || !get().openKeys.includes(key)) return;
+      if (get().drafts[key]?.saving) {
         const pending = get().saving[key];
         if (!pending || !(await pending)) return;
       }
-      const pending = get().loading[key];
-      if (pending) return pending;
       const started = get().drafts[key];
-      const work = (async () => {
-        const content = initialContent ?? (await workspaceClient.read(key));
-        if (!get().openKeys.includes(key)) return;
-        const current = get().drafts[key];
-        // 刷新读取期间的新编辑不能被覆盖；确认过的重载可丢弃开始时的快照，更新的编辑总是胜出。
-        if (
-          started &&
-          current &&
-          (current.text !== started.text ||
-            current.content.revision !== started.content.revision ||
-            current.saving)
-        )
-          return;
-        set((s) => ({
-          drafts: {
-            ...s.drafts,
-            [key]: {
-              content,
-              text: content.text ?? '',
-              saved: content.text ?? '',
-              saving: false,
-              error: null,
+      if (mode !== 'discard' && started && hasUnsavedText(started)) return;
+      const read = initialContent ? Promise.resolve(initialContent) : workspaceClient.read(key);
+      const work = read
+        .then((content) => {
+          // 后发的刷新取代旧读取。读取期间发生的编辑、保存和关闭均优先。
+          if (
+            get().loading[key] !== work ||
+            get().drafts[key] !== started ||
+            !get().openKeys.includes(key)
+          )
+            return;
+          set((s) => ({
+            drafts: {
+              ...s.drafts,
+              [key]: {
+                content,
+                text: content.text ?? '',
+                saving: false,
+                error: null,
+              },
             },
-          },
-        }));
-      })().finally(() => setHandle('loading', key, undefined));
+          }));
+        })
+        .catch((error) => {
+          if (get().loading[key] === work) throw error;
+        })
+        .finally(() => {
+          if (get().loading[key] === work) setHandle('loading', key, undefined);
+        });
       setHandle('loading', key, work);
       return work;
     },
@@ -115,11 +126,11 @@ export const useDocumentDrafts = create<Store>((set, get) => {
         setHandle('scheduledSaves', key, undefined);
       }
       const draft = get().drafts[key];
-      if (draft && (draft.saving || draft.text !== draft.saved)) {
+      if (draft && (draft.saving || hasUnsavedText(draft))) {
         if (!(await get().save(key))) return false;
       }
       const current = get().drafts[key];
-      if (current && (current.saving || current.text !== current.saved)) return false;
+      if (current && (current.saving || hasUnsavedText(current))) return false;
       if (get().openKeys.includes(key)) return true;
       forgetDocumentViews(key);
       set((state) => {
@@ -154,7 +165,7 @@ export const useDocumentDrafts = create<Store>((set, get) => {
         while (true) {
           const draft = get().drafts[key];
           if (!draft) return true;
-          if (draft.text === draft.saved) return true;
+          if (!hasUnsavedText(draft)) return true;
           if (!window.dela) return false;
           if (!draft.content.revision) {
             const message = '此文档没有可用的保存版本。';
@@ -185,8 +196,7 @@ export const useDocumentDrafts = create<Store>((set, get) => {
                   ...s.drafts,
                   [key]: {
                     ...current,
-                    saved: text,
-                    content: { ...current.content, revision },
+                    content: { ...current.content, text, revision },
                     saving: false,
                     error: null,
                   },

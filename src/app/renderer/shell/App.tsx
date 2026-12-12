@@ -26,7 +26,7 @@ import {
 } from '../../../modules/chat/view';
 import { closeTabEverywhere, useWorkbenchLayout } from '../workbench/layout-store';
 import { walkGroups } from '../workbench/layout-schema';
-import { useDocumentDrafts } from '../../../modules/document/view';
+import { hasUnsavedText, useDocumentDrafts } from '../../../modules/document/view';
 import { useWorkspaceStore } from '../../../modules/workspace/view';
 import { showToast } from '../../../ui/toast';
 import { useNavigationStore } from '../navigation/view';
@@ -127,10 +127,8 @@ export default function App() {
       const store = useWorkspaceStore.getState();
       // 会话终态后的后台自动刷新失败不打扰用户（浮窗只留给用户主动的动作），仅留诊断线索。
       void store.refresh().catch(console.error);
-      for (const [id, draft] of Object.entries(useDocumentDrafts.getState().drafts)) {
-        if (draft.text === draft.saved)
-          void useDocumentDrafts.getState().load(id, true).catch(console.error);
-      }
+      const drafts = useDocumentDrafts.getState();
+      for (const id of drafts.openKeys) void drafts.load(id, 'refresh').catch(console.error);
       // 首条消息会给会话命名：终态时重读所属池的列表镜像，标题才不陈旧。
       const lists = useSessions.getState().lists;
       for (const [pool, list] of Object.entries(lists)) {
@@ -148,11 +146,7 @@ export default function App() {
   // 未保存笔记的退出守卫（草稿自动保存有 600ms 防抖窗口）。
   useEffect(() => {
     const beforeUnload = (event: BeforeUnloadEvent) => {
-      if (
-        Object.values(useDocumentDrafts.getState().drafts).some(
-          (draft) => draft.text !== draft.saved,
-        )
-      )
+      if (Object.values(useDocumentDrafts.getState().drafts).some(hasUnsavedText))
         event.preventDefault();
     };
     window.addEventListener('beforeunload', beforeUnload);

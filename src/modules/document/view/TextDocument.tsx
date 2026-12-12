@@ -25,7 +25,7 @@ import {
   rememberDocumentMode,
   useDocumentViews,
 } from './view-memory';
-import { useDocumentDrafts } from './drafts';
+import { hasUnsavedText, useDocumentDrafts } from './drafts';
 import { Spinner } from '../../../ui/spinner';
 import { ConfirmDialog } from '../../../ui/dialog';
 import { errorMessage } from '../../../core/protocol/contract';
@@ -66,19 +66,18 @@ export function TextDocument({
   const [confirmReload, setConfirmReload] = useState(false);
   const mode = useDocumentViews((state) => state.modes[scrollKey] ?? 'preview');
   const wordWrap = useEditorSettings((state) => state.wordWrap);
-  const reload = () => {
+  const reload = (mode: 'refresh' | 'discard') => {
     setError(null);
-    void load(entryId, true).catch((cause) => setError(errorMessage(cause)));
+    void load(entryId, mode).catch((cause) => setError(errorMessage(cause)));
   };
 
   useEffect(() => {
-    void load(entryId, false, initialContent).catch((cause) => setError(errorMessage(cause)));
+    void load(entryId, 'open', initialContent).catch((cause) => setError(errorMessage(cause)));
     // 窗口重新聚焦时更新外部修改，但不覆盖尚未保存的草稿。
     const refresh = () => {
       const current = useDocumentDrafts.getState().drafts[entryId];
-      if (current && (current.saving || current.text !== current.saved)) return;
-      setError(null);
-      void load(entryId, true).catch((cause) => setError(errorMessage(cause)));
+      if (current && (current.saving || hasUnsavedText(current))) return;
+      reload('refresh');
     };
     window.addEventListener('focus', refresh);
     return () => {
@@ -92,7 +91,7 @@ export function TextDocument({
         {error ? (
           <div role="alert" className="min-w-0">
             <p className="break-words">{error}</p>
-            <Button variant="ghost" onClick={reload}>
+            <Button variant="ghost" onClick={() => reload('refresh')}>
               重试
             </Button>
           </div>
@@ -133,7 +132,11 @@ export function TextDocument({
     documentFractionOf(scrollKey) * (scroller.scrollHeight - scroller.clientHeight);
   const onScroll = (_top: number, fraction: number) =>
     rememberDocumentFraction(scrollKey, fraction);
-  const dirty = draft.text !== draft.saved;
+  const dirty = hasUnsavedText(draft);
+  const requestReload = () => {
+    if (dirty) setConfirmReload(true);
+    else reload('refresh');
+  };
   const openInFolder = () => {
     if (window.dela)
       void workspaceClient.openLocal(entryId).catch((cause) =>
@@ -162,10 +165,7 @@ export function TextDocument({
         onOpenInFolder={
           parseRemoteNodeId(entryId) || entryId.startsWith('source:') ? undefined : openInFolder
         }
-        onReload={() => {
-          if (dirty) setConfirmReload(true);
-          else reload();
-        }}
+        onReload={requestReload}
         tools={
           <>
             <Button
@@ -213,7 +213,7 @@ export function TextDocument({
         >
           {error ?? draft.error}
           {error && (
-            <InlineButton className="ml-3" onClick={reload}>
+            <InlineButton className="ml-3" onClick={requestReload}>
               重试
             </InlineButton>
           )}
@@ -292,7 +292,7 @@ export function TextDocument({
         destructive
         onConfirm={() => {
           setConfirmReload(false);
-          reload();
+          reload('discard');
         }}
         onOpenChange={setConfirmReload}
         open={confirmReload}

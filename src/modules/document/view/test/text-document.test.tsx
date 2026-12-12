@@ -54,7 +54,6 @@ beforeEach(() => {
       note: {
         content: { title: 'note.md', format: 'markdown', text: '正文', revision: 'r1' },
         text: '正文',
-        saved: '正文',
         saving: false,
         error: null,
       },
@@ -86,12 +85,12 @@ it('外壳操作变化不重新读取，隐藏页面保留草稿，窗口聚焦�
   expect(editor?.value).toBe('正文');
 
   await render(() => {});
-  expect(load).toHaveBeenCalledExactlyOnceWith('note', false, undefined);
+  expect(load).toHaveBeenCalledExactlyOnceWith('note', 'open', undefined);
   expect(container.querySelector('textarea')).toBe(editor);
 
   await act(async () => window.dispatchEvent(new Event('focus')));
   expect(load).toHaveBeenCalledTimes(2);
-  expect(load).toHaveBeenLastCalledWith('note', true);
+  expect(load).toHaveBeenLastCalledWith('note', 'refresh');
 
   await act(async () => {
     useDocumentDrafts.setState((state) => ({
@@ -102,7 +101,12 @@ it('外壳操作变化不重新读取，隐藏页面保留草稿，窗口聚焦�
   expect(load).toHaveBeenCalledTimes(2);
   await act(async () => {
     useDocumentDrafts.setState((state) => ({
-      drafts: { note: { ...state.drafts.note!, saved: '尚未保存的修改' } },
+      drafts: {
+        note: {
+          ...state.drafts.note!,
+          content: { ...state.drafts.note!.content, text: '尚未保存的修改' },
+        },
+      },
     }));
   });
 

@@ -64,7 +64,13 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
   const entryId = target && 'entryId' in target ? target.entryId : null;
   const query = useQuery<LoadedDocument>({
     queryKey: ['preview', tabId],
-    queryFn: () => loader.loadDocument(tabId),
+    queryFn: async () => {
+      const drafts = useDocumentDrafts.getState();
+      const cached = entryId ? drafts.drafts[entryId] : undefined;
+      if (!entryId || !cached) return loader.loadDocument(tabId);
+      await drafts.load(entryId, 'refresh');
+      return { content: (useDocumentDrafts.getState().drafts[entryId] ?? cached).content };
+    },
     enabled: target !== null,
     initialData: () => {
       const draft = entryId ? useDocumentDrafts.getState().drafts[entryId] : undefined;
