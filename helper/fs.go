@@ -132,9 +132,7 @@ func queryInt(r *http.Request, name string, fallback int64) (int64, error) {
 	return value, nil
 }
 
-// 列一层：用 os.ReadDir 的 lstat 语义（符号链接算文件）。
-// 带 `"locate": true` 时路径不是目录也不报错，而是回答它是什么（kind: directory/file/missing）：
-// 向导的目录选择器一次请求就要知道「存在吗、是目录吗、里面有什么」。
+// 列一层，符号链接算文件；locate 同时回答路径类型，供目录选择器使用。
 func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Path   string `json:"path"`
@@ -178,6 +176,9 @@ func listEntries(path string) ([]dirEntry, error) {
 		if err != nil {
 			continue // 单条读不到不该让整层失败
 		}
+		if !info.IsDir() && !info.Mode().IsRegular() {
+			continue
+		}
 		entries = append(entries, dirEntry{
 			Name:       info.Name(),
 			Path:       filepath.Join(path, info.Name()),
@@ -187,6 +188,25 @@ func listEntries(path string) ([]dirEntry, error) {
 		})
 	}
 	return entries, nil
+}
+
+func (s *server) handleMkdir(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Path string `json:"path"`
+	}
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	path, err := requireAbsPath(req.Path)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "bad_path", err.Error())
+		return
+	}
+	if err := os.Mkdir(path, 0755); err != nil {
+		writeError(w, http.StatusBadRequest, "mkdir_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"path": path})
 }
 
 func (s *server) handleStat(w http.ResponseWriter, r *http.Request) {

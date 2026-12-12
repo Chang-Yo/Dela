@@ -1,3 +1,4 @@
+import { localDatabase, localStorage } from '../../../core/data/local';
 import { copyFile, link, open, readFile, rename, rm, stat } from 'node:fs/promises';
 import { constants, createWriteStream, existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -5,8 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { z } from 'zod';
-import { hostPorts } from '../../../core/ports';
-import { availablePath, diskName } from '../../../modules/workspace';
+import { availablePath, diskName } from '../../../modules/workspace/runtime';
 import { latestTermOf } from '../contract';
 import type {
   CachedCourseFile,
@@ -80,12 +80,11 @@ async function list(path: string): Promise<Row[]> {
 }
 
 export function getCanvasState(): CanvasState {
-  const rows = hostPorts().database().prepare('SELECT data, items FROM canvas_courses').all() as {
+  const rows = localDatabase().prepare('SELECT data, items FROM canvas_courses').all() as {
     data: string;
     items: string;
   }[];
-  const synced = hostPorts()
-    .database()
+  const synced = localDatabase()
     .prepare("SELECT value FROM workspace_settings WHERE key = 'canvas-sync'")
     .get() as { value: string } | undefined;
   return {
@@ -124,7 +123,7 @@ export async function classroomLoginUrl(): Promise<string> {
 
 export async function syncCanvasCourses(): Promise<CanvasState> {
   const courses = await list('courses?include[]=term&per_page=50');
-  const db = hostPorts().database();
+  const db = localDatabase();
   const old = new Map(getCanvasState().courses.map((c) => [c.id, c]));
   db.transaction(() => {
     const insert = db.prepare(
@@ -381,7 +380,7 @@ async function syncCourse(id: number): Promise<CanvasState> {
         if (
           sourceId &&
           !sources.has(sourceId) &&
-          !hostPorts().database().prepare('SELECT 1 FROM canvas_sources WHERE id=?').get(sourceId)
+          !localDatabase().prepare('SELECT 1 FROM canvas_sources WHERE id=?').get(sourceId)
         )
           sources.set(sourceId, {
             id: sourceId,
@@ -403,7 +402,7 @@ async function syncCourse(id: number): Promise<CanvasState> {
       }
     }
   });
-  const db = hostPorts().database();
+  const db = localDatabase();
   course.syncedAt = new Date().toISOString();
   course.error = errors.length ? errors.join('\n') : null;
   db.transaction(() => {
@@ -428,7 +427,7 @@ export async function syncCanvasCourseTrees(): Promise<CanvasState> {
 }
 
 export function archiveCanvasCourse(id: number, archived: boolean): CanvasState {
-  const db = hostPorts().database();
+  const db = localDatabase();
   const rowById = db.prepare('SELECT data FROM canvas_courses WHERE id=?').get(id) as
     | { data: string }
     | undefined;
@@ -439,10 +438,9 @@ export function archiveCanvasCourse(id: number, archived: boolean): CanvasState 
 }
 
 export function getSource(id: string): StoredSource {
-  const stored = hostPorts()
-    .database()
-    .prepare('SELECT data FROM canvas_sources WHERE id=?')
-    .get(id) as { data: string } | undefined;
+  const stored = localDatabase().prepare('SELECT data FROM canvas_sources WHERE id=?').get(id) as
+    | { data: string }
+    | undefined;
   if (!stored) throw new Error('资料尚未同步，请刷新所属课程');
   return JSON.parse(stored.data);
 }
@@ -458,7 +456,7 @@ export function cachedFile(source: StoredSource): Promise<{ path: string; mime: 
 }
 
 /** 课件根目录，与 workspace 平级；资料库会话以它为工作目录。 */
-export const coursesDirectory = () => join(hostPorts().paths.storage(), 'courses');
+export const coursesDirectory = () => join(localStorage(), 'courses');
 
 function courseTermDirectory(term: string | undefined) {
   const value = term ?? '';
@@ -519,7 +517,7 @@ async function downloadFile(source: StoredSource): Promise<{ path: string; mime:
   const key = createHash('sha256')
     .update(`${source.fileId}:${source.updatedAt ?? ''}`)
     .digest('hex');
-  const db = hostPorts().database();
+  const db = localDatabase();
   const cacheKey = `canvas-file:${key}`;
   const cached = db.prepare('SELECT value FROM workspace_settings WHERE key=?').get(cacheKey) as
     | { value: string }
@@ -677,8 +675,7 @@ export async function readCanvasPage(id: string) {
     const detail = row(await (await request(`courses/${source.courseId}/${path}`)).json());
     source.html = str(detail.body ?? detail.description ?? detail.message);
     source.url = str(detail.html_url);
-    hostPorts()
-      .database()
+    localDatabase()
       .prepare('UPDATE canvas_sources SET data=? WHERE id=?')
       .run(JSON.stringify(source), source.id);
   }
@@ -712,9 +709,7 @@ export async function listCanvasAnnouncements(courseId: number) {
   const rows = await list(
     `courses/${courseId}/discussion_topics?per_page=50&only_announcements=true`,
   );
-  const insert = hostPorts()
-    .database()
-    .prepare('INSERT OR REPLACE INTO canvas_sources VALUES (?, ?, ?)');
+  const insert = localDatabase().prepare('INSERT OR REPLACE INTO canvas_sources VALUES (?, ?, ?)');
   return rows.map((d) => {
     const source: StoredSource = {
       id: `canvas-discussion:${courseId}:${num(d.id)}`,
@@ -760,8 +755,7 @@ export function cachedCourseFiles(): CachedCourseFile[] {
       ),
     }));
   if (!roots.length) return [];
-  const rows = hostPorts()
-    .database()
+  const rows = localDatabase()
     .prepare("SELECT value FROM workspace_settings WHERE key LIKE 'canvas-file:%'")
     .all() as { value: string }[];
   return pickCourseFiles(

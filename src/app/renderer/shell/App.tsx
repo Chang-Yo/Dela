@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { AppShell } from './AppShell';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -9,6 +9,7 @@ import {
   readOnboardingState,
 } from '../../../modules/onboarding/view';
 import { SettingsPage } from '../settings';
+import { Dialog, DialogContent, DialogTitle } from '../../../ui/dialog';
 import { ReleaseNotesDialog, UpdatePrompt } from '../../../modules/update/view';
 import { GlobalSearchDialog } from '../../../modules/search/view';
 import type { ChatSessionSummary } from '../../../core/protocol/agent';
@@ -25,7 +26,6 @@ import {
 } from '../../../modules/chat/view';
 import { closeTabEverywhere, useWorkbenchLayout } from '../workbench/layout-store';
 import { walkGroups } from '../workbench/layout-schema';
-import { importFromDialog } from '../workspace/entry-actions';
 import { useDocumentDrafts } from '../../../modules/document/view';
 import { useWorkspaceStore } from '../../../modules/workspace/view';
 import { showToast } from '../../../ui/toast';
@@ -80,6 +80,7 @@ function ModulePage({ target, drawer }: { target: NavTarget; drawer: PageDrawer 
 
 export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
+  const settingsReturnFocus = useRef<HTMLElement | null>(null);
   const [drawerSlot, setDrawerSlot] = useState<HTMLElement | null>(null);
   const mobileDrawer = useMobileDrawer((state) => state.drawer);
   const setMobileDrawer = useMobileDrawer((state) => state.setDrawer);
@@ -91,13 +92,13 @@ export default function App() {
     enabled: !isSmokeTest,
   });
   const [stage, setLaunchStage] = useState<'flow' | 'completion' | 'app'>();
-  // 条款门对所有人成立，只看有没有同意标记；否则「不同意并退出」再打开就绕过去了。
   const launchStage =
     stage ??
     (isSmokeTest || onboarding.data?.consented ? 'app' : onboarding.data ? 'flow' : undefined);
   const appVisible = launchStage === 'app' || launchStage === 'completion';
 
   const view = useNavigationStore((state) => state.view);
+  const settingsOpen = useNavigationStore((state) => state.settingsOpen);
   const projectId = useNavigationStore((state) => state.projectId);
   const canBack = useNavigationStore((state) => state.backStack.length > 0);
   const canForward = useNavigationStore((state) => state.forwardStack.length > 0);
@@ -177,10 +178,6 @@ export default function App() {
 
   const finishCompletion = () => setLaunchStage('app');
 
-  const importFiles = () => {
-    importFromDialog(view === 'workbench' ? useNavigationStore.getState().projectId : null);
-  };
-
   // 已在通用池时与「通用聊天」对称：把焦点让给已有的文档标签；没有则保持现状。
   const openSources = () => {
     const navigation = useNavigationStore.getState();
@@ -221,11 +218,20 @@ export default function App() {
             )
           }
           view={view}
+          theme={theme}
+          onThemeChange={(next) =>
+            void changeTheme(next).catch((cause) =>
+              showToast({
+                variant: 'error',
+                title: '切换主题失败',
+                description: errorMessage(cause),
+              }),
+            )
+          }
           zoom={zoom}
           projectId={projectId}
           onOpenProject={(id) => void useNavigationStore.getState().openProject(id)}
           onNewProject={() => void useNavigationStore.getState().newProject()}
-          onImportFiles={importFiles}
           onSearch={openSearch}
           onOpenSources={openSources}
           activeTabIsChat={activeTabIsChat}
@@ -273,19 +279,42 @@ export default function App() {
                   target={target}
                 />
               )}
-              {view === 'settings' && (
-                <SettingsPage
-                  fontSize={fontSize}
-                  onFontSizeChange={changeFontSize}
-                  onThemeChange={changeTheme}
-                  onZoomChange={changeZoom}
-                  theme={theme}
-                  zoom={zoom}
-                />
-              )}
             </ErrorBoundary>
           </div>
         </AppShell>
+      )}
+      {appVisible && (
+        <Dialog
+          open={settingsOpen}
+          onOpenChange={(open) => {
+            if (!open) useNavigationStore.getState().closeSettings();
+          }}
+        >
+          <DialogContent
+            className="flex h-180 max-h-9/10 w-11/12 max-w-5xl flex-col gap-0 overflow-hidden p-0 max-md:max-w-full"
+            aria-describedby={undefined}
+            onOpenAutoFocus={() => {
+              settingsReturnFocus.current =
+                document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              if (settingsReturnFocus.current?.isConnected) settingsReturnFocus.current.focus();
+            }}
+          >
+            <DialogTitle className="sr-only">设置</DialogTitle>
+            <ErrorBoundary title="设置遇到错误">
+              <SettingsPage
+                fontSize={fontSize}
+                onFontSizeChange={changeFontSize}
+                onThemeChange={changeTheme}
+                onZoomChange={changeZoom}
+                theme={theme}
+                zoom={zoom}
+              />
+            </ErrorBoundary>
+          </DialogContent>
+        </Dialog>
       )}
       {appVisible && (
         <GlobalSearchDialog

@@ -1,12 +1,11 @@
-import type { CommandDomain } from '../../../../core/capabilities/commands';
+import type { BuiltinSkill } from '../../../../core/capabilities/skills';
 import skill from './skill/SKILL.md?raw';
-import { queryScheduleTool } from './query-schedule';
 
-export const timetableDomain = {
-  name: 'timetable',
-  description: '查询课表',
-  skill: { name: 'curriculum', files: [{ path: 'SKILL.md', content: skill }] },
-  commands: {
-    query_schedule: queryScheduleTool,
-  },
-} satisfies CommandDomain;
+export const timetableSkill: BuiltinSkill = {
+  name: 'curriculum',
+  settingsDescription: '课表：查询从教学信息服务网同步的课程安排',
+  files: [
+    { path: 'SKILL.md', content: skill },
+    { path: 'scripts/run.cjs', bundled: 'timetable/scripts/run.cjs' },
+  ],
+};

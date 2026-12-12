@@ -1,0 +1,72 @@
+import { Entry } from '@napi-rs/keyring';
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { localUserData } from './local';
+import { hostPorts } from '../ports';
+
+function keyEntry(): Entry {
+  const profile = createHash('sha256').update(resolve(localUserData())).digest('hex');
+  return new Entry(`io.dela.${profile}`, 'credentials-key');
+}
+
+const credentialPath = (name: string) => join(localUserData(), `${name}.secret`);
+
+export function readCredential(name: string): string | null {
+  const path = credentialPath(name);
+  if (!existsSync(path)) return null;
+  const key = keyEntry().getPassword();
+  if (!key) throw new Error('系统钥匙串中缺少凭据密钥，请重新配置账号');
+  const data = readFileSync(path);
+  if (data[0] !== 1) throw new Error('凭据文件版本不受支持');
+  const decipher = createDecipheriv(
+    'aes-256-gcm',
+    Buffer.from(key, 'base64'),
+    data.subarray(1, 13),
+  );
+  decipher.setAAD(Buffer.from(name));
+  decipher.setAuthTag(data.subarray(13, 29));
+  return Buffer.concat([decipher.update(data.subarray(29)), decipher.final()]).toString('utf8');
+}
+
+export function writeCredential(name: string, value: string): void {
+  const entry = keyEntry();
+  let key = entry.getPassword();
+  if (!key) {
+    key = randomBytes(32).toString('base64');
+    entry.setPassword(key);
+  }
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', Buffer.from(key, 'base64'), iv);
+  cipher.setAAD(Buffer.from(name));
+  const encrypted = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
+  const path = credentialPath(name);
+  const temporary = `${path}.${randomUUID()}.tmp`;
+  mkdirSync(localUserData(), { recursive: true });
+  try {
+    writeFileSync(
+      temporary,
+      Buffer.concat([Buffer.from([1]), iv, cipher.getAuthTag(), encrypted]),
+      { mode: 0o600 },
+    );
+    renameSync(temporary, path);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+}
+
+export function removeCredential(name: string): void {
+  rmSync(credentialPath(name), { force: true });
+}
+
+export function migrateCredential(name: string): void {
+  const path = join(localUserData(), `${name}.bin`);
+  if (!existsSync(path)) return;
+  if (readCredential(name) === null) {
+    const previous = hostPorts().secrets.read(name);
+    if (previous === null) return;
+    writeCredential(name, previous);
+    if (readCredential(name) !== previous) throw new Error('凭据迁移校验失败，旧文件已保留');
+  }
+  renameSync(path, `${path}.migrated-${Date.now()}`);
+}

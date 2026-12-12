@@ -40,7 +40,7 @@ it('edit 要求先 read，重新加载会话、压缩或切换分支后须再读
       globalSkillDirs: [],
       disabledTools: [],
     });
-  let session = await open();
+  let { session, refreshContext } = await open();
   const call = async (name: string, args: object) => {
     const id = randomUUID();
     server.enqueue({
@@ -51,6 +51,7 @@ it('edit 要求先 read，重新加载会话、压缩或切换分支后须再读
       ],
     });
     server.enqueue(reply('OK'));
+    await refreshContext();
     await session.prompt(name);
     return session.messages.findLast((m) => m.role === 'toolResult' && m.toolCallId === id);
   };
@@ -66,11 +67,12 @@ it('edit 要求先 read，重新加载会话、压缩或切换分支后须再读
     await call('read', { path: './note.txt', limit: 1 });
     expect(await edit('first', 'edited')).toMatchObject({ isError: false });
     session.dispose();
-    session = await open();
+    ({ session, refreshContext } = await open());
     expect(await edit('second', 'reopened')).toMatchObject(blocked);
     await call('read', { path });
     expect(await edit('second', 'reopened')).toMatchObject({ isError: false });
     server.enqueue(reply('OK'));
+    await refreshContext();
     await session.prompt('keep this turn '.repeat(100));
     session.settingsManager.applyOverrides({ compaction: { keepRecentTokens: 64 } });
     server.enqueue(reply('summary mentioning note.txt'));

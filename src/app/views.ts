@@ -24,6 +24,7 @@ import { jwcView } from '../sjtu/jwc/view';
 import { sjtuMailView } from '../sjtu/mail/view';
 import { shuiyuanView } from '../sjtu/shuiyuan/view';
 import { timetableView } from '../sjtu/timetable/view';
+import { panView } from '../sjtu/pan/view';
 import { websiteTrackerView } from '../sjtu/website-tracker/view';
 
 const moduleViews = [
@@ -35,6 +36,7 @@ const moduleViews = [
   shuiyuanView,
   canvasView,
   jwcView,
+  panView,
   websiteTrackerView,
 ];
 
@@ -89,11 +91,19 @@ export const sources = {
   title: (sourceId: string, client: QueryClient) => sources.of(sourceId)?.title?.(sourceId, client),
   fromLink: (url: string, client: QueryClient) =>
     sourceList.map((source) => source.fromLink?.(url, client)).find((id) => id !== undefined),
-  libraries: sourceList.flatMap((source) => source.library ?? []),
+  libraries: (position: NonNullable<SourceDefinition['libraryPosition']>) =>
+    sourceList.flatMap((source) =>
+      source.library && (source.libraryPosition ?? 'after-files') === position
+        ? [{ key: source.prefix, Library: source.library }]
+        : [],
+    ),
   references: sourceList.flatMap((source) => source.references ?? []),
 };
 
 export const chatReplyActions = views.flatMap((view) => view.chatReplyActions ?? []);
+export const projectMenus = views.flatMap((view) => view.projectMenu ?? []);
+export const projectMenuIcons = views.flatMap((view) => view.projectMenuIcon ?? []);
+export const projectHeaders = views.flatMap((view) => view.projectHeader ?? []);
 
 export function opensInApp(url: string): boolean {
   return views.some((view) => view.opensLink?.(url));

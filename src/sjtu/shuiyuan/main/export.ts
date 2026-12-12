@@ -3,12 +3,10 @@ import { mkdtemp, open, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { load } from 'cheerio';
 import TurndownService from 'turndown';
-import { availablePath, entry, localExportDirectory } from '../../../modules/workspace';
+import { availablePath } from '../../../modules/workspace/runtime';
 import type { ShuiyuanPost } from '../contract';
-import { imageExtensions } from './media';
+import { fetchShuiyuanAsset, imageExtensions } from './media';
 import { shuiyuanTopicUrl, getShuiyuanTopic, loadShuiyuanPosts, SHUIYUAN_ORIGIN } from './api';
-import { loadShuiyuanCredential } from './credentials';
-import { noteShuiyuanResponse, waitForShuiyuanBackgroundSlot } from './budget';
 
 async function onlineTopic(topicId: number) {
   const signal = new AbortController().signal;
@@ -27,58 +25,31 @@ async function onlineTopic(topicId: number) {
 }
 
 async function downloadAsset(original: URL, attachment: boolean) {
-  let url = original;
-  const signal = new AbortController().signal;
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const site = url.origin === SHUIYUAN_ORIGIN;
-    if (!site && url.origin !== 'https://shuiyuan.s3.jcloud.sjtu.edu.cn') return null;
-    const keyed = site && !url.pathname.startsWith('/images/emoji/');
-    const key = keyed ? loadShuiyuanCredential() : null;
-    if (keyed && !key) throw new Error('请先绑定水源社区');
-    if (keyed) await waitForShuiyuanBackgroundSlot(signal);
-    const response = await fetch(url, {
-      headers: key ? { 'User-Api-Key': key.key, 'User-Api-Client-Id': key.clientId } : {},
-      redirect: 'manual',
-      signal: AbortSignal.timeout(30000),
-    });
-    if (keyed) noteShuiyuanResponse(response);
-    if (keyed && response.status === 429) {
-      await response.body?.cancel();
-      continue;
-    }
-    const location = response.headers.get('location');
-    if (response.status >= 300 && response.status < 400 && location) {
-      await response.body?.cancel();
-      url = new URL(location, url);
-      continue;
-    }
-    const mime = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ?? '';
-    const suffix = original.pathname.match(/\.([a-z0-9]{1,10})$/i)?.[1]?.toLowerCase();
-    const ext =
-      imageExtensions[mime] ??
-      (attachment && mime && !['text/html', 'application/xhtml+xml'].includes(mime)
-        ? mime === 'application/pdf'
-          ? 'pdf'
-          : (suffix ?? 'bin')
-        : undefined);
-    if (!response.ok || !ext) {
-      await response.body?.cancel();
-      return null;
-    }
-    return { bytes: Buffer.from(await response.arrayBuffer()), ext };
+  const response = await fetchShuiyuanAsset(original, 'GET', 'export');
+  if (!response) return null;
+  const mime = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ?? '';
+  const suffix = original.pathname.match(/\.([a-z0-9]{1,10})$/i)?.[1]?.toLowerCase();
+  const ext =
+    imageExtensions[mime] ??
+    (attachment && mime && !['text/html', 'application/xhtml+xml'].includes(mime)
+      ? mime === 'application/pdf'
+        ? 'pdf'
+        : (suffix ?? 'bin')
+      : undefined);
+  if (!response.ok || !ext) {
+    await response.body?.cancel();
+    return null;
   }
-  return null;
+  return { bytes: Buffer.from(await response.arrayBuffer()), ext };
 }
 
-export async function exportShuiyuanTopic(topicId: number, parentId: string | null) {
-  const parent = localExportDirectory(parentId);
+export async function exportShuiyuanTopicToDirectory(topicId: number, parent: string) {
   const topic = await onlineTopic(topicId);
-  return writeTopicMarkdown(topicId, parentId, parent, topic, downloadAsset);
+  return writeTopicMarkdown(topicId, parent, topic, downloadAsset);
 }
 
 export async function writeTopicMarkdown(
   topicId: number,
-  parentId: string | null,
   parent: string,
   topic: {
     title: string;
@@ -216,7 +187,7 @@ export async function writeTopicMarkdown(
       await rm(path, { force: true });
       throw error;
     }
-    return { ...entry(path), parentId };
+    return path;
   } catch (error) {
     if (assets) await rm(assets, { recursive: true, force: true });
     throw error;

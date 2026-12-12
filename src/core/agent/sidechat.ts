@@ -14,20 +14,16 @@ import { releaseChatAttachments } from './media';
 import { loadPi, openPiSession, writeSessionFile } from './pi';
 import { usableLlmProviders } from './providers';
 import { live } from './session/live';
-import {
-  projectMessages,
-  snapshot,
-  splitMeta,
-  textOf,
-  toolOutput,
-  withoutToolImages,
-} from './session/projection';
+import { projectMessages, snapshot, toolOutput, withoutToolImages } from './session/projection';
 import { composePrompt } from './session/prompt';
+import { messageMetadata, readUserMessage, withUserMetadata } from './session/message-meta';
 import { adoptSessionFile, readySelection, row, sessionCwd } from './session/store';
 import { emit } from '../ports';
 
 interface Side {
+  cwd: string;
   session: AgentSession;
+  refreshContext: () => Promise<void>;
   providerId: string;
   /** 借来的主会话条目：Pi 压缩后消息数量会变化，不能用数组下标作为边界。 */
   baseEntryIds: Set<string>;
@@ -41,10 +37,13 @@ const sides = new Map<string, Side>();
 const opening = new Map<string, Promise<Side>>();
 
 function messages(side: Side) {
+  const metadata = messageMetadata(side.session.sessionManager.getBranch());
   return side.session.sessionManager
     .buildSessionProjection()
     .entries.flatMap(({ sourceEntry, messages }) =>
-      side.baseEntryIds.has(sourceEntry.id) ? [] : messages,
+      side.baseEntryIds.has(sourceEntry.id)
+        ? []
+        : messages.map((message) => withUserMetadata(message, metadata.get(sourceEntry.id))),
     );
 }
 
@@ -132,12 +131,13 @@ async function sidechatSource(id: string) {
   let branch = manager?.getBranch() ?? [];
   // 本轮提问可能还没写进记录（发送前要先拍目录快照），按 turnId 认，不能只看最后一条用户消息。
   const turnId = entry?.run?.id;
+  const metadata = messageMetadata(branch);
   const asking = turnId
     ? branch.findIndex(
         (item) =>
           item.type === 'message' &&
           item.message.role === 'user' &&
-          splitMeta(textOf(item.message.content)).meta.turnId === turnId,
+          readUserMessage(item.message, metadata.get(item.id)).meta.turnId === turnId,
       )
     : -1;
   if (asking >= 0) branch = branch.slice(0, asking);
@@ -153,14 +153,16 @@ async function createSide(parentId: string): Promise<Side> {
     meta.file ? { parentSession: meta.file } : undefined,
     branch,
   );
-  const session = await openPiSession({
+  const { session, refreshContext } = await openPiSession({
     cwd,
     inMemory,
     selection,
     ...(await agentEnvironment().sessionOptions(meta.project_id, cwd)),
   });
   const side: Side = {
+    cwd,
     session,
+    refreshContext,
     providerId: selection.provider.id,
     baseEntryIds: new Set(session.sessionManager.getBranch().map(({ id }) => id)),
     steps: new Map(),
@@ -195,13 +197,14 @@ export async function askSidechat(parentId: string, input: ChatAskInput): Promis
   if (side.run) throw new Error('请等待旁问回答完成');
   if (!usableLlmProviders().some(({ id }) => id === side.providerId))
     throw new Error('模型提供商已停用或不可用，请重新启用');
-  const { prompt, images } = composePrompt(input, row(parentId).project_id);
+  const { prompt, images } = composePrompt(input, row(parentId).project_id, side.cwd);
   let finish!: () => void;
   const run = { cancelled: false, done: new Promise<void>((resolve) => (finish = resolve)) };
   side.run = run;
   publish(parentId, side);
   try {
-    await side.session.prompt(prompt, images.length ? { images } : undefined);
+    await side.refreshContext();
+    if (!run.cancelled) await side.session.prompt(prompt, images.length ? { images } : undefined);
   } finally {
     releaseChatAttachments(input.attachments);
     side.run = undefined;

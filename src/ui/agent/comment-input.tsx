@@ -12,22 +12,29 @@ const focusAtEnd = (field: HTMLTextAreaElement | null) => {
 
 function CommentInput({
   initial = '',
+  placeholder = '添加评注…',
   onSubmit,
   onCancel,
+  disabled = false,
   className,
   ...props
 }: Omit<ComponentProps<'div'>, 'onSubmit'> & {
   initial?: string;
+  placeholder?: string;
   onSubmit: (comment: string) => void;
   onCancel: () => void;
+  disabled?: boolean;
 }) {
   const [text, setText] = useState(initial);
-  const submit = () => onSubmit(text.trim());
+  const submit = () => {
+    if (!disabled) onSubmit(text.trim());
+  };
   return (
-    <div className={cn('flex items-end gap-1', className)} data-slot="comment-input" {...props}>
+    <div className={cn('relative w-full', className)} data-slot="comment-input" {...props}>
       <textarea
+        disabled={disabled}
         aria-label="评论"
-        className="max-h-32 min-w-0 flex-1 resize-none bg-transparent px-2 py-1 text-sm leading-5 text-ink outline-none field-sizing-content placeholder:text-ink-3"
+        className="block max-h-32 w-full resize-none bg-transparent py-1 pl-2 pr-10 text-sm leading-5 text-ink outline-none field-sizing-content placeholder:text-ink-3"
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
@@ -39,12 +46,19 @@ function CommentInput({
             onCancel();
           }
         }}
-        placeholder="添加评论…"
+        placeholder={placeholder}
         ref={focusAtEnd}
         rows={1}
         value={text}
       />
-      <Button aria-label="确认" onClick={submit} size="icon-sm" title="确认">
+      <Button
+        className="absolute right-0 bottom-0"
+        disabled={disabled}
+        aria-label="确认"
+        onClick={submit}
+        size="icon-sm"
+        title="确认"
+      >
         <Check strokeWidth={2.4} />
       </Button>
     </div>

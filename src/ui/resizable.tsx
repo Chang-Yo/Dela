@@ -44,10 +44,8 @@ function Resizable({
       aria-valuemin={min}
       aria-valuenow={value}
       className={cn(
-        'relative shrink-0 touch-none bg-line transition-colors outline-none focus-visible:bg-accent',
-        horizontal
-          ? 'h-px cursor-ns-resize before:absolute before:inset-x-0 before:-top-1.5 before:h-3 before:content-[""]'
-          : 'w-px cursor-ew-resize before:absolute before:inset-y-0 before:-left-1.5 before:w-3 before:content-[""]',
+        'shrink-0 touch-none bg-line transition-colors outline-none focus-visible:bg-accent',
+        horizontal ? 'h-1 cursor-ns-resize' : 'w-1 cursor-ew-resize',
         'hover:bg-ink-3',
         dragging && 'bg-ink-3',
         className,

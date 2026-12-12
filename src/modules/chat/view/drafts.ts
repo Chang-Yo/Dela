@@ -1,11 +1,20 @@
 import { create } from 'zustand';
+import { z } from 'zod';
 import { chatImageSchema, type ChatImage, type ChatComment } from '../../../core/protocol/agent';
 import { readLegacyChatImages } from '../../../core/protocol/chat-input';
 
 /** session：# 引用的同项目会话，key 是 sessionId；其余是 @ 引用的文件，key 是绝对路径。 */
 export type ChatReference = { key: string; title: string; session?: true };
 
-type ChatDraft = { prompt: string; images?: ChatImage[]; comments?: ChatComment[] };
+type ChatDraft = {
+  prompt: string;
+  images?: ChatImage[];
+  comments?: ChatComment[];
+  /** 已识别的文件路径映射，供草稿与撤销恢复；实际发送的引用由正文决定。 */
+  references?: ChatReference[];
+};
+
+const referencesSchema = z.array(z.object({ key: z.string(), title: z.string() }));
 
 export const emptyDraft: ChatDraft = { prompt: '', images: [] };
 
@@ -57,6 +66,8 @@ function loadStored(): Record<string, ChatDraft> {
             ? value.comments
             : [];
         const saved = 'images' in value ? chatImageSchema.array().safeParse(value.images) : null;
+        const references =
+          'references' in value ? referencesSchema.safeParse(value.references) : null;
         const { text, images } = saved?.success
           ? { text: value.prompt, images: saved.data }
           : readLegacyChatImages(value.prompt);
@@ -64,6 +75,7 @@ function loadStored(): Record<string, ChatDraft> {
           prompt: text,
           ...(saved?.success || images.length ? { images } : {}),
           ...(comments.length ? { comments } : {}),
+          ...(references?.success ? { references: references.data } : {}),
         };
       }
     }

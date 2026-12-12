@@ -36,9 +36,8 @@ export async function fetchWebPage(rawUrl: string, offset = 0, deepseek?: { apiK
   const fullText = page.text.replace(/\r\n/g, '\n');
   const nextOffset = offset + TEXT_LIMIT < fullText.length ? offset + TEXT_LIMIT : null;
   const notes = [
-    page.truncated && '页面超过 2MB 读取上限，内容可能不完整',
-    nextOffset !== null &&
-      `正文共 ${fullText.length} 字符，本次返回第 ${offset}–${nextOffset} 字符；传 offset=${nextOffset} 续读`,
+    page.truncated && 'Page truncated at 2 MiB.',
+    nextOffset !== null && `Continue with offset=${nextOffset}.`,
   ].filter(Boolean);
   return {
     source: { url: page.url.toString(), fetchedAt },
@@ -48,7 +47,7 @@ export async function fetchWebPage(rawUrl: string, offset = 0, deepseek?: { apiK
     totalCharacters: fullText.length,
     nextOffset,
     truncated: page.truncated,
-    ...(notes.length ? { note: notes.join('；') } : {}),
+    ...(notes.length ? { note: notes.join(' ') } : {}),
   };
 }
 
@@ -69,14 +68,14 @@ async function fetchDirectly(start: URL): Promise<Page> {
       response.status >= 300 && response.status < 400 ? response.headers.get('location') : null;
     if (!location) break;
     await response.body?.cancel();
-    if (hop >= MAX_REDIRECTS) throw new Error('网页重定向次数过多');
+    if (hop >= MAX_REDIRECTS) throw new Error('Too many redirects.');
     url = httpUrl(new URL(location, url).toString());
   }
-  if (!response.ok) throw new Error(`网页请求失败（HTTP ${response.status}）`);
+  if (!response.ok) throw new Error(`Page request failed (HTTP ${response.status}).`);
   const contentType = response.headers.get('content-type') ?? '';
   if (contentType && !/^text\/|[/+](?:xml|json)\b/i.test(contentType)) {
     await response.body?.cancel();
-    throw new Error(`该地址不是网页（${contentType}），需要文件时请自行下载`);
+    throw new Error(`Expected a web page. The URL returned ${contentType}.`);
   }
   const { bytes, truncated } = await readCapped(response);
   const charset = /charset=([\w-]+)/i.exec(contentType)?.[1];
@@ -98,9 +97,10 @@ function httpUrl(raw: string): URL {
   try {
     url = new URL(raw.trim());
   } catch {
-    throw new Error('不是有效的 URL');
+    throw new Error('Invalid URL.');
   }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('只支持 http(s) 地址');
+  if (url.protocol !== 'http:' && url.protocol !== 'https:')
+    throw new Error('Only HTTP and HTTPS URLs are supported.');
   return url;
 }
 

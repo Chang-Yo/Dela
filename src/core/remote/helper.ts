@@ -2,10 +2,14 @@
  * helper 在远端常驻、生命周期不随隧道：断线只让本地进入 reconnecting，远端任务不受影响。 */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, readFileSync } from 'node:fs';
+import { once } from 'node:events';
+import { buffer } from 'node:stream/consumers';
+import { pipeline } from 'node:stream/promises';
 import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { createConnection, createServer } from 'node:net';
 import { join } from 'node:path';
+import { packDirectory, extractDirectory } from './archive';
 import type { RemoteChannelState, RemoteSetupProgress, RemoteTask } from '../protocol/remote';
 import type { FileChangeDetail } from '../protocol/agent';
 import type { UncommittedChanges } from '../protocol/changes';
@@ -22,7 +26,7 @@ import {
 } from './transport';
 
 /** 必须与 helper/main.go 的 helperVersion 一致：不匹配说明远端跑的不是这一版产物。 */
-export const HELPER_VERSION = '0.3.5';
+export const HELPER_VERSION = '0.3.11';
 const PROTOCOL_VERSION = 2;
 /** 客户端每 30 秒发一次心跳；helper 连续 1 小时收不到任何请求才退出。 */
 const HEARTBEAT_MS = 30_000;
@@ -242,6 +246,10 @@ export interface PortTunnel {
 }
 
 export interface HelperSession {
+  readContext(cwd: string): Promise<{
+    skills: { path: string; content: string }[];
+    agentsFiles: { path: string; content: string }[];
+  }>;
   target: RemoteTarget;
   readFile(path: string, signal?: AbortSignal): Promise<Buffer>;
   readFileRange(
@@ -251,6 +259,13 @@ export interface HelperSession {
     signal?: AbortSignal,
   ): Promise<Buffer>;
   writeFile(path: string, content: Buffer | string, createOnly?: boolean): Promise<void>;
+  uploadFile(path: string, source: string, createOnly?: boolean): Promise<void>;
+  downloadFile(path: string, destination: string): Promise<void>;
+  uploadDirectory(path: string, source: string): Promise<void>;
+  downloadDirectory(path: string, destination: string): Promise<void>;
+  mkdir(path: string): Promise<void>;
+  move(root: string, from: string, to: string): Promise<void>;
+  remove(root: string, path: string): Promise<void>;
   saveText(path: string, text: string, revision: string): Promise<string>;
   list(path: string, signal?: AbortSignal): Promise<RemoteDirEntry[]>;
   locate(path: string, signal?: AbortSignal): Promise<HelperLocation>;
@@ -262,6 +277,7 @@ export interface HelperSession {
     signal?: AbortSignal,
   ): Promise<HelperGlobResult>;
   search(request: HelperSearchRequest, signal?: AbortSignal): Promise<HelperSearchResult>;
+  findFiles(path: string, query: string, limit: number): Promise<HelperGlobResult>;
   readUncommittedChanges(cwd: string, includeFiles?: boolean): Promise<UncommittedChanges>;
   readUncommittedFileChange(cwd: string, path: string): Promise<FileChangeDetail>;
   setWatch(id: string, paths: string[]): Promise<{ watching: number; skipped: string[] }>;
@@ -959,6 +975,51 @@ async function retrying<T>(
 }
 
 function createSession(channel: Channel): HelperSession {
+  const transfer = async (
+    method: 'GET' | 'PUT',
+    path: string,
+    localPath: string,
+    directory = false,
+    createOnly = false,
+  ) => {
+    const endpoint = await channel.endpointFor();
+    const request = httpRequest({
+      host: '127.0.0.1',
+      port: endpoint.port,
+      method,
+      path: `/v1/fs/${directory ? 'archive' : method === 'GET' ? 'read' : 'write'}?parents=1&path=${encodeURIComponent(path)}${createOnly ? '&exclusive=1' : ''}`,
+      headers: { Authorization: `Bearer ${endpoint.token}` },
+    });
+    request.setTimeout(REQUEST_TIMEOUT_MS, () => request.destroy(new Error('文件传输超时')));
+    const receive = once(request, 'response').then(async ([incoming]) => {
+      const response = incoming as IncomingMessage;
+      request.on('error', (error) => response.destroy(error));
+      if (method === 'GET' && response.statusCode === 200) {
+        if (directory) await extractDirectory(response, localPath);
+        else await pipeline(response, createWriteStream(localPath));
+      } else {
+        assertOk(
+          { status: response.statusCode ?? 0, body: await buffer(response) },
+          `传输 ${path} `,
+        );
+      }
+    });
+    const send =
+      method === 'PUT'
+        ? (async () =>
+            pipeline(
+              directory ? await packDirectory(localPath) : createReadStream(localPath),
+              request,
+            ))()
+        : Promise.resolve();
+    if (method === 'GET') request.end();
+    try {
+      await Promise.all([send, receive]);
+    } finally {
+      request.destroy();
+      await Promise.allSettled([send, receive]);
+    }
+  };
   const request = (
     method: string,
     path: string,
@@ -988,6 +1049,32 @@ function createSession(channel: Channel): HelperSession {
 
   return {
     target: channel.target,
+    uploadFile: (path, source, createOnly) => transfer('PUT', path, source, false, createOnly),
+    downloadFile: (path, destination) => transfer('GET', path, destination),
+    uploadDirectory: (path, source) => transfer('PUT', path, source, true),
+    downloadDirectory: (path, destination) => transfer('GET', path, destination, true),
+    async move(root, from, to) {
+      const endpoint = await channel.endpointFor();
+      const response = await sendRequest(endpoint, 'POST', '/v1/fs/move', {
+        body: JSON.stringify({ root, from, to }),
+      });
+      assertOk(response, `移动 ${from} `);
+    },
+    async remove(root, path) {
+      const endpoint = await channel.endpointFor();
+      const response = await sendRequest(endpoint, 'POST', '/v1/fs/remove', {
+        body: JSON.stringify({ root, path }),
+      });
+      assertOk(response, `删除 ${path} `);
+    },
+    async mkdir(path) {
+      const endpoint = await channel.endpointFor();
+      const response = await sendRequest(endpoint, 'POST', '/v1/fs/mkdir', {
+        body: JSON.stringify({ path }),
+      });
+      assertOk(response, `创建目录 ${path} `);
+    },
+    readContext: (cwd) => json('POST', '/v1/context', '读取项目上下文', { cwd }),
     readFile: (path, signal) =>
       request('GET', `/v1/fs/read?path=${encodeURIComponent(path)}`, `读取 ${path} `, { signal }),
     readFileRange: (path, offset, length, signal) =>
@@ -1045,6 +1132,8 @@ function createSession(channel: Channel): HelperSession {
       json<HelperGlobResult>('POST', '/v1/fs/glob', '查找文件', { path, pattern, limit }, signal),
     search: (body, signal) =>
       json<HelperSearchResult>('POST', '/v1/fs/search', '搜索', body, signal),
+    findFiles: (path, query, limit) =>
+      json<HelperGlobResult>('POST', '/v1/fs/find-files', '查找文件', { path, query, limit }),
     readUncommittedChanges: (cwd, includeFiles = true) =>
       json<UncommittedChanges>('POST', '/v1/git/changes', '读取 Git 改动', { cwd, includeFiles }),
     readUncommittedFileChange: (cwd, path) =>

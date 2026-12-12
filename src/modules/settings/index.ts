@@ -61,7 +61,7 @@ export const settingsModule = defineModule({
     resetKeybindings: resetKeybindingOverrides,
     instruction: getAgentInstruction,
     setInstruction: setAgentInstruction,
-    recordConsent: ({ document, revision }) => recordConsent(document, revision),
+    recordConsent,
     exportData: () => {
       const client = hostPorts().workspaceClient();
       return exportUserData(client && BrowserWindow.fromWebContents(client as WebContents));

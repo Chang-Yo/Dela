@@ -23,7 +23,7 @@ export interface ModuleDefinition {
   /** 数据库打开后迁移本模块的旧文件，返回需要在下次启动重试的错误。 */
   migrateFiles?(): Promise<string[]>;
   ipc?: Implementation;
-  /** 应用就绪后、窗口创建前调用：登记 IPC、命令域与各类注册口。冒烟测试同样调用。 */
+  /** 应用就绪后、窗口创建前调用：登记 IPC、工具、Skills与各类注册口。冒烟测试同样调用。 */
   register?(): void;
   /** 应用就绪后调用：启动后台同步；返回值在退出时调用。冒烟测试不调用。 */
   start?(): (() => void) | void;
@@ -70,6 +70,10 @@ export interface PageDefinition<Page extends keyof NavTargets> {
 
 export interface ViewDefinition {
   pages: { [Page in keyof NavTargets]?: PageDefinition<Page> };
+  projectMenu?: ComponentType<{ projectId: string }>;
+  /** 项目云盘入口的图标；模块自己决定是否在任务进行中换成转圈。 */
+  projectMenuIcon?: ComponentType;
+  projectHeader?: ComponentType;
   /** 本模块通知来源的名称与图标，键为来源 id。 */
   notices?: Record<string, NoticeKind>;
   /** 渲染端启动时调用一次，承载常驻的订阅，例如系统通知被点击后的跳转。 */
@@ -116,6 +120,8 @@ export interface SourceDefinition {
   fromLink?(url: string, client: QueryClient): string | undefined;
   /** 资料页（通用工作台）里本模块的一组资料。 */
   library?: ComponentType<LibraryProps>;
+  /** 相对“我的文件”的显示位置，默认排在其后。 */
+  libraryPosition?: 'before-files' | 'after-files';
   /** 通用池会话的 @ 引用候选：path 为本地绝对路径，title 为展示路径。 */
   references?: {
     queryKey: readonly unknown[];

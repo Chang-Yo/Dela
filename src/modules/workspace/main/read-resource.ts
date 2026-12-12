@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { workspaceEntryIdSchema } from '../contract';
 import { workspaceFilePath } from './api';
 import { readWorkspaceResource, type ResourceContent } from './resources';
-import type { CommandDomain } from '../../../core/capabilities/commands';
 import {
   resourceAddressGuide,
   resourceAddressSchema,
@@ -12,11 +11,11 @@ import {
 import type { ResourceAddress } from '../../../core/protocol/workbench';
 import { freshness, offset, toolError } from '../../../core/capabilities/domain-tools';
 
-/** 业务层中文错误消息 → 统一错误码（消息保持原文）；未识别的错误原样抛出。 */
+/** 保留业务层的中文提示，按资源读取工具的契约报告已识别的错误。 */
 function refineReadError(error: unknown): unknown {
   const message = error instanceof Error ? error.message : '';
   if (message.includes('不存在') || message.includes('尚未同步'))
-    return toolError('NOT_FOUND', message);
+    return toolError('NOT_FOUND', 'Resource missing or unsynced.');
   return error;
 }
 
@@ -28,7 +27,7 @@ export function documentHint(ref: ResourceAddress, title: string, format: string
     readable: false,
     totalCharacters: null,
     nextOffset: null,
-    hint: '二进制文档用 read_document 工具读取正文，ref 原样传入；工具未开启时在 设置 › 内置能力 › 文档 配置 MinerU Token。',
+    hint: 'Pass ref unchanged to read_document.',
   };
 }
 
@@ -53,7 +52,7 @@ export function readDocument(
           dataUrl: `data:${content.mime};base64,${Buffer.from(content.bytes).toString('base64')}`,
         },
       ],
-      note: '图片已作为图片消息附后。',
+      note: 'Image attached.',
     };
   }
   if (content.text === undefined) return documentHint(ref, content.title, content.format);
@@ -91,22 +90,17 @@ async function readResource(input: unknown) {
 
 export const workspaceResourceResolver: ResourceResolver<{ type: 'workspace'; id: string }> = {
   schema: z.object({ type: z.literal('workspace'), id: workspaceEntryIdSchema }).strict(),
-  description: '{"type":"workspace","id":"<条目 id 或绝对路径>"}：项目里的普通文件与笔记',
+  description:
+    '{"type":"workspace","id":"<entry ID or absolute path>"} — Local files and notes. Read remote files with remote file tools.',
   read: async (ref, offset, limit) =>
     readDocument(ref, await readWorkspaceResource(ref.id), offset, limit),
   path: (ref) => workspaceFilePath(ref.id),
 };
 
-export const resourceDomain = {
-  name: 'resource',
-  description: '按资源地址读取项目文件与各功能登记的资料',
-  commands: {
-    read_resource: {
-      get description() {
-        return `按资源地址读取正文，按字符分页；图片直接附图，HTML 保留原始链接标记，Office/PDF 等二进制文档返回 read_document 工具的读取指引。可用的地址：\n${resourceAddressGuide()}`;
-      },
-      schema: readResourceSchema,
-      execute: readResource,
-    },
+export const readResourceTool = {
+  get description() {
+    return `Read text or images by reference. Pass nextOffset as offset to continue. Use read_document for PDF and Office files. Supported references:\n${resourceAddressGuide()}`;
   },
-} satisfies CommandDomain;
+  schema: readResourceSchema,
+  execute: readResource,
+};

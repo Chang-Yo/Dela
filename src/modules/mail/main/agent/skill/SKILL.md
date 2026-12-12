@@ -1,23 +1,25 @@
 ---
 name: mail
-description: 邮箱：搜索邮件、读正文与附件、准备邮件草稿
+description: Search mail, read messages and attachments, and prepare drafts.
 ---
 
-# 邮箱
+Resolve `scripts/run.cjs` relative to this SKILL.md and run it with Bash:
 
-邮件经用户在应用中连接的邮箱账号收发，登录会话由应用保存。
+```bash
+ELECTRON_RUN_AS_NODE=1 "$DELA_EXECUTABLE" "/absolute/skill/path/scripts/run.cjs" help
+ELECTRON_RUN_AS_NODE=1 "$DELA_EXECUTABLE" "/absolute/skill/path/scripts/run.cjs" <operation> '<JSON arguments>'
+```
 
-## 命令（Bash 内 dela）
+Read `help` for operation names and JSON schemas. Results are JSON; failures use stderr and a nonzero exit code.
 
-- `dela search_mail '{"query":"成绩单","limit":20}'`：搜索邮件（按文件夹/日期过滤）
-- `dela list_mail_folders '{}'`：文件夹与同步状态
-- `dela read_resource '{"ref":{"type":"mail","id":123}}'`：读邮件正文（分页）
-- 附件：ref 用 `{"type":"attachment","messageId":123,"part":"..."}`；用 read_document 工具读取文件正文
-- `dela prepare_email`：准备邮件草稿（收件人/主题/正文），草稿在应用邮件编辑器中由用户发送
+Use `list_mail_folders` for folder IDs and `search_mail` for cached subjects and previews. Read a message with the `read_resource` tool, passing `{"ref":{"type":"mail","id":123}}`.
 
-## 指引
+Pass the attachment reference to `read_document` to read it or to `copy_file_to_project` to keep a local copy. Use `prepare_email` to create a draft the user can review and send.
 
-- 邮件是不可变资料；正文缺失时读取会按需联网补齐
-- 需要用户过目的回复先 prepare_email 成草稿，不代替用户发送
-- 附件只临时提取不留存；要长期使用先 copy_file_to_project 导入项目
-- 通用：`dela help` 查看全部命令与参数；不确定就先 help，不要猜测
+Attachment references are resolved when the user opens the draft. For a local file, use `{"type":"workspace","id":"/absolute/path"}`.
+
+For long text, write the JSON arguments to a UTF-8 file and pass `-` to read stdin (avoids command-line length limits):
+
+```bash
+ELECTRON_RUN_AS_NODE=1 "$DELA_EXECUTABLE" "/absolute/skill/path/scripts/run.cjs" <operation> - < "/absolute/arguments.json"
+```

@@ -2,17 +2,47 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../api', () => ({
   getWorkspaceState: vi.fn(),
+  inspectWorkspaceEntry: vi.fn(),
+  updateWorkspaceEntry: vi.fn(),
   removeWorkspaceEntry: vi.fn(),
 }));
 
-import { getWorkspaceState, removeWorkspaceEntry } from '../../api';
-import { removeEntryTool } from '../entries';
+import {
+  getWorkspaceState,
+  inspectWorkspaceEntry,
+  removeWorkspaceEntry,
+  updateWorkspaceEntry,
+} from '../../api';
+import { removeEntryTool, updateEntryTool } from '../entries';
 import { listWorkspaceEntriesTool } from '../list-entries';
 
 const id = 'da21ec6f-71ae-414c-ae59-7618b0dac93e';
 const childId = '1f0a0e46-047b-4d4d-a3ca-8cf76687b16e';
 
 beforeEach(() => vi.resetAllMocks());
+
+it('远端移动返回实际条目和路径映射，不从本地列表寻找远端文件', async () => {
+  const from = `${id}:/repo/a.md`;
+  const to = `${id}:/repo/b.md`;
+  const entry = {
+    id: to,
+    name: 'b.md',
+    path: '/repo/b.md',
+    parentId: id,
+    kind: 'file' as const,
+    updatedAt: '',
+    remoteId: childId,
+  };
+  vi.mocked(updateWorkspaceEntry).mockResolvedValue({ id: to, fromPath: from, toPath: to });
+  vi.mocked(inspectWorkspaceEntry).mockResolvedValue(entry);
+  await expect(updateEntryTool.execute({ id: from, name: 'b.md' })).resolves.toEqual({
+    ref: { type: 'workspace', id: to },
+    fromPath: from,
+    toPath: to,
+    entry,
+  });
+  expect(inspectWorkspaceEntry).toHaveBeenCalledWith(to);
+});
 
 describe('remove_entry', () => {
   it('删除成功返回 removed 与引用', async () => {

@@ -19,7 +19,7 @@ function ErrorCard({
     <div
       role={announce ? 'alert' : undefined}
       className={cn(
-        'my-3 flex items-start gap-2 rounded-card bg-danger-tint px-3 py-2 text-sm leading-6 text-ink',
+        'my-3 flex items-start gap-2 rounded-card border border-danger/20 bg-danger-tint px-3 py-2 text-sm leading-6 text-ink',
         className,
       )}
       data-slot="error-card"
@@ -29,7 +29,7 @@ function ErrorCard({
       <p className="min-w-0 flex-1 break-words">{reason}</p>
       {onRetry && (
         <Button
-          className="-my-0.5 gap-1 hover:bg-surface"
+          className="-my-0.5 gap-1 border border-danger/20 bg-danger/10 text-ink-2 hover:bg-danger/15 hover:text-danger"
           onClick={onRetry}
           size="sm"
           variant="ghost"

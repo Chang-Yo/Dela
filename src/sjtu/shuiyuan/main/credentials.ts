@@ -1,4 +1,13 @@
-import { hostPorts } from '../../../core/ports';
+import {
+  readCredential,
+  writeCredential,
+  removeCredential,
+  migrateCredential,
+} from '../../../core/data/credentials';
+
+export function migrateShuiyuanCredential(): void {
+  migrateCredential('shuiyuan-key');
+}
 
 export interface ShuiyuanCredential {
   key: string;
@@ -8,11 +17,11 @@ export interface ShuiyuanCredential {
 }
 
 export function saveShuiyuanCredential(credential: ShuiyuanCredential): void {
-  hostPorts().secrets.write('shuiyuan-key', JSON.stringify(credential));
+  writeCredential('shuiyuan-key', JSON.stringify(credential));
 }
 
 export function loadShuiyuanCredential(): ShuiyuanCredential | null {
-  const payload = hostPorts().secrets.read('shuiyuan-key');
+  const payload = readCredential('shuiyuan-key');
   if (payload === null) return null;
   const parsed = JSON.parse(payload) as Partial<ShuiyuanCredential>;
   if (
@@ -32,5 +41,5 @@ export function loadShuiyuanCredential(): ShuiyuanCredential | null {
 }
 
 export function clearShuiyuanCredential(): void {
-  hostPorts().secrets.remove('shuiyuan-key');
+  removeCredential('shuiyuan-key');
 }

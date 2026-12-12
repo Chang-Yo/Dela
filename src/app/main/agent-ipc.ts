@@ -68,7 +68,6 @@ import {
   webSearchEntryInputSchema,
 } from '../../core/capabilities/web-search';
 
-export { closeDomainBridge, domainBridge } from '../../core/agent/environment';
 export { gcChatMedia, hasLiveSessions, invalidateSessions, loadPi, shutdownSessions };
 
 function hasLiveSessions() {
@@ -131,7 +130,7 @@ const capabilities = implement(capabilitiesContract, {
         .max(100)
         .refine((value) => !/[/\\]/.test(value) && value !== '.' && value !== '..')
         .parse(found.name);
-      const project = remoteProjectOf(remotePath);
+      const project = remoteProjectOf(remotePath, true);
       if (!project) throw new Error('目标不是远端项目路径');
       return uploadSkillToRemote({
         target: targetOf(remoteById(project.remoteId)),

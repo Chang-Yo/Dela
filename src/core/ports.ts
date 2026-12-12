@@ -30,7 +30,7 @@ export interface Paths {
   bash(): string;
 }
 
-export type BundledResource = 'dela-helper' | 'remote-rg' | 'openssh';
+export type BundledResource = 'dela-helper' | 'remote-rg' | 'openssh' | 'skills' | 'node-modules';
 
 export interface SqlStatement {
   run(...params: unknown[]): unknown;

@@ -36,7 +36,15 @@ vi.mock('node-pty', () => ({ spawn: vi.fn() }));
 
 import { newSession, openSession } from '../session/commands';
 import { sessionBranch, sessionRunning } from '../session/live';
-import { askSession, cancelRun, shutdownSessions } from '../session/run';
+import {
+  askSession,
+  cancelRun,
+  ensureLive,
+  shutdownSessions,
+  withdrawQueued,
+} from '../session/run';
+import type { TaskNotice } from '../tasks';
+import { TASK_NOTICE } from '../session/projection';
 import { preloadPi } from '../session/store';
 import { sessionTurns } from '../session-read';
 import { testBash } from '../../test/bash';
@@ -107,7 +115,6 @@ it('父会话空闲时自动开一轮处理通知，界面显示运行中；只�
   const notice = messages.find((message) => message.task);
   expect(messages.filter((message) => message.task)).toHaveLength(1);
   expect(notice!.task).toMatchObject({ kind: 'bash', status: 'completed' });
-  expect(JSON.stringify(requests[2]!.body)).toContain('后台任务结束');
   expect(notice!.content).toBe('```\n构建完成\n```');
   expect(messages[messages.indexOf(notice!) + 1]).toMatchObject({
     role: 'assistant',
@@ -120,7 +127,7 @@ it('父会话空闲时自动开一轮处理通知，界面显示运行中；只�
     reply: '构建好了',
     status: 'completed',
   });
-  expect(last.user).toContain('后台任务结束');
+  expect(last.user).toContain('构建完成');
 });
 
 it('主对话停止不影响后台任务，之后正常结束的任务仍会唤醒父会话', async () => {
@@ -142,3 +149,88 @@ it('主对话停止不影响后台任务，之后正常结束的任务仍会唤�
     content: '看到迟到的结果',
   });
 });
+
+it.each(['withdraw', 'stop', 'compact'] as const)(
+  '多条任务通知在 %s 后各送达一次',
+  async (mode) => {
+    const id = newSession(null).sessionId!;
+    const entry = await ensureLive(id);
+    entry.session.settingsManager.applyOverrides({
+      compaction: { enabled: mode === 'compact', reserveTokens: 512, keepRecentTokens: 64 },
+    });
+    const { requests, stop } = recorded();
+    server.enqueue(reply('正在处理', 500));
+    const turn = askSession(id, input('处理任务'));
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
+    const notices: TaskNotice[] = [1, 2, 3].map((index) => ({
+      text: `Task ${index} completed.`,
+      details: {
+        taskId: `task-${index}`,
+        kind: 'bash',
+        label: `task ${index}`,
+        status: 'completed',
+        noticeId: `notice-${index}`,
+        durationMs: 1,
+        bodyStart: 0,
+      },
+    }));
+    const deliver = entry.session.sendCustomMessage.bind(entry.session);
+    const send = vi.spyOn(entry.session, 'sendCustomMessage');
+    try {
+      for (const notice of notices) {
+        entry.run!.notices.push(notice);
+        await entry.session.sendCustomMessage({
+          customType: TASK_NOTICE,
+          content: notice.text,
+          details: notice.details,
+          display: true,
+        });
+      }
+      expect(entry.session.agent.peekQueuedMessages()).toHaveLength(1);
+      if (mode === 'stop') cancelRun(id);
+      else {
+        if (mode === 'withdraw') {
+          await askSession(id, input('撤回这条补充'));
+          expect(withdrawQueued(id)?.text).toBe('撤回这条补充');
+          expect(withdrawQueued(id)).toBeNull();
+        }
+        server.enqueue(reply('收到第一个结果'));
+        server.enqueue(reply('收到第二个结果'));
+        const last = reply(mode === 'compact' ? '所有任务已完成。'.repeat(100) : '全部完成');
+        if (mode === 'compact')
+          last.frames.push(mockFrames.usageFrame(entry.session.model!.contextWindow - 100, 10));
+        server.enqueue(last);
+        if (mode === 'compact') {
+          server.enqueue(reply('历史任务均已完成。'));
+          server.enqueue(reply('最后一个任务也已完成。'));
+          // 捕获重复补发，同时让失败时的会话正常结束。
+          send.mockImplementation(async (message, options) => {
+            if (options?.triggerTurn) return;
+            return deliver(message, options);
+          });
+        }
+      }
+      await turn;
+      await idle(id);
+      const branch = sessionBranch(id).branch;
+      const delivered = branch.flatMap((item) =>
+        item.type === 'custom_message' && item.customType === TASK_NOTICE ? [item.details] : [],
+      );
+      expect(delivered).toEqual(notices.map((notice) => notice.details));
+      if (mode === 'compact') {
+        expect(branch.some((item) => item.type === 'compaction')).toBe(true);
+        expect(
+          entry.session.messages.some(
+            (message) => message.role === 'custom' && message.customType === TASK_NOTICE,
+          ),
+        ).toBe(false);
+        expect(send).toHaveBeenCalledTimes(3);
+      }
+    } finally {
+      send.mockRestore();
+      cancelRun(id);
+      await turn;
+      stop();
+    }
+  },
+);

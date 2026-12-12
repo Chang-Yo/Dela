@@ -485,7 +485,7 @@ export function LlmSection() {
                         <button
                           aria-current={active ? 'true' : undefined}
                           className={cn(
-                            'flex h-8 w-full min-w-0 items-center gap-2.5 rounded-card px-2 text-left text-sm transition-colors',
+                            'flex h-8 w-full min-w-0 items-center gap-2.5 rounded-card px-2 text-left text-sm transition-colors focus-visible:-outline-offset-2 focus-visible:outline-accent',
                             active
                               ? 'bg-hover font-medium text-ink'
                               : 'text-ink-2 hover:bg-hover hover:text-ink',

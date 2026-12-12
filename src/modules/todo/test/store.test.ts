@@ -6,7 +6,9 @@ import { todoSchema } from '../data/schema';
 const database = vi.hoisted(() => vi.fn());
 vi.mock('../../../core/ports', () => ({ emit: vi.fn(), hostPorts: () => ({ database }) }));
 import {
+  announceExternalNotices,
   getTodoState,
+  onTaskNotice,
   markTodoRead,
   refreshTodos,
   registerTaskSource,
@@ -129,6 +131,22 @@ describe('TODO 持久化与同步', () => {
     expect(getTodoState().items.map((row) => row.title)).toEqual(['其他条目']);
     expect(todoNotifications()).toHaveLength(0);
     expect(getTodoState().sources.map((row) => row.connected)).toEqual([false, true]);
+  });
+  it('技能脚本在别的进程写下的新通知，由主进程补弹一次，不重复弹本进程已弹过的', async () => {
+    const notices: string[] = [];
+    onTaskNotice((notice) => notices.push(notice.todoId));
+    await refreshTodos();
+    tasks = [task(1), task(2)];
+    await refreshTodos();
+    expect(notices).toEqual(['canvas:owner:2']);
+    // 模拟脚本进程：同步时没有通知监听，只写下 notice_at。
+    const scripted = { ...item(1), id: 'canvas:owner:3', title: '作业 3' };
+    db.prepare(
+      "INSERT INTO todo_items(id, owner, data, read_at, notice_at) VALUES (?, 'owner', ?, NULL, ?)",
+    ).run(scripted.id, JSON.stringify(scripted), new Date().toISOString());
+    announceExternalNotices();
+    announceExternalNotices();
+    expect(notices).toEqual(['canvas:owner:2', 'canvas:owner:3']);
   });
   it('重叠刷新共用一次网络请求', async () => {
     await Promise.all([refreshTodos(), refreshTodos()]);

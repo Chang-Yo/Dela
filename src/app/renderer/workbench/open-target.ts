@@ -1,14 +1,4 @@
-// 标签打开规则的唯一出处：所有「打开某样东西」的入口（目录树、资料树、侧栏会话、
-// 深链、Agent 改动卡片）都只决定「打开什么、是否放到旁边」，落在哪个组、是否预览由这里决定。
-//
-//   动作                         落点                                  留存
-//   单击文件 / 课件               已打开则聚焦；否则当前焦点组           项目工作台：预览（就地替换）
-//                                                                       通用（资料）工作台：常驻
-//   会话 / 终端 / 审阅            已打开则聚焦；否则当前焦点组           常驻
-//   aside（在侧边打开、改动卡片）  焦点组右侧的组；没有就向右分出一个      同上
-//                                会话等单例已打开时只聚焦，不开第二份
-//
-// 资料工作台的课件是并排比对着看的，每个都留标签；项目工作台是干活的地方，只看看的文件不该占栏位。
+// 文件在所有工作台中统一预览；会话、终端、审阅直接保留。
 import { findGroup, walkGroups } from './layout-schema';
 import { previewable, useWorkbenchLayout } from './layout-store';
 import type { TabId } from '../../../core/protocol/workbench';
@@ -22,7 +12,7 @@ function groupRightOfFocus(): string | null {
 
 export function openTarget(tabId: TabId, options: { aside?: boolean } = {}): void {
   const store = useWorkbenchLayout.getState();
-  const preview = previewable(tabId) && store.projectId !== null;
+  const preview = previewable(tabId);
   if (!options.aside) {
     store.openTab(tabId, undefined, { preview });
     return;

@@ -13,7 +13,7 @@ import { pages, views } from '../../views';
 import { errorMessage } from '../../../core/protocol/contract';
 import type { TabId } from '../../../core/protocol/workbench';
 
-export type ShellView = 'home' | 'workbench' | 'settings';
+export type ShellView = 'home' | 'workbench';
 
 type ShellTarget = 'projects' | 'chat' | 'sources' | 'settings';
 
@@ -28,9 +28,10 @@ interface NavigationState {
   backStack: NavigationRoute[];
   forwardStack: NavigationRoute[];
   settingsSection: SettingsSectionId;
+  settingsOpen: boolean;
   generalChat: HomeChatRequest | null;
   homeSeq: number;
-  navigate(next: ShellView | NavTarget): boolean;
+  navigate(next: ShellView | 'settings' | NavTarget): boolean;
   goBack(): boolean;
   goForward(): boolean;
   openProject(id: string): boolean;
@@ -40,6 +41,7 @@ interface NavigationState {
   openDocument(key: string, options?: { keep?: boolean }): boolean;
   openTerminal(projectId: string): boolean;
   openSettings(section?: SettingsSectionId): boolean;
+  closeSettings(): void;
   newProject(): boolean;
 }
 
@@ -91,10 +93,12 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
     backStack: [],
     forwardStack: [],
     settingsSection: 'general',
+    settingsOpen: false,
     generalChat: null,
     homeSeq: 0,
 
     navigate: (next) => {
+      if (next === 'settings') return get().openSettings();
       if (typeof next !== 'string') {
         if (next.page === 'projects') return get().openProject(next.entryId);
         if (next.page === 'chat') {
@@ -116,6 +120,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
       const state = get();
       // 同一页内再次跳转只换参数、不压栈，页面据新的 target 重置。
       if (!leaveViews(() => get().navigate(next))) return false;
+      set({ settingsOpen: false });
       if (view === state.view) {
         if (target) set({ target });
       } else {
@@ -232,10 +237,11 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
     openTerminal: (projectId) => revealInProject(`terminal:${projectId}`, projectId),
 
     openSettings: (section) => {
-      if (!get().navigate('settings')) return false;
-      if (section) set({ settingsSection: section });
+      useMobileDrawer.getState().setDrawer(null);
+      set({ settingsOpen: true, settingsSection: section ?? 'general' });
       return true;
     },
+    closeSettings: () => set({ settingsOpen: false }),
 
     newProject: () => {
       if (!get().navigate('workbench')) return false;

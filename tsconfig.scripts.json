@@ -1,8 +1,10 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": { "lib": ["ES2023"], "types": ["node"] },
+  "compilerOptions": { "lib": ["ES2023"], "types": ["node"], "allowImportingTsExtensions": true },
   "include": [
     "scripts/build-helper.ts",
+    "scripts/build-skills.ts",
+    "scripts/skills-smoke.ts",
     "scripts/ci-smoke.ts",
     "scripts/dev.ts",
     "scripts/fix-native-permissions.ts",
@@ -14,7 +16,7 @@
     "scripts/uniwatch-smoke.ts",
     "scripts/verify-macos-package.ts",
     "scripts/workspace-smoke.ts",
-    "src/app/main/modules.d.ts",
+    "src/core/modules.d.ts",
     "src/modules/workspace/contract.ts"
   ]
 }

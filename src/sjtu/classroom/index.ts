@@ -1,13 +1,13 @@
 // 课堂视频回看（v.sjtu.edu.cn）：复用校园登录会话，已连接 Canvas 时可免手动登录。
 import type { WebContents } from 'electron';
 import { defineModule } from '../../app/module';
-import { registerCommandDomain } from '../../core/capabilities/commands';
+import { registerBuiltinSkill } from '../../core/capabilities/skills';
 import { hostPorts } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
 import { registerPreviewHost } from '../../modules/workspace';
 import { registerSettingsSearch } from '../../modules/settings';
 import { classroomContract } from './contract';
-import { classroomDomain } from './main/agent';
+import { classroomSkill } from './main/agent';
 import { connectClassroom, getTranscript, listCourses, listVideos } from './main/api';
 import {
   cancelDownload,
@@ -43,7 +43,7 @@ export const classroomModule = defineModule({
       title: '视频默认下载目录',
       keywords: ['课堂', '录像', '下载', '目录', '交大视频', 'vsjtu', 'classroom', 'download'],
     });
-    registerCommandDomain(classroomDomain);
+    registerBuiltinSkill(classroomSkill);
     registerPreviewHost('vsjtu', handleVsjtuMediaRequest);
   },
 });

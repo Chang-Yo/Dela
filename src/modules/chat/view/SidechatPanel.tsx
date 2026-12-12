@@ -1,42 +1,34 @@
 // 旁问面板：浮在会话视图右上角的临时对话，虚线边框与标题提示「关闭后不保留」，和主会话的标签、
 // 列表都区分开。草稿以 `sidechat:<主会话 id>` 为键（与会话草稿共用存储），附件在面板里各自暂存。
 import { useEffect, useEffectEvent, useState } from 'react';
-import {
-  ChevronDown,
-  ChevronUp,
-  MessageCircleDashed,
-  MessageCircleQuestion,
-  SquareArrowOutUpRight,
-  X,
-} from 'lucide-react';
+import { MessageCircleDashed, MessageCircleQuestion, SquareArrowOutUpRight } from 'lucide-react';
 import type { ChatMediaView, WorkspaceChat } from '../../../core/protocol/agent';
 import { agentClient } from './client';
 import { EmptyState } from '../../../ui/empty-state';
 import { Button } from '../../../ui/button';
+import { FloatWindow } from '../../../ui/agent/float-window';
 import { showToast } from '../../../ui/toast';
-import { cn } from '../../../ui/lib/cn';
 import { useChatTabSource } from './chat-source';
 import { useSessions } from './sessions';
 import { ChatComposer } from './ChatComposer';
 import { ChatThread } from './ChatThread';
 import type { ReferenceEntry, ReferenceSource } from './chat-source';
-import { emptyDraft, useChatDrafts } from './drafts';
-import { referenceContext } from './reference-tokens';
+import { emptyDraft, useChatDrafts, type ChatReference } from './drafts';
 import { releaseChatMedia } from './media';
 import { sidechatDraftKey, useSidechats } from './sidechat-store';
 import { canSendInput, shouldRestoreDraft } from './use-chat';
 import { errorMessage } from '../../../core/protocol/contract';
 
-type Motion = 'enter' | 'expand' | 'collapse' | 'close' | null;
-
 export function SidechatPanel({
   parentId,
   files,
+  searchReferences,
   flushReference,
   onOpenSource,
 }: {
   parentId: string;
   files: ReferenceEntry[];
+  searchReferences?: (query: string) => Promise<ReferenceEntry[]>;
   flushReference?: ReferenceSource['flushReference'];
   onOpenSource?: (key: string) => void;
 }) {
@@ -50,7 +42,6 @@ export function SidechatPanel({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const entered = useSidechats((state) => state.entered[parentId] ?? false);
-  const [motion, setMotion] = useState<Motion>(() => (entered ? null : 'enter'));
   const referenceOptions = parent ? files : [];
 
   const releaseAttachments = useEffectEvent(() =>
@@ -73,7 +64,7 @@ export function SidechatPanel({
   if (!view || !parent || !thread) return null;
   const busy = pending || view.running;
 
-  const send = async () => {
+  const send = async (references: ChatReference[]) => {
     const {
       prompt,
       images = [],
@@ -85,7 +76,6 @@ export function SidechatPanel({
       !canSendInput(prompt, false, attachments.length + images.length, comments.length)
     )
       return;
-    const references = referenceContext(prompt, referenceOptions);
     const flushDrafts = async () => {
       for (const ref of references)
         if (!ref.key.startsWith('source:')) await flushReference?.(ref.key);
@@ -118,7 +108,7 @@ export function SidechatPanel({
       // 旁问还没上屏就失败（附件读取、模型不可用）：恢复输入，免得重打。
       const fresh = useSidechats.getState().views[parentId];
       if (shouldRestoreDraft(fresh ?? null, prompt, images)) {
-        useChatDrafts.getState().update(key, { prompt, comments, images });
+        useChatDrafts.getState().update(key, { prompt, comments, images, references });
         setAttachments(sent);
       }
     }
@@ -152,130 +142,74 @@ export function SidechatPanel({
     </span>
   );
 
-  const pill = (
-    <button
-      aria-hidden={!collapsed || undefined}
-      aria-label="展开旁问"
-      className={cn(
-        'absolute right-3 top-12 z-drawer flex h-8 origin-top-right items-center gap-1.5 rounded-full border border-dashed border-line-strong bg-surface px-3 shadow-raised transition-colors hover:bg-hover',
-        motion === 'collapse' && 'animate-pill-in',
-        motion === 'expand' && 'pointer-events-none animate-pill-out',
-      )}
-      onClick={() => {
-        setMotion('expand');
-        useSidechats.getState().setCollapsed(parentId, false);
-      }}
-      tabIndex={collapsed ? undefined : -1}
-      type="button"
-    >
-      {title}
-      <ChevronDown className="size-3.5 text-ink-3" />
-    </button>
-  );
-
-  if (collapsed && motion !== 'collapse') return pill;
-
-  const animation = {
-    enter: 'slide-in-right 260ms var(--ease-out-strong) both',
-    expand: 'panel-grow 220ms var(--ease-out-strong) both',
-    collapse: 'panel-shrink 180ms var(--ease-out-strong) both',
-    close: 'slide-out-right 180ms cubic-bezier(0.55, 0, 1, 0.45) both',
-  };
-
   return (
-    <>
-      {(motion === 'collapse' || motion === 'expand') && pill}
-      <section
-        aria-label="旁问"
-        // 固定高度：消息区是 flex-1 的滚动容器，只有 max-h 时它撑开而不滚动，长回复被裁掉。
-        className={cn(
-          'absolute right-3 top-12 z-drawer flex h-[min(36rem,calc(100%-4rem))] w-[min(26rem,calc(100%-1.5rem))] origin-top-right flex-col rounded-window border border-dashed border-line-strong bg-surface shadow-raised',
-          motion === 'collapse' && 'pointer-events-none',
+    <FloatWindow
+      label="旁问"
+      title={title}
+      action={
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="保留为新会话"
+          disabled={busy || view.messages.length === 0}
+          onClick={keep}
+          title="保留为新会话"
+        >
+          <SquareArrowOutUpRight />
+        </Button>
+      }
+      collapsed={collapsed}
+      onCollapsedChange={(value) => useSidechats.getState().setCollapsed(parentId, value)}
+      onClose={close}
+      closeTitle="关闭（内容不保留）"
+      entered={entered}
+      onEntered={() => useSidechats.getState().markEntered(parentId)}
+    >
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {view.messages.length > 0 ? (
+          <ChatThread chat={thread} draftKey={key} onOpenSource={onOpenSource} />
+        ) : (
+          <EmptyState className="flex-1" icon={MessageCircleDashed} title="随口一问，不扰主线" />
         )}
-        onAnimationEnd={(event) => {
-          if (event.target !== event.currentTarget) return;
-          useSidechats.getState().markEntered(parentId);
-          if (motion === 'collapse') useSidechats.getState().setCollapsed(parentId, true);
-          if (motion === 'close') close();
-          setMotion(null);
-        }}
-        style={motion ? { animation: animation[motion] } : undefined}
-      >
-        <header className="flex h-9 shrink-0 items-center gap-1 pl-3 pr-1.5">
-          {title}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="保留为新会话"
-            disabled={busy || view.messages.length === 0}
-            onClick={keep}
-            title="保留为新会话"
-          >
-            <SquareArrowOutUpRight />
-          </Button>
-          <div className="flex-1" />
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="收起旁问"
-            onClick={() => setMotion('collapse')}
-            title="收起"
-          >
-            <ChevronUp />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="关闭旁问"
-            onClick={() => setMotion('close')}
-            title="关闭（内容不保留）"
-          >
-            <X />
-          </Button>
-        </header>
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {view.messages.length > 0 ? (
-            <ChatThread chat={thread} draftKey={key} onOpenSource={onOpenSource} />
-          ) : (
-            <EmptyState className="flex-1" icon={MessageCircleDashed} title="随口一问，不扰主线" />
-          )}
-        </div>
-        <div className="shrink-0 p-2">
-          <ChatComposer
-            attachments={attachments}
-            busy={busy}
-            comments={draft.comments ?? []}
-            configured={parent.configured}
-            effort={parent.effort}
-            effortLevels={parent.effortLevels}
-            model={parent.model}
-            modelUnavailable={parent.modelUnavailable}
-            notice={error}
-            draftKey={key}
-            images={draft.images ?? []}
-            onAddAttachmentView={(staged) =>
-              setAttachments((current) =>
-                current.some((item) => item.id === staged.id) ? current : [...current, staged],
-              )
-            }
-            onChange={(prompt) => useChatDrafts.getState().update(key, { prompt })}
-            onCommentsChange={(comments) => useChatDrafts.getState().update(key, { comments })}
-            onDismissNotice={() => setError(null)}
-            onEffortSelect={() => {}}
-            onModelSelect={() => {}}
-            onRemoveAttachment={(id) => {
-              setAttachments((current) => current.filter((item) => item.id !== id));
-              releaseChatMedia([id]);
-            }}
-            onSend={() => void send()}
-            onStop={() => void agentClient['cancel-sidechat']({ parentId }).catch(() => {})}
-            providerId={parent.providerId}
-            referenceOptions={referenceOptions}
-            sidechat
-            value={draft.prompt}
-          />
-        </div>
-      </section>
-    </>
+      </div>
+      <div className="shrink-0 p-2">
+        <ChatComposer
+          attachments={attachments}
+          busy={busy}
+          comments={draft.comments ?? []}
+          configured={parent.configured}
+          effort={parent.effort}
+          effortLevels={parent.effortLevels}
+          model={parent.model}
+          modelUnavailable={parent.modelUnavailable}
+          notice={error}
+          draftKey={key}
+          images={draft.images ?? []}
+          onAddAttachmentView={(staged) =>
+            setAttachments((current) =>
+              current.some((item) => item.id === staged.id) ? current : [...current, staged],
+            )
+          }
+          onChange={(prompt, references) =>
+            useChatDrafts.getState().update(key, { prompt, ...(references ? { references } : {}) })
+          }
+          onCommentsChange={(comments) => useChatDrafts.getState().update(key, { comments })}
+          onDismissNotice={() => setError(null)}
+          onEffortSelect={() => {}}
+          onModelSelect={() => {}}
+          onRemoveAttachment={(id) => {
+            setAttachments((current) => current.filter((item) => item.id !== id));
+            releaseChatMedia([id]);
+          }}
+          onSend={(references) => void send(references)}
+          onStop={() => void agentClient['cancel-sidechat']({ parentId }).catch(() => {})}
+          providerId={parent.providerId}
+          referenceOptions={referenceOptions}
+          searchReferences={searchReferences}
+          sidechat
+          value={draft.prompt}
+        />
+      </div>
+    </FloatWindow>
   );
 }

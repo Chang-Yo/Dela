@@ -2,8 +2,6 @@
 // 键位串 `Mod` 在 Windows/Linux 为 Ctrl、macOS 为 ⌘（Control 另记 Ctrl）；命名键沿用 KeyboardEvent.key，空格=Space，`+`→`=`。
 
 export type ShortcutActionId =
-  | 'new-project'
-  | 'import-files'
   | 'global-search'
   | 'open-settings'
   | 'zoom-in'
@@ -30,20 +28,6 @@ export interface ShortcutAction {
 }
 
 export const shortcutActions: readonly ShortcutAction[] = [
-  {
-    id: 'new-project',
-    scope: 'global',
-    group: '文件',
-    label: '新建项目',
-    defaultKeys: 'Mod+Shift+N',
-  },
-  {
-    id: 'import-files',
-    scope: 'global',
-    group: '文件',
-    label: '导入本地文件',
-    defaultKeys: 'Mod+O',
-  },
   { id: 'global-search', scope: 'global', group: '文件', label: '全局搜索', defaultKeys: 'Mod+K' },
   { id: 'open-settings', scope: 'global', group: '导航', label: '设置', defaultKeys: 'Mod+,' },
   { id: 'zoom-in', scope: 'global', group: '视图', label: '放大', defaultKeys: 'Mod+=' },

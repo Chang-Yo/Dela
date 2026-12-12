@@ -16,7 +16,7 @@ import {
   type ReferenceSource,
 } from './chat-source';
 import { useChat, useChatDraft, type ChatReference } from './use-chat';
-import { referenceContext, sessionReferences } from './reference-tokens';
+import { sessionReferences } from './reference-tokens';
 import { poolKey, useSessions } from './sessions';
 import { useWorkspaceStore } from '../../workspace/view';
 import { showToast } from '../../../ui/toast';
@@ -70,6 +70,7 @@ function ChatComposerArea({
   chatState,
   error,
   files,
+  searchReferences,
   sessionId,
   hero = false,
   sticky = false,
@@ -79,14 +80,13 @@ function ChatComposerArea({
   chatState: ReturnType<typeof useChat>;
   error: string | null;
   files: ReferenceEntry[];
+  searchReferences?: (query: string) => Promise<ReferenceEntry[]>;
   sessionId: string;
   hero?: boolean;
   sticky?: boolean;
 }) {
   const { prompt, images = [], comments = noComments } = useChatDraft(sessionId);
   const referenceOptions = useReferenceOptions(files, chat);
-  // 引用即文本：发送前从草稿文本解析 @token，附件与引用自此分开计数（附件维持上限 5）。
-  const references = referenceContext(prompt, referenceOptions);
   const projectId = chat?.projectId ?? null;
   const project = useWorkspaceStore(
     (state) => state.workspace.entries.find((entry) => entry.id === projectId) ?? null,
@@ -114,13 +114,14 @@ function ChatComposerArea({
       onModelSelect={chatState.selectModel}
       onRemoveAttachment={chatState.removeAttachment}
       contextUsage={chat?.contextUsage ?? null}
-      onSend={() => void chatState.send(references)}
+      onSend={(references) => void chatState.send(references)}
       onStop={chatState.stop}
       queued={chat?.queued}
       onWithdrawQueued={chatState.withdrawQueued}
       tasks={chat?.tasks}
       onStopTask={chatState.stopTask}
       referenceOptions={referenceOptions}
+      searchReferences={searchReferences}
       notice={error}
       onDismissNotice={chatState.clearError}
       value={prompt}
@@ -128,7 +129,7 @@ function ChatComposerArea({
   );
   if (sticky)
     return (
-      <div className="pointer-events-none sticky bottom-0 z-10 w-full p-3">
+      <div className="pointer-events-none sticky bottom-0 z-10 w-full bg-gradient-to-t from-surface from-65% via-surface/90 to-transparent px-3 pt-5 pb-3">
         <div className="pointer-events-auto">{composer}</div>
       </div>
     );
@@ -204,80 +205,97 @@ function ChatSessionView({
   };
 
   const ReferenceEntries = referenceSource?.Entries ?? NoReferenceEntries;
-  const withReferences = (render: (files: ReferenceEntry[]) => ReactNode) => (
+  const withReferences = (
+    render: (
+      files: ReferenceEntry[],
+      search?: (query: string) => Promise<ReferenceEntry[]>,
+    ) => ReactNode,
+  ) => (
     <ReferenceEntries projectId={chat?.projectId ?? null} cwd={chat?.cwd ?? null}>
       {render}
     </ReferenceEntries>
   );
   const composer = (hero: boolean) =>
-    withReferences((files) => (
+    withReferences((files, searchReferences) => (
       <ChatComposerArea
         chat={chat}
         chatState={chatState}
         error={chatState.error}
         files={files}
+        searchReferences={searchReferences}
         sessionId={active}
         hero={hero}
       />
     ));
+
+  const floatingPill =
+    'pointer-events-auto flex items-center gap-0.5 rounded-control border border-line bg-surface/85 p-0.5 shadow-card backdrop-blur-md dark:bg-field/90';
+  const hasRightActions =
+    (conversation && !sidechatOpen && !subagent) || Boolean(chat && chat.messages.length > 0);
 
   return (
     <div
       aria-label="对话"
       className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-surface @container"
     >
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-10 items-center gap-1 px-3">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="pointer-events-auto"
-          aria-label="新对话"
-          onClick={startNewChat}
-          title="新对话"
-        >
-          <SquarePen />
-        </Button>
-        {reviewReady && (
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-12 items-center gap-1 bg-gradient-to-b from-surface/90 via-surface/55 to-transparent px-3">
+        <div className={floatingPill}>
           <Button
             variant="ghost"
             size="icon-sm"
-            className="pointer-events-auto"
-            aria-label="工作区改动"
-            onClick={() =>
-              workbench.open(reviewTabId({ kind: 'uncommitted', sessionId: active }), {
-                aside: true,
-              })
-            }
-            title="查看工作区未提交的改动"
+            className="text-ink-2 hover:text-ink"
+            aria-label="新对话"
+            onClick={startNewChat}
+            title="新对话"
           >
-            <GitCompare />
+            <SquarePen />
           </Button>
-        )}
+          {reviewReady && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="text-ink-2 hover:text-ink"
+              aria-label="工作区改动"
+              onClick={() =>
+                workbench.open(reviewTabId({ kind: 'uncommitted', sessionId: active }), {
+                  aside: true,
+                })
+              }
+              title="查看工作区未提交的改动"
+            >
+              <GitCompare />
+            </Button>
+          )}
+        </div>
         <div className="flex-1" />
-        {conversation && !sidechatOpen && !subagent && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="pointer-events-auto"
-            aria-label="旁问"
-            onClick={() => void openSidechat(active)}
-            title="旁问：带着当前对话顺便问一句（/btw）"
-          >
-            <MessageCircleQuestion />
-          </Button>
-        )}
-        {chat && chat.messages.length > 0 && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="pointer-events-auto"
-            aria-label="导出会话"
-            disabled={busy || chat.running || chat.compacting || exporting}
-            onClick={() => void saveConversation()}
-            title="导出会话 ZIP"
-          >
-            <Download />
-          </Button>
+        {hasRightActions && (
+          <div className={floatingPill}>
+            {conversation && !sidechatOpen && !subagent && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="text-ink-2 hover:text-ink"
+                aria-label="旁问"
+                onClick={() => void openSidechat(active)}
+                title="旁问：带着当前对话顺便问一句（/btw）"
+              >
+                <MessageCircleQuestion />
+              </Button>
+            )}
+            {chat && chat.messages.length > 0 && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="text-ink-2 hover:text-ink"
+                aria-label="导出会话"
+                disabled={busy || chat.running || chat.compacting || exporting}
+                onClick={() => void saveConversation()}
+                title="导出会话 ZIP"
+              >
+                <Download />
+              </Button>
+            )}
+          </div>
         )}
       </div>
       {subagent && (
@@ -296,7 +314,7 @@ function ChatSessionView({
           <span>配置模型服务后即可开始对话</span>
           <Button
             size="sm"
-            variant="ghost"
+            variant="secondary"
             onClick={() => navigate({ page: 'settings', section: 'providers' })}
           >
             配置模型
@@ -338,11 +356,12 @@ function ChatSessionView({
         </div>
       )}
       {sidechatOpen &&
-        withReferences((files) => (
+        withReferences((files, searchReferences) => (
           <SidechatPanel
             onOpenSource={onOpenSource}
             parentId={active}
             files={files}
+            searchReferences={searchReferences}
             flushReference={referenceSource?.flushReference}
           />
         ))}

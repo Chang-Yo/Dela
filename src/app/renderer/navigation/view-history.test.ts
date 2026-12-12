@@ -15,8 +15,15 @@ const project: WorkspaceEntry = {
 
 const workspace: WorkspaceState = { entries: [project], directory: 'D:/code' };
 
-function seed(view: 'home' | 'workbench' | 'settings', projectId: string | null): void {
-  useNavigationStore.setState({ view, target: null, projectId, backStack: [], forwardStack: [] });
+function seed(view: 'home' | 'workbench', projectId: string | null): void {
+  useNavigationStore.setState({
+    view,
+    target: null,
+    projectId,
+    backStack: [],
+    forwardStack: [],
+    settingsOpen: false,
+  });
   localStorage.clear();
 }
 
@@ -46,16 +53,16 @@ describe('导航历史', () => {
 
   it('前进回到离开后的视图，项目随之恢复', () => {
     seed('workbench', 'p1');
-    useNavigationStore.getState().navigate('settings');
+    useNavigationStore.getState().navigate('home');
     useNavigationStore.getState().goBack();
     useNavigationStore.getState().goForward();
-    expect(useNavigationStore.getState()).toMatchObject({ view: 'settings', projectId: 'p1' });
+    expect(useNavigationStore.getState()).toMatchObject({ view: 'home', projectId: null });
   });
 
   it('后退回到模块页面时带回离开时的跳转参数', () => {
     seed('home', null);
     useNavigationStore.getState().navigate({ page: 'todo', todoId: 't1' });
-    useNavigationStore.getState().navigate('settings');
+    useNavigationStore.getState().navigate('home');
     useNavigationStore.getState().goBack();
     expect(useNavigationStore.getState()).toMatchObject({
       view: 'todo',
@@ -69,5 +76,41 @@ describe('导航历史', () => {
     useNavigationStore.getState().openProject('');
     expect(useNavigationStore.getState().backStack).toEqual([]);
     expect(useNavigationStore.getState().projectId).toBeNull();
+  });
+
+  it('打开和关闭设置保留当前页面、项目与前进后退历史', () => {
+    seed('workbench', 'p1');
+    useNavigationStore.getState().navigate('home');
+    useNavigationStore.getState().goBack();
+    const { backStack, forwardStack } = useNavigationStore.getState();
+    useNavigationStore.getState().navigate('settings');
+    expect(useNavigationStore.getState()).toMatchObject({
+      view: 'workbench',
+      projectId: 'p1',
+      settingsOpen: true,
+      backStack,
+      forwardStack,
+    });
+    useNavigationStore.getState().closeSettings();
+    expect(useNavigationStore.getState()).toMatchObject({
+      view: 'workbench',
+      projectId: 'p1',
+      settingsOpen: false,
+      backStack,
+      forwardStack,
+    });
+  });
+
+  it('设置深链接打开指定分区，从设置跳转业务页面后关闭弹窗', () => {
+    seed('home', null);
+    useNavigationStore.getState().navigate({ page: 'settings', section: 'appearance' });
+    expect(useNavigationStore.getState()).toMatchObject({
+      view: 'home',
+      settingsOpen: true,
+      settingsSection: 'appearance',
+      backStack: [],
+    });
+    useNavigationStore.getState().navigate({ page: 'todo' });
+    expect(useNavigationStore.getState()).toMatchObject({ view: 'todo', settingsOpen: false });
   });
 });

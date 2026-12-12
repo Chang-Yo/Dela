@@ -62,7 +62,7 @@ function unzipSmallFixture(zip: Buffer) {
   return files;
 }
 
-it('导出当前分支及附件，保留压缩前的对话和工具轨迹', async () => {
+it.each([false, true])('导出当前分支及附件，兼容独立元数据：%s', async (separateMeta) => {
   const documentId = '00000000-0000-4000-8000-000000000001';
   const missingId = '00000000-0000-4000-8000-000000000002';
   const textId = '00000000-0000-4000-8000-000000000003';
@@ -113,12 +113,26 @@ it('导出当前分支及附件，保留压缩前的对话和工具轨迹', asyn
       content: [
         {
           type: 'text',
-          text: '<dela-meta>' + JSON.stringify(meta) + '</dela-meta>\n' + meta.body,
+          text: separateMeta
+            ? meta.body
+            : '<dela-meta>' + JSON.stringify(meta) + '</dela-meta>\n' + meta.body,
         },
         image,
       ],
     }),
-    message('c', 'b', {
+    ...(separateMeta
+      ? [
+          {
+            type: 'custom',
+            id: 'meta',
+            parentId: 'b',
+            timestamp,
+            customType: 'dela-user-meta',
+            data: meta,
+          },
+        ]
+      : []),
+    message('c', separateMeta ? 'meta' : 'b', {
       role: 'assistant',
       content: [
         { type: 'thinking', thinking: '内部推理' },

@@ -61,6 +61,7 @@ import {
   DialogTitle,
 } from '../../../ui/dialog';
 import { errorMessage } from '../../../core/protocol/contract';
+import { projectHeaders, projectMenus } from '../../views';
 
 const fileManagerName = window.dela?.platform === 'darwin' ? 'Finder' : '资源管理器';
 
@@ -124,7 +125,7 @@ function SectionToggle({
       aria-expanded={open}
       className={cn(
         navSectionTitle,
-        'sticky top-0 z-10 flex items-center gap-1 bg-page transition-colors duration-base hover:text-ink-2',
+        'sticky top-0 z-10 flex items-center gap-1 rounded-chip bg-page transition-colors duration-base hover:text-ink-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
         labelFade,
         collapsed && 'opacity-0',
       )}
@@ -255,7 +256,7 @@ export function ProjectSessionNav({
       <button
         aria-current={rowActive ? 'page' : undefined}
         aria-expanded={expanded}
-        className="flex min-w-0 flex-1 items-center gap-2 text-left"
+        className="flex min-w-0 flex-1 items-center gap-2 rounded-control text-left focus-visible:-outline-offset-2 focus-visible:outline-accent"
         onClick={() => toggleProject(key)}
         title={project.remoteId ? undefined : label}
         type="button"
@@ -284,7 +285,9 @@ export function ProjectSessionNav({
             labelButton
           )}
           {!collapsed && (
-            <div className={cn(rowActions, rowActive ? 'bg-selected' : 'bg-hover')}>
+            <div
+              className={cn(rowActions, rowActive ? 'bg-selected' : 'bg-page group-hover:bg-hover')}
+            >
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
@@ -318,6 +321,14 @@ export function ProjectSessionNav({
                     <Pencil />
                     编辑项目
                   </DropdownMenuItem>
+                  {!project.remoteId && projectMenus.length > 0 && (
+                    <>
+                      <DropdownMenuSeparator />
+                      {projectMenus.map((Menu, index) => (
+                        <Menu key={index} projectId={key} />
+                      ))}
+                    </>
+                  )}
                   <DropdownMenuSub>
                     <DropdownMenuSubTrigger>
                       <List />
@@ -415,7 +426,7 @@ export function ProjectSessionNav({
           <div className="grid grid-cols-1 gap-px pb-1">
             {sessions.length === 0 && onNewChat && (
               <button
-                className="flex h-7 items-center gap-2 rounded-control pl-8 pr-2 text-left text-sm text-ink-3 transition-colors duration-base hover:bg-hover hover:text-ink-2"
+                className="flex h-7 items-center gap-2 rounded-control pl-8 pr-2 text-left text-sm text-ink-3 transition-colors duration-base hover:bg-hover hover:text-ink-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
                 onClick={() => onNewChat(key)}
                 type="button"
               >
@@ -438,7 +449,7 @@ export function ProjectSessionNav({
             ))}
             {unpinned.length > RECENT_SESSIONS && (
               <button
-                className="flex h-7 items-center rounded-control pl-8 pr-2 text-left text-xs text-ink-3 transition-colors duration-base hover:bg-hover hover:text-ink-2"
+                className="flex h-7 items-center rounded-control pl-8 pr-2 text-left text-xs text-ink-3 transition-colors duration-base hover:bg-hover hover:text-ink-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
                 onClick={() => toggleFullSessionList(key)}
                 type="button"
               >
@@ -548,7 +559,7 @@ export function ProjectSessionNav({
             <button
               aria-expanded={projectsOpen}
               className={cn(
-                'flex items-center gap-1 text-xs font-medium text-ink-3 transition-colors duration-base hover:text-ink-2',
+                'flex items-center gap-1 rounded-chip text-xs font-medium text-ink-3 transition-colors duration-base hover:text-ink-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
                 labelFade,
                 collapsed && 'opacity-0',
               )}
@@ -559,15 +570,20 @@ export function ProjectSessionNav({
               项目
               <CollapsibleChevron open={projectsOpen} />
             </button>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="新建项目"
-              onClick={onNewProject}
-              title="新建项目"
-            >
-              <Plus strokeWidth={1.8} />
-            </Button>
+            <div className="flex items-center gap-1">
+              {projectHeaders.map((Header, index) => (
+                <Header key={index} />
+              ))}
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label="新建项目"
+                onClick={onNewProject}
+                title="新建项目"
+              >
+                <Plus strokeWidth={1.8} />
+              </Button>
+            </div>
           </div>
           {projectsOpen &&
             ['', ...sectionNames].map((section) => (
@@ -612,7 +628,7 @@ export function ProjectSessionNav({
                 ))}
                 {generalUnpinned.length > RECENT_SESSIONS && (
                   <button
-                    className="flex h-7 items-center rounded-control pl-8 pr-2 text-left text-xs text-ink-3 transition-colors duration-base hover:bg-hover hover:text-ink-2"
+                    className="flex h-7 items-center rounded-control pl-8 pr-2 text-left text-xs text-ink-3 transition-colors duration-base hover:bg-hover hover:text-ink-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
                     onClick={() => toggleFullSessionList('general')}
                     type="button"
                   >

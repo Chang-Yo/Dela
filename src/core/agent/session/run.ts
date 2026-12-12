@@ -22,8 +22,6 @@ import { backgroundTools, stopAllTasks, type TaskNotice, type TaskParent } from 
 import { live, liveSteps, type Live, type Run } from './live';
 import {
   encodeMeta,
-  splitMeta,
-  textOf,
   liveMessages,
   projectMessages,
   publish,
@@ -35,6 +33,7 @@ import {
   TASK_NOTICE,
 } from './projection';
 import { composePrompt } from './prompt';
+import { messageMetadata, readUserMessage } from './message-meta';
 import {
   isRemoteSession,
   readySelection,
@@ -63,7 +62,7 @@ export async function ensureLive(id: string): Promise<Live> {
     publish: () => publish(id),
     deliver: (notice) => deliverTaskNotice(id, notice, true),
   };
-  const session = await openPiSession({
+  const { session, refreshContext } = await openPiSession({
     cwd,
     file: existsSync(meta.file) ? meta.file : undefined,
     selection,
@@ -88,7 +87,13 @@ export async function ensureLive(id: string): Promise<Live> {
   });
   if (session.sessionFile && session.sessionFile !== meta.file)
     storeSessionFile(id, session.sessionFile);
-  const entry: Live = { session, cwd, providerId: selection.provider.id, unsubscribe: () => {} };
+  const entry: Live = {
+    session,
+    refreshContext,
+    cwd,
+    providerId: selection.provider.id,
+    unsubscribe: () => {},
+  };
   entry.unsubscribe = session.subscribe((event) => onEvent(id, entry, event));
   live.set(id, entry);
   return entry;
@@ -174,6 +179,11 @@ function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
       publish(id);
       break;
     case 'message_end':
+      queueMicrotask(() => {
+        touch(id, entry);
+        publish(id);
+      });
+      break;
     case 'compaction_start':
       touch(id, entry);
       publish(id);
@@ -293,6 +303,10 @@ function undeliveredNotices(entry: Live, run: Run): TaskNotice[] {
         : [],
     ),
   );
+  for (const item of entry.session.sessionManager.getBranch()) {
+    if (item.type === 'custom_message' && item.customType === TASK_NOTICE)
+      delivered.add((item.details as TaskNoticeDetails).noticeId);
+  }
   return run.notices.filter((notice) => !delivered.has(notice.details.noticeId));
 }
 
@@ -369,11 +383,15 @@ export async function askSession(
   if (input.replaceLastUser && !lastUser) throw new Error('没有可编辑的消息');
   const previous =
     lastUser?.type === 'message' && lastUser.message.role === 'user'
-      ? splitMeta(textOf(lastUser.message.content)).meta
+      ? readUserMessage(
+          lastUser.message,
+          messageMetadata(entry.session.sessionManager.getBranch()).get(lastUser.id),
+        ).meta
       : undefined;
   const { prompt, userText, images, attachments, comments, turnId } = composePrompt(
     { ...input, materials: previous?.materials ?? input.materials },
     row(id).project_id,
+    entry.cwd,
     undefined,
     previous?.attachments,
   );
@@ -426,6 +444,7 @@ async function runTurn(
   let before: changes.DirectorySnapshot | null = null;
   let captureError: string | undefined;
   try {
+    await entry.refreshContext();
     if (isRemoteSession(meta)) captureError = '远程会话暂不记录目录快照';
     // 模型思考期间不会动文件：快照与请求并行，用户消息不必等它，工具执行前才等（见 beforeTool）。
     else if (!child)
@@ -501,7 +520,7 @@ async function runTurn(
 }
 
 async function steerRun(id: string, entry: Live, run: Run, input: ChatAskInput) {
-  const { prompt, images } = composePrompt(input, row(id).project_id, run.id);
+  const { prompt, images } = composePrompt(input, row(id).project_id, entry.cwd, run.id);
   await entry.session.steer(prompt, images.length ? images : undefined);
   run.steers.push({ prompt, input });
   return snapshot(id);

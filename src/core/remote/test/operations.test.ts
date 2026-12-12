@@ -1,4 +1,4 @@
-// 远程工具的离线回归：路径还原与镜像翻译。工具真的落到远端的判断需要真机，
+// 远程工具的离线回归：路径还原。工具真的落到远端的判断需要真机，
 // 在 operations.remote.test.ts，由 pnpm test:remote 运行。
 import { describe, expect, it, vi } from 'vitest';
 
@@ -6,7 +6,19 @@ vi.mock('electron', () => ({
   app: { isPackaged: false, getAppPath: () => process.cwd(), getPath: () => process.cwd() },
 }));
 
-import { mirrorCommandText, remotePath, setContextMirrors } from '../operations';
+import { remoteBackend, remotePath } from '../operations';
+import { remoteGrepTool, remoteLsTool } from '../../agent/remote-tools';
+
+it.each(['src', './src', '.', '/other/src'])('grep 按远程会话目录解析 %s', async (path) => {
+  const backend = remoteBackend({ host: 'unused' });
+  const search = vi.spyOn(backend, 'search').mockResolvedValue({ matches: [], truncated: false });
+  const tool = await remoteGrepTool('/project', backend);
+  await tool.execute!('grep-1', { pattern: 'hello', path }, undefined, undefined, {
+    cwd: '/project',
+  } as never);
+  const expected = path === '/other/src' ? path : path === '.' ? '/project' : '/project/src';
+  expect(search).toHaveBeenCalledWith(expect.objectContaining({ path: expected }), undefined);
+});
 
 describe('remotePath', () => {
   it('还原被 node:path 改写过的远端路径', () => {
@@ -17,60 +29,26 @@ describe('remotePath', () => {
     expect(remotePath('/')).toBe('/');
     expect(remotePath('//root//a')).toBe('/root/a');
   });
-
-  it('镜像路径翻回远端真身，普通远端路径不受影响', () => {
-    const mirror = 'C:\\Users\\me\\AppData\\Roaming\\dela\\remote-context\\r1\\p1';
-    setContextMirrors('r1:p1', [
-      { mirror: `${mirror}\\repo`, remote: '/root/proj' },
-      { mirror: `${mirror}\\home`, remote: '/root' },
-    ]);
-    try {
-      expect(remotePath(`${mirror}\\repo\\.agents\\skills\\lint\\SKILL.md`)).toBe(
-        '/root/proj/.agents/skills/lint/SKILL.md',
-      );
-      // 大小写与混合分隔符都要认（Windows 盘符大小写不定）
-      expect(remotePath(`${mirror.toLowerCase()}/home/.dela/skills/x/SKILL.md`)).toBe(
-        '/root/.dela/skills/x/SKILL.md',
-      );
-      expect(remotePath(`${mirror}\\repo`)).toBe('/root/proj');
-      expect(remotePath('/tmp/x')).toBe('/tmp/x');
-      expect(remotePath('E:\\root\\proj\\src\\a.ts')).toBe('/root/proj/src/a.ts');
-    } finally {
-      setContextMirrors('r1:p1', []);
-    }
-    expect(remotePath(`${mirror}\\repo\\.agents\\skills\\lint\\SKILL.md`)).toBe(
-      '/Users/me/AppData/Roaming/dela/remote-context/r1/p1/repo/.agents/skills/lint/SKILL.md',
-    );
-  });
-
-  it('POSIX 镜像区分大小写，保留目录和文件名里的反斜杠', () => {
-    const mirror = '/Users/me/课程\\资料/repo';
-    setContextMirrors('mac', [{ mirror, remote: '/srv/Project' }]);
-    try {
-      expect(remotePath(`${mirror}/读\\我.md`)).toBe('/srv/Project/读\\我.md');
-      expect(remotePath(mirror)).toBe('/srv/Project');
-      expect(remotePath(`${mirror.toLowerCase()}/SKILL.md`)).toBe(
-        `${mirror.toLowerCase()}/SKILL.md`,
-      );
-      expect(remotePath(`${mirror}-other/SKILL.md`)).toBe(`${mirror}-other/SKILL.md`);
-      expect(remotePath('/srv/Project/读\\我.md')).toBe('/srv/Project/读\\我.md');
-    } finally {
-      setContextMirrors('mac', []);
-    }
-  });
 });
 
-describe('mirrorCommandText', () => {
-  it('Mac 镜像按原样匹配，不改同名异大小写或前缀相似的其他目录', () => {
-    const mirror = '/Users/me/课程\\资料/repo';
-    setContextMirrors('mac', [{ mirror, remote: '/srv/Project' }]);
-    try {
-      expect(mirrorCommandText(`cat '${mirror}/读\\我.md'`)).toBe("cat '/srv/Project/读\\我.md'");
-      expect(mirrorCommandText(`cd '${mirror}' && pwd`)).toBe("cd '/srv/Project' && pwd");
-      const other = `cat '${mirror.toLowerCase()}/SKILL.md' '${mirror}-other/SKILL.md'`;
-      expect(mirrorCommandText(other)).toBe(other);
-    } finally {
-      setContextMirrors('mac', []);
-    }
-  });
+it('ls 每次只取一次清单，沿用 Pi 的目录标记与数量限制', async () => {
+  const backend = remoteBackend({ host: 'unused' });
+  const listing = vi.spyOn(backend, 'listDirectory').mockResolvedValue([
+    { name: 'b.txt', directory: false, size: 1, modifiedAt: 0 },
+    { name: 'a', directory: true, size: 0, modifiedAt: 0 },
+  ]);
+  const tool = await remoteLsTool('/project', backend);
+  const result = await tool.execute!('ls-1', { limit: 1 }, undefined, undefined, {
+    cwd: '/project',
+  } as never);
+  expect(result.content).toEqual([{ type: 'text', text: expect.stringMatching(/^a\/\n/) }]);
+  expect(result.details).toMatchObject({ entryLimitReached: 1 });
+  expect(listing).toHaveBeenCalledExactlyOnceWith('/project', undefined);
+  listing.mockResolvedValue([]);
+  const empty = await tool.execute!('ls-2', { path: 'sub' }, undefined, undefined, {
+    cwd: '/project',
+  } as never);
+  expect(empty.content).toEqual([{ type: 'text', text: '(empty directory)' }]);
+  expect(listing).toHaveBeenLastCalledWith('/project/sub', undefined);
+  expect(listing).toHaveBeenCalledTimes(2);
 });

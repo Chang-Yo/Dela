@@ -1,4 +1,4 @@
-// 工作台根：渲染项目布局（或最大化组/窄屏单列），承接布局类快捷键。
+// 工作台根：渲染项目布局，承接布局类快捷键。
 // 布局载入由 WorkbenchShell 负责；home 不挂载本组件，预热后进入可避免首帧空白。
 import { type KeyboardEvent } from 'react';
 import type { KeybindingMap } from '../../../modules/settings/contract';
@@ -6,7 +6,6 @@ import { digitFromEvent, matchShortcut } from '../../../modules/settings/contrac
 import { useWorkbenchLayout } from './layout-store';
 import { findGroup, walkGroups } from './layout-schema';
 import { SplitNodeView } from './SplitNode';
-import { TabGroup } from './TabGroup';
 
 export function Workbench({
   bindings,
@@ -17,7 +16,6 @@ export function Workbench({
 }) {
   const ready = useWorkbenchLayout((s) => s.ready);
   const root = useWorkbenchLayout((s) => s.root);
-  const maximized = useWorkbenchLayout((s) => s.maximized);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.nativeEvent.isComposing) return;
@@ -66,20 +64,13 @@ export function Workbench({
 
   if (!ready) return <div className="flex min-h-0 flex-1 overflow-hidden bg-surface" />;
 
-  const maximizedGroup = maximized ? findGroup(root, maximized) : null;
-  const content = maximizedGroup ? (
-    <TabGroup group={maximizedGroup} onNewChat={onNewChat} />
-  ) : (
-    <SplitNodeView node={root} path={[]} onNewChat={onNewChat} />
-  );
-
   return (
     <div
       tabIndex={-1}
       onKeyDown={onKeyDown}
       className="relative flex min-h-0 flex-1 overflow-hidden bg-surface outline-none"
     >
-      {content}
+      <SplitNodeView node={root} path={[]} onNewChat={onNewChat} />
     </div>
   );
 }

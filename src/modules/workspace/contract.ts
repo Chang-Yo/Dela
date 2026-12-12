@@ -1,5 +1,5 @@
 import type { DocumentContent } from '../../core/protocol/workbench';
-import type { RemoteDirectoryEntry, RemotePortsState } from '../remotes/contract';
+import type { RemotePortsState } from '../remotes/contract';
 import { parseRemoteNodeId } from '../remotes/contract';
 import { workbenchLayoutSchema, type WorkbenchLayout } from './layout';
 import { z } from 'zod';
@@ -15,7 +15,9 @@ export const workspaceEntryIdSchema = z
   .max(32_767)
   .refine(
     (value) =>
-      z.uuid().safeParse(value).success || /^(?:[a-z]:[\\/]|\\\\[^\\]+\\[^\\]+|\/)/i.test(value),
+      z.uuid().safeParse(value).success ||
+      parseRemoteNodeId(value) !== null ||
+      /^(?:[a-z]:[\\/]|\\\\[^\\]+\\[^\\]+|\/)/i.test(value),
     { message: '请选择工作区文件路径或有效的条目' },
   );
 
@@ -70,15 +72,29 @@ const documentId = entryId.or(
 );
 const projectId = workspaceEntryIdSchema;
 const localPaths = z.array(z.string().min(1).max(32_767)).max(100);
+const importSelection = z.enum(['file', 'folder']);
 const port = z.number().int().min(1).max(65535);
 const entries = z.custom<WorkspaceEntry[]>();
 const document = z.custom<DocumentContent>();
+const momentTarget = z.object({
+  projectId: z.uuid().optional(),
+  entryId: z.string().min(1).max(32767).optional(),
+});
+export type MomentTarget = z.infer<typeof momentTarget>;
+export interface MomentFile {
+  id: string;
+  name: string;
+}
 
 export const workspaceContract = defineContract(
   'workspace',
   {
+    moments: {
+      input: momentTarget,
+      output: z.custom<{ projectId: string | null; notes: MomentFile[]; reason: string | null }>(),
+    },
+    createMoment: { input: z.uuid(), output: z.custom<MomentFile>() },
     state: { input: z.undefined(), output: z.custom<WorkspaceState>() },
-    listLocalDirectory: { input: entryId.nullable(), output: entries },
     /** 新的搜索会中止同一根目录上进行中的搜索；空查询返回空数组。 */
     searchLocal: {
       input: z.object({ rootId: entryId.nullable(), query: z.string().max(200) }),
@@ -87,6 +103,8 @@ export const workspaceContract = defineContract(
     localReferenceFiles: { input: entryId, output: entries },
     localAncestors: { input: entryId, output: entries },
     create: { input: z.custom<WorkspaceCreateInput>(), output: z.custom<WorkspaceEntry>() },
+    inspectEntry: { input: entryId, output: z.custom<WorkspaceEntry>() },
+    listDirectory: { input: entryId.nullable(), output: entries },
     update: {
       input: z.object({
         id: entryId,
@@ -136,7 +154,10 @@ export const workspaceContract = defineContract(
       }),
       output: z.void(),
     },
-    importFiles: { input: entryId.nullable(), output: z.void() },
+    importFiles: {
+      input: z.object({ parentId: entryId.nullable(), kind: importSelection }),
+      output: z.void(),
+    },
     importDroppedFiles: {
       input: z.object({ parentId: entryId.nullable(), paths: localPaths.min(1) }),
       output: z.void(),
@@ -146,10 +167,6 @@ export const workspaceContract = defineContract(
       input: z.object({ remoteId: z.string(), path: z.string(), name: z.string().optional() }),
       output: z.custom<WorkspaceEntry>(),
     },
-    listRemoteDirectory: {
-      input: z.object({ projectId, path: remotePath }),
-      output: z.custom<RemoteDirectoryEntry[]>(),
-    },
     readRemoteDocument: { input: z.object({ projectId, path: remotePath }), output: document },
     /** 弹保存对话框下载到本地，取消返回 null。 */
     downloadRemoteFile: {
@@ -157,11 +174,6 @@ export const workspaceContract = defineContract(
       output: z.custom<string | null>(),
     },
     openRemoteFile: { input: z.object({ projectId, path: remotePath }), output: z.void() },
-    /** paths 为 null 时弹选择框；返回写好的远端路径。 */
-    uploadRemoteFiles: {
-      input: z.object({ projectId, directory: remotePath, paths: localPaths.nullable() }),
-      output: z.custom<string[]>(),
-    },
     remotePorts: { input: projectId, output: z.custom<RemotePortsState>() },
     openRemotePort: {
       input: z.object({ projectId, port }),
@@ -174,7 +186,10 @@ export const workspaceContract = defineContract(
       output: z.custom<{ watching: number }>(),
     },
     /** 远程项目的 @ 候选：key 为远端绝对路径，title 为相对项目目录的路径。 */
-    remoteReferences: { input: projectId, output: z.custom<{ key: string; title: string }[]>() },
+    remoteReferences: {
+      input: z.object({ projectId, query: z.string().max(200) }),
+      output: z.custom<{ key: string; title: string }[]>(),
+    },
     searchRemote: {
       input: z.object({ projectId, query: z.string().max(200) }),
       output: z.object({ files: z.array(z.string()), truncated: z.boolean() }),

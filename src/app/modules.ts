@@ -12,11 +12,13 @@ import { terminalModule } from '../modules/terminal';
 import { todoModule } from '../modules/todo';
 import { updateModule } from '../modules/update';
 import { workspaceModule } from '../modules/workspace';
+import { campusModule } from '../sjtu/campus';
 import { canvasModule } from '../sjtu/canvas';
 import { classroomModule } from '../sjtu/classroom';
 import { jwcModule } from '../sjtu/jwc';
 import { shuiyuanModule } from '../sjtu/shuiyuan';
 import { timetableModule } from '../sjtu/timetable';
+import { panModule } from '../sjtu/pan';
 import { websiteTrackerModule } from '../sjtu/website-tracker';
 
 export const modules: ModuleDefinition[] = [
@@ -33,10 +35,12 @@ export const modules: ModuleDefinition[] = [
   todoModule,
   automationModule,
   notificationsModule,
+  campusModule,
   canvasModule,
   shuiyuanModule,
   classroomModule,
   timetableModule,
   jwcModule,
+  panModule,
   websiteTrackerModule,
 ];

@@ -13,10 +13,10 @@ const projectPort = { find: () => null, local: () => localProjects, remoteOf: ()
 vi.mock('electron', () => ({ app: { getPath: () => home }, shell: {} }));
 
 import { provideTestHostPorts } from '../../test/host-mock';
-import { registerCommandDomain } from '../commands';
+import { registerBuiltinSkill } from '../skills';
 import { listSkills, readDisabledSkillPaths, readDisabledSkills, setSkillEnabled } from '../skills';
 
-function registerBuiltins(register: typeof registerCommandDomain) {
+function registerBuiltins(register: typeof registerBuiltinSkill) {
   for (const name of ['canvas']) {
     const content = `---
 name: ${name}
@@ -25,13 +25,11 @@ description: ${name} skill
 `;
     register({
       name,
-      description: name,
-      skill: { name, files: [{ path: 'SKILL.md', content }] },
-      commands: {},
+      files: [{ path: 'SKILL.md', content }],
     });
   }
 }
-registerBuiltins(registerCommandDomain);
+registerBuiltins(registerBuiltinSkill);
 
 function writeSkill(dir: string, name: string) {
   const path = join(dir, name, 'SKILL.md');
@@ -107,7 +105,7 @@ it('restores user-edited builtin skills to the bundled version', async () => {
     database: () => database as never,
     projects: projectPort,
   });
-  registerBuiltins((await import('../commands')).registerCommandDomain);
+  registerBuiltins((await import('../skills')).registerBuiltinSkill);
   (await import('../skills')).ensureBuiltinSkills();
   expect(readFileSync(path, 'utf8')).toBe(bundled);
 });

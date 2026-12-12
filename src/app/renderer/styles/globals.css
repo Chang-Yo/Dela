@@ -65,6 +65,17 @@
   }
 
   /* scrollbar-width/color 的非默认值会覆盖 Chromium 的滚动条伪元素样式。 */
+  /* 在容器上切换颜色，让 Chromium 在鼠标进入内容区时同步重绘滚动条。 */
+  * {
+    --vertical-scrollbar-thumb: transparent;
+    --vertical-scrollbar-arrow: transparent;
+  }
+
+  *:hover {
+    --vertical-scrollbar-thumb: color-mix(in oklch, var(--ink) 22%, transparent);
+    --vertical-scrollbar-arrow: var(--ink-3);
+  }
+
   *::-webkit-scrollbar {
     width: 10px;
     height: 10px;
@@ -76,7 +87,7 @@
     height: 10px;
     border: 2px solid transparent;
     border-radius: 50%;
-    color: transparent;
+    color: var(--vertical-scrollbar-arrow);
     transition: color var(--transition-duration-base) ease-out;
     background: center / 6px 6px no-repeat padding-box
       conic-gradient(
@@ -102,13 +113,6 @@
     color: var(--ink-2);
   }
 
-  *:hover::-webkit-scrollbar-button:vertical:decrement:start:enabled,
-  *:hover::-webkit-scrollbar-button:vertical:increment:end:enabled,
-  *:focus-within::-webkit-scrollbar-button:vertical:decrement:start:enabled,
-  *:focus-within::-webkit-scrollbar-button:vertical:increment:end:enabled {
-    color: var(--ink-3);
-  }
-
   *::-webkit-scrollbar-track {
     background: transparent;
   }
@@ -121,8 +125,12 @@
     transition: background-color var(--transition-duration-base) ease-out;
   }
 
-  *:hover::-webkit-scrollbar-thumb,
-  *:focus-within::-webkit-scrollbar-thumb {
+  *::-webkit-scrollbar-thumb:vertical {
+    background-color: var(--vertical-scrollbar-thumb);
+  }
+
+  *:hover::-webkit-scrollbar-thumb:horizontal,
+  *:focus-within::-webkit-scrollbar-thumb:horizontal {
     background-color: color-mix(in oklch, var(--ink) 22%, transparent);
   }
 
@@ -187,8 +195,22 @@
   max-width: none;
 }
 
-.pdfViewer.dela-pdf-pages .page {
-  margin-left: 0;
+[data-pdf-highlight][data-mark-style='block'] {
+  background: color-mix(in srgb, var(--mark-color) 30%, transparent);
+}
+
+[data-pdf-highlight][data-mark-style='underline'] {
+  border-bottom: 2px solid var(--mark-color);
+}
+
+[data-pdf-highlight][data-mark-style='squiggle']::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 0.25rem;
+  background: var(--mark-color);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='4'%3E%3Cpath d='M0 2Q2 0 4 2T8 2' fill='none' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E")
+    repeat-x left bottom / 0.5rem 0.25rem;
 }
 
 .xterm .xterm-rows .xterm-cursor-block {

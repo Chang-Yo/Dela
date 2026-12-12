@@ -132,9 +132,9 @@ describe('macOS 键位语义', () => {
 
 describe('findShortcutConflicts', () => {
   it('同一键位被两个动作占用即冲突', () => {
-    const conflicts = findShortcutConflicts(mergeKeybindings({ 'global-search': 'Mod+O' }));
+    const conflicts = findShortcutConflicts(mergeKeybindings({ 'global-search': 'Mod+,' }));
     expect(conflicts).toHaveLength(1);
-    expect(conflicts[0]!.actionIds).toEqual(['import-files', 'global-search']);
+    expect(conflicts[0]!.actionIds).toEqual(['global-search', 'open-settings']);
   });
 
   it('默认键位表本身无冲突', () => {

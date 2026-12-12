@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
   messages: [] as AgentMessage[],
   prompts: [] as string[],
   onPrompt: null as (() => void | Promise<void>) | null,
+  contextError: null as Error | null,
   opened: 0,
   disposed: 0,
   compacting: false,
@@ -59,46 +60,51 @@ vi.mock('../pi', () => ({
   openPiSession: async (input: { beforeTool?: () => Promise<void> | undefined }) => {
     state.beforeTool = input.beforeTool;
     return {
-      setModel: async (model: string) => {
-        state.modelSwitches.push(model);
+      refreshContext: async () => {
+        if (state.contextError) throw state.contextError;
       },
-      setThinkingLevel: () => {},
-      opened: ++state.opened,
-      subscribe: () => () => {},
-      get messages() {
-        return state.messages;
-      },
-      sessionManager: {
-        getBranch: () =>
-          state.messages.map((message, index) => ({
-            type: 'message',
-            id: `e${index}`,
-            message,
-          })),
-        buildSessionProjection: () => ({ messages: state.messages }),
-      },
-      get isCompacting() {
-        return state.compacting;
-      },
-      getSessionStats: () => ({ contextUsage: null }),
-      dispose: () => {
-        state.disposed++;
-      },
-      compact: async (instructions?: string) => {
-        state.compactCalls.push(instructions);
-        return state.compact?.(instructions);
-      },
-      abort: async () => {},
-      clearQueue: () => ({ steering: [], followUp: [] }),
-      getSteeringMessages: () => [],
-      prompt: async (text: string) => {
-        state.prompts.push(text);
-        state.messages.push({
-          role: 'user',
-          content: text,
-          timestamp: Date.now(),
-        });
-        await state.onPrompt?.();
+      session: {
+        setModel: async (model: string) => {
+          state.modelSwitches.push(model);
+        },
+        setThinkingLevel: () => {},
+        opened: ++state.opened,
+        subscribe: () => () => {},
+        get messages() {
+          return state.messages;
+        },
+        sessionManager: {
+          getBranch: () =>
+            state.messages.map((message, index) => ({
+              type: 'message',
+              id: `e${index}`,
+              message,
+            })),
+          buildSessionProjection: () => ({ messages: state.messages }),
+        },
+        get isCompacting() {
+          return state.compacting;
+        },
+        getSessionStats: () => ({ contextUsage: null }),
+        dispose: () => {
+          state.disposed++;
+        },
+        compact: async (instructions?: string) => {
+          state.compactCalls.push(instructions);
+          return state.compact?.(instructions);
+        },
+        abort: async () => {},
+        clearQueue: () => ({ steering: [], followUp: [] }),
+        getSteeringMessages: () => [],
+        prompt: async (text: string) => {
+          state.prompts.push(text);
+          state.messages.push({
+            role: 'user',
+            content: text,
+            timestamp: Date.now(),
+          });
+          await state.onPrompt?.();
+        },
       },
     };
   },
@@ -149,6 +155,7 @@ beforeEach(() => {
   state.messages = [];
   state.prompts = [];
   state.onPrompt = null;
+  state.contextError = null;
   state.opened = 0;
   state.disposed = 0;
   state.compacting = false;
@@ -252,6 +259,21 @@ it('触发资料随模型输入发送，聊天正文只显示任务指令', asyn
     materials,
   });
   expect(state.prompts[0]).toContain('messageId=787667');
+});
+
+it('上下文发现失败不调用模型、不追加用户消息，恢复后原会话可继续', async () => {
+  state.configured = true;
+  const chat = newSession(null);
+  const input = { text: '继续', attachments: [], context: [], comments: [] };
+  await askSession(chat.sessionId!, input);
+  state.contextError = new Error('读取上下文失败');
+  await expect(askSession(chat.sessionId!, input)).rejects.toThrow('读取上下文失败');
+  expect(state.prompts).toHaveLength(1);
+  expect(state.messages).toHaveLength(1);
+  state.contextError = null;
+  await askSession(chat.sessionId!, input);
+  expect(state.prompts).toHaveLength(2);
+  expect(state.opened).toBe(1);
 });
 
 it('prompt 失败仍冻结此前的文件修改，不吞掉原始错误', async () => {
@@ -383,7 +405,7 @@ it('sends document-only messages as file references instead of decoding binary b
     context: [],
     comments: [],
   });
-  expect(state.prompts[0]).toContain('read_document 工具');
+  expect(state.prompts[0]).toContain('Attachment (read_document to load):');
   expect(state.prompts[0]).toContain(JSON.stringify(attachment.path));
   expect(state.prompts[0]).not.toContain(bytes.toString('utf8'));
   expect(response.messages[0]).toMatchObject({
@@ -410,7 +432,7 @@ it('文档附件按会话归属判断远程：本地路径落在远程项目根�
       comments: [],
     });
   await ask(newSession(null).sessionId!);
-  expect(state.prompts[0]).toContain('read_document 工具');
+  expect(state.prompts[0]).toContain('Attachment (read_document to load):');
   await expect(ask(newSession('remote-project').sessionId!)).rejects.toThrow(
     '本地附件目前只支持本机会话',
   );
@@ -452,7 +474,7 @@ it('# 引用的会话只把 id 交给模型，由它按需 session_read；历史
     comments: [],
   });
   expect(state.prompts[0]).toContain(
-    '用户引用了同项目的这些会话（需要时用 session_read 读取）：\n- 复习计划（sessionId: s-1）\n',
+    'Conversations (session_read to load):\n- 复习计划 (sessionId: s-1)\n',
   );
   expect(response.messages[0]).toMatchObject({
     role: 'user',

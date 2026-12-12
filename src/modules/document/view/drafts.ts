@@ -1,5 +1,6 @@
 // 草稿按文档保留；切换页面不释放，最后一个标签关闭时保存，失败则留在内存中供重开恢复。
 import { create } from 'zustand';
+import { useMomentSelection } from './moments';
 import { parseRemoteNodeId, relocateWorkspacePath } from '../../workspace/contract';
 import { workspaceClient } from '../../workspace/view';
 import type { DocumentContent } from '../../../core/protocol/workbench';
@@ -50,6 +51,7 @@ export const useDocumentDrafts = create<Store>((set, get) => {
     scheduledSaves: {},
     openKeys: [],
     relocatePaths: (from, to) => {
+      useMomentSelection.getState().relocate(from, to);
       const drafts: Record<string, DocumentDraft> = {};
       for (const [key, draft] of Object.entries(get().drafts)) {
         const next = relocateWorkspacePath(key, from, to);

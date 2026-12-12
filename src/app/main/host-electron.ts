@@ -74,6 +74,8 @@ const bundledInRepo: Record<BundledResource, string> = {
   'dela-helper': join('vendor', 'dela-helper'),
   'remote-rg': join('.build', 'remote-rg'),
   openssh: join('vendor', 'openssh'),
+  skills: join('out', 'skills'),
+  'node-modules': 'node_modules',
 };
 
 const clients = new Set<WebContents>();
@@ -122,9 +124,11 @@ export const electronPorts: HostPorts = {
     storage: storageDirectory,
     setStorage: setStorageDirectory,
     bundled: (name) =>
-      app.isPackaged
-        ? join(process.resourcesPath, name)
-        : join(app.getAppPath(), bundledInRepo[name]),
+      name === 'skills' || name === 'node-modules'
+        ? join(app.getAppPath(), bundledInRepo[name])
+        : app.isPackaged
+          ? join(process.resourcesPath, name)
+          : join(app.getAppPath(), bundledInRepo[name]),
     bash: locateBash,
   },
   secrets: {

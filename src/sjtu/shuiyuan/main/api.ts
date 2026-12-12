@@ -23,7 +23,6 @@ import {
   loadShuiyuanCredential,
   saveShuiyuanCredential,
 } from './credentials';
-import { createCampusLoginWindow, getCampusSession } from '../../campus';
 import {
   noteShuiyuanResponse,
   recordShuiyuanRequest,
@@ -54,6 +53,7 @@ export function getShuiyuanState(): ShuiyuanState {
 }
 
 export async function startShuiyuanAuth(sender: WebContents): Promise<void> {
+  const { createCampusLoginWindow, getCampusSession } = await import('../../campus');
   // 水源登录走 jAccount，与课表共用校园 Session，已登录过则无需再次输入。
   await getCampusSession();
   if (authWindow && !authWindow.isDestroyed()) {

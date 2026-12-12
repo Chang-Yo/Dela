@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -36,15 +36,18 @@ const { api, desktop, mediaStub } = vi.hoisted(() => {
   );
   return { api: handlers, desktop, mediaStub };
 });
-import { useTreeState } from '../../navigation/store';
+import { ancestorChainOf, personalLibraryId, useTreeState } from '../../navigation/store';
 import { useWorkspaceStore } from '../../../../modules/workspace/view';
 import { WorkbenchExplorer, currentContainerOf } from '../WorkbenchExplorer';
+
+// 让 act 在断言前处理目录查询的通知。
+notifyManager.setScheduler(queueMicrotask);
 
 let container: HTMLDivElement;
 let root: Root;
 
 const remoteProject: WorkspaceEntry = {
-  id: 'p-remote',
+  id: '11111111-1111-4111-8111-111111111111',
   parentId: null,
   name: '远端项目',
   kind: 'project',
@@ -89,7 +92,12 @@ beforeEach(() => {
   delete window.dela;
   for (const name of Object.keys(api)) delete api[name];
   useWorkspaceStore.setState({ workspace, loaded: true, error: null });
-  useTreeState.setState({ expanded: [], query: '', selected: null, pendingCreate: null });
+  useTreeState.setState({
+    expanded: useTreeState.getInitialState().expanded,
+    query: '',
+    selected: null,
+    pendingCreate: null,
+  });
 });
 
 afterEach(async () => {
@@ -123,13 +131,35 @@ async function render(projectId: string | null, activeDocKey: string | null = nu
   return { onAction, onCreated };
 }
 
-it('hides the write entries while a remote project is open', async () => {
-  const { onAction } = await render(remoteProject.id);
-  expect(newButton()).toBeNull();
+it.each(['远端.md', 'www/ddd.md'])('creates remote %s through the inline input', async (name) => {
+  const created: WorkspaceEntry = {
+    ...remoteProject,
+    id: `${remoteProject.id}:/home/u/proj/${name}`,
+    parentId: name.includes('/') ? `${remoteProject.id}:/home/u/proj/www` : remoteProject.id,
+    path: `/home/u/proj/${name}`,
+    name: name.split('/').at(-1)!,
+    kind: 'file',
+  };
+  const createRemote = vi.fn(async () => created);
+  api.create = createRemote;
+  api.state = async () => workspace;
+  api.listDirectory = async () => [];
+  window.dela = desktop;
+  const { onAction, onCreated } = await render(remoteProject.id);
+  expect(newButton()).toBeTruthy();
   expect(collapseButton()).toBeTruthy();
 
   await act(async () => blank().dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+  const input = nameInput()!;
+  await act(async () => type(input, name));
+  await act(async () => key(input, 'Enter'));
+  expect(createRemote).toHaveBeenCalledWith({
+    name,
+    kind: 'file',
+    parentId: remoteProject.id,
+  });
   expect(onAction).not.toHaveBeenCalled();
+  expect(onCreated).toHaveBeenCalledWith(created);
   expect(nameInput()).toBeNull();
 });
 
@@ -184,6 +214,139 @@ const treeRow = (label: string) =>
     (el) => el.getAttribute('aria-label') === label,
   );
 
+it('reveals all new remote ancestors before their directory listings have loaded', () => {
+  const id = `${remoteProject.id}:/home/u/proj/www/deep/ddd.md`;
+  const chain = ancestorChainOf(workspace.entries, id);
+  expect(chain).toEqual([
+    remoteProject.id,
+    `${remoteProject.id}:/home/u/proj/www`,
+    `${remoteProject.id}:/home/u/proj/www/deep`,
+    id,
+  ]);
+  useTreeState.getState().reveal(chain);
+  expect(useTreeState.getState().expanded).toEqual(expect.arrayContaining(chain));
+  expect(useTreeState.getState().selected).toBe(id);
+});
+
+it('opens the remote subfolder and creates a folder from its row menu', async () => {
+  const directory = '/home/u/proj/src';
+  const created: WorkspaceEntry = {
+    ...remoteProject,
+    id: `${remoteProject.id}:${directory}/docs`,
+    parentId: `${remoteProject.id}:${directory}`,
+    path: `${directory}/docs`,
+    name: 'docs',
+    kind: 'folder',
+  };
+  api.listDirectory = async (id: string) =>
+    id === remoteProject.id
+      ? [{ path: directory, name: 'src', kind: 'folder', size: null, modifiedAt: null }]
+      : [];
+  const createRemote = vi.fn(async () => created);
+  api.create = createRemote;
+  api.state = async () => workspace;
+  window.dela = desktop;
+  const { onCreated } = await render(remoteProject.id);
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  await act(async () => {
+    treeRow('src')!.dispatchEvent(
+      new MouseEvent('contextmenu', { button: 2, bubbles: true, cancelable: true }),
+    );
+  });
+  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+    (element) => element.textContent?.trim() === '新建文件夹',
+  );
+  expect(item).toBeTruthy();
+  await act(async () => item!.click());
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
+  const input = document.querySelector<HTMLInputElement>('[aria-label="新文件夹名称"]')!;
+  await act(async () => type(input, created.name));
+  await act(async () => key(input, 'Enter'));
+  expect(createRemote).toHaveBeenCalledWith({
+    name: created.name,
+    kind: 'folder',
+    parentId: `${remoteProject.id}:${directory}`,
+  });
+  expect(onCreated).toHaveBeenCalledWith(created);
+});
+
+it('moves a remote file with the same drag interaction and update entry as local files', async () => {
+  const from = `${remoteProject.id}:/home/u/proj/note.md`;
+  const directory = `${remoteProject.id}:/home/u/proj/docs`;
+  const to = `${directory}/note.md`;
+  const file: WorkspaceEntry = {
+    ...remoteProject,
+    id: from,
+    parentId: remoteProject.id,
+    name: 'note.md',
+    path: '/home/u/proj/note.md',
+    kind: 'file',
+  };
+  const folder: WorkspaceEntry = {
+    ...remoteProject,
+    id: directory,
+    parentId: remoteProject.id,
+    name: 'docs',
+    path: '/home/u/proj/docs',
+    kind: 'folder',
+  };
+  const children = new Map<string, WorkspaceEntry[]>([
+    [remoteProject.id, [file, folder]],
+    [directory, []],
+  ]);
+  api.listDirectory = async (id: string) => children.get(id) ?? [];
+  const update = vi.fn(async () => {
+    children.set(remoteProject.id, [folder]);
+    children.set(directory, [
+      { ...file, id: to, parentId: directory, path: '/home/u/proj/docs/note.md' },
+    ]);
+    return { id: to, fromPath: from, toPath: to };
+  });
+  api.update = update;
+  api.state = async () => workspace;
+  window.dela = desktop;
+  await render(remoteProject.id);
+  const values = new Map<string, string>();
+  const dataTransfer = {
+    types: [],
+    setData: (type: string, value: string) => values.set(type, value),
+    getData: (type: string) => values.get(type) ?? '',
+  };
+  const drag = (type: string, element: Element) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: dataTransfer });
+    element.dispatchEvent(event);
+  };
+  expect(treeRow('note.md')?.getAttribute('draggable')).toBe('true');
+  await act(async () => drag('dragstart', treeRow('note.md')!));
+  await act(async () => drag('drop', treeRow('docs')!));
+  expect(update).toHaveBeenCalledExactlyOnceWith({ id: from, patch: { parentId: directory } });
+  expect(treeRow('docs')?.getAttribute('aria-expanded')).toBe('true');
+  expect(
+    container.querySelector('[role="treeitem"][aria-label="note.md"][aria-level="2"]'),
+  ).not.toBeNull();
+});
+
+it('shows the personal root by default and reopens it for a new library file', async () => {
+  await render(null);
+  expect(treeRow(localProject.name)).toBeTruthy();
+  await act(async () =>
+    collapseButton()!.dispatchEvent(new MouseEvent('click', { bubbles: true })),
+  );
+  expect(treeRow(localProject.name)).toBeUndefined();
+
+  await act(async () => useTreeState.getState().select(localProject.id));
+  await act(async () => blank().dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+  expect(useTreeState.getState().pendingCreate).toEqual({ kind: 'file', parentId: null });
+  expect(nameInput()).toBeTruthy();
+  expect(document.activeElement).toBe(nameInput());
+});
+
 it('hides remote and external projects from the library tree', async () => {
   const externalProject: WorkspaceEntry = {
     ...localProject,
@@ -203,7 +366,7 @@ it('hides remote and external projects from the library tree', async () => {
     loaded: true,
     error: null,
   });
-  useTreeState.setState({ expanded: [externalProject.id] });
+  useTreeState.setState({ expanded: [personalLibraryId, externalProject.id] });
   await render(null);
   expect(treeRow('本地项目')).toBeTruthy();
   expect(treeRow('远端项目')).toBeUndefined();

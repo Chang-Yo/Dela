@@ -1,7 +1,7 @@
 // 工作区 CRUD 弹窗：新建项目/文件夹/文件、重命名、移动、移除、链接资料。
 // 弹窗只负责表单与 workspace:* 通道调用，「成功之后」的动作由接线方经回调接手。
 import { useState, type FormEvent } from 'react';
-import { type QueryClient } from '@tanstack/react-query';
+import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { Cloud, FolderOpen } from 'lucide-react';
 import { exportLibrarySource, sources } from '../../views';
 import { Button } from '../../../ui/button';
@@ -11,7 +11,7 @@ import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { parseRemoteNodeId } from '../../../modules/remotes/contract';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import { useDocumentDrafts } from '../../../modules/document/view';
-import { updateEntry, type EntryAction } from './entry-actions';
+import { updateEntry, removeFileEntry, canMoveEntry, type EntryAction } from './entry-actions';
 import { NewRemoteProjectDialog } from './remote/NewRemoteProjectDialog';
 import { ErrorText } from '../../../ui/error-text';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../../../ui/dialog';
@@ -71,13 +71,15 @@ export function EntryDialogs({
   const workspace = useWorkspaceStore((s) => s.workspace);
   const nameOf = (next: EntryDialogRequest | null) =>
     next?.action === 'rename'
-      ? (useWorkspaceStore.getState().workspace.entries.find((e) => e.id === next.id)?.name ?? '')
+      ? null
       : next?.action === 'note' && next.text !== undefined
         ? '新笔记.md'
         : '';
   const [shownRequest, setShownRequest] = useState(request);
   const [name, setName] = useState(() => nameOf(request));
-  const [target, setTarget] = useState(request?.initialTarget ?? '');
+  const [target, setTarget] = useState(
+    request?.action === 'move' ? '' : (request?.initialTarget ?? ''),
+  );
   const [busy, setBusy] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
   const [wizard, setWizard] = useState(false);
@@ -85,9 +87,33 @@ export function EntryDialogs({
   if (request !== shownRequest) {
     setShownRequest(request);
     setName(nameOf(request));
-    setTarget(request?.initialTarget ?? '');
+    setTarget(request?.action === 'move' ? '' : (request?.initialTarget ?? ''));
     setModalError(null);
   }
+
+  const needsEntry = Boolean(request?.id && ['rename', 'move', 'remove'].includes(request.action));
+  const details = useQuery({
+    queryKey: ['workspace', 'inspectEntry', request?.id],
+    queryFn: () => workspaceClient.inspectEntry(request!.id!),
+    enabled: needsEntry,
+  });
+  const entryName = name ?? details.data?.name ?? '';
+  const moveTarget = target === ROOT_SELECT_VALUE ? null : target || details.data?.parentId || null;
+  const moving = request?.action === 'move' && Boolean(details.data);
+  const destination = useQuery({
+    queryKey: ['workspace', 'inspectEntry', moveTarget],
+    queryFn: () => workspaceClient.inspectEntry(moveTarget!),
+    enabled: moving && Boolean(moveTarget),
+  });
+  const folders = useQuery({
+    queryKey: ['workspace', 'listDirectory', moveTarget],
+    queryFn: () => workspaceClient.listDirectory(moveTarget),
+    enabled: moving,
+  });
+  const permanent =
+    request?.action === 'remove' &&
+    details.data?.kind !== 'project' &&
+    Boolean(details.data?.remoteId);
 
   const projects = workspace.entries.filter((entry) => entry.kind === 'project' && !entry.remoteId);
   let targetProject = workspace.entries.find((entry) => entry.id === target);
@@ -97,16 +123,6 @@ export function EntryDialogs({
     target === '__new__'
       ? target
       : (projects.find((entry) => entry.id === targetProject?.id)?.id ?? '');
-
-  const pathName = (entry: WorkspaceEntry): string => {
-    const names = [entry.name];
-    let parent = workspace.entries.find((e) => e.id === entry.parentId);
-    while (parent) {
-      names.unshift(parent.name);
-      parent = workspace.entries.find((e) => e.id === parent!.parentId);
-    }
-    return names.join(' / ');
-  };
 
   const importFolder = async () => {
     if (!window.dela || busy) return;
@@ -130,26 +146,34 @@ export function EntryDialogs({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!request || !window.dela) return;
-    if (request.action === 'promote' || request.action === 'import') return;
+    if (!request || busy || !window.dela || (needsEntry && !details.data)) return;
+    if (
+      request.action === 'promote' ||
+      request.action === 'import' ||
+      request.action === 'importFolder'
+    )
+      return;
     setBusy(true);
     setModalError(null);
     const save = async () => {
       let created: WorkspaceEntry | undefined;
-      if (request.action === 'rename') await updateEntry(request.id!, { name });
-      else if (request.action === 'move')
-        await updateEntry(request.id!, { parentId: target || null });
+      if (request.action === 'rename') await updateEntry(request.id!, { name: entryName });
+      else if (request.action === 'move') await updateEntry(request.id!, { parentId: moveTarget });
       else if (request.action === 'remove') {
-        await workspaceClient.remove(request.id!);
-        const remaining = (await workspaceClient.state()).entries;
-        onRemoved?.(new Set(remaining.map((e) => e.id)));
+        if (details.data!.kind === 'project') {
+          await workspaceClient.remove(request.id!);
+          const remaining = (await workspaceClient.state()).entries;
+          onRemoved?.(new Set(remaining.map((e) => e.id)));
+        } else await removeFileEntry(details.data!);
       } else if (request.action === 'link') {
         const sourceId = request.id!.startsWith('source:') ? request.id!.slice(7) : undefined;
         if (!sourceId) throw new Error('请选择来源资料');
         if (!linkTarget) throw new Error('请选择项目');
         let parentId = linkTarget;
         if (linkTarget === '__new__')
-          parentId = (await workspaceClient.create({ name, parentId: null, kind: 'project' })).id;
+          parentId = (
+            await workspaceClient.create({ name: entryName, parentId: null, kind: 'project' })
+          ).id;
         created = await exportLibrarySource(sourceId, parentId);
       } else if (
         request.action === 'folder' ||
@@ -157,7 +181,7 @@ export function EntryDialogs({
         request.action === 'note'
       )
         created = await workspaceClient.create({
-          name,
+          name: entryName,
           parentId: request.id,
           kind: request.action === 'note' ? 'file' : request.action,
           text: request.text,
@@ -185,14 +209,20 @@ export function EntryDialogs({
       }}
     >
       <DialogContent>
-        <DialogTitle>{request ? (titles[request.action] ?? '') : ''}</DialogTitle>
+        <DialogTitle>
+          {permanent ? '永久删除' : request ? (titles[request.action] ?? '') : ''}
+        </DialogTitle>
         <DialogDescription>
           {request?.action === 'remove'
-            ? workspace.entries.find((entry) => entry.id === request.id)?.kind === 'project'
-              ? workspace.entries.find((entry) => entry.id === request.id)?.remoteId
-                ? '从 Dela 移除项目并删除其全部聊天记录；远端目录与文件保留。'
-                : '从 Dela 移除项目并删除其全部聊天记录；目录与文件保留。'
-              : '将文件或文件夹移至系统回收站。'
+            ? !details.data
+              ? '正在读取条目信息…'
+              : details.data.kind === 'project'
+                ? details.data.remoteId
+                  ? '从 Dela 移除项目并删除其全部聊天记录；远端目录与文件保留。'
+                  : '从 Dela 移除项目并删除其全部聊天记录；目录与文件保留。'
+                : permanent
+                  ? '永久删除远端文件或文件夹及其内容，不会进入回收站，无法恢复。'
+                  : '将文件或文件夹移至系统回收站。'
             : request?.action === 'link'
               ? '将独立副本写入项目根目录。'
               : request?.action === 'note'
@@ -201,36 +231,62 @@ export function EntryDialogs({
                   ? '新建空项目，或导入电脑上已有的文件夹。'
                   : '按自己的主题组织内容。'}
         </DialogDescription>
+        {request?.action === 'remove' && (
+          <p className="break-all text-sm">
+            {details.data?.path ?? details.data?.name ?? '正在读取条目…'}
+          </p>
+        )}
         <form onSubmit={(event) => void submit(event)} className="mt-4 grid gap-4">
-          {(request?.action === 'link' || request?.action === 'move') && (
+          {request?.action === 'move' && (
             <div className="grid gap-2 text-sm">
-              {request.action === 'link' ? '项目' : '位置'}
-              <Select
-                onValueChange={(value) => setTarget(value === ROOT_SELECT_VALUE ? '' : value)}
-                value={request.action === 'link' ? linkTarget : target || ROOT_SELECT_VALUE}
-              >
-                <SelectTrigger
-                  aria-label={request.action === 'link' ? '目标项目' : '目标文件夹'}
-                  className="w-full"
-                >
+              <p className="break-all">{destination.data?.path ?? '我的内容'}</p>
+              {destination.data &&
+                (!destination.data.remoteId || destination.data.kind !== 'project') && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => setTarget(destination.data!.parentId ?? ROOT_SELECT_VALUE)}
+                  >
+                    上一级
+                  </Button>
+                )}
+              {folders.isPending && <p role="status">正在读取文件夹…</p>}
+              <div className="grid max-h-64 gap-1 overflow-y-auto">
+                {folders.data
+                  ?.filter(
+                    (entry) =>
+                      entry.kind !== 'file' &&
+                      canMoveEntry(workspace.entries, request.id!, entry.id),
+                  )
+                  .map((entry) => (
+                    <Button
+                      key={entry.id}
+                      type="button"
+                      variant="ghost"
+                      className="justify-start"
+                      onClick={() => setTarget(entry.id)}
+                    >
+                      <FolderOpen />
+                      {entry.name}
+                    </Button>
+                  ))}
+              </div>
+            </div>
+          )}
+          {request?.action === 'link' && (
+            <div className="grid gap-2 text-sm">
+              项目
+              <Select onValueChange={setTarget} value={linkTarget}>
+                <SelectTrigger aria-label="目标项目" className="w-full">
                   <SelectValue placeholder="选择项目" />
                 </SelectTrigger>
                 <SelectContent>
-                  {request.action === 'move' && (
-                    <SelectItem value={ROOT_SELECT_VALUE}>我的内容</SelectItem>
-                  )}
-                  {(request.action === 'link'
-                    ? projects
-                    : workspace.entries.filter(
-                        (e) =>
-                          (e.kind === 'folder' || e.kind === 'project') && e.id !== request?.id,
-                      )
-                  ).map((e) => (
-                    <SelectItem key={e.id} value={e.id}>
-                      {request.action === 'link' ? e.name : pathName(e)}
+                  {projects.map((entry) => (
+                    <SelectItem key={entry.id} value={entry.id}>
+                      {entry.name}
                     </SelectItem>
                   ))}
-                  {request.action === 'link' && <SelectItem value="__new__">新建项目…</SelectItem>}
+                  <SelectItem value="__new__">新建项目…</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -244,7 +300,7 @@ export function EntryDialogs({
                   autoComplete="off"
                   aria-label="名称"
                   required
-                  value={name}
+                  value={entryName}
                   onChange={(e) => setName(e.target.value)}
                 />
               </Field>
@@ -276,17 +332,34 @@ export function EntryDialogs({
               </Button>
             </div>
           )}
-          {modalError && <ErrorText>{modalError}</ErrorText>}
+          {(modalError || details.error || (moving && (folders.error || destination.error))) && (
+            <ErrorText>
+              {modalError ?? errorMessage(details.error ?? folders.error ?? destination.error)}
+            </ErrorText>
+          )}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" disabled={busy} onClick={onClose}>
               取消
             </Button>
             <Button
               type="submit"
-              disabled={busy || (request?.action === 'link' && !linkTarget)}
+              disabled={
+                busy ||
+                (needsEntry && !details.data) ||
+                (moving && (folders.isPending || Boolean(folders.error || destination.error))) ||
+                (request?.action === 'link' && !linkTarget)
+              }
               variant={request?.action === 'remove' ? 'destructive' : undefined}
             >
-              {busy ? '处理中…' : request?.action === 'remove' ? '移除' : '确定'}
+              {busy
+                ? '处理中…'
+                : permanent
+                  ? '永久删除'
+                  : request?.action === 'remove'
+                    ? '移除'
+                    : moving
+                      ? '移动到此文件夹'
+                      : '确定'}
             </Button>
           </div>
         </form>

@@ -61,8 +61,6 @@ export const settingsSectionLabels: Record<SettingsSectionId, string> = {
   terms: '使用条款',
 };
 
-export type ConsentDocument = 'terms' | 'privacy';
-
 export type BackupResult =
   /** skipped 是没复制成功的顶层条目名；原因不止被占用，所以只回报名字，不断言原因。 */
   | { status: 'exported'; path: string; skipped: string[] }
@@ -112,10 +110,7 @@ export const settingsContract = defineContract('settings', {
   setInstruction: { input: z.string(), output: z.string() },
   /** 条款接受记录只追加；revision 是正文顶部的「最后更新」日期。 */
   recordConsent: {
-    input: z.object({
-      document: z.enum(['terms', 'privacy']),
-      revision: z.string().min(1).max(64),
-    }),
+    input: z.undefined(),
     output: z.void(),
   },
   /** 只在条款接受页使用：拒绝条款的用户也要能先把自己的数据拿走。 */

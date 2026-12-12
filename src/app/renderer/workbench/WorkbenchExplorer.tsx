@@ -2,17 +2,22 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ChevronsDownUp,
+  Cloud,
+  Download,
   FilePlus2,
   FileInput,
+  FolderInput,
   FolderPlus,
+  HardDrive,
   Globe,
   Plus,
-  Upload,
+  ArrowDownUp,
 } from 'lucide-react';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
-import { parseRemoteNodeId } from '../../../modules/remotes/contract';
+import { parseRemoteNodeId, remoteNodeId } from '../../../modules/remotes/contract';
 import { Button } from '../../../ui/button';
 import { PanelHeader } from '../../../ui/panel-header';
+import { CollapsibleChevron } from '../../../ui/collapsible';
 import { SearchInput } from '../../../ui/search-input';
 import { Resizable } from '../../../ui/resizable';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip';
@@ -23,18 +28,22 @@ import {
   DropdownMenuTrigger,
   useAfterMenuClose,
 } from '../../../ui/dropdown-menu';
-import { ProjectFileTree, type EntryAction } from '../navigation/ProjectFileTree';
+import {
+  ProjectFileTree,
+  type EntryAction,
+  type RemoteEntryAction,
+} from '../navigation/ProjectFileTree';
 import type { ExplorerPending } from '../../../modules/workspace/view';
 import { useRemoteActivity } from '../navigation/remote-activity';
 import { RemoteConnectionTip } from '../navigation/remote-connection-tip';
 import { useRemoteConnections } from '../navigation/remote-connections';
-import { sources } from '../../views';
-import { ancestorChainOf, useTreeState } from '../navigation/store';
+import { projectMenuIcons, projectMenus, sources } from '../../views';
+import { ancestorChainOf, personalLibraryId, useTreeState } from '../navigation/store';
 import { useNavigationStore as useAppNavigation } from '../navigation/view';
 import {
   importDroppedFiles,
   importFromDialog,
-  isDescendant,
+  canMoveEntry,
   moveEntry,
   promoteEntry,
   runEntryWork,
@@ -46,7 +55,7 @@ import { useExplorerState } from './explorer-state';
 import { useViewportWidth } from '../../../ui/hooks/use-viewport-width';
 import { cn } from '../../../ui/lib/cn';
 import { overlayFade } from '../../../ui/lib/motion';
-import { localPathsOf, workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
+import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import { errorMessage } from '../../../core/protocol/contract';
 
 const SIDEBAR_MIN_WIDTH = 160;
@@ -96,8 +105,6 @@ export function WorkbenchExplorer({
   const libraryRoot = useWorkspaceStore((s) => `${s.workspace.directory}/workspace`);
   const rootId = entries.some((entry) => entry.id === projectId) ? projectId : null;
   const root = entries.find((e) => e.id === rootId);
-  // 打开的若是远程项目，这棵树本轮只读：拖入的落点是远端 POSIX 路径，
-  // 本地写入入口（importDroppedFiles / moveEntry）会把它当本地目录，必须关掉。
   const remoteRoot = Boolean(root?.remoteId);
   const connections = useRemoteConnections();
   const activity = useRemoteActivity((s) => s.byProject);
@@ -124,7 +131,8 @@ export function WorkbenchExplorer({
   }, [narrow, mobileOpen]);
 
   const expand = (id: string, open: boolean) => useTreeState.getState().expand(id, open);
-  const container = () => currentContainerOf(selected ?? activeDocKey, rootId);
+  const container = () =>
+    projectId === null ? null : currentContainerOf(selected ?? activeDocKey, rootId);
 
   const selectEntry = (id: string) => {
     const item = useWorkspaceStore.getState().workspace.entries.find((entry) => entry.id === id);
@@ -160,32 +168,17 @@ export function WorkbenchExplorer({
     importDroppedFiles(files, targetId, rootId, (target) => {
       if (target) expand(target, true);
     });
-  const importDroppedAnywhere = (files: File[], targetId: string | null) => {
-    const remote = targetId ? parseRemoteNodeId(targetId) : null;
-    const projectId = remote?.projectId ?? (remoteRoot ? rootId : null);
-    const directory = remote?.path ?? (remoteRoot ? root?.path : null);
-    if (!projectId || !directory) return importDropped(files, targetId);
-    if (targetId) expand(targetId, true);
-    void runEntryWork(async () => {
-      await workspaceClient.uploadRemoteFiles({ projectId, directory, paths: localPathsOf(files) });
-    });
-  };
   const [portsForProject, setPortsForProject] = useState<string | null>(null);
-  const remoteAction = (action: 'download' | 'open' | 'upload', id: string) => {
+  const remoteAction = (action: RemoteEntryAction, id: string) => {
     const remote = parseRemoteNodeId(id);
     if (!remote) return;
     void runEntryWork(async () => {
       if (action === 'download') await workspaceClient.downloadRemoteFile(remote);
-      else if (action === 'open') await workspaceClient.openRemoteFile(remote);
-      else
-        await workspaceClient.uploadRemoteFiles({
-          projectId: remote.projectId,
-          directory: remote.path,
-          paths: null,
-        });
+      else await workspaceClient.openRemoteFile(remote);
     });
   };
   const startCreate = (kind: 'file' | 'folder', parentId: string | null) => {
+    if (projectId === null) expand(personalLibraryId, true);
     const target = parentId ?? rootId;
     const chain = target ? ancestorChainOf(entries, target) : [];
     useTreeState.setState((s) => ({ expanded: [...new Set([...s.expanded, ...chain])] }));
@@ -198,11 +191,8 @@ export function WorkbenchExplorer({
     onCancel: () => useTreeState.getState().cancelCreate(),
     onSubmit: async (name) => {
       try {
-        const created = await workspaceClient.create({
-          name,
-          parentId: pendingCreate.parentId,
-          kind: pendingCreate.kind,
-        });
+        const { parentId, kind } = pendingCreate;
+        const created = await workspaceClient.create({ name, parentId, kind });
         useTreeState.getState().cancelCreate();
         await useWorkspaceStore.getState().refresh();
         onCreated(created);
@@ -216,7 +206,8 @@ export function WorkbenchExplorer({
   const treeAction = (action: EntryAction, id: string | null) => {
     if (action === 'note') startCreate('file', id);
     else if (action === 'folder') startCreate('folder', id);
-    else if (action === 'import') importFromDialog(id);
+    else if (action === 'import' || action === 'importFolder')
+      importFromDialog(id, action === 'import' ? 'file' : 'folder');
     else if (action === 'promote' && id)
       promoteEntry(id, (pid) => void useAppNavigation.getState().openProject(pid));
     else onAction(action, id);
@@ -225,7 +216,12 @@ export function WorkbenchExplorer({
   // 窄屏抽屉只看 mobileOpen：忽略宽屏折叠残留，否则折叠目录后缩窗会永远打不开目录。
   const visible = narrow ? mobileOpen : !collapsed;
   const effectiveWidth = Math.min(width, Math.max(200, Math.round(viewportWidth * 0.28)));
-  const eyebrowClass = 'px-3 pt-3 pb-1 text-xs font-medium tracking-wider text-ink-3/70';
+  const personalOpen = expanded.includes(personalLibraryId) || Boolean(query.trim());
+  const searchLabel = remoteRoot
+    ? '查找远端文件'
+    : projectId === null
+      ? '筛选资料'
+      : '筛选项目文件';
   const libraryProps = {
     query,
     expanded,
@@ -235,6 +231,28 @@ export function WorkbenchExplorer({
     onOpenToSide,
     onLink: (key: string) => onAction('link', key),
   };
+
+  const fileTree = (
+    <ProjectFileTree
+      canDrop={(dragId, targetId) => canMoveEntry(entries, dragId, targetId)}
+      entries={entries}
+      expanded={expanded}
+      pending={pending}
+      onAction={treeAction}
+      onExpand={expand}
+      onImportFiles={rootId ? importDropped : undefined}
+      onMove={move}
+      onOpenProject={openProject}
+      onOpenToSide={openToSide}
+      onActivate={keepDocument}
+      libraryRoot={projectId === null ? libraryRoot : undefined}
+      onRemoteAction={remoteAction}
+      onSelect={selectEntry}
+      query={query}
+      rootId={rootId}
+      selected={activeDocKey ?? selected}
+    />
+  );
 
   return (
     <>
@@ -288,6 +306,30 @@ export function WorkbenchExplorer({
               )}
             </Tooltip>
             <div className="flex shrink-0 items-center gap-0.5">
+              {!remoteRoot && root?.kind === 'project' && projectMenus.length > 0 && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      aria-label="项目云盘"
+                      title="项目云盘"
+                      variant="ghost"
+                      size="icon-xs"
+                      className="hover:bg-hover-strong"
+                    >
+                      {projectMenuIcons.length > 0 ? (
+                        projectMenuIcons.map((Icon, index) => <Icon key={index} />)
+                      ) : (
+                        <Cloud strokeWidth={1.8} />
+                      )}
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {projectMenus.map((Menu, index) => (
+                      <Menu key={index} projectId={root.id} />
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
               {remoteRoot && rootId && (
                 <>
                   <Button
@@ -300,70 +342,84 @@ export function WorkbenchExplorer({
                   >
                     <Globe />
                   </Button>
-                  <Button
-                    aria-label="上传本地文件"
-                    className="hover:bg-hover-strong"
-                    onClick={() => {
-                      const directory = root?.path;
-                      if (!directory) return;
-                      void runEntryWork(async () => {
-                        await workspaceClient.uploadRemoteFiles({
-                          projectId: rootId,
-                          directory,
-                          paths: null,
-                        });
-                      });
-                    }}
-                    size="icon-xs"
-                    title="上传本地文件到项目根目录"
-                    variant="ghost"
-                  >
-                    <Upload />
-                  </Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        aria-label="传输远端项目文件"
+                        className="hover:bg-hover-strong"
+                        size="icon-xs"
+                        title="传输远端项目文件"
+                        variant="ghost"
+                      >
+                        <ArrowDownUp />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={() => importFromDialog(rootId, 'file')}>
+                        <FileInput />
+                        上传本地文件
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => importFromDialog(rootId, 'folder')}>
+                        <FolderInput />
+                        上传本地文件夹
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onSelect={() =>
+                          root?.path && remoteAction('download', remoteNodeId(rootId, root.path))
+                        }
+                      >
+                        <Download />
+                        下载项目文件夹到本地
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </>
               )}
-              {!remoteRoot && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      aria-label="新建"
-                      className="hover:bg-hover-strong"
-                      size="icon-xs"
-                      title="新建"
-                      variant="ghost"
-                    >
-                      <Plus />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent
-                    align="end"
-                    onCloseAutoFocus={afterMenuClose.onCloseAutoFocus}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    aria-label="新建"
+                    className="hover:bg-hover-strong"
+                    size="icon-xs"
+                    title="新建"
+                    variant="ghost"
                   >
-                    <DropdownMenuItem
-                      onSelect={() => {
-                        const parentId = container();
-                        afterMenuClose.defer(() => startCreate('file', parentId));
-                      }}
-                    >
-                      <FilePlus2 />
-                      新建文件
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onSelect={() => {
-                        const parentId = container();
-                        afterMenuClose.defer(() => startCreate('folder', parentId));
-                      }}
-                    >
-                      <FolderPlus />
-                      新建文件夹
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => importFromDialog(container())}>
-                      <FileInput />
-                      导入本地文件
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
+                    <Plus />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" onCloseAutoFocus={afterMenuClose.onCloseAutoFocus}>
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      const parentId = container();
+                      afterMenuClose.defer(() => startCreate('file', parentId));
+                    }}
+                  >
+                    <FilePlus2 />
+                    新建文件
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      const parentId = container();
+                      afterMenuClose.defer(() => startCreate('folder', parentId));
+                    }}
+                  >
+                    <FolderPlus />
+                    新建文件夹
+                  </DropdownMenuItem>
+                  {!remoteRoot && (
+                    <>
+                      <DropdownMenuItem onSelect={() => importFromDialog(container(), 'file')}>
+                        <FileInput />
+                        导入本地文件
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => importFromDialog(container(), 'folder')}>
+                        <FolderInput />
+                        导入本地文件夹
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
               <Button
                 aria-label="全部收起"
                 className="hover:bg-hover-strong"
@@ -378,20 +434,19 @@ export function WorkbenchExplorer({
           </PanelHeader>
           <div className="flex min-h-0 min-w-0 flex-1 flex-col" id="workspace-explorer">
             <SearchInput
-              aria-label={remoteRoot ? '查找远端文件' : '筛选已同步内容'}
+              aria-label={searchLabel}
               className="mx-2 mb-1"
               onChange={(e) => useTreeState.getState().setQuery(e.target.value)}
-              placeholder={remoteRoot ? '按文件名或路径查找…' : '筛选已同步内容…'}
+              placeholder={remoteRoot ? '按文件名或路径查找…' : searchLabel + '…'}
               value={query}
             />
             <div
-              className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
+              className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden md:mr-1"
               // 点空白处回到项目根：之后的新建落在二级，而不是沿用上次选中的子文件夹。
               onClick={(event) => {
                 if (event.target === event.currentTarget) useTreeState.getState().select(rootId);
               }}
               onDoubleClick={(event) => {
-                if (remoteRoot) return;
                 if (event.target === event.currentTarget) startCreate('file', container());
               }}
               onDragOver={(event) => {
@@ -409,7 +464,7 @@ export function WorkbenchExplorer({
                 if (event.dataTransfer.types.includes('Files')) {
                   if (event.defaultPrevented) return;
                   event.preventDefault();
-                  importDroppedAnywhere(Array.from(event.dataTransfer.files), null);
+                  importDropped(Array.from(event.dataTransfer.files), null);
                   return;
                 }
                 if (event.target !== event.currentTarget) return;
@@ -418,34 +473,31 @@ export function WorkbenchExplorer({
                 if (drag) move(drag, null);
               }}
             >
-              {projectId === null && sources.libraries.length > 0 && (
+              {projectId === null ? (
                 <>
-                  <div className={eyebrowClass}>同步</div>
-                  {sources.libraries.map((Library, index) => (
-                    <Library key={index} {...libraryProps} />
+                  {sources.libraries('before-files').map(({ key, Library }) => (
+                    <Library key={key} {...libraryProps} />
+                  ))}
+                  <button
+                    type="button"
+                    aria-expanded={personalOpen}
+                    className="flex h-8 w-full items-center gap-1 px-3 text-left text-xs font-medium text-ink-3 hover:text-ink"
+                    onClick={() => expand(personalLibraryId, !personalOpen)}
+                  >
+                    <CollapsibleChevron open={personalOpen} />
+                    <HardDrive className="size-4 shrink-0" />
+                    <span className="truncate" title="我的文件">
+                      我的文件
+                    </span>
+                  </button>
+                  {personalOpen && <div className="pl-3">{fileTree}</div>}
+                  {sources.libraries('after-files').map(({ key, Library }) => (
+                    <Library key={key} {...libraryProps} />
                   ))}
                 </>
+              ) : (
+                fileTree
               )}
-              <div className={eyebrowClass}>文件</div>
-              <ProjectFileTree
-                canDrop={(dragId, targetId) => !isDescendant(entries, targetId, dragId)}
-                entries={entries}
-                expanded={expanded}
-                pending={pending}
-                onAction={treeAction}
-                onExpand={expand}
-                onImportFiles={rootId ? importDroppedAnywhere : undefined}
-                onMove={remoteRoot ? undefined : move}
-                onOpenProject={openProject}
-                onOpenToSide={openToSide}
-                onActivate={keepDocument}
-                libraryRoot={projectId === null ? libraryRoot : undefined}
-                onRemoteAction={remoteAction}
-                onSelect={selectEntry}
-                query={query}
-                rootId={rootId}
-                selected={activeDocKey ?? selected}
-              />
             </div>
           </div>
         </aside>

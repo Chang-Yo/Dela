@@ -13,7 +13,10 @@ export interface ReferenceSource {
   Entries: ComponentType<{
     projectId: string | null;
     cwd: string | null;
-    children: (entries: ReferenceEntry[]) => ReactNode;
+    children: (
+      entries: ReferenceEntry[],
+      search?: (query: string) => Promise<ReferenceEntry[]>,
+    ) => ReactNode;
   }>;
   /** 发送前冲盘引用文档的未保存草稿（笔记正文先落盘，模型才能读到最新内容）；
    *  仍无法保存时抛错阻止发送。`source:` 前缀的引用不经此方法（只读资料）。 */

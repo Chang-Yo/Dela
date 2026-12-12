@@ -33,14 +33,14 @@ async function readMail(id: number) {
     return await readMailMessage(id);
   } catch (error) {
     if (error instanceof Error && error.message.includes('邮箱未配置'))
-      throw toolError('NOT_CONFIGURED', error.message);
+      throw toolError('NOT_CONFIGURED', 'Connect a mailbox in Mail Settings.');
     throw error;
   }
 }
 
 export const mailResourceResolver: ResourceResolver<{ type: 'mail'; id: number }> = {
   schema: z.object({ type: z.literal('mail'), id: messageId }).strict(),
-  description: '{"type":"mail","id":<邮件 id>}：邮件正文，结果附带附件的地址',
+  description: '{"type":"mail","id":<message ID>} — Message body and attachment references.',
   async read(ref, offset, limit) {
     const mail = await readMail(ref.id);
     const text = mail.bodyText ?? mail.bodyHtml ?? '';
@@ -80,7 +80,7 @@ export const attachmentResourceResolver: ResourceResolver<{
     })
     .strict(),
   description:
-    '{"type":"attachment","messageId":<邮件 id>,"part":"<附件编号>"}：邮件附件，正文用 read_document 工具读取',
+    '{"type":"attachment","messageId":<message ID>,"part":"<attachment part>"} — Mail attachment (use read_document).',
   read: async (ref) =>
     documentHint(ref, mailAttachment(ref.messageId, ref.part).attachment.filename, 'file'),
   withFile: (ref, consume) => withAttachmentFile(ref.messageId, ref.part, consume),

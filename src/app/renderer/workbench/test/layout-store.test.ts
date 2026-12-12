@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkbenchLayout } from '../../../../modules/workspace/contract';
 import { createDefaultLayout, findGroup, splitDepth, walkGroups } from '../layout-schema';
+import { tabKinds } from '../../../../core/protocol/workbench';
+import { encodeTabDrag, parseTabDrag } from '../tab-dnd';
 
 // 契约客户端在模块加载时取 bridge，须先于导入 store 装好。
 const bridge = vi.hoisted(() => {
@@ -27,7 +29,6 @@ function resetStore() {
     projectId: null,
     root: createDefaultLayout().root,
     focus: 'primary',
-    maximized: null,
     pendingReveal: null,
     // init 对已就绪的同项目布局早退；测试统一从未就绪起步，保证每个用例都走真实加载路径。
     ready: false,
@@ -65,7 +66,6 @@ describe('init', () => {
             pinned: ['chat:session'],
           },
           focus: 'old',
-          maximized: null,
         }) as WorkbenchLayout,
     );
     await state().init(uuid);
@@ -101,7 +101,6 @@ describe('init', () => {
         ],
       },
       focus: 'secondary',
-      maximized: null,
     };
     const seen: (string | null)[] = [];
     installLayoutApi((projectId) => {
@@ -122,8 +121,7 @@ describe('init', () => {
 
   it('损坏的保存数据回退到空布局', async () => {
     installLayoutApi(
-      () =>
-        ({ root: groupOf('broken'), focus: 'nope', maximized: 'x' }) as unknown as WorkbenchLayout,
+      () => ({ root: groupOf('broken'), focus: 'nope' }) as unknown as WorkbenchLayout,
     );
     await state().init(uuid);
     expect(groups()).toHaveLength(1);
@@ -135,7 +133,7 @@ describe('init', () => {
     });
   });
 
-  it('旧布局全为空组时收敛为一个空根组并清除最大化', async () => {
+  it('旧布局全为空组时收敛为一个空根组', async () => {
     installLayoutApi(() => ({
       root: {
         type: 'split',
@@ -147,13 +145,11 @@ describe('init', () => {
         ],
       },
       focus: 'secondary',
-      maximized: 'secondary',
     }));
     await state().init(uuid);
     expect(groups()).toHaveLength(1);
     expect(groups()[0]!.tabs).toEqual([]);
     expect(state().focus).toBe('primary');
-    expect(state().maximized).toBeNull();
   });
 });
 
@@ -166,6 +162,7 @@ describe('relocatePaths', () => {
         id: 'primary',
         tabs: ['document:/repo/a/note.md', 'document:/repo/a\\sibling.md'],
         active: 'document:/repo/a/note.md',
+        preview: 'document:/repo/a/note.md',
         pinned: ['document:/repo/a\\sibling.md'],
       },
     });
@@ -175,6 +172,7 @@ describe('relocatePaths', () => {
       id: 'primary',
       tabs: ['document:/repo/b/note.md', 'document:/repo/a\\sibling.md'],
       active: 'document:/repo/b/note.md',
+      preview: 'document:/repo/b/note.md',
       pinned: ['document:/repo/a\\sibling.md'],
     });
   });
@@ -201,6 +199,40 @@ describe('closeTab / closeTabs', () => {
 
 describe('moveTab / moveTabToEdge', () => {
   beforeEach(() => installLayoutApi(() => null));
+
+  it.each(tabKinds)('%s 标签可解析拖放、边缘分屏和跨组移动', (kind) => {
+    const tab = `${kind}:a` as const;
+    state().openTab('document:anchor');
+    state().openTab(tab);
+    const payload = parseTabDrag(encodeTabDrag({ tabId: tab, fromGroup: 'primary' }))!;
+    expect(payload).toEqual({ tabId: tab, fromGroup: 'primary' });
+    state().moveTabToEdge(payload.tabId, payload.fromGroup, 'primary', 'right');
+    const side = groups()[1]!;
+    expect(side.tabs).toEqual([tab]);
+    state().moveTab(tab, side.id, 'primary');
+    expect(groups()).toHaveLength(1);
+    expect(groups()[0]!.tabs).toEqual(['document:anchor', tab]);
+  });
+
+  it('同组拖到相邻标签前后时使用移除前的插入位置', () => {
+    for (const tab of ['document:a', 'document:b', 'document:c'] as const) state().openTab(tab);
+    state().moveTab('document:a', 'primary', 'primary', 1);
+    expect(groups()[0]!.tabs).toEqual(['document:a', 'document:b', 'document:c']);
+    state().moveTab('document:a', 'primary', 'primary', 2);
+    expect(groups()[0]!.tabs).toEqual(['document:b', 'document:a', 'document:c']);
+    state().moveTab('document:c', 'primary', 'primary', 0);
+    expect(groups()[0]!.tabs).toEqual(['document:c', 'document:b', 'document:a']);
+  });
+
+  it('拖入已满的组时保留原布局，避免保存无效布局', () => {
+    state().openTab('document:source');
+    state().splitGroup('primary', 'vertical', true);
+    const side = state().focus;
+    for (let index = 0; index < 30; index++) state().openTab(`document:${index}`, side);
+    const root = state().root;
+    state().moveTab('document:source', 'primary', side);
+    expect(state().root).toBe(root);
+  });
 
   it('跨组移动去重：目标组已有同 id 标签时合并为一个', () => {
     state().openTab('document:a');
@@ -238,7 +270,7 @@ describe('moveTab / moveTabToEdge', () => {
   });
 });
 
-describe('splitGroup / setMaximized / setRatio', () => {
+describe('splitGroup / setRatio', () => {
   beforeEach(() => installLayoutApi(() => null));
 
   it('split 包裹目标组、复制活动标签、焦点落到新组', () => {
@@ -272,7 +304,6 @@ describe('持久化', () => {
           active: 'document:w',
         },
         focus: 'primary',
-        maximized: null,
       },
     });
   });
@@ -292,7 +323,6 @@ describe('持久化', () => {
       layout: {
         root: { type: 'group', id: 'primary', tabs: ['document:z'], active: 'document:z' },
         focus: 'primary',
-        maximized: null,
       },
     });
     await vi.advanceTimersByTimeAsync(800);
@@ -302,7 +332,6 @@ describe('持久化', () => {
       layout: {
         root: { type: 'group', id: 'primary', tabs: [], active: null },
         focus: 'primary',
-        maximized: null,
       },
     });
   });

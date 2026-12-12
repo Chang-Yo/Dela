@@ -9,6 +9,7 @@ interface SmokeConfig {
 }
 
 const smokes: Record<string, SmokeConfig> = {
+  'skills-smoke': { external: ['node-pty', /^@earendil-works\//], timeout: 60000 },
   'runtime-smoke': {
     external: ['node-pty', /^@earendil-works\//],
     timeout: 45000,
@@ -54,6 +55,7 @@ await build({
       external: [
         'electron',
         'better-sqlite3',
+        '@napi-rs/keyring',
         'turndown',
         'cheerio',
         /^@uni-watch\//,

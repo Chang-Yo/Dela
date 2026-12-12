@@ -90,7 +90,7 @@ export const useWorkspaceStore = create<Store>((set, get) => ({
     if (!force && pending) return pending;
     if (!force && get().directories[id]) return Promise.resolve();
     const request = workspaceClient
-      .listLocalDirectory(id)
+      .listDirectory(id)
       .then((items) => {
         if (get().directoryRequests[id] !== request) return;
         const directories = { ...get().directories, [id]: items };
