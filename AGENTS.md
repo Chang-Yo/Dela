@@ -1,6 +1,7 @@
 - **ATTENTION: This file can ONLY be modified and mantained by HUMAN.**
 - **To Agents: You can NEVER edit this file without permission. You can NEVER edit this file directly.**
   - If the user ask you to edit it, you should remind him/her to edit by own hand.
+- **Without the permission from user, you CANNOT edit the README file.**
 
 # Working core rules
 
