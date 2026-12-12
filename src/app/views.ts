@@ -25,6 +25,7 @@ import { sjtuMailView } from '../sjtu/mail/view';
 import { shuiyuanView } from '../sjtu/shuiyuan/view';
 import { timetableView } from '../sjtu/timetable/view';
 import { panView } from '../sjtu/pan/view';
+import { websiteTrackerView } from '../sjtu/website-tracker/view';
 
 const moduleViews = [
   mailView,
@@ -36,6 +37,7 @@ const moduleViews = [
   canvasView,
   jwcView,
   panView,
+  websiteTrackerView,
 ];
 
 const noticeKinds = Object.assign({}, ...moduleViews.map((view) => view.notices));
