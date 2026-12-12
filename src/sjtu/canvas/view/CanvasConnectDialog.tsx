@@ -19,7 +19,7 @@ export function CanvasConnectDialog({ onClose }: { onClose: () => void }) {
     onClose();
   };
   const connect = useMutation({
-    mutationFn: (value: string) => canvasClient.connect(value),
+    mutationFn: canvasClient.connect,
     onSuccess: done,
   });
   const disconnect = useMutation({

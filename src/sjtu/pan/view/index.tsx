@@ -236,7 +236,7 @@ function PanStorage() {
     enabled: Boolean(window.dela),
   }).data;
   const save = useMutation({
-    mutationFn: (next: boolean) => client.setAutoPull(next),
+    mutationFn: client.setAutoPull,
     onSuccess: (next) => queryClient.setQueryData(['pan', 'autoPull'], next),
     onError: (error) =>
       showToast({ title: '保存失败', description: errorMessage(error), variant: 'error' }),

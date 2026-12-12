@@ -21,7 +21,7 @@ const chatCommandStoredSchema = z.object({
   prompt: z.string().trim().min(1).max(2000),
 });
 
-function readChatCommands(): ChatCommandView[] {
+export function listChatCommands(): ChatCommandView[] {
   const row = hostPorts()
     .database()
     .prepare("SELECT value FROM workspace_settings WHERE key='chat-commands'")
@@ -35,16 +35,12 @@ function readChatCommands(): ChatCommandView[] {
   }
 }
 
-export function listChatCommands(): ChatCommandView[] {
-  return readChatCommands();
-}
-
 export function saveChatCommand(input: unknown): ChatCommandView {
   const command = chatCommandInputSchema.parse(input);
   // 与会话命令（/compact 等）同名会让 / 候选里出现两个一样的条目，新建与改名时拒绝。
   if (SESSION_COMMANDS.some((item) => item.name === command.name.toLowerCase()))
     throw new Error(`/${command.name} 是内置命令，请换一个名称`);
-  const commands = readChatCommands();
+  const commands = listChatCommands();
   if (commands.some((item) => item.name === command.name && item.id !== command.id))
     throw new Error('已有同名指令');
   let saved: ChatCommandView;
@@ -65,7 +61,7 @@ export function saveChatCommand(input: unknown): ChatCommandView {
 }
 
 export function deleteChatCommand(id: string): void {
-  const commands = readChatCommands().filter((item) => item.id !== id);
+  const commands = listChatCommands().filter((item) => item.id !== id);
   hostPorts()
     .database()
     .prepare("INSERT OR REPLACE INTO workspace_settings VALUES ('chat-commands', ?)")

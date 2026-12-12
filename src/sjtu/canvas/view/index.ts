@@ -37,7 +37,7 @@ const preview: SourceDefinition = {
 
 export const canvasLibrary = {
   ...preview,
-  read: (id: string) => canvasClient.preview(id),
+  read: canvasClient.preview,
   exportToProject: (sourceId: string, parentId: string) =>
     canvasClient.exportToProject({ sourceId, parentId }),
 };

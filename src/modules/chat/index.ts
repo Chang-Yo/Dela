@@ -38,7 +38,7 @@ export const chatModule = defineModule({
   id: 'chat',
   ipc: implement(chatContract, {
     ...selectionHandlers,
-    archived: withPi(() => archivedSessions()),
+    archived: withPi(archivedSessions),
     update: withPi(({ id, patch }) => updateSessionVisibility(id, patch)),
     archiveProject: withPi(archiveProjectSessions),
     export: (id) => exportSession(id, hostPorts().workspaceClient()),

@@ -121,7 +121,7 @@ export const workbenchChatSource: ChatTabSource = {
   replyActions: chatReplyActions,
   navigate: (target) => useNavigationStore.getState().navigate(target),
   workbench: {
-    open: (tab, options) => openTarget(tab, options),
+    open: openTarget,
     openDocument: (key, options) =>
       options?.aside
         ? openTarget(documentTabId(key), { aside: true })
@@ -178,8 +178,6 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
     if (entry.kind === 'file') useWorkbenchLayout.getState().openTab(documentTabId(entry.id));
     else if (entry.parentId) useTreeState.getState().expand(entry.parentId, true);
   };
-
-  const onRemoved = (liveIds: Set<string>) => purgeRemovedEntries(liveIds);
 
   // home 也预热布局，切进工作台时不会先闪一帧空白；同项目重复 init 会早退。
   useEffect(() => {
@@ -277,7 +275,7 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
             onClose={() => useEntryDialog.getState().close()}
             onCreated={onCreated}
             onOpenProject={(id) => void useNavigationStore.getState().openProject(id)}
-            onRemoved={onRemoved}
+            onRemoved={purgeRemovedEntries}
             request={dialog}
           />
         </div>
