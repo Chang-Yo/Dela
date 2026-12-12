@@ -11,7 +11,7 @@ Dela 遵循 [语义化版本规范 2.0.0](https://semver.org/lang/zh-CN/)。请�
 - 不应该将每条 commit 记录都写入CHANGELOG,这里不是 commit 记录清单，而是同时面向开发者和用户的更新文档
 - 架构、边界与开发流程见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
 
-## 未发布
+## 3.4.1 - 2026-12-12
 
 - 增强 Markdown 预览，支持跳转到本页或其他文件的章节、打开项目和本机文件，并渲染 GitHub 风格的提示块。
 - 修复使用 Windows 换行符的文本文件在外部更新后出现文字错位、标签报错且重试无效的问题。重新载入前会确认是否丢弃未保存的修改。
