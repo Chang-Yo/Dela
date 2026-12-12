@@ -1,5 +1,6 @@
 // agent 域入口：注册 Agent 协议与桌面私有的 llm、capabilities 契约；会话的桌面操作在 modules/chat。
 import { ipcMain } from 'electron';
+import { dirname } from 'node:path';
 import { z } from 'zod';
 import { checkWorkspaceSender } from './window';
 import { deleteLlmProvider } from '../../core/agent/llm-config';
@@ -31,7 +32,6 @@ import {
   readSkill,
   revealSkill,
   setSkillEnabled,
-  skillDirectory,
 } from '../../core/capabilities/skills';
 import {
   hasDocumentToken,
@@ -96,8 +96,8 @@ function changingWebSearch<T>(fn: () => T): T {
 
 // 提供商配置只影响用它的会话；停用与删除也一样，那些会话下次使用时会提示另选模型。
 const llm = implement(llmContract, {
-  catalog: () => llmCatalog(),
-  list: () => listLlmProviders(),
+  catalog: llmCatalog,
+  list: listLlmProviders,
   save: async (input) => {
     const saved = await saveLlmProvider(input);
     invalidateSessions(saved.id);
@@ -116,7 +116,7 @@ const llm = implement(llmContract, {
 });
 
 const capabilities = implement(capabilitiesContract, {
-  listSkills: () => listSkills(),
+  listSkills,
   setSkillEnabled: ({ id, enabled }) => invalidating(() => setSkillEnabled(id, enabled)),
   readSkill,
   revealSkill,
@@ -134,24 +134,24 @@ const capabilities = implement(capabilitiesContract, {
       if (!project) throw new Error('目标不是远端项目路径');
       return uploadSkillToRemote({
         target: targetOf(remoteById(project.remoteId)),
-        skillDir: skillDirectory(found),
+        skillDir: dirname(found.path),
         name: skillName,
         remoteDir: project.path,
         overwrite,
       });
     }),
-  listMcpServers: () => listMcpServers(),
+  listMcpServers,
   addMcpServer: (config) => invalidating(() => addMcpServer(mcpServerInputSchema.parse(config))),
   updateMcpServer: ({ id, patch }) =>
     invalidating(() => updateMcpServer(id, mcpServerPatchSchema.parse(patch))),
   removeMcpServer: (id) => invalidating(() => removeMcpServer(id)),
   refreshMcpServer: (id) => invalidating(() => refreshMcpServer(id)),
-  listBuiltinCapabilities: () => listBuiltinCapabilities(),
+  listBuiltinCapabilities,
   setBuiltinCapability: ({ name, enabled }) =>
     changingWebSearch(() => setBuiltinCapabilities([name], enabled)),
   setBuiltinDomain: ({ domain, enabled }) =>
     changingWebSearch(() => setBuiltinCapabilities(domainTools(domain), enabled)),
-  hasDocumentToken: () => hasDocumentToken(),
+  hasDocumentToken,
   saveDocumentToken: (token) =>
     invalidating(async () => {
       await saveDocumentToken(token);
@@ -162,15 +162,15 @@ const capabilities = implement(capabilitiesContract, {
       removeDocumentToken();
       return setBuiltinCapabilities(['read_document'], false);
     }),
-  subagentLimit: () => readSubagentLimit(),
+  subagentLimit: readSubagentLimit,
   setSubagentLimit,
-  listWebSearchEntries: () => listWebSearchEntries(),
-  listWebSearchOptions: () => listWebSearchOptions(),
+  listWebSearchEntries,
+  listWebSearchOptions,
   saveWebSearchEntry: (entry) =>
     changingWebSearch(() => saveWebSearchEntry(webSearchEntryInputSchema.parse(entry))),
   removeWebSearchEntry: (id) => changingWebSearch(() => removeWebSearchEntry(id)),
   selectWebSearchEntry: (id) => changingWebSearch(() => selectWebSearchEntry(id)),
-  listWebSearchKeySources: () => listWebSearchKeySources(),
+  listWebSearchKeySources,
   readWebSearchKey,
 });
 

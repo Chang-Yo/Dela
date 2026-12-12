@@ -79,7 +79,7 @@ export function updateGroup(
   id: string,
   update: (group: GroupNode) => GroupNode,
 ): LayoutNode {
-  return replaceGroupNode(node, id, (group) => update(group));
+  return replaceGroupNode(node, id, update);
 }
 
 export function replaceGroupNode(
