@@ -7,6 +7,7 @@ import { titleOf as entryTitleOf } from '../workspace/entry-dialogs';
 import { DocumentTab } from '../../../modules/document/view';
 import { TerminalTab } from '../../../modules/terminal/view';
 import { fileIconUrl } from '../../../modules/workspace/view';
+import type { ChatSessionSummary } from '../../../core/protocol/agent';
 import type { TabId, TabKind } from '../../../core/protocol/workbench';
 
 export interface TabComponentProps {
@@ -14,10 +15,12 @@ export interface TabComponentProps {
   groupId: string;
 }
 
+type SessionLists = Record<string, ChatSessionSummary[]>;
+
 export interface TabDescriptor {
   component: ComponentType<TabComponentProps>;
   icon: ComponentType<TabIconProps>;
-  title: (tabId: TabId, client: QueryClient) => string;
+  title: (tabId: TabId, client: QueryClient, lists: SessionLists) => string;
 }
 
 type TabIconProps = { className?: string; tabId?: TabId };
@@ -41,8 +44,8 @@ function DocumentTabIcon({ className, tabId }: TabIconProps) {
   );
 }
 
-function chatTitleOf(sessionId: string): string {
-  for (const list of Object.values(useSessions.getState().lists)) {
+function chatTitleOf(sessionId: string, lists: SessionLists): string {
+  for (const list of Object.values(lists)) {
     const hit = list.find((session) => session.id === sessionId);
     if (hit) return hit.title || '新对话';
   }
@@ -57,7 +60,7 @@ export const registry: Record<TabKind, TabDescriptor> = {
   chat: {
     component: ChatTab,
     icon: ChatTabIcon,
-    title: (tabId) => chatTitleOf(payloadOf(tabId)),
+    title: (tabId, _client, lists) => chatTitleOf(payloadOf(tabId), lists),
   },
   document: {
     component: DocumentTab,
@@ -72,8 +75,10 @@ export function kindOf(tabId: TabId): TabKind {
   return tabId.slice(0, tabId.indexOf(':')) as TabKind;
 }
 
-export function titleOf(tabId: TabId, client: QueryClient): string {
-  return registry[kindOf(tabId)].title(tabId, client);
+export function useTabTitles() {
+  const client = useQueryClient();
+  const lists = useSessions((state) => state.lists);
+  return (tabId: TabId) => registry[kindOf(tabId)].title(tabId, client, lists);
 }
 
 export function iconOf(tabId: TabId): ComponentType<TabIconProps> {

@@ -20,6 +20,7 @@ export interface Live {
 export interface Run {
   id: string;
   tool?: string;
+  pendingTitle?: { text: string; fallback: string };
   cancelled?: boolean;
   finishing?: boolean;
   steers: { prompt: string; input: ChatAskInput }[];
