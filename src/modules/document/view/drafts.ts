@@ -1,7 +1,7 @@
 // 草稿按文档保留；切换页面不释放，最后一个标签关闭时保存，失败则留在内存中供重开恢复。
 import { create } from 'zustand';
 import { useMomentSelection } from './moments';
-import { parseRemoteNodeId, relocateWorkspacePath } from '../../workspace/contract';
+import { relocateWorkspacePath } from '../../workspace/contract';
 import { workspaceClient } from '../../workspace/view';
 import type { DocumentContent } from '../../../core/protocol/workbench';
 import { forgetDocumentViews } from './view-memory';
@@ -79,12 +79,7 @@ export const useDocumentDrafts = create<Store>((set, get) => {
       if (pending) return pending;
       const started = get().drafts[key];
       const work = (async () => {
-        const remote = parseRemoteNodeId(key);
-        const content =
-          initialContent ??
-          (remote
-            ? await workspaceClient.readRemoteDocument(remote)
-            : await workspaceClient.read(key));
+        const content = initialContent ?? (await workspaceClient.read(key));
         if (!get().openKeys.includes(key)) return;
         const current = get().drafts[key];
         // 刷新读取期间的新编辑不能被覆盖；确认过的重载可丢弃开始时的快照，更新的编辑总是胜出。
