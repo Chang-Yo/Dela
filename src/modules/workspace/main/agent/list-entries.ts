@@ -17,11 +17,8 @@ export const listWorkspaceEntriesTool = tool(
     .strict(),
   async ({ query, parentId, offset, limit }) =>
     page(
-      getWorkspaceState()
-        .entries.filter(
-          (item) =>
-            (parentId === undefined || item.parentId === parentId) && match(item.name, query),
-        )
+      getWorkspaceState(parentId)
+        .entries.filter((item) => match(item.name, query))
         .map((item) => ({ ...item, ref: { type: 'workspace', id: item.id } })),
       offset,
       limit,

@@ -73,13 +73,6 @@ describe('list_workspace_entries', () => {
     vi.mocked(getWorkspaceState).mockReturnValue({
       entries: [
         {
-          id,
-          parentId: null,
-          name: '项目A',
-          kind: 'project',
-          updatedAt: '2026-01-01T00:00:00Z',
-        },
-        {
           id: childId,
           parentId: id,
           name: '笔记B',
@@ -94,5 +87,6 @@ describe('list_workspace_entries', () => {
       total: 1,
       nextOffset: null,
     });
+    expect(getWorkspaceState).toHaveBeenCalledWith(id);
   });
 });
