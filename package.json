@@ -83,6 +83,7 @@
     "@tanstack/react-query": "5.104.5",
     "@tanstack/react-virtual": "3.14.21",
     "@types/better-sqlite3": "9.6.0",
+    "@types/mdast": "4.0.4",
     "@types/node": "24.9.0",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.7",
@@ -112,6 +113,7 @@
     "radix-ui": "1.6.7",
     "react": "19.2.8",
     "react-dom": "19.2.8",
+    "remark-frontmatter": "5.0.0",
     "streamdown": "2.7.1",
     "tailwind-merge": "3.6.0",
     "tailwindcss": "4.3.5",
@@ -119,6 +121,7 @@
     "use-debounce": "10.1.1",
     "vite": "8.2.2",
     "vitest": "5.0.0",
+    "yaml": "2.9.0",
     "yauzl": "3.4.0",
     "zustand": "5.0.15"
   }

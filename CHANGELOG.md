@@ -11,6 +11,10 @@ Dela 遵循 [语义化版本规范 2.0.0](https://semver.org/lang/zh-CN/)。请�
 - 不应该将每条 commit 记录都写入CHANGELOG,这里不是 commit 记录清单，而是同时面向开发者和用户的更新文档
 - 架构、边界与开发流程见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
 
+## 未发布
+
+- 修复 Markdown 文首 YAML front matter 被当作标题显示的问题，改为表格展示字段和值。
+
 ## 3.4.0 - 2026-12-10
 
 - 将 Canvas、课堂视频、课表、水源、邮件和待办的 Agent 能力迁入 Skills 脚本，复用应用自带的 Node。移除 `dela` 命令及 HTTP 命令桥，工作区操作和资源读取改用 Agent 工具。
