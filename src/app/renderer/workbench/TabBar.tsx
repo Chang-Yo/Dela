@@ -202,7 +202,12 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
   };
 
   const activeTab = group.active;
-  if (!group.tabs.length) return null;
+  if (!group.tabs.length)
+    return (
+      <div className="flex h-10 shrink-0 items-center justify-end px-2">
+        <GroupToolbar group={group} />
+      </div>
+    );
 
   return (
     <div className="@container flex h-10 min-w-0 shrink-0 items-center bg-surface px-2">

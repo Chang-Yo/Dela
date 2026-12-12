@@ -141,7 +141,7 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
             </ErrorBoundary>
           </div>
         ) : (
-          <GroupEmptyState onNewChat={onNewChat} />
+          <GroupEmptyState locked={group.locked} onNewChat={onNewChat} />
         )}
         {/* 预览覆盖正文、不染组背景；半屏与实际二等分结果一致。 */}
         <div

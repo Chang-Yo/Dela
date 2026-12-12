@@ -201,8 +201,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
     },
 
     newChat: async (projectId) => {
-      // 落点跟着发起处走：首页发起的随聊留在首页，工作台里发起的（项目或资料）就地开在焦点组，
-      // 不跳页、不分屏。main 对同一池复用未发送的空会话，所以连续新建不会堆出空标签。
+      // 首页发起的随聊留在首页，工作台发起的由标签组决定打开位置。主进程会复用同一池未发送的空会话。
       const onHome = projectId === null && get().view !== 'workbench';
       if (!window.dela || !get().navigate(onHome ? 'home' : 'workbench')) return null;
       try {

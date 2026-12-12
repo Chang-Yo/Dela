@@ -9,6 +9,7 @@ export interface GroupNode {
   id: string;
   tabs: TabId[];
   active: TabId | null;
+  locked?: boolean;
   /** 预览标签（VS Code 语义）：组内至多一个，下次预览就地替换；编辑、双击后转常驻。 */
   preview?: TabId;
   /** 固定标签（VS Code 语义）：恒为 tabs 的前缀子集；schema 只校验形状，失效引用载入时归一。 */
@@ -27,6 +28,7 @@ export type LayoutNode = GroupNode | SplitNode;
 export interface WorkbenchLayout {
   root: LayoutNode;
   focus: string;
+  recentGroups?: string[];
 }
 
 export const ratioMin = 0.05;
@@ -47,6 +49,7 @@ const groupNodeSchema = z
     id: groupIdSchema,
     tabs: z.array(tabIdSchema).max(maxTabsPerGroup),
     active: tabIdSchema.nullable(),
+    locked: z.boolean().optional(),
     pinned: z.array(tabIdSchema).max(maxTabsPerGroup).optional(),
     preview: tabIdSchema.optional(),
   })
@@ -75,6 +78,7 @@ export const workbenchLayoutSchema: z.ZodType<WorkbenchLayout> = z
   .object({
     root: layoutNodeSchema,
     focus: groupIdSchema,
+    recentGroups: z.array(groupIdSchema).max(maxLayoutNodes).optional(),
   })
   .superRefine((layout, ctx) => {
     const count = (node: LayoutNode): number =>

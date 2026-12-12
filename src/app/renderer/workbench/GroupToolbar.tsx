@@ -1,5 +1,4 @@
-// 常驻只保留左右分屏；向下分屏与关闭等低频操作收进组菜单。
-import { Columns2, Ellipsis, Rows2, X } from 'lucide-react';
+import { Columns2, Ellipsis, Lock, LockOpen, Rows2, X } from 'lucide-react';
 import type { GroupNode } from '../../../modules/workspace/contract';
 import { Button } from '../../../ui/button';
 import {
@@ -13,19 +12,33 @@ import { useWorkbenchLayout } from './layout-store';
 export function GroupToolbar({ group }: { group: GroupNode }) {
   const splitGroup = useWorkbenchLayout((s) => s.splitGroup);
   const closeTabs = useWorkbenchLayout((s) => s.closeTabs);
-  if (!group.active) return null;
+  const toggleGroupLock = useWorkbenchLayout((s) => s.toggleGroupLock);
+  const toggleLock = () => toggleGroupLock(group.id);
   return (
     <div className="flex shrink-0 items-center gap-0.5">
-      <Button
-        size="icon-xs"
-        variant="ghost"
-        className="hover:bg-hover-strong @max-[220px]:hidden"
-        aria-label="向右分屏"
-        title="向右分屏"
-        onClick={() => splitGroup(group.id, 'vertical')}
-      >
-        <Columns2 />
-      </Button>
+      {group.locked && (
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          aria-label="解锁标签组"
+          title="标签组已锁定，点击解锁"
+          onClick={toggleLock}
+        >
+          <Lock />
+        </Button>
+      )}
+      {group.active && (
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          className="hover:bg-hover-strong @max-[220px]:hidden"
+          aria-label="向右分屏"
+          title="向右分屏"
+          onClick={() => splitGroup(group.id, 'vertical')}
+        >
+          <Columns2 />
+        </Button>
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button size="icon-xs" variant="ghost" aria-label="组操作" title="组操作">
@@ -33,11 +46,18 @@ export function GroupToolbar({ group }: { group: GroupNode }) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => splitGroup(group.id, 'horizontal')}>
+          <DropdownMenuItem
+            disabled={!group.active}
+            onSelect={() => splitGroup(group.id, 'horizontal')}
+          >
             <Rows2 />
             向下分屏
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => closeTabs(group.id, 'all')}>
+          <DropdownMenuItem onSelect={toggleLock}>
+            {group.locked ? <LockOpen /> : <Lock />}
+            {group.locked ? '解锁标签组' : '锁定标签组'}
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={!group.active} onSelect={() => closeTabs(group.id, 'all')}>
             <X />
             关闭全部标签
           </DropdownMenuItem>

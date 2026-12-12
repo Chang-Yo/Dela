@@ -22,6 +22,7 @@ import {
   replaceGroupNode,
   updateGroup,
   walkGroups,
+  withGroupFocus,
 } from './layout-schema';
 import { tabMoveIndex, type EdgeZone } from './tab-dnd';
 import { workspaceClient } from '../../../modules/workspace/view';
@@ -43,19 +44,22 @@ export function previewable(tabId: TabId): boolean {
   return tabId.startsWith('document:');
 }
 
-type Store = {
+type Store = WorkbenchLayout & {
   projectId: string | null;
-  root: LayoutNode;
-  focus: string;
   ready: boolean;
   pendingReveal: { tabId: TabId; projectId: string | null; keep: boolean } | null;
   init(projectId: string | null): Promise<void>;
   reveal(tabId: TabId, projectId: string | null, keep?: boolean): void;
-  openTab(tabId: TabId, targetGroupId?: string, options?: { preview?: boolean }): void;
+  openTab(
+    tabId: TabId,
+    targetGroupId?: string,
+    options?: { preview?: boolean; aside?: boolean },
+  ): void;
   keepTab(tabId: TabId, groupId?: string): void;
   closeTab(tabId: TabId, groupId?: string): void;
   closeTabs(groupId: string, mode: 'others' | 'right' | 'all', anchor?: TabId): void;
   togglePin(tabId: TabId, groupId: string): void;
+  toggleGroupLock(groupId: string): void;
   moveTab(tabId: TabId, fromGroupId: string, toGroupId: string, targetIndex?: number): void;
   moveTabToEdge(tabId: TabId, fromGroupId: string, targetGroupId: string, zone: EdgeZone): void;
   splitGroup(groupId: string, orientation: SplitOrientation, emptyNew?: boolean): void;
@@ -69,9 +73,9 @@ type Store = {
 
 function saveLayoutNow() {
   if (typeof window === 'undefined' || !window.dela) return Promise.resolve(false);
-  const { projectId, root, focus } = useWorkbenchLayout.getState();
+  const { projectId, root, focus, recentGroups } = useWorkbenchLayout.getState();
   const pending = workspaceClient
-    .saveLayout({ projectId, layout: { root, focus } })
+    .saveLayout({ projectId, layout: { root, focus, recentGroups } })
     .then(() => true)
     .catch(() => false);
   useWorkbenchLayout.setState((state) => ({ pendingSaves: [...state.pendingSaves, pending] }));
@@ -118,6 +122,68 @@ function flushPersist() {
   saveLayoutNow();
 }
 
+function setFocusedLayout(root: LayoutNode, focus: string) {
+  const { focus: previous, recentGroups = [] } = useWorkbenchLayout.getState();
+  useWorkbenchLayout.setState(withGroupFocus(root, focus, [previous, ...recentGroups]));
+  schedulePersist();
+}
+
+function findOpenGroup(
+  { root, focus, recentGroups = [], ready }: Store,
+  tabId: TabId,
+  targetGroupId?: string,
+  aside = false,
+): GroupNode | undefined {
+  const groups = walkGroups(root);
+  const target = groups.find((group) => group.id === targetGroupId);
+  if (target) return target;
+
+  const focused = groups.find((group) => group.id === focus)!;
+  const existing = focused.tabs.includes(tabId)
+    ? focused
+    : groups.find((group) => group.tabs.includes(tabId));
+  // 只有文件允许在侧边对照同一份内容，会话、终端和审阅复用已有标签。
+  if (aside && (previewable(tabId) || !existing)) {
+    const right = groups[groups.indexOf(focused) + 1];
+    if (right && (!right.locked || right.tabs.includes(tabId))) return right;
+    if (ready && focused.active) return undefined;
+  }
+  if (existing) return existing;
+  if (!focused.locked) return focused;
+  for (const id of recentGroups) {
+    const group = groups.find((node) => node.id === id);
+    if (group && !group.locked) return group;
+  }
+  return groups.find((group) => !group.locked);
+}
+
+function splitWithTab(
+  root: LayoutNode,
+  groupId: string,
+  orientation: SplitOrientation,
+  active: TabId | null,
+  preview = false,
+) {
+  const newGroup: GroupNode = {
+    type: 'group',
+    id: nextGroupId(root),
+    tabs: active ? [active] : [],
+    active,
+    preview: preview && active ? active : undefined,
+  };
+  const nextRoot = replaceGroupNode(root, groupId, (group) => ({
+    type: 'split',
+    orientation,
+    ratio: 0.5,
+    children: [group, newGroup],
+  }));
+  if (countNodes(nextRoot) > maxLayoutNodes) {
+    notifyCapacityLimit();
+    return;
+  }
+  setFocusedLayout(nextRoot, newGroup.id);
+}
+
 export const useWorkbenchLayout = create<Store>((set, get) => ({
   projectId: null,
   root: createDefaultLayout().root,
@@ -150,7 +216,7 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
   reveal: (tabId, projectId, keep = false) => {
     if (get().ready && get().projectId === projectId) {
       get().openTab(tabId, undefined, { preview: previewable(tabId) });
-      if (keep) get().keepTab(tabId);
+      if (keep) get().keepTab(tabId, get().focus);
       return;
     }
     set({ pendingReveal: { tabId, projectId, keep } });
@@ -175,7 +241,7 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
     }
     if (token !== get().initToken) return;
     const next = collapseEmptyGroups(parseWorkbenchLayout(saved) ?? createDefaultLayout());
-    set({ projectId, root: next.root, focus: next.focus, ready: true });
+    set({ projectId, ...next, ready: true });
     const { pendingReveal } = get();
     if (pendingReveal) {
       set({ pendingReveal: null });
@@ -187,29 +253,15 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
 
   openTab: (tabId, targetGroupId, options) => {
     const { root, focus } = get();
-    if (!targetGroupId) {
-      const existing = walkGroups(root).find((group) => group.tabs.includes(tabId));
-      if (existing) {
-        if (existing.active !== tabId || focus !== existing.id) {
-          set({
-            root: updateGroup(root, existing.id, (group) => ({ ...group, active: tabId })),
-            focus: existing.id,
-          });
-          schedulePersist();
-        }
-        return;
-      }
+    const group = findOpenGroup(get(), tabId, targetGroupId, options?.aside);
+    if (!group) {
+      splitWithTab(root, focus, 'vertical', tabId, options?.preview);
+      return;
     }
-    const fallback = findGroup(root, focus) ?? walkGroups(root)[0];
-    if (!fallback) return;
-    const groupId = targetGroupId && findGroup(root, targetGroupId) ? targetGroupId : fallback.id;
-    const group = findGroup(root, groupId)!;
     if (group.tabs.includes(tabId)) {
-      set({
-        root: updateGroup(root, groupId, (node) => ({ ...node, active: tabId })),
-        focus: groupId,
-      });
-      schedulePersist();
+      if (group.active === tabId && focus === group.id) return;
+      const nextRoot = updateGroup(root, group.id, (node) => ({ ...node, active: tabId }));
+      setFocusedLayout(nextRoot, group.id);
       return;
     }
     const replaced = options?.preview ? group.preview : undefined;
@@ -217,18 +269,15 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
       notifyCapacityLimit();
       return;
     }
-    set({
-      root: updateGroup(root, groupId, (node) => ({
-        ...node,
-        tabs: replaced
-          ? node.tabs.map((tab) => (tab === replaced ? tabId : tab))
-          : [...node.tabs, tabId],
-        active: tabId,
-        preview: options?.preview ? tabId : node.preview,
-      })),
-      focus: groupId,
-    });
-    schedulePersist();
+    const nextRoot = updateGroup(root, group.id, (node) => ({
+      ...node,
+      tabs: replaced
+        ? node.tabs.map((tab) => (tab === replaced ? tabId : tab))
+        : [...node.tabs, tabId],
+      active: tabId,
+      preview: options?.preview ? tabId : node.preview,
+    }));
+    setFocusedLayout(nextRoot, group.id);
   },
 
   keepTab: (tabId, groupId) => {
@@ -266,7 +315,7 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
       nextRoot = removeGroup(nextRoot, group.id);
       nextFocus = neighbor ?? walkGroups(nextRoot)[0]!.id;
     }
-    set({ root: nextRoot, focus: nextFocus });
+    setFocusedLayout(nextRoot, nextFocus);
     if (
       tabId.startsWith('terminal:') &&
       !walkGroups(nextRoot).some((node) => node.tabs.includes(tabId))
@@ -275,7 +324,6 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
         console.error(cause);
         showToast({ variant: 'error', title: '关闭终端失败', description: errorMessage(cause) });
       });
-    schedulePersist();
   },
 
   closeTabs: (groupId, mode, anchor) => {
@@ -294,6 +342,18 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
             : group.tabs.slice(index + 1).filter(notPinned)
           : [];
     for (const victim of victims) get().closeTab(victim, groupId);
+  },
+
+  toggleGroupLock: (groupId) => {
+    const { root } = get();
+    if (!findGroup(root, groupId)) return;
+    set({
+      root: updateGroup(root, groupId, (group) => ({
+        ...group,
+        locked: group.locked ? undefined : true,
+      })),
+    });
+    schedulePersist();
   },
 
   togglePin: (tabId, groupId) => {
@@ -364,8 +424,8 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
         pinned: nextPinned.length ? nextPinned : undefined,
         preview: group.preview === tabId ? undefined : group.preview,
       }));
-    set(collapseEmptyGroups({ root: nextRoot, focus: toGroupId }));
-    schedulePersist();
+    if (!sameGroup && !sourceTabs.length) nextRoot = removeGroup(nextRoot, fromGroupId);
+    setFocusedLayout(nextRoot, toGroupId);
   },
 
   moveTabToEdge: (tabId, fromGroupId, targetGroupId, zone) => {
@@ -395,24 +455,7 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
     const { root } = get();
     const group = findGroup(root, groupId);
     if (!group?.active) return;
-    const newGroup: GroupNode = {
-      type: 'group',
-      id: nextGroupId(root),
-      tabs: emptyNew ? [] : [group.active],
-      active: emptyNew ? null : group.active,
-    };
-    const nextRoot = replaceGroupNode(root, groupId, () => ({
-      type: 'split',
-      orientation,
-      ratio: 0.5,
-      children: [group, newGroup],
-    }));
-    if (countNodes(nextRoot) > maxLayoutNodes) {
-      notifyCapacityLimit();
-      return;
-    }
-    set({ root: nextRoot, focus: newGroup.id });
-    schedulePersist();
+    splitWithTab(root, groupId, orientation, emptyNew ? null : group.active);
   },
 
   setRatio: (path, ratio) => {
@@ -427,7 +470,6 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
 
   focusGroup: (groupId) => {
     if (get().focus === groupId || !findGroup(get().root, groupId)) return;
-    set({ focus: groupId });
-    schedulePersist();
+    setFocusedLayout(get().root, groupId);
   },
 }));
