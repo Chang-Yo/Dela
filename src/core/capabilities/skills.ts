@@ -18,10 +18,6 @@ export function registerBuiltinSkill(skill: BuiltinSkill): void {
   registeredSkills.push(skill);
 }
 
-function builtinSkills(): BuiltinSkill[] {
-  return registeredSkills;
-}
-
 const SKILL_ENTRY_FILE = 'SKILL.md';
 
 export function builtinSkillsDirectory(): string {
@@ -36,7 +32,7 @@ let builtinEnsured = false;
 /** 首次使用时同步随应用分发的内置 Skill；先比后写，避开文件被占用。 */
 export function ensureBuiltinSkills(): void {
   if (builtinEnsured) return;
-  for (const skill of builtinSkills())
+  for (const skill of registeredSkills)
     for (const file of skill.files) {
       const path = join(builtinSkillsDirectory(), skill.name, file.path);
       const content =
@@ -83,7 +79,7 @@ function globalSkills(): SkillView[] {
   const disabled = readDisabledSkills();
   const skills: SkillView[] = [];
   const seen = new Set<string>();
-  const builtin = new Map(builtinSkills().map((skill) => [skill.name, skill]));
+  const builtin = new Map(registeredSkills.map((skill) => [skill.name, skill]));
   for (const directory of globalSkillDirectories()) {
     if (!existsSync(directory)) continue;
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -170,8 +166,4 @@ export async function readSkill(id: string): Promise<string> {
 
 export async function revealSkill(id: string): Promise<void> {
   hostPorts().desktop.reveal((await findSkill(id)).path);
-}
-
-export function skillDirectory(skill: SkillView): string {
-  return dirname(skill.path);
 }

@@ -8,7 +8,7 @@ export const listShuiyuanCategoriesTool = tool(
   z.object({}).strict(),
   async () => {
     requireShuiyuanBound();
-    const structure = await withShuiyuanErrors(() => getShuiyuanSiteStructure());
+    const structure = await withShuiyuanErrors(getShuiyuanSiteStructure);
     return {
       categories: structure.categories.map(({ id, name, slug, parentId, topicCount }) => ({
         id,

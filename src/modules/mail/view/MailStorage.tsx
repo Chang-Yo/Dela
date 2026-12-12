@@ -17,7 +17,7 @@ export function MailStorage() {
     enabled: connected,
   }).data;
   const change = useMutation({
-    mutationFn: (value: MailTrashRetention) => mailClient.setTrashRetention(value),
+    mutationFn: mailClient.setTrashRetention,
     onSuccess: (next) => queryClient.setQueryData(retentionKey, next),
     onError: (error) =>
       showToast({ variant: 'error', title: '保存保留期失败', description: errorMessage(error) }),

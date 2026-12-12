@@ -20,15 +20,16 @@ import { useContentLoader } from './loader';
 import { remoteAssetUrl } from '../../remotes/contract';
 import { TextEditor, markdownImageInsert } from './TextEditor';
 import {
-  documentFractionOf,
-  rememberDocumentFraction,
-  rememberDocumentMode,
+  documentScrollOf,
+  documentViewKey,
+  rememberDocumentView,
   useDocumentViews,
 } from './view-memory';
-import { useDocumentDrafts } from './drafts';
+import { hasUnsavedText, useDocumentDrafts } from './drafts';
 import { Spinner } from '../../../ui/spinner';
 import { ConfirmDialog } from '../../../ui/dialog';
 import { errorMessage } from '../../../core/protocol/contract';
+import { formatByName } from '../../../core/protocol/files';
 import { InlineButton } from '../../../ui/inline-button';
 import type { DocumentContent } from '../../../core/protocol/workbench';
 
@@ -55,29 +56,28 @@ export function TextDocument({
   groupId: string;
   initialContent?: DocumentContent;
 }) {
-  const { onEdit, saveAsNewFile } = useContentLoader();
-  const scrollKey = `document:${entryId}:${groupId}`;
+  const { onEdit, saveAsNewFile, openDocument } = useContentLoader();
+  const scrollKey = documentViewKey(`document:${entryId}`, groupId);
   const previewRef = useRef<HTMLDivElement | null>(null);
   const { load, edit, save } = useDocumentDrafts.getState();
   const draft = useDocumentDrafts((state) => state.drafts[entryId]);
   const entries = useWorkspaceStore((state) => state.workspace.entries);
   const [error, setError] = useState<string | null>(null);
   const [confirmReload, setConfirmReload] = useState(false);
-  const mode = useDocumentViews((state) => state.modes[scrollKey] ?? 'preview');
+  const mode = useDocumentViews((state) => state.views[scrollKey]?.mode ?? 'preview');
   const wordWrap = useEditorSettings((state) => state.wordWrap);
-  const reload = () => {
+  const reload = (mode: 'refresh' | 'discard') => {
     setError(null);
-    void load(entryId, true).catch((cause) => setError(errorMessage(cause)));
+    void load(entryId, mode).catch((cause) => setError(errorMessage(cause)));
   };
 
   useEffect(() => {
-    void load(entryId, false, initialContent).catch((cause) => setError(errorMessage(cause)));
+    void load(entryId, 'open', initialContent).catch((cause) => setError(errorMessage(cause)));
     // 窗口重新聚焦时更新外部修改，但不覆盖尚未保存的草稿。
     const refresh = () => {
       const current = useDocumentDrafts.getState().drafts[entryId];
-      if (current && (current.saving || current.text !== current.saved)) return;
-      setError(null);
-      void load(entryId, true).catch((cause) => setError(errorMessage(cause)));
+      if (current && (current.saving || hasUnsavedText(current))) return;
+      reload('refresh');
     };
     window.addEventListener('focus', refresh);
     return () => {
@@ -91,7 +91,7 @@ export function TextDocument({
         {error ? (
           <div role="alert" className="min-w-0">
             <p className="break-words">{error}</p>
-            <Button variant="ghost" onClick={reload}>
+            <Button variant="ghost" onClick={() => reload('refresh')}>
               重试
             </Button>
           </div>
@@ -127,12 +127,14 @@ export function TextDocument({
   const markdown = draft.content.format === 'markdown';
   const readOnly = draft.content.readOnly === true;
   const preview = mode === 'preview';
-  // 阅读位置按可滚动深度的比例记在预览与编辑器共用的 scrollKey 上，切换模式时互相换算。
-  const initialScroll = (scroller: HTMLElement) =>
-    documentFractionOf(scrollKey) * (scroller.scrollHeight - scroller.clientHeight);
-  const onScroll = (_top: number, fraction: number) =>
-    rememberDocumentFraction(scrollKey, fraction);
-  const dirty = draft.text !== draft.saved;
+  const initialScroll = (scroller: HTMLElement) => documentScrollOf(scrollKey, scroller, mode);
+  const onScroll = (top: number, fraction: number) =>
+    rememberDocumentView(scrollKey, { scroll: { top, fraction, mode } });
+  const dirty = hasUnsavedText(draft);
+  const requestReload = () => {
+    if (dirty) setConfirmReload(true);
+    else reload('refresh');
+  };
   const openInFolder = () => {
     if (window.dela)
       void workspaceClient.openLocal(entryId).catch((cause) =>
@@ -152,7 +154,7 @@ export function TextDocument({
       <DocumentToolbar
         items={markdown && preview ? <MarkdownOutline rootRef={previewRef} /> : undefined}
         mode={mode}
-        onModeChange={(next) => rememberDocumentMode(scrollKey, next)}
+        onModeChange={(next) => rememberDocumentView(scrollKey, { mode: next })}
         status={
           <span role="status" aria-live="polite" className="shrink-0 text-xs text-ink-3">
             {draft.saving ? '保存中…' : dirty ? '未保存' : readOnly ? '只读' : null}
@@ -161,10 +163,7 @@ export function TextDocument({
         onOpenInFolder={
           parseRemoteNodeId(entryId) || entryId.startsWith('source:') ? undefined : openInFolder
         }
-        onReload={() => {
-          if (dirty) setConfirmReload(true);
-          else reload();
-        }}
+        onReload={requestReload}
         tools={
           <>
             <Button
@@ -212,7 +211,7 @@ export function TextDocument({
         >
           {error ?? draft.error}
           {error && (
-            <InlineButton className="ml-3" onClick={reload}>
+            <InlineButton className="ml-3" onClick={requestReload}>
               重试
             </InlineButton>
           )}
@@ -245,6 +244,15 @@ export function TextDocument({
           scrollerRef={previewRef}
           className="pt-14"
           text={draft.text}
+          viewKey={scrollKey}
+          onOpenFile={async (href, fragment) => {
+            const id = await workspaceClient.resolveDocumentLink({ id: entryId, href });
+            const group = id === entryId ? groupId : openDocument?.(id);
+            if (group && fragment !== undefined && formatByName(href) === 'markdown') {
+              const key = documentViewKey(`document:${id}`, group);
+              rememberDocumentView(key, { mode: 'preview', pendingHeading: fragment });
+            }
+          }}
           resolveImage={(src) => {
             if (!isRelativeAssetPath(src)) return src;
             const remote = parseRemoteNodeId(entryId);
@@ -259,7 +267,7 @@ export function TextDocument({
         <TextEditor
           value={draft.text}
           filename={draft.content.title}
-          editorStateKey={`document:${entryId}:${groupId}:source`}
+          editorStateKey={scrollKey}
           initialScroll={initialScroll}
           readOnly={readOnly || preview}
           topInset
@@ -279,7 +287,7 @@ export function TextDocument({
         destructive
         onConfirm={() => {
           setConfirmReload(false);
-          reload();
+          reload('discard');
         }}
         onOpenChange={setConfirmReload}
         open={confirmReload}

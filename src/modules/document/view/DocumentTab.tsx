@@ -12,7 +12,7 @@ import { TextDocument } from './TextDocument';
 import { useDocumentDrafts } from './drafts';
 import { workspaceClient } from '../../workspace/view';
 import { useContentLoader, type LoadedDocument } from './loader';
-import { documentScrollOf, rememberDocumentScroll } from './view-memory';
+import { documentScrollOf, documentViewKey, rememberDocumentView } from './view-memory';
 import { parseDocumentTabId } from './tab-id';
 import { Spinner } from '../../../ui/spinner';
 import { errorMessage } from '../../../core/protocol/contract';
@@ -64,7 +64,13 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
   const entryId = target && 'entryId' in target ? target.entryId : null;
   const query = useQuery<LoadedDocument>({
     queryKey: ['preview', tabId],
-    queryFn: () => loader.loadDocument(tabId),
+    queryFn: async () => {
+      const drafts = useDocumentDrafts.getState();
+      const cached = entryId ? drafts.drafts[entryId] : undefined;
+      if (!entryId || !cached) return loader.loadDocument(tabId);
+      await drafts.load(entryId, 'refresh');
+      return { content: (useDocumentDrafts.getState().drafts[entryId] ?? cached).content };
+    },
     enabled: target !== null,
     initialData: () => {
       const draft = entryId ? useDocumentDrafts.getState().drafts[entryId] : undefined;
@@ -79,9 +85,9 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
     doc?.content.revision !== undefined &&
     (doc?.content.format === 'text' || doc?.content.format === 'markdown');
   const error = query.isError && !doc && !query.isFetching ? errorMessage(query.error) : null;
-  const scrollKey = `${tabId}:${groupId}`;
+  const scrollKey = documentViewKey(tabId, groupId);
   const initialScroll = () => documentScrollOf(scrollKey);
-  const onScroll = (top: number) => rememberDocumentScroll(scrollKey, top);
+  const onScroll = (top: number) => rememberDocumentView(scrollKey, { scroll: { top } });
 
   const load = () =>
     void query.refetch().then((result) => {

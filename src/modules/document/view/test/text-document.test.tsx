@@ -44,9 +44,7 @@ beforeEach(() => {
   document.body.append(container);
   root = createRoot(container);
   useDocumentViews.setState({
-    modes: { 'document:note:right': 'source' },
-    scrolls: {},
-    fractions: {},
+    views: { 'document:note:right': { mode: 'source' } },
   });
   useDocumentDrafts.setState({
     load: loadDraft,
@@ -54,7 +52,6 @@ beforeEach(() => {
       note: {
         content: { title: 'note.md', format: 'markdown', text: '正文', revision: 'r1' },
         text: '正文',
-        saved: '正文',
         saving: false,
         error: null,
       },
@@ -86,12 +83,12 @@ it('外壳操作变化不重新读取，隐藏页面保留草稿，窗口聚焦�
   expect(editor?.value).toBe('正文');
 
   await render(() => {});
-  expect(load).toHaveBeenCalledExactlyOnceWith('note', false, undefined);
+  expect(load).toHaveBeenCalledExactlyOnceWith('note', 'open', undefined);
   expect(container.querySelector('textarea')).toBe(editor);
 
   await act(async () => window.dispatchEvent(new Event('focus')));
   expect(load).toHaveBeenCalledTimes(2);
-  expect(load).toHaveBeenLastCalledWith('note', true);
+  expect(load).toHaveBeenLastCalledWith('note', 'refresh');
 
   await act(async () => {
     useDocumentDrafts.setState((state) => ({
@@ -102,7 +99,12 @@ it('外壳操作变化不重新读取，隐藏页面保留草稿，窗口聚焦�
   expect(load).toHaveBeenCalledTimes(2);
   await act(async () => {
     useDocumentDrafts.setState((state) => ({
-      drafts: { note: { ...state.drafts.note!, saved: '尚未保存的修改' } },
+      drafts: {
+        note: {
+          ...state.drafts.note!,
+          content: { ...state.drafts.note!.content, text: '尚未保存的修改' },
+        },
+      },
     }));
   });
 
@@ -113,7 +115,7 @@ it('外壳操作变化不重新读取，隐藏页面保留草稿，窗口聚焦�
 });
 
 it.each([false, true])('文本默认只读，切换复用同一编辑器（文件只读：%s）', async (readOnly) => {
-  useDocumentViews.setState({ modes: {} });
+  useDocumentViews.setState({ views: {} });
   const store = useDocumentDrafts.getState();
   useDocumentDrafts.setState({
     drafts: {
@@ -162,7 +164,7 @@ it('预览与编辑共享滚动比例，模式切换按对方容器换算位置'
     value: 250,
     configurable: true,
   });
-  useDocumentViews.setState({ modes: {} });
+  useDocumentViews.setState({ views: {} });
   await act(async () => {
     root.render(
       <ContentLoaderProvider loader={loader}>
@@ -173,7 +175,7 @@ it('预览与编辑共享滚动比例，模式切换按对方容器换算位置'
   const preview = container.querySelector<HTMLDivElement>('.overflow-auto')!;
   preview.scrollTop = 750;
   await act(async () => preview.dispatchEvent(new Event('scroll')));
-  expect(useDocumentViews.getState().fractions['document:note:right']).toBe(0.5);
+  expect(useDocumentViews.getState().views['document:note:right']?.scroll?.fraction).toBe(0.5);
   await act(async () => {
     container.querySelector<HTMLButtonElement>('[aria-label="切换到代码"]')!.click();
   });

@@ -5,22 +5,18 @@ import { helperSession } from '../../remote/helper';
 import { resolveSessionFile } from '../session-path';
 import { isRemoteSession, row, sessionCwd } from './store';
 
-function sessionFilePath(sessionId: string, rawPath: string): string {
+export function locateSessionFile(sessionId: string, path: string): string {
   const meta = row(sessionId);
   if (isRemoteSession(meta)) throw new Error('远程项目的文件不在本机，请用远端方式打开');
-  return resolveSessionFile(sessionCwd(meta.project_id, meta.cwd), rawPath);
+  return resolveSessionFile(sessionCwd(meta.project_id, meta.cwd), path);
 }
 
 export function revealSessionFile(sessionId: string, path: string): void {
-  hostPorts().desktop.reveal(sessionFilePath(sessionId, path));
+  hostPorts().desktop.reveal(locateSessionFile(sessionId, path));
 }
 
 export async function openSessionFile(sessionId: string, path: string): Promise<void> {
-  await hostPorts().desktop.open(sessionFilePath(sessionId, path));
-}
-
-export function locateSessionFile(sessionId: string, path: string): string {
-  return sessionFilePath(sessionId, path);
+  await hostPorts().desktop.open(locateSessionFile(sessionId, path));
 }
 
 export function listSessionTurnChanges(id: string) {

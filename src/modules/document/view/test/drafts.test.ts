@@ -42,7 +42,7 @@ beforeEach(() => vi.useFakeTimers());
 
 describe('draft relocation', () => {
   it('移动 Mac 目录保留文件名和正文，不迁移同前缀的兄弟文件草稿', () => {
-    const draft = { content, text: 'unsaved', saved: 'old', saving: false, error: null };
+    const draft = { content, text: 'unsaved', saving: false, error: null };
     const child = '/repo/a/note\\draft.md';
     const sibling = '/repo/a\\note.md';
     useDocumentDrafts.setState({ drafts: { [child]: draft, [sibling]: draft } });
@@ -73,7 +73,7 @@ describe('draft debounce', () => {
     expect(saveMock).toHaveBeenCalledWith({ id: 'debounce', text: 'b', revision: 'r1' });
     expect(useDocumentDrafts.getState().drafts['debounce']).toMatchObject({
       text: 'b',
-      saved: 'b',
+      content: { text: 'b', revision: 'r2' },
       saving: false,
       error: null,
     });
@@ -102,7 +102,7 @@ describe('draft save mutex', () => {
     expect(saveMock).toHaveBeenLastCalledWith({ id: 'mutex', text: 'latest', revision: 'r2' });
     expect(useDocumentDrafts.getState().drafts['mutex']).toMatchObject({
       text: 'latest',
-      saved: 'latest',
+      content: { text: 'latest', revision: 'r3' },
       saving: false,
       error: null,
     });
@@ -122,7 +122,7 @@ describe('draft save mutex', () => {
     expect(saveMock).toHaveBeenCalledTimes(1);
     expect(useDocumentDrafts.getState().drafts['failed']).toMatchObject({
       text: 'draft',
-      saved: 'old',
+      content,
       saving: false,
       error: 'disk full',
     });
@@ -136,10 +136,11 @@ describe('draft load', () => {
       async () => 'r2',
     );
     const store = useDocumentDrafts.getState();
-    await store.load('loaded', false, content);
+    await store.load('loaded', 'open', content);
     expect(useDocumentDrafts.getState().drafts.loaded?.text).toBe('old');
     store.edit('loaded', 'unsaved');
-    await store.load('loaded', false, { ...content, text: 'from disk' });
+    await store.load('loaded', 'open', { ...content, text: 'from disk' });
+    await store.load('loaded', 'refresh');
     expect(useDocumentDrafts.getState().drafts.loaded?.text).toBe('unsaved');
     expect(readMock).not.toHaveBeenCalled();
   });
@@ -160,7 +161,26 @@ describe('draft load', () => {
     expect(readMock).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps a newer edit when a forced reload started before that edit', async () => {
+  it('两次刷新重叠时，迟到的旧正文不能覆盖新版本', async () => {
+    const first = Promise.withResolvers<DocumentContent>();
+    const { readMock } = installDela(
+      async () => ({ ...content, text: '新版', revision: 'r2' }),
+      async () => 'r3',
+    );
+    readMock.mockReturnValueOnce(first.promise);
+    const store = useDocumentDrafts.getState();
+    await store.load('note', 'open', content);
+    const focus = store.load('note', 'refresh');
+    const sessionEnd = store.load('note', 'refresh');
+    first.resolve(content);
+    await Promise.all([focus, sessionEnd]);
+    expect(useDocumentDrafts.getState().drafts.note).toMatchObject({
+      text: '新版',
+      content: { text: '新版', revision: 'r2' },
+    });
+  });
+
+  it('keeps a newer edit when a refresh started before that edit', async () => {
     let finish!: (value: typeof content) => void;
     const { readMock } = installDela(
       () => new Promise((resolve) => (finish = resolve)),
@@ -171,18 +191,18 @@ describe('draft load', () => {
     finish({ ...content });
     await first;
     expect(readMock).toHaveBeenCalledTimes(1);
-    const pending = store.load('force', true);
+    const pending = store.load('force', 'refresh');
     store.edit('force', 'newer');
     finish({ ...content, text: 'from disk', revision: 'r3' });
     await pending;
     expect(readMock).toHaveBeenCalledTimes(2);
     expect(useDocumentDrafts.getState().drafts['force']).toMatchObject({
       text: 'newer',
-      saved: 'old',
+      content,
     });
   });
 
-  it('waits for an in-flight save before a forced reload, then replaces clean content', async () => {
+  it('waits for an in-flight save before a refresh, then replaces clean content', async () => {
     const finishes: ((revision: string) => void)[] = [];
     let reads = 0;
     installDela(
@@ -196,13 +216,13 @@ describe('draft load', () => {
     await store.load('reload');
     store.edit('reload', 'draft');
     const saving = store.save('reload');
-    const forcing = store.load('reload', true);
+    const forcing = store.load('reload', 'refresh');
     finishes.shift()!('r2');
     await saving;
     await forcing;
     expect(useDocumentDrafts.getState().drafts['reload']).toMatchObject({
       text: 'fresh',
-      saved: 'fresh',
+      content: { text: 'fresh', revision: 'r9' },
       error: null,
     });
   });

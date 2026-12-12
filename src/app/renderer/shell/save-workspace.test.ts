@@ -54,14 +54,15 @@ it('保存所有文件草稿和邮件、写入聊天与布局后才安装', asyn
   const order: string[] = [];
   useDocumentDrafts.setState({
     drafts: {
-      a: { content: {} as never, text: 'a', saved: '', saving: false, error: null },
-      b: { content: {} as never, text: 'b', saved: '', saving: false, error: null },
+      a: { content: { title: 'a', format: 'text' }, text: 'a', saving: false, error: null },
+      b: { content: { title: 'b', format: 'text' }, text: 'b', saving: false, error: null },
     },
     save: async (key) => {
       order.push(key);
       const drafts = useDocumentDrafts.getState().drafts;
+      const draft = drafts[key]!;
       useDocumentDrafts.setState({
-        drafts: { ...drafts, [key]: { ...drafts[key]!, saved: drafts[key]!.text } },
+        drafts: { ...drafts, [key]: { ...draft, content: { ...draft.content, text: draft.text } } },
       });
       return true;
     },
