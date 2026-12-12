@@ -50,6 +50,25 @@ function isCampusAuthFailure(error: unknown): boolean {
   );
 }
 
+export function normalizeEntryUrl(raw: string): string {
+  const trimmed = raw.trim();
+  try {
+    const parsed = new URL(trimmed);
+    parsed.hash = '';
+    return parsed.href;
+  } catch {
+    return trimmed;
+  }
+}
+
+export function findExistingSubscriptionByUrl<T extends { readonly entryUrl: string }>(
+  statuses: readonly T[],
+  entryUrl: string,
+): T | undefined {
+  const target = normalizeEntryUrl(entryUrl);
+  return statuses.find((status) => normalizeEntryUrl(status.entryUrl) === target);
+}
+
 export function createWebsiteCampusAuthResolver(
   FetchErrorCtor: CoreModule['FetchError'],
   allowedDomains: readonly string[] = DEFAULT_CAMPUS_DOMAINS,
@@ -180,6 +199,7 @@ async function ensureEngine(): Promise<TrackerEngine> {
       authSessionResolver: createWebsiteCampusAuthResolver(core.FetchError),
       pageRenderer,
       parseWorkerMode: 'inline',
+      polling: { enabled: true },
       network: { allowFakeIpProxy: true },
     });
     engine.registerSiteParser(core.sjtuJwcParser);
@@ -197,7 +217,9 @@ async function ensureEngine(): Promise<TrackerEngine> {
       void (async () => {
         const status = await engine.getSubscriptionStatus(subscriptionId);
         if (status) {
-          const digest = await engine.getActiveDigest(subscriptionId);
+          const digest = await engine.getActiveDigest(subscriptionId, {
+            asOfUtc: new Date().toISOString(),
+          });
           const scanMaterials =
             digest && !digest.renderData
               ? await engine.getScanMaterials(subscriptionId, digest.scanRunId)
@@ -296,10 +318,11 @@ async function ensureEngine(): Promise<TrackerEngine> {
 }
 
 async function collectCards(engine: TrackerEngine): Promise<readonly WebsiteTrackerCard[]> {
+  const asOfUtc = new Date().toISOString();
   const statuses = await engine.listSubscriptions();
   return Promise.all(
     statuses.map(async (status) => {
-      const digest = await engine.getActiveDigest(status.subscriptionId);
+      const digest = await engine.getActiveDigest(status.subscriptionId, { asOfUtc });
       const scanMaterials =
         digest && !digest.renderData
           ? await engine.getScanMaterials(status.subscriptionId, digest.scanRunId)
@@ -319,6 +342,17 @@ export async function addWebsiteSite(input: {
   preference?: string;
 }): Promise<WebsiteTrackerCard> {
   const engine = await ensureEngine();
+  const existing = findExistingSubscriptionByUrl(await engine.listSubscriptions(), input.entryUrl);
+  if (existing) {
+    const existingDigest = await engine.getActiveDigest(existing.subscriptionId, {
+      asOfUtc: new Date().toISOString(),
+    });
+    const existingMaterials =
+      existingDigest && !existingDigest.renderData
+        ? await engine.getScanMaterials(existing.subscriptionId, existingDigest.scanRunId)
+        : undefined;
+    return toWebsiteTrackerCard(existing, existingDigest, existingMaterials);
+  }
   const job = await engine.subscribe({
     entryUrl: input.entryUrl,
     preference: input.preference,
@@ -327,7 +361,9 @@ export async function addWebsiteSite(input: {
   if (!status) throw new Error('创建官网订阅失败');
   const cards = await collectCards(engine);
   emit(websiteTrackerContract, 'list', cards);
-  const digest = await engine.getActiveDigest(job.subscriptionId);
+  const digest = await engine.getActiveDigest(job.subscriptionId, {
+    asOfUtc: new Date().toISOString(),
+  });
   const scanMaterials =
     digest && !digest.renderData
       ? await engine.getScanMaterials(job.subscriptionId, digest.scanRunId)
@@ -353,9 +389,13 @@ export function updateWebsitePreference(input: {
   subscriptionId: string;
   preference: string;
 }): Promise<readonly WebsiteTrackerCard[]> {
-  return runAndBroadcast((engine) =>
-    engine.updatePreference(input.subscriptionId, input.preference),
-  );
+  return runAndBroadcast(async (engine) => {
+    await engine.updatePreference(input.subscriptionId, input.preference, { applyToCached: true });
+    const status = await engine.getSubscriptionStatus(input.subscriptionId);
+    if (status?.scan?.status === 'acquired' || status?.scan?.status === 'partial_acquired') {
+      await engine.retryDigestGeneration(input.subscriptionId);
+    }
+  });
 }
 
 export function removeWebsiteSite(subscriptionId: string): Promise<readonly WebsiteTrackerCard[]> {
@@ -407,7 +447,11 @@ export const websiteTrackerNoticeSource: NoticeSource = {
     const subs = await engine.listSubscriptions();
     for (const sub of subs) {
       if (sub.scan?.status !== 'running') {
-        await engine.requestRefresh(sub.subscriptionId, { trigger: 'manual' });
+        try {
+          await engine.requestRefresh(sub.subscriptionId, { trigger: 'manual' });
+        } catch {
+          // Skip already-running or transiently failing site so other sites still refresh.
+        }
       }
     }
     saveNotificationRefresh('website', ACCOUNT_KEY, null);

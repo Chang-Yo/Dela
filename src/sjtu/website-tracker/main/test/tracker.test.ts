@@ -32,6 +32,8 @@ import { CampusAuthError } from '../../../campus';
 import {
   createDelaDigestModel,
   createWebsiteCampusAuthResolver,
+  findExistingSubscriptionByUrl,
+  normalizeEntryUrl,
   toWebsiteTrackerCard,
   websiteTrackerNoticeSource,
 } from '../tracker';
@@ -430,4 +432,19 @@ it('keeps campus auth isolated from mp.weixin.qq.com and exposes 0.4.0 WeChat gu
       '<html><body><div id="js_content">关于选课环境异常的说明</div></body></html>',
     ),
   ).toBe(false);
+});
+
+it('normalizes entry URLs and matches existing subscriptions without hash duplication', () => {
+  expect(normalizeEntryUrl('  https://www.sjtu.edu.cn/tg/index.html#main  ')).toBe(
+    'https://www.sjtu.edu.cn/tg/index.html',
+  );
+  const subs = [
+    { subscriptionId: 'sub-1', entryUrl: 'https://www.sjtu.edu.cn/tg/index.html' },
+    { subscriptionId: 'sub-2', entryUrl: 'https://jwc.sjtu.edu.cn/' },
+  ];
+  expect(findExistingSubscriptionByUrl(subs, 'https://www.sjtu.edu.cn/tg/index.html#top')).toEqual(
+    subs[0],
+  );
+  expect(findExistingSubscriptionByUrl(subs, 'https://jwc.sjtu.edu.cn')).toEqual(subs[1]);
+  expect(findExistingSubscriptionByUrl(subs, 'https://seiee.sjtu.edu.cn/')).toBeUndefined();
 });
