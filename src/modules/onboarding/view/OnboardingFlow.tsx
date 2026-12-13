@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { ViewDefinition } from '../../../app/module';
+import type { OnboardingStep, ViewDefinition } from '../../../app/module';
 import { LlmStep } from './steps/LlmStep';
 import { DocumentStep } from './steps/DocumentStep';
 import { PluginStep } from './steps/PluginStep';
@@ -10,24 +10,28 @@ import { onboardingClient } from './client';
 
 type OnboardingFlowProps = {
   views: ViewDefinition[];
-  completed: boolean;
+  completedVersion: number;
   onWizardDone: () => void;
   onConsentDone: () => void;
 };
 
-/** 首次启动引导：Intro → 条款 → 向导；已完成配置的用户只补条款。完成动画由宿主渲染。 */
+/** 新用户走完整引导，老用户确认条款后只展示新增步骤。 */
 export function OnboardingFlow({
   views,
-  completed,
+  completedVersion,
   onConsentDone,
   onWizardDone,
 }: OnboardingFlowProps) {
-  const wizardSteps = [
-    ...views.flatMap((view) => view.onboarding ?? []),
-    LlmStep,
-    DocumentStep,
-    PluginStep,
+  const completed = completedVersion > 0;
+  const moduleSteps = views.flatMap((view) => view.onboarding ?? []);
+  const steps: OnboardingStep[] = [
+    ...moduleSteps.filter((item) => !item.position),
+    { component: LlmStep },
+    { component: DocumentStep, footer: '文档只在 Agent 读取时上传到 MinerU' },
+    ...moduleSteps.filter((item) => item.position === 'after-document'),
+    { component: PluginStep },
   ];
+  const wizardSteps = steps.filter(({ since = 1 }) => since > completedVersion);
   const [introDone, setIntroDone] = useState(completed);
   const [step, setStep] = useState(0);
   const [consented, setConsented] = useState(false);
@@ -35,14 +39,16 @@ export function OnboardingFlow({
   const lastStep = step === wizardSteps.length - 1;
   const advance = () => {
     if (!lastStep) return setStep(step + 1);
-    void onboardingClient.complete().catch(() => {});
-    onWizardDone();
+    const version = Math.max(...wizardSteps.map(({ since = 1 }) => since));
+    void onboardingClient.complete(version).catch(() => {});
+    if (completed) onConsentDone();
+    else onWizardDone();
   };
   const back = () => {
     if (step > 0) setStep(step - 1);
   };
   const accept = () => {
-    if (completed) onConsentDone();
+    if (wizardSteps.length === 0) onConsentDone();
     else setConsented(true);
   };
 
@@ -50,22 +56,17 @@ export function OnboardingFlow({
     return <IntroSequence onStart={() => setIntroDone(true)} />;
   }
 
-  // 条款门：两份条款读到底并同意才放行，没有跳过。「导出本机数据」出口只给已有本机数据的安装，
-  // 条款页不算向导的一步。
+  // 两份条款都同意后才进入向导。已有本机数据的用户可以先导出备份。
   if (!consented) return <ConsentStep canBackup={completed} onAgree={accept} />;
 
-  const CurrentStep = wizardSteps[step]!;
+  const { component: CurrentStep, footer } = wizardSteps[step]!;
   return (
     <WizardShell
       onBack={step > 0 ? back : undefined}
       onSkip={advance}
       step={step}
       stepCount={wizardSteps.length}
-      footer={
-        CurrentStep === DocumentStep ? (
-          <p className="text-center text-xs text-ink-3">文档只在 Agent 读取时上传到 MinerU</p>
-        ) : undefined
-      }
+      footer={footer}
     >
       <CurrentStep onDone={advance} />
     </WizardShell>

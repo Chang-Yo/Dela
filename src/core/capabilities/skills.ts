@@ -9,6 +9,7 @@ import { hostPorts } from '../ports';
 export interface BuiltinSkill {
   name: string;
   settingsDescription?: string;
+  available?(): boolean;
   files: ({ path: string; content: string } | { path: string; bundled: string })[];
 }
 
@@ -28,11 +29,11 @@ export function globalSkillDirectories(): string[] {
   return [builtinSkillsDirectory(), join(hostPorts().paths.home(), '.agents', 'skills')];
 }
 
-let builtinEnsured = false;
-/** 首次使用时同步随应用分发的内置 Skill；先比后写，避开文件被占用。 */
+const installed = new Set<BuiltinSkill>();
+/** 每个内置 Skill 首次可用时同步一次，允许用户在引导中途补齐凭据。 */
 export function ensureBuiltinSkills(): void {
-  if (builtinEnsured) return;
-  for (const skill of registeredSkills)
+  for (const skill of registeredSkills) {
+    if (installed.has(skill) || skill.available?.() === false) continue;
     for (const file of skill.files) {
       const path = join(builtinSkillsDirectory(), skill.name, file.path);
       const content =
@@ -43,7 +44,8 @@ export function ensureBuiltinSkills(): void {
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, content, 'utf8');
     }
-  builtinEnsured = true;
+    installed.add(skill);
+  }
 }
 
 function description(path: string): string {

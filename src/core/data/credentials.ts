@@ -12,6 +12,10 @@ function keyEntry(): Entry {
 
 const credentialPath = (name: string) => join(localUserData(), `${name}.secret`);
 
+export function hasCredential(name: string): boolean {
+  return existsSync(credentialPath(name));
+}
+
 export function readCredential(name: string): string | null {
   const path = credentialPath(name);
   if (!existsSync(path)) return null;
