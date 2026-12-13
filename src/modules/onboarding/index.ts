@@ -10,8 +10,11 @@ const completedKey = 'onboarding-completed';
 export const onboardingModule = defineModule({
   id: 'onboarding',
   ipc: implement(onboardingContract, {
-    state: () => ({ consented: hasConsented(), completed: readSetting(completedKey) === '1' }),
-    complete: () => writeSetting(completedKey, '1'),
+    state: () => ({
+      consented: hasConsented(),
+      completedVersion: Number(readSetting(completedKey)) || 0,
+    }),
+    complete: (version) => writeSetting(completedKey, String(version)),
     installMagpiePlugin,
     magpiePluginStatus,
   }),

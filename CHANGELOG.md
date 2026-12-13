@@ -11,6 +11,10 @@ Dela 遵循 [语义化版本规范 2.0.0](https://semver.org/lang/zh-CN/)。请�
 - 不应该将每条 commit 记录都写入CHANGELOG,这里不是 commit 记录清单，而是同时面向开发者和用户的更新文档
 - 架构、边界与开发流程见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
 
+## Unreleased
+
+- 新增选课社区 Skill。在引导页验证 API Key 后默认开启，可查询课程、教师和评价，管理关注与社区选课记录，发布评价和投票。老用户更新后也可配置。
+
 ## 3.4.2 - 2026-12-13
 
 - 简化更新流程。Windows 更新沿用原安装目录和启动选项，安装完成后自动启动。

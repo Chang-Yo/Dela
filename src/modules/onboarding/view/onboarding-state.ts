@@ -7,7 +7,7 @@ export const isSmokeTest = new URLSearchParams(window.location.search).has('smok
 // 开发时用 `VITE_REPLAY_ONBOARDING=1 pnpm dev` 每次启动都完整重播引导，不读本机记录。
 const replayOnboarding = import.meta.env.DEV && import.meta.env.VITE_REPLAY_ONBOARDING === '1';
 
-const freshInstall: OnboardingState = { consented: false, completed: false };
+const freshInstall: OnboardingState = { consented: false, completedVersion: 0 };
 
 export function readOnboardingState(): Promise<OnboardingState> {
   if (replayOnboarding) return Promise.resolve(freshInstall);

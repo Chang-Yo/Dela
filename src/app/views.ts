@@ -20,6 +20,7 @@ import { todoView } from '../modules/todo/view';
 import { updateView } from '../modules/update/view';
 import { canvasView } from '../sjtu/canvas/view';
 import { classroomView } from '../sjtu/classroom/view';
+import { jcourseView } from '../sjtu/jcourse/view';
 import { jwcView } from '../sjtu/jwc/view';
 import { sjtuMailView } from '../sjtu/mail/view';
 import { shuiyuanView } from '../sjtu/shuiyuan/view';
@@ -34,6 +35,7 @@ const moduleViews = [
   classroomView,
   shuiyuanView,
   canvasView,
+  jcourseView,
   jwcView,
   panView,
 ];

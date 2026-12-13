@@ -16,7 +16,7 @@ export const mailView = defineView({
   },
   notices: { mail: { label: '邮件', icon: Mail } },
   settings: { credentials: MailCredential, storage: MailStorage },
-  onboarding: MailOnboardingStep,
+  onboarding: { component: MailOnboardingStep },
   leaveGuard: leaveComposer,
   chatReplyActions: MailReplyActions,
 });

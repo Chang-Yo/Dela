@@ -9,7 +9,7 @@ type WizardShellProps = {
   stepCount: number;
   onBack?: () => void;
   onSkip?: () => void;
-  footer?: ReactNode;
+  footer?: string;
   children: ReactNode;
 };
 
@@ -50,10 +50,10 @@ export function WizardShell({
           </div>
         )}
       </OnboardingWindowBar>
-      <div className="grid min-h-0 content-start justify-items-center overflow-y-auto p-6 [@media(max-height:560px)]:p-4">
+      <div className="grid min-h-0 content-start justify-items-center overflow-y-auto p-6 [@media(max-height:640px)]:p-4">
         <div
           className={cn(
-            'w-full max-w-105 pt-16 motion-reduce:animate-none [@media(max-height:560px)]:pt-6',
+            'w-full max-w-105 pt-16 motion-reduce:animate-none [@media(max-height:640px)]:pt-2',
             direction > 0 && 'animate-step-in-next',
             direction < 0 && 'animate-step-in-prev',
           )}
@@ -71,7 +71,9 @@ export function WizardShell({
             </Button>
           )}
         </div>
-        {footer ?? <p className="text-center text-xs text-ink-3">所有数据本地存储，不上传服务器</p>}
+        <p className="text-center text-xs text-ink-3">
+          {footer ?? '所有数据本地存储，不上传服务器'}
+        </p>
         {onSkip ? (
           <Button className="justify-self-end text-ink-3" onClick={onSkip} variant="ghost">
             跳过
