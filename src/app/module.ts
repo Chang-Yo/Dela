@@ -68,6 +68,14 @@ export interface PageDefinition<Page extends keyof NavTargets> {
   open?(target: NavTargets[Page]): void;
 }
 
+export interface OnboardingStep {
+  component: ComponentType<{ onDone: () => void }>;
+  position?: 'after-document';
+  footer?: string;
+  /** 旧用户重新确认条款时，只补上次完成引导后增加的步骤。 */
+  since?: number;
+}
+
 export interface ViewDefinition {
   pages: { [Page in keyof NavTargets]?: PageDefinition<Page> };
   projectMenu?: ComponentType<{ projectId: string }>;
@@ -84,7 +92,7 @@ export interface ViewDefinition {
     storage?: ComponentType;
   };
   /** 首启向导中本模块的一步，完成或跳过后调用 onDone。 */
-  onboarding?: ComponentType<{ onDone: () => void }>;
+  onboarding?: OnboardingStep;
   /** 每次跳转前调用；要先确认（例如写信未保存）时返回 false，确认后由本模块调用 proceed 重试。 */
   leaveGuard?(proceed: () => void): boolean;
   /** 本模块会在应用内打开的链接，聊天里点击时免去外链确认。 */

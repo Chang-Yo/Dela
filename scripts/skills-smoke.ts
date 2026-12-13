@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { app, safeStorage } from 'electron';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { provideHostPorts } from '../src/core/ports';
@@ -34,6 +34,8 @@ import {
 } from '../src/core/capabilities/skills';
 import { canvasSkill } from '../src/sjtu/canvas/main/agent';
 import { classroomSkill } from '../src/sjtu/classroom/main/agent';
+import { jcourseSkill } from '../src/sjtu/jcourse/main/agent';
+import { jcourseCredential } from '../src/sjtu/jcourse/main/api';
 import { shuiyuanSkill } from '../src/sjtu/shuiyuan/main/agent';
 import { timetableSkill } from '../src/sjtu/timetable/main/agent';
 
@@ -61,7 +63,7 @@ async function main() {
         name === 'skills' ? join(bundle, 'out/skills') : electronPorts.paths.bundled(name),
     },
   });
-  for (const skill of [canvasSkill, classroomSkill, shuiyuanSkill, timetableSkill])
+  for (const skill of [canvasSkill, classroomSkill, jcourseSkill, shuiyuanSkill, timetableSkill])
     registerBuiltinSkill(skill);
   const database = openDatabase([
     workspaceModule,
@@ -73,6 +75,9 @@ async function main() {
   todoModule.register?.();
   mailModule.register?.();
   ensureBuiltinSkills();
+  assert.ok(!existsSync(join(builtinSkillsDirectory(), 'jcourse', 'SKILL.md')));
+  writeCredential(jcourseCredential, 'fake-jcourse-key');
+  ensureBuiltinSkills();
   const token = 'fake-canvas-token';
   electronPorts.secrets.write('canvas-token', token);
   migrateCredential('canvas-token');
@@ -83,6 +88,10 @@ async function main() {
     fixture,
     `global.fetch = async (url, options) => {
     const parsed = new URL(url);
+    if (parsed.origin === 'https://course.sjtu.plus' && parsed.pathname === '/api/auth/me') {
+      if (options.headers.Authorization !== 'Bearer fake-jcourse-key') throw new Error('Missing jCourse key');
+      return Response.json({ id: 42, username: 'student', email: 'private@example.com' });
+    }
     if (parsed.origin === 'https://v.sjtu.edu.cn') {
       if (!options.headers.get('Cookie').includes('campus-test=fake-session')) throw new Error('Missing campus cookie');
       return Response.json({ code: null, status: 200, ok: true, dataOk: true,
@@ -140,7 +149,13 @@ async function main() {
       },
     );
     assert.equal(result.status, 0, result.stderr || result.error?.message);
-    for (const secret of [token, 'fake-shuiyuan-key', 'fake-session', 'fake-mail-password'])
+    for (const secret of [
+      token,
+      'fake-shuiyuan-key',
+      'fake-session',
+      'fake-mail-password',
+      'fake-jcourse-key',
+    ])
       assert.ok(!result.stdout.includes(secret));
     const payload = JSON.parse(result.stdout);
     return operation === 'help' ? payload : payload.result;
@@ -170,7 +185,8 @@ async function main() {
   const large = 'cookie'.repeat(5000);
   writeCredential('large-test', large);
   assert.equal(readCredential('large-test'), large);
-  for (const skill of ['canvas', 'timetable', 'classroom', 'shuiyuan', 'todo', 'mail'])
+  assert.deepEqual(run('me', {}, 'jcourse'), { id: 42, username: 'student' });
+  for (const skill of ['canvas', 'timetable', 'classroom', 'shuiyuan', 'todo', 'mail', 'jcourse'])
     assert.ok(run('help', {}, skill).length > 0);
   database
     .prepare('INSERT INTO timetable_sync VALUES (?, ?, ?)')
@@ -286,7 +302,7 @@ async function main() {
   assert.equal(run('query_todos', {}, 'todo').total, 0);
   assert.equal(run('get_canvas_status').credentialSaved, false);
   console.log(
-    'PASS: six skills via Bash, credential and cookie migration, shared tasks, mail drafts and exports',
+    'PASS: seven skills via Bash, credential and cookie migration, shared tasks, mail drafts and exports',
   );
 }
 

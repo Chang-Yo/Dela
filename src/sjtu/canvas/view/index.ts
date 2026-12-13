@@ -10,7 +10,7 @@ export const canvasView = defineView({
   pages: {},
   notices: { canvas: { label: 'Canvas', icon: Megaphone } },
   settings: { credentials: CanvasCredential },
-  onboarding: CanvasOnboardingStep,
+  onboarding: { component: CanvasOnboardingStep },
 });
 
 export { canvasClient } from './use-canvas';

@@ -21,7 +21,7 @@ export const shuiyuanView = defineView({
   },
   notices: { shuiyuan: { label: '水源', icon: ShuiyuanIcon } },
   settings: { credentials: ShuiyuanCredential },
-  onboarding: ShuiyuanOnboardingStep,
+  onboarding: { component: ShuiyuanOnboardingStep },
 
   opensLink: (url) => shuiyuanTopicFromUrl(url) !== null,
   start(navigate) {

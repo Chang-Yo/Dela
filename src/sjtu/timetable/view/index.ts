@@ -7,5 +7,5 @@ import { TimetableView } from './TimetableView';
 export const timetableView = defineView({
   pages: { timetable: { component: TimetableView, nav: { label: '课表', icon: CalendarDays } } },
   settings: { credentials: TimetableCredential },
-  onboarding: TimetableOnboardingStep,
+  onboarding: { component: TimetableOnboardingStep },
 });

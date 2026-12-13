@@ -1,0 +1,85 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { writeCredential } from '../../../../../core/data/credentials';
+import { connectJcourse } from '../../api';
+import { jcourseCommands } from '../skill/scripts/commands';
+
+vi.mock('../../../../../core/data/credentials', () => ({
+  readCredential: () => 'test-key',
+  writeCredential: vi.fn(),
+}));
+
+const request = vi.fn<typeof fetch>();
+beforeEach(() => {
+  request.mockReset().mockImplementation(async () => Response.json({ message: 'ok' }));
+  vi.stubGlobal('fetch', request);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+it('验证新 Key 失败时不覆盖旧凭据或回显服务端内容', async () => {
+  request.mockResolvedValueOnce(new Response('candidate-key', { status: 401 }));
+  await expect(connectJcourse('candidate-key')).rejects.toMatchObject({
+    message: expect.not.stringContaining('candidate-key'),
+  });
+  expect(request.mock.calls[0]?.[1]?.headers).toMatchObject({
+    Authorization: 'Bearer candidate-key',
+  });
+  request.mockResolvedValueOnce(Response.json(null));
+  await expect(connectJcourse('candidate-key')).rejects.toThrow();
+  expect(writeCredential).not.toHaveBeenCalled();
+});
+
+it('手动登记接口不可用时提示使用官网同步，避免误报成功', async () => {
+  request.mockResolvedValueOnce(new Response(null, { status: 404 }));
+  const input = { course_id: 1, semester: '2025-2026-1', confirmed: true };
+  await expect(jcourseCommands.add_enrollment.execute(input)).rejects.toThrow(
+    'course.sjtu.plus/course/mine',
+  );
+});
+
+it('查询参数按社区约定编码，密钥只随请求头发往选课社区', async () => {
+  await jcourseCommands.courses.execute({
+    q: '数据结构 & 算法',
+    categories: ['CORE', 'ELECTIVE'],
+    has_review: false,
+  });
+  const [address, options] = request.mock.calls[0]!;
+  const url = new URL(String(address));
+  expect(url.origin + url.pathname).toBe('https://course.sjtu.plus/api/course/');
+  expect([...url.searchParams]).toEqual([
+    ['q', '数据结构 & 算法'],
+    ['categories', 'CORE'],
+    ['categories', 'ELECTIVE'],
+    ['has_review', '0'],
+  ]);
+  expect(options).toMatchObject({
+    headers: { Authorization: 'Bearer test-key' },
+    redirect: 'error',
+  });
+});
+
+const review = { rating: 4, content: '课程评价', semester: '2025-2026-1', score: 'A' };
+it.each([
+  ['set_notification', { course_id: 1, level: 2 }, 'POST', 'course/1/notification', { level: 2 }],
+  ['create_review', { course_id: 1, ...review }, 'POST', 'review/', { course_id: 1, ...review }],
+  ['update_review', { review_id: 2, ...review }, 'PUT', 'review/2', review],
+  ['delete_review', { review_id: 2 }, 'DELETE', 'review/2', undefined],
+  ['vote', { review_id: 2, vote_type: -1 }, 'POST', 'review/2/vote', { vote_type: -1 }],
+  [
+    'add_enrollment',
+    { course_id: 1, semester: review.semester },
+    'POST',
+    'course/1/enrollment',
+    { semester: review.semester },
+  ],
+  ['delete_enrollment', { enrollment_id: 3 }, 'DELETE', 'course/enrollment/3', undefined],
+] as const)('%s 需要确认且只提交对应的字段', async (name, input, method, path, body) => {
+  const command = jcourseCommands[name];
+  expect(() => command.execute(input)).toThrow();
+  expect(request).not.toHaveBeenCalled();
+  await command.execute({ ...input, confirmed: true });
+  expect(request).toHaveBeenCalledTimes(1);
+  const [address, options] = request.mock.calls[0]!;
+  expect(String(address)).toBe(`https://course.sjtu.plus/api/${path}`);
+  expect(options?.method).toBe(method);
+  expect(options?.body && JSON.parse(String(options.body))).toEqual(body);
+});
