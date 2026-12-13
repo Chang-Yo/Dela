@@ -77,6 +77,12 @@ export const useSessions = create<SessionsState>((set, get) => {
 onAgentEvent('session-update', ({ sessionId, chat }) => {
   useSessions.getState().putChat(sessionId, chat);
 });
+onAgentEvent('session-title-changed', ({ projectId }) => {
+  void useSessions
+    .getState()
+    .refresh(projectId)
+    .catch(() => {});
+});
 // 流式增量只改末条 assistant 消息：历史消息保持对象身份，memo 化的消息组件
 // 不重渲（全量推送会让整线程每 100ms 重新解析一次 markdown）。
 onAgentEvent('session-stream', ({ sessionId, message, activeTool, contextUsage }) => {

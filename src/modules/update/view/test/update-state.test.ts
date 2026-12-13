@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// 更新快照的渲染层镜像：标题栏与设置页共用同一份，整个应用只挂一次订阅。
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UpdateSnapshot } from '../../contract';
 
@@ -7,6 +6,7 @@ const toast = vi.hoisted(() => vi.fn());
 vi.mock('../../../../ui/toast', () => ({ showToast: toast }));
 
 const base: UpdateSnapshot = {
+  revision: 0,
   phase: 'idle',
   currentVersion: '1.0.0',
   version: null,
@@ -19,9 +19,15 @@ const base: UpdateSnapshot = {
   failedAt: null,
 };
 
-const available: UpdateSnapshot = { ...base, phase: 'available', version: '1.0.1' };
+const available: UpdateSnapshot = { ...base, revision: 1, phase: 'available', version: '1.0.1' };
+const downloading: UpdateSnapshot = {
+  ...available,
+  revision: 2,
+  phase: 'downloading',
+  progress: 1,
+};
+const ready: UpdateSnapshot = { ...downloading, revision: 3, phase: 'ready' };
 
-// 契约客户端在模块加载时取桥，所以桥先于导入装好，各用例只替换它转发到的实现。
 const harness = vi.hoisted(() => {
   const state = {
     listeners: [] as ((snapshot: unknown) => void)[],
@@ -38,7 +44,7 @@ const harness = vi.hoisted(() => {
   return { state, bridge };
 });
 
-import { runUpdateAction, startUpdateMirror, useUpdateState } from '../update';
+import { runUpdateAction, startUpdateMirror, updateView, useUpdateState } from '../update';
 
 const getState = vi.fn<() => Promise<UpdateSnapshot>>();
 
@@ -70,20 +76,20 @@ describe('useUpdateState', () => {
       }),
     );
     startUpdateMirror();
-    const ready: UpdateSnapshot = { ...available, phase: 'ready', progress: 1 };
     push(ready);
-    resolve({ ...available, phase: 'downloading', progress: 1 });
+    resolve(downloading);
     await Promise.resolve();
     expect(useUpdateState.getState().snapshot).toEqual(ready);
   });
 
-  it('漏掉 ready 广播时使用下载回执补齐，随后能显示安装入口', async () => {
-    const ready: UpdateSnapshot = { ...available, phase: 'ready', progress: 1 };
+  it('下载回执补齐漏掉的推送，迟到的回执和进度不能覆盖安装状态', async () => {
+    startUpdateMirror();
     harness.state.procedures['update:download'] = async () => ready;
-    useUpdateState.setState({ snapshot: { ...available, phase: 'downloading', progress: 1 } });
+    push(downloading);
     expect(await runUpdateAction('download')).toBe(true);
     expect(useUpdateState.getState().snapshot).toEqual(ready);
-    useUpdateState.setState({ snapshot: { ...ready, phase: 'installing' } });
+    push({ ...ready, revision: 4, phase: 'installing' });
+    push(downloading);
     await runUpdateAction('download');
     expect(useUpdateState.getState().snapshot?.phase).toBe('installing');
   });
@@ -93,6 +99,7 @@ describe('useUpdateState', () => {
     await vi.waitFor(() => expect(useUpdateState.getState().snapshot).toEqual(base));
     const failure: UpdateSnapshot = {
       ...base,
+      revision: 1,
       phase: 'error',
       failedAt: 'install',
       reason: 'failed',
@@ -100,6 +107,6 @@ describe('useUpdateState', () => {
     push(failure);
     push({ ...failure });
     expect(toast).toHaveBeenCalledTimes(1);
-    expect(toast.mock.calls[0]?.[0].description).toContain('手动安装');
+    expect(updateView(failure).button?.action).toBe('openDownloadPage');
   });
 });

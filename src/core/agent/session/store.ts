@@ -152,10 +152,16 @@ export function storeSessionFile(id: string, file: string) {
 }
 
 export function storeTitle(id: string, title: string) {
-  hostPorts()
+  const saved = Array.from(title).slice(0, 60).join('');
+  hostPorts().database().prepare('UPDATE sessions SET title=? WHERE id=?').run(saved, id);
+  return saved;
+}
+
+export function storeGeneratedTitle(id: string, fallback: string, title: string) {
+  return hostPorts()
     .database()
-    .prepare('UPDATE sessions SET title=? WHERE id=?')
-    .run(title.slice(0, 60), id);
+    .prepare('UPDATE sessions SET title=? WHERE id=? AND title=? RETURNING project_id AS projectId')
+    .get(title, id, fallback) as { projectId: string | null } | undefined;
 }
 
 export function storeActivity(id: string, messageCount: number) {

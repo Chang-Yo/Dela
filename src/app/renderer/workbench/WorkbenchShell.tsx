@@ -8,7 +8,6 @@ import {
   type ChatTabSource,
   type ReferenceEntry,
   type ReferenceSource,
-  useSessions,
   ChatHome,
   referenceEntryCandidates,
 } from '../../../modules/chat/view';
@@ -137,7 +136,6 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
   const bindings = useShortcuts((s) => s.bindings);
   const workspaceError = useWorkspaceStore((s) => s.error);
   useWorkspaceStore((s) => s.workspace.entries);
-  useSessions((s) => s.lists);
   const dialog = useEntryDialog((s) => s.request);
   const queryClient = useQueryClient();
 

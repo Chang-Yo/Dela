@@ -29,6 +29,7 @@ function resetStore() {
     projectId: null,
     root: createDefaultLayout().root,
     focus: 'primary',
+    recentGroups: undefined,
     pendingReveal: null,
     // init 对已就绪的同项目布局早退；测试统一从未就绪起步，保证每个用例都走真实加载路径。
     ready: false,
@@ -286,6 +287,30 @@ describe('splitGroup / setRatio', () => {
 });
 
 describe('持久化', () => {
+  it('切回项目时恢复组锁和使用顺序，待打开的文件落在最近用过的未锁定组', async () => {
+    const { layout, save } = installLayoutApi(() => null);
+    await state().init(uuid);
+    state().openTab('chat:left');
+    state().splitGroup('primary', 'vertical', true);
+    state().openTab('chat:middle');
+    const middle = state().focus;
+    state().splitGroup(middle, 'vertical', true);
+    state().openTab('chat:right');
+    state().toggleGroupLock(state().focus);
+
+    await state().init(null);
+    const saved = save.mock.calls[0]![0].layout;
+    layout.mockResolvedValueOnce(saved);
+    state().reveal('document:a', uuid);
+    await state().init(uuid);
+    expect(state().focus).toBe(middle);
+    expect(groups()).toMatchObject([
+      { tabs: ['chat:left'] },
+      { tabs: ['chat:middle', 'document:a'] },
+      { locked: true, tabs: ['chat:right'] },
+    ]);
+  });
+
   it('变更防抖 800ms 合并为一次 layout:save（按当前项目键控）', async () => {
     const { save } = installLayoutApi(() => null);
     await state().init(uuid);

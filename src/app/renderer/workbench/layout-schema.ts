@@ -131,9 +131,20 @@ export function createDefaultLayout(): WorkbenchLayout {
   return { root, focus: 'primary' };
 }
 
+export function withGroupFocus(
+  root: LayoutNode,
+  focus: string,
+  history: string[],
+): WorkbenchLayout {
+  const ids = new Set(walkGroups(root).map((group) => group.id));
+  ids.delete(focus);
+  const recentGroups = [...new Set(history)].filter((id) => ids.has(id));
+  return { root, focus, recentGroups: recentGroups.length ? recentGroups : undefined };
+}
+
 export function collapseEmptyGroups(layout: WorkbenchLayout): WorkbenchLayout {
   const prune = (node: LayoutNode): LayoutNode | null => {
-    if (node.type === 'group') return node.tabs.length ? node : null;
+    if (node.type === 'group') return node.tabs.length || node.locked ? node : null;
     const children = node.children
       .map(prune)
       .filter((child): child is LayoutNode => child !== null);
@@ -143,8 +154,6 @@ export function collapseEmptyGroups(layout: WorkbenchLayout): WorkbenchLayout {
   };
   const root = prune(layout.root) ?? walkGroups(layout.root)[0] ?? createDefaultLayout().root;
   const groups = walkGroups(root);
-  return {
-    root,
-    focus: groups.some((group) => group.id === layout.focus) ? layout.focus : groups[0]!.id,
-  };
+  const focus = groups.some((group) => group.id === layout.focus) ? layout.focus : groups[0]!.id;
+  return withGroupFocus(root, focus, layout.recentGroups ?? []);
 }

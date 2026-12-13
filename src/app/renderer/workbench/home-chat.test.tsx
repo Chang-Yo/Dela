@@ -6,20 +6,27 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkspaceChat } from '../../../core/protocol/agent';
 
 // 契约客户端在模块加载时取 bridge，须先于导入装好；各用例按通道替换或监视 handler。
-const { api, dela } = vi.hoisted(() => {
+const { api, dela, listeners } = vi.hoisted(() => {
   const api: Record<string, (input: never) => unknown> = {};
+  const listeners: Record<string, (payload: unknown) => void> = {};
   const dela = {
     bridge: {
       invoke: async (channel: string, input: never) => api[channel]!(input),
-      subscribe: () => () => {},
+      subscribe: (channel: string, listener: (payload: unknown) => void) => {
+        listeners[channel] = listener;
+        return () => {
+          delete listeners[channel];
+        };
+      },
     },
   } as unknown as NonNullable<typeof window.dela>;
   window.dela = dela;
-  return { api, dela };
+  return { api, dela, listeners };
 });
 import { useNavigationStore } from '../navigation/view';
 import { useWorkbenchLayout } from './layout-store';
 import { walkGroups } from './layout-schema';
+import { TabBar } from './TabBar';
 import { toasts } from '../../../ui/toast';
 import {
   ChatHome,
@@ -158,6 +165,31 @@ it('随聊发送首条消息后保持首页聊天，继续显示同一会话的�
   expect(useNavigationStore.getState().view).toBe('home');
   expect(useWorkbenchLayout.getState().pendingReveal).toBeNull();
   expect(noChatTab()).toBe(true);
+});
+
+it('标题晚于回答到达时，已打开的项目标签直接显示新标题', async ({ onTestFinished }) => {
+  const scrollIntoView = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = () => {};
+  onTestFinished(() => {
+    Element.prototype.scrollIntoView = scrollIntoView;
+  });
+  const session = { id: 'first', title: '帮我制定复习计划', createdAt: '', updatedAt: '' };
+  useSessions.setState({ lists: { project: [session] } });
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <TabBar
+          group={{ type: 'group', id: 'g', tabs: ['chat:first'], active: 'chat:first' }}
+          unfocused={false}
+        />
+      </QueryClientProvider>,
+    ),
+  );
+  expect(host.querySelector('[role="tab"]')?.textContent).toBe(session.title);
+  api['agent:list-sessions'] = vi.fn(async () => [{ ...session, title: '复习计划' }]);
+  await act(async () => listeners['agent:session-title-changed']!({ projectId: 'project' }));
+  expect(api['agent:list-sessions']).toHaveBeenCalledExactlyOnceWith({ projectId: 'project' });
+  expect(host.querySelector('[role="tab"]')?.textContent).toBe('复习计划');
 });
 
 it('回到首页接着上次会话，清空运行内存（重启）后才是新对话', async () => {
