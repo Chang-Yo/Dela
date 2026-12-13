@@ -23,6 +23,12 @@ const settingsSearchItems: SettingsSearchItem[] = [
     keywords: ['通用', '自启动', '开机', '启动', 'login', 'auto'],
   },
   {
+    id: 'usage-statistics',
+    section: 'general',
+    title: '使用统计',
+    keywords: ['隐私', '活跃设备', '日活', '数据收集', '上报', 'PostHog', 'analytics'],
+  },
+  {
     id: 'message-alerts',
     section: 'notifications',
     title: '新消息提醒',
@@ -175,7 +181,7 @@ export function registerSettingsSearch(item: SettingsSearchItem): void {
 }
 
 export const settingsSectionSummaries: Record<SettingsSectionId, string> = {
-  general: '开机自启动、导航入口与软件更新',
+  general: '开机自启动、使用统计、导航入口与软件更新',
   appearance: '主题、缩放、字号与图标',
   shortcuts: '查看与修改快捷键',
   notifications: '系统通知、新消息与任务提醒',

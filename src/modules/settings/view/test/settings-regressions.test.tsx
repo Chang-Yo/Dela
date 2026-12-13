@@ -45,6 +45,7 @@ it('登录项等待系统批准时保持关闭、说明原因，批准后可重�
   const routes: Record<string, (input: unknown) => unknown> = {
     'settings:openAtLogin': () => false,
     'settings:setOpenAtLogin': setOpenAtLogin,
+    'settings:usageStatistics': () => ({ enabled: true, available: false }),
     'settings:taskNotifications': () => ({ failed: true, completed: false }),
   };
   invoke.mockImplementation(async (channel: string, input: unknown) => routes[channel]?.(input));
@@ -67,6 +68,41 @@ it('登录项等待系统批准时保持关闭、说明原因，批准后可重�
   expect(toggle.getAttribute('aria-checked')).toBe('true');
   expect(setOpenAtLogin).toHaveBeenNthCalledWith(1, true);
   expect(setOpenAtLogin).toHaveBeenNthCalledWith(2, true);
+});
+
+it('通用设置可关闭使用统计，保存失败时保留原来的状态并提示', async () => {
+  window.dela = { bridge } as unknown as NonNullable<typeof window.dela>;
+  const save = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('写入失败'))
+    .mockResolvedValue({ enabled: false, available: true });
+  api['settings:openAtLogin'] = () => false;
+  api['settings:usageStatistics'] = () => ({ enabled: true, available: true });
+  api['settings:setUsageStatistics'] = save;
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={new QueryClient()}>
+        <GeneralSection />
+      </QueryClientProvider>,
+    ),
+  );
+  await settle();
+  const toggle = container.querySelector<HTMLButtonElement>('[aria-label="使用统计"]')!;
+  const info = container.querySelector<HTMLButtonElement>('[aria-label="使用统计说明"]')!;
+  expect(info.getAttribute('aria-expanded')).toBe('false');
+  await act(async () => info.click());
+  expect(info.getAttribute('aria-expanded')).toBe('true');
+  expect(save).not.toHaveBeenCalled();
+  await act(async () => info.click());
+  expect(toggle.getAttribute('aria-checked')).toBe('true');
+  await act(async () => toggle.click());
+  await settle();
+  expect(toggle.getAttribute('aria-checked')).toBe('true');
+  expect(toasts()).toEqual([expect.objectContaining({ variant: 'error' })]);
+  await act(async () => toggle.click());
+  await settle();
+  expect(save).toHaveBeenLastCalledWith(false);
+  expect(toggle.getAttribute('aria-checked')).toBe('false');
 });
 
 function button(text: string): HTMLButtonElement {
