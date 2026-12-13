@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { UpdateSnapshot } from '../../contract';
-// 契约客户端在模块加载时取 bridge，须先于导入视图装好；各用例只替换通道实现。
+
 const bridge = vi.hoisted(() => {
   const procedures = new Map<string, () => Promise<unknown>>();
   const dela = {
@@ -15,10 +15,12 @@ const bridge = vi.hoisted(() => {
   window.dela = dela;
   return { procedures, dela };
 });
+import { UpdateControl } from '../UpdateControl';
 import { UpdatePrompt } from '../UpdatePrompt';
 import { useUpdateState } from '../update';
 
 const readyState: UpdateSnapshot = {
+  revision: 1,
   phase: 'ready',
   currentVersion: '1.0.0',
   version: '1.0.1',
@@ -34,7 +36,6 @@ const readyState: UpdateSnapshot = {
 let container: HTMLDivElement;
 let root: Root;
 
-/** 弹窗经 Portal 挂在 document.body 上，不在 container 里。 */
 function button(text: string): HTMLButtonElement {
   const element = [...document.body.querySelectorAll('button')].find(
     (item) => item.textContent?.trim() === text,
@@ -79,13 +80,26 @@ it('只有下载完成才弹：其它阶段都不打扰用户', async () => {
 it('答过就不再出现，但下一版下载完会重新问', async () => {
   await show(readyState);
   await act(async () => button('下次启动时提醒').click());
-  // 推迟不改状态机，快照仍是 ready，弹窗不该再冒出来。
   await show(readyState);
   expect(document.body.querySelector('[role="dialog"]')).toBeNull();
 
   await show({ ...readyState, phase: 'downloading', progress: 0.5 });
   await show({ ...readyState, version: '1.0.2' });
   expect(document.body.textContent).toContain('1.0.2');
+});
+
+it('安装失败后可反馈到 GitHub，也可手动安装', async () => {
+  const openDownloadPage = vi.fn(async () => {});
+  bridge.procedures.set('update:openDownloadPage', openDownloadPage);
+  await act(async () => {
+    useUpdateState.setState({ snapshot: { ...readyState, phase: 'error', failedAt: 'install' } });
+    root.render(<UpdateControl />);
+  });
+  const link = container.querySelector('a');
+  expect(link?.href).toBe('https://github.com/Chang-Yo/Dela/issues/new?template=bug_report.yml');
+  expect(link?.target).toBe('_blank');
+  await act(async () => button('手动安装').click());
+  expect(openDownloadPage).toHaveBeenCalledOnce();
 });
 
 it('保存与安装期间保持模态锁，Esc 不能解除', async () => {
@@ -98,6 +112,11 @@ it('保存与安装期间保持模态锁，Esc 不能解除', async () => {
   });
   expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
   await show({ ...readyState, phase: 'installing' });
-  expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
+  await act(async () => useUpdateState.setState({ preparingInstall: false }));
+  const progress = document.querySelector('[role="dialog"] [role="progressbar"]');
+  expect(progress).not.toBeNull();
+  expect(progress?.hasAttribute('aria-valuenow')).toBe(false);
   expect(document.querySelectorAll('[role="dialog"] button')).toHaveLength(0);
+  await show({ ...readyState, phase: 'error', failedAt: 'install' });
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
