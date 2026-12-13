@@ -78,6 +78,7 @@ export const themeSchema = z.enum(['system', 'light', 'dark']);
 export const iconSchema = z.enum(['white', 'black']);
 export const zoomSchema = z.literal(zoomLevels);
 export const taskNotificationsSchema = z.object({ completed: z.boolean(), failed: z.boolean() });
+const usageStatisticsSchema = z.object({ enabled: z.boolean(), available: z.boolean() });
 // 键须是目录内的动作 id（未知 id 报错而不是静默丢弃）；值要么是 null（显式解绑），要么是合法键位串。
 export const keybindingOverridesSchema = z.record(
   z.string().refine(isShortcutActionId),
@@ -97,6 +98,8 @@ export const settingsContract = defineContract('settings', {
   setFontSize: { input: z.number(), output: z.number() },
   openAtLogin: { input: z.undefined(), output: z.boolean() },
   setOpenAtLogin: { input: z.boolean(), output: z.boolean() },
+  usageStatistics: { input: z.undefined(), output: usageStatisticsSchema },
+  setUsageStatistics: { input: z.boolean(), output: usageStatisticsSchema },
   taskNotifications: { input: z.undefined(), output: z.custom<TaskNotificationPrefs>() },
   setTaskNotifications: {
     input: taskNotificationsSchema,
