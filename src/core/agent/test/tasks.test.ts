@@ -38,8 +38,8 @@ const call = async (name: string, params: object) =>
   textOf(
     await tool(name).execute('call', params as never, undefined, undefined, undefined as never),
   );
-const start = async (command: string) =>
-  /taskId: ([\w-]+)/.exec(await call('bash', { command, background: true }))![1]!;
+const start = async (command: string, timeout?: number) =>
+  /taskId: ([\w-]+)/.exec(await call('bash', { command, background: true, timeout }))![1]!;
 const noticeOf = async (taskId: string) => {
   await vi.waitFor(
     () => expect(delivered.some(({ notice }) => notice.details.taskId === taskId)).toBe(true),
@@ -75,6 +75,29 @@ it('不带 background 时就是内置 bash；带上时立即返回，结束后�
     label: 'sleep 0.2; echo 后台完成',
   });
   expect(notice.text).toContain('后台完成');
+});
+
+it('后台命令保留环境前缀和超过 Windows Git Bash 参数长度限制的脚本', async () => {
+  tools = await backgroundTools(
+    parent('parent'),
+    root,
+    shell,
+    'export DELA_TEST_PREFIX=前缀',
+    null,
+  );
+  const taskId = await start(
+    `payload='${'x'.repeat(12_000)}'\necho "$DELA_TEST_PREFIX \${#payload}"`,
+  );
+  const { notice } = await noticeOf(taskId);
+  expect(notice.details.status).toBe('completed');
+  expect(notice.text).toContain('前缀 12000');
+});
+
+it('后台命令超时记为失败，通知里保留超时秒数', async () => {
+  const taskId = await start('sleep 3', 1);
+  const { notice } = await noticeOf(taskId);
+  expect(notice.details.status).toBe('failed');
+  expect(notice.text).toContain('Timed out after 1 second');
 });
 
 it('退出码非零记为失败，通知里带退出码', async () => {
