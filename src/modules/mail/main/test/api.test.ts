@@ -43,7 +43,7 @@ const imapHarness = vi.hoisted(() => {
   return {
     folders: [] as ListResponse[],
     options: [] as unknown[],
-    status: (_path: string): StatusResult => ({
+    status: (_path: string): StatusResult | false => ({
       messages: 0,
       unseen: 0,
       uidValidity: '1',
@@ -239,6 +239,35 @@ describe('mail local trash and folder sync', () => {
     expect(() => startMailSync()).not.toThrow();
     expect(mailSyncStatus()).toMatchObject({ phase: 'error', error: '凭据无法解密' });
     expect(listMailMessages(folderId)).toHaveLength(1);
+  });
+
+  it('leaves server drafts untouched when their status is unavailable', async () => {
+    imapHarness.folders = [asFolder('Drafts', '\\Drafts'), asFolder('INBOX', '\\Inbox')];
+    imapHarness.status = (path) => (path === 'Drafts' ? false : { messages: 0 });
+
+    startMailSync();
+    await waitForSync();
+
+    expect(imapHarness.deletions).toEqual([]);
+    expect(setting(db, 'mail-drafts-purged')).toBeUndefined();
+    expect(mailSyncStatus().phase).toBe('idle');
+    expect(folderPaths(db)).toEqual(['INBOX']);
+  });
+
+  it('keeps cached mail and reports a failed folder status instead of syncing an empty folder', async () => {
+    const id = insertFolder(db, 'INBOX', '\\Inbox');
+    insertMessage(db, id, 10);
+    imapHarness.folders = [asFolder('INBOX', '\\Inbox')];
+    imapHarness.status = () => false;
+
+    startMailSync();
+    await waitForSync();
+
+    expect(mailSyncStatus().phase).toBe('error');
+    expect(listMailMessages(id)).toHaveLength(1);
+    expect(db.prepare('SELECT synced_at FROM mail_folders WHERE id = ?').get(id)).toEqual({
+      synced_at: null,
+    });
   });
 
   it('runSync purges server drafts once, skips \\Drafts/\\Trash, and cascades stale local rows', async () => {

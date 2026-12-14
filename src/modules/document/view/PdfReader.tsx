@@ -225,22 +225,20 @@ export function PdfReader({
       void captureSelection(instance, selectionRequest.signal);
     };
     const selectionKeyDown = (event: KeyboardEvent) => {
-      if (
-        !(
-          (event.shiftKey &&
-            [
-              'ArrowLeft',
-              'ArrowRight',
-              'ArrowUp',
-              'ArrowDown',
-              'Home',
-              'End',
-              'PageUp',
-              'PageDown',
-            ].includes(event.key)) ||
-          ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a')
-        )
-      )
+      if (!(
+        (event.shiftKey &&
+          [
+            'ArrowLeft',
+            'ArrowRight',
+            'ArrowUp',
+            'ArrowDown',
+            'Home',
+            'End',
+            'PageUp',
+            'PageDown',
+          ].includes(event.key)) ||
+        ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a')
+      ))
         return;
       cancelAnimationFrame(selectionFrame);
       selectionFrame = requestAnimationFrame(selectionChanged);

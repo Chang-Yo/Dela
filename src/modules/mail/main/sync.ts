@@ -79,6 +79,9 @@ async function syncFolder(
     uidNext: true,
   });
   if (isStale()) return;
+  if (!status || status.messages === undefined) {
+    throw new Error(`无法获取邮件文件夹「${folder.path}」的状态`);
+  }
   const uidValidity = status.uidValidity !== undefined ? String(status.uidValidity) : null;
   if (folder.uid_validity && uidValidity && folder.uid_validity !== uidValidity) {
     db.prepare('DELETE FROM mail_messages WHERE folder_id = ?').run(folder.id);
@@ -90,8 +93,8 @@ async function syncFolder(
         WHERE folder_id = mail_folders.id AND deleted_at IS NULL AND seen = 0),
       synced_at = ?
      WHERE id = ?`,
-  ).run(uidValidity, status.messages ?? null, new Date().toISOString(), folder.id);
-  if (!status.messages || status.messages === 0) return;
+  ).run(uidValidity, status.messages, new Date().toISOString(), folder.id);
+  if (status.messages === 0) return;
 
   const uidNext = status.uidNext !== undefined ? Number(status.uidNext) : 1;
   const highest = Math.max(1, uidNext - 1);
@@ -208,7 +211,8 @@ async function purgeServerDrafts(client: ImapFlow, listed: ListResponse[], addre
   const drafts = listed.find((folder) => folder.specialUse === '\\Drafts');
   if (drafts) {
     const status = await client.status(drafts.path, { messages: true });
-    if (status.messages) {
+    if (!status || status.messages === undefined) return;
+    if (status.messages > 0) {
       const lock = await client.getMailboxLock(drafts.path);
       try {
         // ImapFlow 的 messageDelete 先标记 \Deleted 再 EXPUNGE，一次调用完成真删。
