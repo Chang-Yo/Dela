@@ -145,6 +145,10 @@ export function TextDocument({
   const markdown = draft.content.format === 'markdown';
   const readOnly = draft.content.readOnly === true;
   const preview = mode === 'preview';
+  const changeText = (text: string) => {
+    onEdit?.(entryId);
+    edit(entryId, text);
+  };
   const initialScroll = (scroller: HTMLElement) => documentScrollOf(scrollKey, scroller, mode);
   const onScroll = (top: number, fraction: number) =>
     rememberDocumentView(scrollKey, { scroll: { top, fraction, mode } });
@@ -262,6 +266,7 @@ export function TextDocument({
           scrollerRef={previewRef}
           className="pt-14"
           text={draft.text}
+          onChange={readOnly ? undefined : changeText}
           viewKey={scrollKey}
           onOpenFile={async (href, fragment) => {
             const id = await workspaceClient.resolveDocumentLink({ id: entryId, href });
@@ -292,10 +297,7 @@ export function TextDocument({
           topInset
           ariaLabel={preview ? '文件只读预览' : '文件编辑器'}
           extensions={markdown && !readOnly ? [imageInsert(entryId)] : []}
-          onChange={(text) => {
-            onEdit?.(entryId);
-            edit(entryId, text);
-          }}
+          onChange={changeText}
           onSave={() => void save(entryId)}
           onScroll={onScroll}
         />
