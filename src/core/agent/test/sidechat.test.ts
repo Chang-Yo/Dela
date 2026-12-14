@@ -67,12 +67,14 @@ async function capture<T>(action: () => Promise<T>) {
   }
 }
 
+const send = vi.fn();
 let server: MockOpenAiServer;
 
 beforeAll(async () => {
   provideTestHostPorts({
     paths: { userData: () => root, home: () => root },
     database: () => state.db!,
+    broadcaster: { send, subscribe: vi.fn() },
   });
   const mock = await startMockModel();
   server = mock.server;
@@ -102,6 +104,17 @@ it('旁问沿用主会话的系统提示与历史，不写文件、不进数据�
     '顺便问一下',
     'side answer',
   ]);
+  expect(send).toHaveBeenCalledWith(
+    'agent:sidechat-stream',
+    expect.objectContaining({
+      sessionId: parent,
+      message: expect.objectContaining({
+        role: 'assistant',
+        startedAt: side.result.messages[1]!.startedAt,
+        content: expect.stringMatching(/^s/),
+      }),
+    }),
+  );
   // 主会话那次请求的全部消息（含系统提示）是旁问请求的前缀：提供商的前缀缓存能命中。
   const mainSent = sent(main.requests[0]!);
   expect(sent(side.requests[0]!).slice(0, mainSent.length)).toEqual(mainSent);

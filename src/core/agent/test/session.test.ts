@@ -74,6 +74,7 @@ vi.mock('../pi', () => ({
           return state.messages;
         },
         sessionManager: {
+          getLeafId: () => (state.messages.length ? `e${state.messages.length - 1}` : null),
           getBranch: () =>
             state.messages.map((message, index) => ({
               type: 'message',
@@ -133,7 +134,14 @@ import {
   readSessionTurnFileChange,
   readSessionUncommittedChanges,
 } from '../session/files';
-import { projectMessages, contextUsageView, liveMessages } from '../session/projection';
+import {
+  createReplyStream,
+  projectMessages,
+  contextUsageView,
+  liveMessages,
+  TASK_NOTICE,
+} from '../session/projection';
+import { USER_META } from '../session/message-meta';
 import { askSession, invalidateSessions, cancelRun } from '../session/run';
 import {
   archivedSessions,
@@ -536,6 +544,80 @@ describe('projectMessages', () => {
       output: { text: 'alpha' },
       finishedAt: 30,
     });
+  });
+
+  it('流式更新复用完整快照里的本轮，换分支、压缩和后台唤醒后与完整投影一致', () => {
+    const manager = requirePiSync().SessionManager.inMemory();
+    const root = manager.appendMessage({ role: 'user', content: '第一问', timestamp: 1 });
+    const first = assistant([{ type: 'text', text: '历史回复' }], { stopReason: 'stop' });
+    manager.appendMessage(first as Parameters<typeof manager.appendMessage>[0]);
+    const kept = manager.appendMessage({ role: 'user', content: '第二问', timestamp: 10 });
+    manager.appendCustomEntry(USER_META, { turnId: 'second', body: '第二问' });
+    manager.appendMessage(
+      assistant([
+        { type: 'thinking', thinking: '先读文件' },
+        { type: 'toolCall', id: 'call', name: 'read', arguments: { path: 'a.txt' } },
+      ]) as Parameters<typeof manager.appendMessage>[0],
+    );
+    const state = { streamingMessage: undefined as AgentMessage | undefined };
+    const source = {
+      sessionManager: manager,
+      messages: manager.buildSessionProjection().messages,
+      state,
+    };
+    const session = source as unknown as AgentSession;
+    const read = vi.fn(() => liveMessages(session));
+    const stream = createReplyStream(session, read);
+    let now = 1000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+    const call = { toolCallId: 'call', toolName: 'read', args: { path: 'a.txt' } };
+    const step = {
+      id: call.toolCallId,
+      name: call.toolName,
+      input: call.args,
+      startedAt: now,
+      output: { text: '' },
+    };
+    const progress = (text: string) => {
+      step.output.text = text;
+      stream.trackTool({
+        type: 'tool_execution_update',
+        ...call,
+        partialResult: { content: [{ type: 'text', text }] },
+      });
+    };
+    const check = (text?: string) => {
+      clock.mockReturnValue((now += 101));
+      state.streamingMessage = text ? assistant([{ type: 'text', text }]) : undefined;
+      const full = liveMessages(session);
+      if (state.streamingMessage) full.push(state.streamingMessage);
+      const expected = projectMessages(full, new Map([[step.id, step]]), true).at(-1);
+      const result = stream.update();
+      expect(result).toEqual(expected);
+      return result;
+    };
+    try {
+      stream.trackTool({ type: 'tool_execution_start', ...call });
+      progress('读取中');
+      expect(stream.snapshot()).toHaveLength(4);
+      expect(check()?.toolResults?.[0]?.output?.text).toBe('读取中');
+      progress('读取完成');
+      expect(check('收到')).toMatchObject({ startedAt: 10, turnId: 'second', content: '收到' });
+      expect(check('收到文件')?.toolResults?.[0]?.output?.text).toBe('读取完成');
+      expect(read).toHaveBeenCalledTimes(1);
+
+      manager.appendCompaction('摘要', kept, 1000);
+      source.messages = manager.buildSessionProjection().messages;
+      expect(check('压缩后')?.toolResults).toEqual([]);
+      manager.appendCustomMessageEntry(TASK_NOTICE, '完成', true, { turnId: 'wake', kind: 'bash' });
+      expect(check('后台结果')?.turnId).toBe('wake');
+      manager.branch(root);
+      source.messages = manager.buildSessionProjection().messages;
+      expect(check('另一条分支')).toMatchObject({ startedAt: 1, content: '另一条分支' });
+      expect(read).toHaveBeenCalledTimes(4);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('工具结果里的图片本体透传到 output.image，供轨迹预览', () => {
