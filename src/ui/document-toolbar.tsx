@@ -39,7 +39,7 @@ function DocumentToolbar({
   children?: ReactNode;
 } & DocumentToolbarSlots) {
   const source = mode === 'source';
-  const toggleLabel = source ? '切换到只读预览' : '切换到代码';
+  const toggleLabel = source ? '切换到预览' : '切换到代码';
   return (
     <div
       data-slot="document-toolbar"

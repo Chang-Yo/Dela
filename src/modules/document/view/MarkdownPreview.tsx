@@ -9,9 +9,11 @@ import {
   defaultRehypePlugins,
   defaultRemarkPlugins,
   defaultUrlTransform,
+  type ExtraProps,
   type UrlTransform,
 } from 'streamdown';
 import { isMap, isScalar, isSeq, parseDocument } from 'yaml';
+import { Checkbox } from '../../../ui/checkbox';
 import { cn } from '../../../ui/lib/cn';
 import { showToast } from '../../../ui/toast';
 import { errorMessage } from '../../../core/protocol/contract';
@@ -20,14 +22,50 @@ import { Markdown, codeBlockStyles } from './markdown';
 import { rememberDocumentView, scrollFractionOf, useDocumentViews } from './view-memory';
 
 type PreviewResources = {
+  text: string;
+  onChange?: (text: string) => void;
   resolveImage: (src: string, alt: string) => string | null;
   onOpenFile?: (href: string, fragment?: string) => Promise<void>;
 };
 
 const PreviewContext = createContext<PreviewResources & { onAnchor: (fragment: string) => void }>({
+  text: '',
   resolveImage: (src) => src,
   onAnchor: () => {},
 });
+
+// Markdown 生成的复选框没有原文位置，位置在所属列表项上。
+const TaskStart = createContext<number | undefined>(undefined);
+
+function PreviewListItem(props: ComponentProps<typeof defaultComponents.li>) {
+  const item = <defaultComponents.li {...props} />;
+  if (props.className !== 'task-list-item') return item;
+  return <TaskStart value={props.node?.position?.start.offset}>{item}</TaskStart>;
+}
+
+function PreviewCheckbox({ node, ...props }: ComponentProps<'input'> & ExtraProps) {
+  const { text, onChange } = useContext(PreviewContext);
+  const start = useContext(TaskStart);
+  // 原文中直接写入的 HTML input 有自己的位置，始终保留只读。
+  if (!onChange || start === undefined || node?.position) return <input {...props} disabled />;
+  const marker = text.indexOf('[', start);
+  if (marker < 0 || !/^\[[ xX]\]$/.test(text.slice(marker, marker + 3)))
+    return <input {...props} disabled />;
+  const label = text
+    .slice(marker + 3)
+    .split('\n', 1)[0]
+    ?.trim();
+  return (
+    <Checkbox
+      className="inline-grid cursor-pointer align-middle"
+      aria-label={label || '待办事项'}
+      checked={props.checked ?? false}
+      onCheckedChange={(checked) =>
+        onChange(text.slice(0, marker + 1) + (checked ? 'x' : ' ') + text.slice(marker + 2))
+      }
+    />
+  );
+}
 
 function PreviewImage({
   src,
@@ -108,7 +146,13 @@ function PreviewQuote(
   );
 }
 
-const components = { img: PreviewImage, a: PreviewLink, blockquote: PreviewQuote };
+const components = {
+  img: PreviewImage,
+  a: PreviewLink,
+  blockquote: PreviewQuote,
+  li: PreviewListItem,
+  input: PreviewCheckbox,
+};
 
 function remarkPreviewLinks() {
   return (tree: Root) => {
@@ -231,6 +275,7 @@ const previewUrl: UrlTransform = (url, key, node) =>
 
 export function MarkdownPreview({
   text,
+  onChange,
   resolveImage,
   initialScroll,
   onScroll,
@@ -239,15 +284,13 @@ export function MarkdownPreview({
   viewKey,
   onOpenFile,
 }: PreviewResources & {
-  text: string;
   initialScroll: (scroller: HTMLDivElement) => number;
   onScroll: (top: number, fraction: number) => void;
   className?: string;
   scrollerRef?: RefObject<HTMLDivElement | null>;
   viewKey?: string;
 }) {
-  const ownRef = useRef<HTMLDivElement>(null);
-  const root = scrollerRef ?? ownRef;
+  const root = useRef<HTMLDivElement>(null);
   const onAnchor = (fragment: string) => {
     if (root.current) root.current.scrollTop = markdownAnchorTop(root.current, fragment);
   };
@@ -256,12 +299,16 @@ export function MarkdownPreview({
   );
   return (
     <div
+      key={viewKey}
       className={cn('min-h-0 flex-1 overflow-auto', className)}
       style={{ overflowAnchor: 'none' }}
       ref={(element) => {
-        root.current = element;
+        if (scrollerRef) scrollerRef.current = element;
         if (!element) return;
-        element.scrollTop = initialScroll(element);
+        if (root.current !== element) {
+          root.current = element;
+          element.scrollTop = initialScroll(element);
+        }
         if (viewKey && pending !== undefined) {
           element.scrollTop = markdownAnchorTop(element, pending);
           onScroll(element.scrollTop, scrollFractionOf(element));
@@ -273,10 +320,10 @@ export function MarkdownPreview({
       }
     >
       <article
-        aria-label="Markdown 只读预览"
+        aria-label={onChange ? 'Markdown 预览' : 'Markdown 只读预览'}
         className="mx-auto max-w-4xl px-6 py-6 font-sans text-sm leading-relaxed text-ink"
       >
-        <PreviewContext value={{ resolveImage, onOpenFile, onAnchor }}>
+        <PreviewContext value={{ text, onChange, resolveImage, onOpenFile, onAnchor }}>
           <Markdown
             components={components}
             controls={{

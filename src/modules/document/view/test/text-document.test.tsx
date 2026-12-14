@@ -141,10 +141,42 @@ it.each([false, true])('文本默认只读，切换复用同一编辑器（文�
   expect(container.querySelector('textarea')).toBe(editor);
   expect(editor.readOnly).toBe(readOnly);
   await act(async () => {
-    container.querySelector<HTMLButtonElement>('[aria-label="切换到只读预览"]')!.click();
+    container.querySelector<HTMLButtonElement>('[aria-label="切换到预览"]')!.click();
   });
   expect(editor.readOnly).toBe(true);
   expect(editor.value).toBe('正文');
+});
+
+it('预览勾选嵌套任务时只改对应标记，另一栏同步显示原文', async () => {
+  const original = '# 📝\r\n\r\n- [ ] 同名\r\n  1. [ ] 同名\r\n\r\n> - [X] 同名\r\n';
+  const onEdit = vi.fn();
+  const note = useDocumentDrafts.getState().drafts.note!;
+  useDocumentDrafts.setState({
+    drafts: { note: { ...note, text: original, content: { ...note.content, text: original } } },
+  });
+  await act(async () =>
+    root.render(
+      <ContentLoaderProvider loader={{ ...loader, onEdit }}>
+        <TextDocument entryId="note" groupId="left" />
+        <TextDocument entryId="note" groupId="right" />
+      </ContentLoaderProvider>,
+    ),
+  );
+  const editor = container.querySelector('textarea')!;
+  const task = container.querySelector<HTMLElement>('ol [role="checkbox"]')!;
+  const scroller = container.querySelector('article')!.parentElement!;
+  // 模拟滚动事件尚未送达时勾选，不能用上次记录的位置覆盖当前阅读位置。
+  scroller.scrollTop = 300;
+  await act(async () => task.click());
+  expect(scroller.scrollTop).toBe(300);
+  expect(onEdit).toHaveBeenCalledExactlyOnceWith('note');
+  expect(task.getAttribute('aria-checked')).toBe('true');
+  const updated = original.replace('1. [ ]', '1. [x]');
+  expect(useDocumentDrafts.getState().drafts.note?.text).toBe(updated);
+  expect(editor.value).toBe(updated.replaceAll('\r\n', '\n'));
+  await act(async () => task.click());
+  expect(useDocumentDrafts.getState().drafts.note?.text).toBe(original);
+  await useDocumentDrafts.getState().save('note');
 });
 
 it('快捷键只切换当前分栏，长按不重复切换，切回预览后仍可再次编辑', async () => {
@@ -211,7 +243,7 @@ it('预览与编辑共享滚动比例，模式切换按对方容器换算位置'
   });
   expect(container.querySelector('textarea')!.scrollTop).toBe(375);
   await act(async () => {
-    container.querySelector<HTMLButtonElement>('[aria-label="切换到只读预览"]')!.click();
+    container.querySelector<HTMLButtonElement>('[aria-label="切换到预览"]')!.click();
   });
   expect(container.querySelector<HTMLDivElement>('.overflow-auto')!.scrollTop).toBe(750);
 });
