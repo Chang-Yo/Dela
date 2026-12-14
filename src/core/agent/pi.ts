@@ -20,6 +20,7 @@ import {
   LLM_DEFAULT_OUTPUT_TOKENS,
 } from '../protocol/llm-models';
 import { hostPorts } from '../ports';
+import { mcpExtension } from '../capabilities/mcp';
 import type { HelperSession } from '../remote/helper';
 import systemPrompt from './prompts/system.md?raw';
 import compactionPrompt from './prompts/compaction.md?raw';
@@ -308,6 +309,7 @@ export async function openPiSession(input: OpenSessionInput) {
     appendSystemPrompt: input.appendSystemPrompt,
     // 内联扩展不受 noExtensions 限制，由 Dela 自己提供。
     extensionFactories: [
+      mcpExtension,
       (api) => {
         api.on('message_end', ({ message }) => {
           if (message.role !== 'user') return;

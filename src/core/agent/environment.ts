@@ -1,4 +1,4 @@
-/** Dela 对 Pi 会话的全部附加物（系统提示、skills、MCP 与工具开关）都在这里组装。 */
+/** Dela 对 Pi 会话的全部附加物（系统提示、skills 与工具开关）都在这里组装。 */
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
@@ -15,7 +15,6 @@ import {
   readDisabledSkillPaths,
 } from '../capabilities/skills';
 import { piAgentDir, type OpenSessionInput } from './pi';
-import { mcpToolDefinitions, executeMcpTool } from '../capabilities/mcp';
 import { readDisabledTools, builtinToolDefinitions } from '../capabilities/tools';
 import { readWebSearchConfig, webSearch } from '../capabilities/web-search';
 import { fetchWebPage } from '../capabilities/web-fetch';
@@ -67,7 +66,6 @@ export function agentEnvironment() {
           customTools: [
             // read_document 依赖本机文件，接通远端资源读取前不在远端会话注册。
             ...webTools.filter((tool) => tool.name !== 'read_document'),
-            ...mcpTools(),
             ...sessionTools(projectId),
             ...(await remoteTools(cwd, remoteBackend(target))),
           ],
@@ -99,7 +97,7 @@ export function agentEnvironment() {
         globalSkillDirs: [...globalSkillDirectories(), join(piAgentDir(), 'skills')],
         disabledSkills: readDisabledSkills(),
         disabledTools: [...readDisabledTools()],
-        customTools: [...moduleTools(), ...webTools, ...mcpTools(), ...sessionTools(projectId)],
+        customTools: [...moduleTools(), ...webTools, ...sessionTools(projectId)],
         disabledSkillPaths,
       };
     },
@@ -198,51 +196,3 @@ const webTools: ToolDefinition[] = [
     execute: async (_id, params, signal) => text(await readDocument(params, signal)),
   },
 ];
-
-function mcpTools(): ToolDefinition[] {
-  return mcpToolDefinitions().map(({ function: definition }) => ({
-    name: definition.name,
-    label: definition.name,
-    description: definition.description,
-    parameters: definition.parameters as ToolDefinition['parameters'],
-    async execute(_id, params) {
-      const result = await executeMcpTool(definition.name, params);
-      if (!result.ok)
-        return {
-          content: [{ type: 'text', text: result.error?.message ?? 'MCP call failed.' }],
-          details: undefined,
-          isError: true,
-        };
-      const {
-        text,
-        images = [],
-        structured,
-      } = result.result as {
-        text: string;
-        images?: { dataUrl: string }[];
-        structured?: unknown;
-      };
-      return {
-        content: [
-          {
-            type: 'text',
-            text: structured ? `${text}\n${JSON.stringify(structured)}` : text,
-          },
-          ...images.flatMap(({ dataUrl }) => {
-            const match = /^data:([^;]+);base64,(.*)$/s.exec(dataUrl);
-            return match
-              ? [
-                  {
-                    type: 'image' as const,
-                    mimeType: match[1]!,
-                    data: match[2]!,
-                  },
-                ]
-              : [];
-          }),
-        ],
-        details: undefined,
-      };
-    },
-  }));
-}

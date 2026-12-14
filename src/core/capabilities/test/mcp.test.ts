@@ -10,15 +10,19 @@ import { fileURLToPath } from 'node:url';
 const state = vi.hoisted(() => ({ root: '' }));
 import {
   addMcpServer,
-  executeMcpTool,
   listMcpServers,
   mcpServerPatchSchema,
-  mcpToolDefinitions,
+  mcpTools,
   refreshMcpServer,
   removeMcpServer,
   updateMcpServer,
 } from '../mcp';
-import { configFilePath } from '../../config-files';
+import { configFilePath, updateConfigFile } from '../../config-files';
+import { McpClient } from '@earendil-works/pi-mcp';
+import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
+import { loadPi, openPiSession } from '../../agent/pi';
+import { mockFrames } from '../../agent/test/mock-openai-server';
+import { reply, startMockModel } from '../../test/mock-model';
 import { provideTestHostPorts } from '../../test/host-mock';
 
 const echoServer = fileURLToPath(new URL('./echo-server.ts', import.meta.url));
@@ -61,7 +65,65 @@ beforeEach(async () => {
   for (const view of listMcpServers()) await removeMcpServer(view.id);
 });
 
+function call(tool: ToolDefinition, args: Record<string, unknown> = {}, signal?: AbortSignal) {
+  return tool.execute('test', args, signal, undefined, undefined as never);
+}
+
 describe('MCP 连接与工具发现', () => {
+  it('冷启动的首个模型请求就能调用已有工具，同一会话停用后不再声明它', async () => {
+    updateConfigFile('mcp.json', (file) => {
+      file.mcpServers = { cold: { command: echoConfig.command, args: echoConfig.args } };
+    });
+    const { server, provider, db } = await startMockModel();
+    const pi = await loadPi();
+    const { session } = await openPiSession({
+      cwd: state.root,
+      inMemory: pi.SessionManager.inMemory(state.root),
+      selection: { provider, model: 'mock-model', effort: null },
+      appendSystemPrompt: [],
+      customTools: [],
+      shellPath: 'bash',
+      skillPaths: [],
+      globalSkillDirs: [],
+      disabledSkills: new Set(),
+      disabledTools: [],
+    });
+    try {
+      const name = 'mcp__cold__echo';
+      server.enqueue({
+        kind: 'sse',
+        frames: [
+          mockFrames.toolCallDelta({
+            index: 0,
+            id: 'call-echo',
+            name,
+            arguments: JSON.stringify({ message: '首次' }),
+          }),
+          mockFrames.finishFrame('tool_calls'),
+        ],
+      });
+      server.enqueue(reply('完成'));
+      await session.prompt('回显');
+      const advertised = (body: unknown) =>
+        (body as { tools: { function: { name: string } }[] }).tools.map(
+          ({ function: fn }) => fn.name,
+        );
+      expect(advertised(server.requests[0]!.body)).toContain(name);
+      expect(session.messages.find((message) => message.role === 'toolResult')).toMatchObject({
+        isError: false,
+        content: [{ type: 'text', text: 'echo:首次' }],
+      });
+      await updateMcpServer('cold', { enabled: false });
+      server.enqueue(reply('完成'));
+      await session.prompt('继续');
+      expect(advertised(server.requests.at(-1)!.body)).not.toContain(name);
+    } finally {
+      session.dispose();
+      await server.close();
+      db.close();
+    }
+  }, 20000);
+
   it('add 即连接：connected 视图、工具计数与命名空间定义', async () => {
     const views = await addMcpServer(echoConfig);
     expect(views).toHaveLength(1);
@@ -72,66 +134,113 @@ describe('MCP 连接与工具发现', () => {
       toolCount: 3,
       error: null,
     });
-    const definitions = mcpToolDefinitions();
-    expect(definitions.map(({ function: fn }) => fn.name).sort()).toEqual([
-      'mcp_echo_srv_die',
-      'mcp_echo_srv_echo',
-      'mcp_echo_srv_fail',
+    const definitions = await mcpTools();
+    expect(definitions.map(({ name }) => name).sort()).toEqual([
+      'mcp__echo_srv__die',
+      'mcp__echo_srv__echo',
+      'mcp__echo_srv__fail',
     ]);
-    const echo = definitions.find(({ function: fn }) => fn.name === 'mcp_echo_srv_echo')!;
-    expect(echo.function.description).toContain('[MCP echo-srv]');
-    expect((echo.function.parameters as { type: string }).type).toBe('object');
+    const echo = definitions.find(({ name }) => name === 'mcp__echo_srv__echo')!;
+    expect(echo.description).toContain('[MCP echo-srv]');
+    expect(echo.parameters).toMatchObject({ type: 'object' });
   }, 20000);
 
-  it('callTool 往返：文本与 structured 内容；服务器 isError 映射为失败结果', async () => {
+  it('文本和结构化数据分开返回，服务器 isError 仍是失败结果', async () => {
     await addMcpServer(echoConfig);
-    await expect(executeMcpTool('mcp_echo_srv_echo', { message: '你好' })).resolves.toMatchObject({
-      ok: true,
-      result: { text: 'echo:你好', structured: { echoed: true } },
+    const [echo, fail] = await mcpTools();
+    await expect(call(echo!, { message: '你好' })).resolves.toMatchObject({
+      content: [{ type: 'text', text: 'echo:你好' }],
+      structuredContent: { structuredContent: { echoed: true } },
     });
-    await expect(executeMcpTool('mcp_echo_srv_fail', {})).resolves.toMatchObject({
-      ok: false,
-      error: { code: 'UPSTREAM_ERROR', message: '服务器内部失败' },
+    await expect(call(fail!)).resolves.toMatchObject({
+      isError: true,
+      content: [{ type: 'text', text: '服务器内部失败' }],
     });
+  }, 20000);
+
+  it('沿用 Pi 的图文顺序、纯结构化回退与长文本截断，传递取消信号', async () => {
+    await addMcpServer(echoConfig);
+    const [echo] = await mcpTools();
+    const signal = new AbortController().signal;
+    const content = [
+      { type: 'text' as const, text: '前' },
+      { type: 'image' as const, mimeType: 'image/png', data: 'eA==' },
+      { type: 'text' as const, text: '后' },
+    ];
+    const invoke = vi
+      .spyOn(McpClient.prototype, 'callTool')
+      .mockResolvedValueOnce({ content, _meta: { private: true } })
+      .mockResolvedValueOnce({ content: [], structuredContent: { n: 42 } })
+      .mockResolvedValueOnce({
+        content: [{ type: 'text', text: `开头${'长'.repeat(20_000)}末尾` }],
+      });
+    try {
+      const mixed = await call(echo!, {}, signal);
+      expect(invoke).toHaveBeenCalledWith('echo', {}, expect.objectContaining({ signal }));
+      expect(mixed.content).toEqual(content);
+      expect(mixed.structuredContent).not.toHaveProperty('_meta');
+      const json = (await call(echo!)).content;
+      expect(json).toHaveLength(1);
+      expect(JSON.parse(json[0]!.type === 'text' ? json[0]!.text : '')).toEqual({ n: 42 });
+      const [truncated] = (await call(echo!)).content;
+      expect(truncated).toMatchObject({ text: expect.stringMatching(/开头.*truncated.*末尾/s) });
+      expect(JSON.stringify(truncated).length).toBeLessThan(10_000);
+    } finally {
+      invoke.mockRestore();
+    }
   }, 20000);
 
   it('服务器进程退出：断连标 error、工具集清空，refresh 恢复', async () => {
     const [view] = await addMcpServer(echoConfig);
-    await expect(executeMcpTool('mcp_echo_srv_die', {})).resolves.toMatchObject({ ok: true });
+    const [echo, , die] = await mcpTools();
+    await call(die!);
     await until(() => {
       const current = listMcpServers().find((item) => item.id === view!.id)!;
       expect(current).toMatchObject({ status: 'error', toolCount: null });
       expect(current.error).toContain('连接已断开');
     });
-    expect(mcpToolDefinitions()).toHaveLength(0);
-    await expect(executeMcpTool('mcp_echo_srv_echo', { message: 'x' })).resolves.toMatchObject({
-      ok: false,
-      error: { code: 'NOT_CONFIGURED' },
-    });
+    expect(await mcpTools()).toHaveLength(0);
+    await expect(call(echo!)).rejects.toThrow('echo-srv');
     const refreshed = await refreshMcpServer(view!.id);
     expect(refreshed[0]).toMatchObject({ status: 'connected', toolCount: 3, error: null });
+    await expect(call(echo!)).rejects.toThrow('echo-srv');
   }, 20000);
 
-  // 工具名归一化后冲突时按登记路由到先到的服务器，不猜最长前缀。
-  it('归一化同名冲突：路由按登记执行', async () => {
-    await addMcpServer({ ...echoConfig, name: 'a', env: { DELA_TOOL_NAME: 'b_echo' } });
-    const views = await addMcpServer({ ...echoConfig, name: 'a-b' });
-    expect(views.find((view) => view.name === 'a-b')!.error).toContain('已跳过');
-    expect(mcpToolDefinitions()).toHaveLength(5);
-    await expect(executeMcpTool('mcp_a_b_echo', { message: '你好' })).resolves.toMatchObject({
-      ok: true,
-      result: { text: 'echo:你好' },
+  it('两个会话共用发现结果，工具名归一化后重名也能调用各自的原名', async () => {
+    const { command, args } = echoConfig;
+    updateConfigFile('mcp.json', (file) => {
+      file.mcpServers = {
+        'a-b': { command, args, env: { DELA_TOOL_NAME: 'say-hi' } },
+        a_b: { command, args, env: { DELA_TOOL_NAME: 'say_hi' } },
+      };
     });
-    await expect(executeMcpTool('mcp_a_b_fail', {})).resolves.toMatchObject({
-      ok: false,
-      error: { code: 'UPSTREAM_ERROR' },
+    const [tools, other] = await Promise.all([mcpTools(), mcpTools()]);
+    expect(other[0]).toBe(tools[0]);
+    expect(new Set(tools.map(({ name }) => name)).size).toBe(6);
+    const echoes = tools.filter(({ name }) => name.startsWith('mcp__a_b__say_hi'));
+    expect(echoes).toHaveLength(2);
+    expect(echoes.map(({ name }) => name)).not.toContain('mcp__a_b__say_hi');
+    for (const tool of echoes)
+      await expect(call(tool, { message: '你好' })).resolves.toMatchObject({
+        content: [{ type: 'text', text: 'echo:你好' }],
+      });
+    await removeMcpServer('a-b');
+    await expect(call(echoes[0]!)).rejects.toThrow('a-b');
+    await expect(call(echoes[1]!, { message: '继续' })).resolves.toMatchObject({
+      content: [{ type: 'text', text: 'echo:继续' }],
     });
+    updateConfigFile('mcp.json', (file) => {
+      file.mcpServers = { a_b: { command, args, env: { DELA_TOOL_NAME: 'changed' } } };
+    });
+    await expect(call(echoes[1]!)).rejects.toThrow('a_b');
+    expect((await mcpTools()).map(({ name }) => name)).toContain('mcp__a_b__changed');
   }, 30000);
 });
 
 describe('MCP 配置管理与持久化', () => {
   it('update 禁用即断开、重新启用重连；配置持久化于 mcp.json', async () => {
     const [created] = await addMcpServer(echoConfig);
+    const [echo] = await mcpTools();
     expect(Object.keys(storedConfigs())).toEqual(['echo-srv']);
     expect(storedConfigs()['echo-srv']).not.toHaveProperty('disabled');
     const disabled = await updateMcpServer(
@@ -144,11 +253,8 @@ describe('MCP 配置管理与持久化', () => {
       env: {},
       disabled: true,
     });
-    expect(mcpToolDefinitions()).toHaveLength(0);
-    await expect(executeMcpTool('mcp_echo_srv_echo', { message: 'x' })).resolves.toMatchObject({
-      ok: false,
-      error: { code: 'NOT_CONFIGURED', message: expect.stringContaining('echo-srv') },
-    });
+    expect(await mcpTools()).toHaveLength(0);
+    await expect(call(echo!)).rejects.toThrow('echo-srv');
     const enabled = await updateMcpServer(created!.id, { enabled: true });
     expect(enabled[0]).toMatchObject({ status: 'connected', toolCount: 3 });
   }, 30000);
@@ -237,9 +343,9 @@ describe('Streamable HTTP', () => {
     });
     expect(view).toMatchObject({ transport: 'http', status: 'connected', toolCount: 1 });
     expect(JSON.stringify(view)).not.toContain('Bearer');
-    await expect(executeMcpTool('mcp_remote_echo', { message: 'hi' })).resolves.toMatchObject({
-      ok: true,
-      result: { text: 'http:hi' },
+    const [echo] = await mcpTools();
+    await expect(call(echo!, { message: 'hi' })).resolves.toMatchObject({
+      content: [{ type: 'text', text: 'http:hi' }],
     });
     expect(storedConfigs().remote).toMatchObject({
       type: 'http',
