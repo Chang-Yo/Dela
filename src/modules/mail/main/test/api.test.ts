@@ -50,7 +50,6 @@ const imapHarness = vi.hoisted(() => {
       uidNext: 1,
     }),
     fetchAllResult: [] as unknown[],
-    messageDeleteResult: true,
     deletions: [] as unknown[],
     lockedPaths: [] as string[],
     flagAdds: [] as Array<{ range: unknown; flags: string[] }>,
@@ -77,7 +76,7 @@ vi.mock('imapflow', () => ({
     }
     async messageDelete(range: unknown) {
       imapHarness.deletions.push(range);
-      return imapHarness.messageDeleteResult;
+      return true;
     }
     async messageFlagsAdd(range: unknown, flags: string[]) {
       imapHarness.flagAdds.push({ range, flags });
@@ -218,7 +217,6 @@ describe('mail local trash and folder sync', () => {
     imapHarness.fetchAllResult = [];
     imapHarness.deletions = [];
     imapHarness.lockedPaths = [];
-    imapHarness.messageDeleteResult = true;
     imapHarness.flagAdds = [];
     imapHarness.status = () => ({ messages: 0, unseen: 0, uidValidity: '1', uidNext: 1 });
   });
@@ -241,16 +239,19 @@ describe('mail local trash and folder sync', () => {
     expect(listMailMessages(folderId)).toHaveLength(1);
   });
 
-  it('leaves server drafts untouched when their status is unavailable', async () => {
-    imapHarness.folders = [asFolder('Drafts', '\\Drafts'), asFolder('INBOX', '\\Inbox')];
-    imapHarness.status = (path) => (path === 'Drafts' ? false : { messages: 0 });
+  it('preserves server drafts when retrying a failed sync', async () => {
+    imapHarness.folders = [asFolder('草稿箱', '\\Drafts'), asFolder('INBOX', '\\Inbox')];
+    imapHarness.status = () => false;
 
     startMailSync();
     await waitForSync();
+    expect(mailSyncStatus().phase).toBe('error');
 
-    expect(imapHarness.deletions).toEqual([]);
-    expect(setting(db, 'mail-drafts-purged')).toBeUndefined();
+    imapHarness.status = (path) => ({ messages: path === '草稿箱' ? 4 : 0 });
+    startMailSync();
+    await waitForSync();
     expect(mailSyncStatus().phase).toBe('idle');
+    expect(imapHarness.deletions).toEqual([]);
     expect(folderPaths(db)).toEqual(['INBOX']);
   });
 
@@ -270,7 +271,7 @@ describe('mail local trash and folder sync', () => {
     });
   });
 
-  it('runSync purges server drafts once, skips \\Drafts/\\Trash, and cascades stale local rows', async () => {
+  it('skips server drafts and trash on every sync and removes only stale local cache rows', async () => {
     imapHarness.folders = [
       asFolder('INBOX', '\\Inbox'),
       asFolder('Drafts', '\\Drafts'),
@@ -288,9 +289,8 @@ describe('mail local trash and folder sync', () => {
     await waitForSync();
     expect(mailSyncStatus().phase).toBe('idle');
 
-    expect(imapHarness.deletions).toEqual([{ all: true }]);
-    expect(imapHarness.lockedPaths).toEqual(['Drafts']);
-    expect(setting(db, 'mail-drafts-purged')).toBe('reader@example.com');
+    expect(imapHarness.deletions).toEqual([]);
+    expect(imapHarness.lockedPaths).not.toContain('Drafts');
     expect(folderPaths(db)).toEqual(['INBOX']);
     expect(
       db.prepare('SELECT COUNT(*) AS c FROM mail_messages WHERE folder_id = ?').get(draftsFolderId),
@@ -298,7 +298,8 @@ describe('mail local trash and folder sync', () => {
 
     startMailSync();
     await waitForSync();
-    expect(imapHarness.deletions).toHaveLength(1);
+    expect(mailSyncStatus().phase).toBe('idle');
+    expect(imapHarness.deletions).toEqual([]);
   });
 
   it('keeps deleted_at on re-synced messages and counts unread from the local table', async () => {

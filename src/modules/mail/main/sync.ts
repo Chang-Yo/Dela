@@ -1,4 +1,4 @@
-import type { ImapFlow, ListResponse } from 'imapflow';
+import type { ImapFlow } from 'imapflow';
 import { z } from 'zod';
 import { emit, hostPorts, type SqlDatabase } from '../../../core/ports';
 import {
@@ -24,8 +24,6 @@ import {
   friendlyError,
   getAccountRow,
   orderFolders,
-  readMailSetting,
-  writeMailSetting,
   type AccountRow,
   type FolderRow,
 } from './store';
@@ -204,29 +202,6 @@ async function syncFolder(
   }
 }
 
-// 服务器草稿箱一次性清理（用户已授权真删）：键值不匹配当前账号时才执行，成功后写入账号地址；
-// 失败抛错且不写键，下次同步重试。只触碰 specialUse 为 \Drafts 的文件夹。
-async function purgeServerDrafts(client: ImapFlow, listed: ListResponse[], address: string) {
-  if (readMailSetting('mail-drafts-purged') === address) return;
-  const drafts = listed.find((folder) => folder.specialUse === '\\Drafts');
-  if (drafts) {
-    const status = await client.status(drafts.path, { messages: true });
-    if (!status || status.messages === undefined) return;
-    if (status.messages > 0) {
-      const lock = await client.getMailboxLock(drafts.path);
-      try {
-        // ImapFlow 的 messageDelete 先标记 \Deleted 再 EXPUNGE，一次调用完成真删。
-        if (!(await client.messageDelete({ all: true }))) {
-          throw new Error(`服务器拒绝清空草稿箱 ${drafts.path}`);
-        }
-      } finally {
-        lock.release();
-      }
-    }
-  }
-  writeMailSetting('mail-drafts-purged', address);
-}
-
 async function runSync(account: AccountRow, password: string): Promise<void> {
   const generation = syncGeneration;
   const db = hostPorts().database();
@@ -245,12 +220,7 @@ async function runSync(account: AccountRow, password: string): Promise<void> {
     await client.connect();
     updateSync({ phase: 'syncing' });
     const listed = await client.list();
-    try {
-      await purgeServerDrafts(client, listed, account.address);
-    } catch {
-      // 服务器草稿箱清理失败不写键（下次同步重试），也不中断其余文件夹同步。
-    }
-    // 服务器 \Drafts / \Trash 由本地草稿与回收站取代，不同步。
+    // 草稿和回收站只在本地管理，同步时保留服务器上的原件。
     const folders = orderFolders(
       listed.filter(
         (folder) =>
