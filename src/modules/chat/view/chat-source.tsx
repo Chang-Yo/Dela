@@ -1,4 +1,5 @@
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
+import type { LucideIcon } from 'lucide-react';
 import type { ChatReplyActions, Navigate, Workbench } from '../../../app/module';
 
 // ChatTab 的容器注入面（与 note 的 draft-source、preview 的 loader 同一模式）：workbench 只传 tabId/groupId，
@@ -28,6 +29,7 @@ export interface ChatTabSource {
   workbench: Workbench;
   /** 应用内会打开的链接，点击时免去外链确认。 */
   opensLink(url: string): boolean;
+  suggestions?: { icon: LucideIcon; prompt: string }[];
   /** 各模块登记的回复操作，渲染在每条助手回复的正文之后。 */
   replyActions: ChatReplyActions[];
   /** @ 引用数据源；未提供时 composer 无 @ 候选、发送前不冲盘引用草稿。 */
