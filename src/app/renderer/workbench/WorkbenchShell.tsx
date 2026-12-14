@@ -33,7 +33,7 @@ import { currentContainerOf, WorkbenchExplorer } from './WorkbenchExplorer';
 import { ExplorerToggleButton } from './explorer-state';
 import { openTarget } from './open-target';
 import { ErrorText } from '../../../ui/error-text';
-import { chatReplyActions, opensInApp, sources } from '../../views';
+import { chatReplyActions, chatSuggestions, opensInApp, sources } from '../../views';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 
 function tabDocumentKey(tabId: TabId | null): string | null {
@@ -116,6 +116,7 @@ const referenceSource: ReferenceSource = {
 
 export const workbenchChatSource: ChatTabSource = {
   referenceSource,
+  suggestions: chatSuggestions,
   replyActions: chatReplyActions,
   navigate: (target) => useNavigationStore.getState().navigate(target),
   workbench: {
