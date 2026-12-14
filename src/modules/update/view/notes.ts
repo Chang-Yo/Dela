@@ -1,6 +1,10 @@
-// 更新后首次启动的「更新内容」：数据源是 CHANGELOG.md 每个版本的扁平列表。
-// 构建时以 ?raw 内联，运行时只取条目文本，`## Unreleased` 不进弹窗。
 import changelog from '../../../../CHANGELOG.md?raw';
+import jcourse from '../../../../assets/release-notes/jcourse.webm';
+import jcoursePoster from '../../../../assets/release-notes/jcourse.webp';
+import tabLock from '../../../../assets/release-notes/tab-lock.webm';
+import tabLockPoster from '../../../../assets/release-notes/tab-lock.webp';
+import chatTitle from '../../../../assets/release-notes/chat-title.webm';
+import chatTitlePoster from '../../../../assets/release-notes/chat-title.webp';
 
 export interface ReleaseNote {
   version: string;
@@ -10,20 +14,55 @@ export interface ReleaseNote {
 
 const lastSeenKey = 'dela.release-notes.last-seen';
 
-/**
- * 只收已发布版本（`## <版本> - <日期>`，跳过 Unreleased），条目就是弹窗内容。
- * 没有条目的版本（同一天合并发布留下的空分节）不弹。
- */
-export function parseReleaseNotes(markdown: string): ReleaseNote[] {
+export interface Highlight {
+  afterVersion: string;
+  title: string;
+  description: string;
+  image: string;
+  video?: string;
+}
+
+// 新介绍放在最前。afterVersion 填上一个已发布的版本，发版时无需提前猜测新版本号。
+const highlights: Highlight[] = [
+  {
+    afterVersion: '3.4.2',
+    video: jcourse,
+    image: jcoursePoster,
+    title: '接入选课社区',
+    description:
+      '在引导页验证选课社区 API Key 后，可让 Dela 查询课程、比较不同教师的课程评价，也可在对话中关注课程、发布评价和投票。',
+  },
+  {
+    afterVersion: '3.4.2',
+    video: tabLock,
+    image: tabLockPoster,
+    title: '锁定工作台标签组',
+    description:
+      '在右上角的「…」菜单中锁定标签组后，新标签会在其他组打开。锁定状态随项目布局保存。',
+  },
+  {
+    afterVersion: '3.4.2',
+    video: chatTitle,
+    image: chatTitlePoster,
+    title: '自动生成会话标题',
+    description: '发送首条文字消息后，Dela 会额外调用一次当前模型生成会话标题。支持手动改名。',
+  },
+];
+
+const maxHighlights = 3;
+const replay = import.meta.env.DEV && import.meta.env.VITE_REPLAY_RELEASE_NOTES === '1';
+
+export function parseReleaseNotes(markdown: string, preview = false): ReleaseNote[] {
   const notes: ReleaseNote[] = [];
   for (const section of markdown.split(/^## /m).slice(1)) {
     const heading = /^(\d+\.\d+\.\d+)\s*-\s*(\S+)/.exec(section);
-    if (!heading) continue;
+    if (!heading && !(preview && section.trimStart().startsWith('Unreleased'))) continue;
     const items = section
       .split('\n')
       .filter((line) => line.startsWith('- '))
       .map((line) => line.slice(2).trim());
-    if (items.length) notes.push({ version: heading[1]!, date: heading[2]!, items });
+    if (items.length)
+      notes.push({ version: heading?.[1] ?? '未发布', date: heading?.[2] ?? '', items });
   }
   return notes;
 }
@@ -48,11 +87,27 @@ export function notesBetween(
     .sort((a, b) => compareVersions(b.version, a.version));
 }
 
-/** 本次启动要展示的更新内容，并把当前版本记为已看过；首次记录不展示。 */
-export function takePendingReleaseNotes(current: string): ReleaseNote[] {
+export function takePendingReleaseNotes(current: string) {
+  if (replay) {
+    return {
+      notes: parseReleaseNotes(changelog, true).slice(0, 2),
+      highlights: highlights.slice(0, maxHighlights),
+    };
+  }
   const lastSeen = localStorage.getItem(lastSeenKey);
+  if (lastSeen !== null && compareVersions(lastSeen, current) >= 0) return null;
   localStorage.setItem(lastSeenKey, current);
-  if (lastSeen === null) return [];
-  const notes = parseReleaseNotes(changelog);
-  return notesBetween(notes, lastSeen, current);
+  if (lastSeen === null) return null;
+  const notes = notesBetween(parseReleaseNotes(changelog), lastSeen, current);
+  if (!notes.length) return null;
+  return {
+    notes,
+    highlights: highlights
+      .filter(
+        ({ afterVersion }) =>
+          compareVersions(lastSeen, afterVersion) <= 0 &&
+          compareVersions(afterVersion, current) < 0,
+      )
+      .slice(0, maxHighlights),
+  };
 }
