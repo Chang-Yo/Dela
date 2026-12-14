@@ -1,6 +1,10 @@
 // Pi 的消息与会话状态映射为界面的 WorkspaceChat。
 import { existsSync } from 'node:fs';
-import type { AgentSession, SessionManager } from '@earendil-works/pi-coding-agent';
+import type {
+  AgentSession,
+  AgentSessionEvent,
+  SessionManager,
+} from '@earendil-works/pi-coding-agent';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { ImageContent, TextContent } from '@earendil-works/pi-ai';
 import type {
@@ -12,7 +16,7 @@ import type {
 import { emit } from '../../ports';
 import { agentContract } from '../../protocol/agent';
 import { runningTasks } from '../tasks';
-import { live, liveSteps, type Live } from './live';
+import { live, type Live } from './live';
 import { modelChoice, requirePiSync, row, sessionCwd, type ModelChoice } from './store';
 import {
   messageMetadata,
@@ -31,10 +35,7 @@ export const TASK_NOTICE = 'dela-task';
 export const queuedTexts = (steering: readonly string[]) =>
   steering.map((text) => splitMeta(text).text);
 
-export function toolOutput(result: {
-  content?: (TextContent | ImageContent)[];
-  details?: unknown;
-}) {
+function toolOutput(result: { content?: (TextContent | ImageContent)[]; details?: unknown }) {
   const image = (result.content ?? []).find((block) => block.type === 'image');
   return {
     text: textOf(result.content ?? []),
@@ -93,15 +94,11 @@ export function projectMessages(
           reply.toolResults!.push(step);
         }
       }
-      reply.content = reply
-        .parts!.flatMap((part) => (part.type === 'text' ? [part.text] : []))
-        .join('\n\n');
       if (message.stopReason === 'aborted') reply.stopped = true;
       if (message.stopReason === 'error') {
         reply.interrupted = true;
         const notice = `本次执行中断：${message.errorMessage ?? '未知错误'}`;
         reply.parts!.push({ type: 'text', text: notice });
-        reply.content = reply.content ? `${reply.content}\n\n${notice}` : notice;
       }
       reply.finishedAt = message.timestamp + (message.durationMs ?? 0);
       if (entryId) reply.entryId = entryId;
@@ -153,6 +150,13 @@ export function projectMessages(
       reply = null;
     }
   }
+  // 一轮可穿插多次工具调用，等所有片段归入回复后只拼接一次正文。
+  for (const message of out) {
+    if (message.parts?.length)
+      message.content = message.parts
+        .flatMap((part) => (part.type === 'text' ? [part.text] : []))
+        .join('\n\n');
+  }
   const last = out.at(-1);
   if (running && last?.role === 'assistant') {
     delete last.finishedAt;
@@ -195,14 +199,78 @@ function storedMessages(manager: Pick<SessionManager, 'getBranch'>): ChatMessage
 }
 
 /** 运行中的分支：Pi 先通知再落盘，上下文比已落盘的上下文多出的尾部就是还没写入的消息。 */
-export function liveMessages(session: AgentSession, streaming?: AgentMessage): AgentMessage[] {
+export function liveMessages(session: AgentSession): AgentMessage[] {
   const manager = session.sessionManager;
   const unsaved = session.messages.slice(manager.buildSessionProjection().messages.length);
-  return [
-    ...branchMessages(manager).map(({ message }) => message),
-    ...unsaved,
-    ...(streaming ? [streaming] : []),
-  ];
+  return [...branchMessages(manager).map(({ message }) => message), ...unsaved];
+}
+
+/** 主会话与旁问共用。完整快照记住最后一轮，流式更新只重新投影这一轮。
+ * 一轮可能包含多次模型回复和工具结果，单独投影 streamingMessage 会丢掉前面的步骤。 */
+export function createReplyStream(session: AgentSession, read = () => liveMessages(session)) {
+  const steps = new Map<string, AgentToolResult>();
+  let activeTool: string | undefined;
+  let streamedAt = 0;
+  let leaf: string | null | undefined;
+  let lastMessage: AgentMessage | undefined;
+  let turn: AgentMessage[] = [];
+
+  function refresh() {
+    const messages = read();
+    const start = messages.findLastIndex(
+      (message) =>
+        message.role === 'user' ||
+        (message.role === 'custom' &&
+          message.customType === TASK_NOTICE &&
+          (message.details as TaskNoticeDetails).turnId),
+    );
+    turn = messages.slice(Math.max(0, start));
+    leaf = session.sessionManager.getLeafId();
+    lastMessage = session.messages.at(-1);
+    return messages;
+  }
+
+  return {
+    get activeTool() {
+      return activeTool;
+    },
+    trackTool(event: AgentSessionEvent) {
+      if (event.type === 'tool_execution_start') {
+        activeTool = event.toolName;
+        steps.set(event.toolCallId, {
+          id: event.toolCallId,
+          name: event.toolName,
+          input: event.args,
+          startedAt: Date.now(),
+        });
+      } else if (event.type === 'tool_execution_update') {
+        const step = steps.get(event.toolCallId);
+        if (step) step.output = toolOutput(event.partialResult ?? {});
+      } else if (event.type === 'tool_execution_end') {
+        activeTool = undefined;
+        const step = steps.get(event.toolCallId);
+        if (step) {
+          step.output = {
+            ...toolOutput(event.result ?? {}),
+            ...(event.isError ? { isError: true } : {}),
+          };
+          step.finishedAt = Date.now();
+        }
+      }
+    },
+    snapshot: () => projectMessages(refresh(), steps, true),
+    update() {
+      const now = Date.now();
+      if (now - streamedAt < 100) return;
+      streamedAt = now;
+      // 切换分支、压缩或 Pi 尚未写入的消息变了时，重新读取当前分支。
+      if (leaf !== session.sessionManager.getLeafId() || lastMessage !== session.messages.at(-1))
+        refresh();
+      const streaming = session.state.streamingMessage;
+      const last = projectMessages(streaming ? [...turn, streaming] : turn, steps, true).at(-1);
+      if (last?.role === 'assistant') return withoutToolImages(last);
+    },
+  };
 }
 
 function readMessages(id: string): ChatMessage[] {
@@ -218,7 +286,7 @@ function readMessages(id: string): ChatMessage[] {
 
 /** 流式增量不带工具图片：图片已随工具结束的全量快照到过渲染端，
  *  而 ~100ms 一帧的增量重传 base64 会让 IPC 包随图片体积与历史步骤线性膨胀。 */
-export function withoutToolImages(message: ChatMessage): ChatMessage {
+function withoutToolImages(message: ChatMessage): ChatMessage {
   const strip = (step: AgentToolResult): AgentToolResult => {
     if (!step.output?.image) return step;
     const { image: _image, ...output } = step.output;
@@ -234,8 +302,8 @@ export function withoutToolImages(message: ChatMessage): ChatMessage {
   };
 }
 
-export function usageOf(entry: Live | undefined): ContextUsageView | null {
-  // 一次聚合同时取上下文占用与累计用量：分开调用会让按消息估算的重活在同一个流式节拍里做两遍。
+function usageOf(entry: Live | undefined): ContextUsageView | null {
+  // Pi 只统计已保存的记录，随完整快照刷新即可。
   return entry ? contextUsageView(entry.session.getSessionStats(), entry.compactedTokens) : null;
 }
 
@@ -321,11 +389,11 @@ export function snapshot(id: string): WorkspaceChat {
     contextUsage: usageOf(entry),
     messages: entry
       ? entry.run
-        ? projectMessages(liveMessages(entry.session), liveSteps.get(id), true)
+        ? entry.run.reply.snapshot()
         : storedMessages(entry.session.sessionManager)
       : readMessages(id),
     running: Boolean(entry?.run),
-    activeTool: entry?.run?.tool,
+    activeTool: entry?.run?.reply.activeTool,
     compacting: entry?.session.isCompacting ?? false,
     queued: queuedTexts(entry?.session.getSteeringMessages() ?? []),
     tasks: runningTasks(id),

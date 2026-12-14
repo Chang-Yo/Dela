@@ -1,9 +1,10 @@
 // 打开着的 Pi 会话实例：会话运行层建立和销毁，快照、跨会话读取与旁问只读它们。
 import { existsSync } from 'node:fs';
 import type { AgentSession, SessionEntry } from '@earendil-works/pi-coding-agent';
-import type { AgentToolResult, ChatAskInput } from '../../protocol/agent';
+import type { ChatAskInput } from '../../protocol/agent';
 import type { TaskNotice } from '../tasks';
 import { requirePiSync, row } from './store';
+import type { createReplyStream } from './projection';
 
 export interface Live {
   session: AgentSession;
@@ -18,8 +19,8 @@ export interface Live {
 }
 
 export interface Run {
+  reply: ReturnType<typeof createReplyStream>;
   id: string;
-  tool?: string;
   pendingTitle?: { text: string; fallback: string };
   cancelled?: boolean;
   finishing?: boolean;
@@ -32,8 +33,6 @@ export interface Run {
 }
 
 export const live = new Map<string, Live>();
-
-export const liveSteps = new Map<string, Map<string, AgentToolResult>>();
 
 export const sessionRunning = (id: string) => Boolean(live.get(id)?.run);
 
