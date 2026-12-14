@@ -163,6 +163,12 @@ const settingsSearchItems: SettingsSearchItem[] = [
   },
   { id: 'about', section: 'about', title: '关于', keywords: ['版本', '更新', 'credits', '关于'] },
   {
+    id: 'demos',
+    section: 'demos',
+    title: settingsSectionLabels.demos,
+    keywords: ['更新概览', '演示视频', '教程', 'demo'],
+  },
+  {
     id: 'privacy',
     section: 'privacy',
     title: '隐私条款',
@@ -196,6 +202,7 @@ export const settingsSectionSummaries: Record<SettingsSectionId, string> = {
   remotes: 'SSH 远程主机与连接',
   archived: '恢复或永久删除已归档对话',
   about: '版本信息',
+  demos: '查看历次更新中的功能演示视频',
   privacy: '数据存放与外发说明',
   terms: '使用本软件的责任划分',
 };

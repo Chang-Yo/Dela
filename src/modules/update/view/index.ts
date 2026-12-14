@@ -1,7 +1,8 @@
 import { defineView } from '../../../app/module';
 import { startUpdateMirror } from './update';
 export { onUpdateEvent, updateClient } from './client';
-export { ReleaseNotesDialog } from './ReleaseNotesDialog';
+export { DemoMedia, ReleaseNotesDialog } from './ReleaseNotesDialog';
+export { highlights as releaseDemos } from './notes';
 export { UpdateBadge } from './UpdateBadge';
 export { UpdateControl } from './UpdateControl';
 export { UpdatePrompt } from './UpdatePrompt';
