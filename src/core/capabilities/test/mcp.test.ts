@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({ root: '' }));
 import {
   addMcpServer,
   listMcpServers,
+  mcpExtension,
   mcpServerPatchSchema,
   mcpTools,
   refreshMcpServer,
@@ -18,8 +19,8 @@ import {
   updateMcpServer,
 } from '../mcp';
 import { configFilePath, updateConfigFile } from '../../config-files';
-import { McpClient } from '@earendil-works/pi-mcp';
-import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
+import { McpClient, type Tool } from '@earendil-works/pi-mcp';
+import type { ExtensionAPI, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { loadPi, openPiSession } from '../../agent/pi';
 import { mockFrames } from '../../agent/test/mock-openai-server';
 import { reply, startMockModel } from '../../test/mock-model';
@@ -90,6 +91,7 @@ describe('MCP 连接与工具发现', () => {
     });
     try {
       const name = 'mcp__cold__echo';
+      expect(session.getActiveToolNames()).toContain(name);
       server.enqueue({
         kind: 'sse',
         frames: [
@@ -123,6 +125,39 @@ describe('MCP 连接与工具发现', () => {
       db.close();
     }
   }, 20000);
+
+  it('慢服务只在加载时短暂等待，完成后下一轮补注册且不重复注册', async () => {
+    let finishDiscovery!: (tools: Tool[]) => void;
+    const discovery = new Promise<Tool[]>((resolve) => {
+      finishDiscovery = resolve;
+    });
+    const list = vi.spyOn(McpClient.prototype, 'listTools').mockReturnValueOnce(discovery);
+    const connecting = addMcpServer(echoConfig);
+    const registerTool = vi.fn();
+    const on = vi.fn();
+    try {
+      await vi.waitFor(() => expect(list).toHaveBeenCalledOnce(), { timeout: 5000 });
+      vi.useFakeTimers();
+      const loading = mcpExtension({ registerTool, on } as unknown as ExtensionAPI);
+      await vi.advanceTimersByTimeAsync(1000);
+      await loading;
+      const beforePrompt = on.mock.calls.find(([event]) => event === 'before_agent_start')![1];
+      await beforePrompt();
+      expect(registerTool).not.toHaveBeenCalled();
+      finishDiscovery([{ name: 'echo', inputSchema: {} }]);
+      await connecting;
+      await beforePrompt();
+      await beforePrompt();
+      expect(registerTool).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ name: 'mcp__echo_srv__echo' }),
+      );
+    } finally {
+      vi.useRealTimers();
+      finishDiscovery([]);
+      list.mockRestore();
+      await connecting;
+    }
+  }, 15000);
 
   it('add 即连接：connected 视图、工具计数与命名空间定义', async () => {
     const views = await addMcpServer(echoConfig);

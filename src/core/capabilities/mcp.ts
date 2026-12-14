@@ -15,6 +15,7 @@ import { isJsonObject, readConfigFile, sectionOf, updateConfigFile } from '../co
 type McpSdk = typeof import('@earendil-works/pi-mcp');
 
 const CONNECT_TIMEOUT_MS = 10_000;
+const STARTUP_WAIT_MS = 1_000;
 const STDERR_TAIL_CHARS = 500;
 const CLIENT_INFO = { name: 'Dela', version: '0.0.0' };
 
@@ -196,17 +197,18 @@ function defineTools(
   const sharedNamespace = [...servers.keys()].some(
     (id) => id !== server && sdk.mcpNamespace(id) === sdk.mcpNamespace(server),
   );
-  const names = tools.map((tool) => sdk.createMcpToolName(server, tool.name));
+  const nameCounts = new Map<string, number>();
+  for (const tool of tools) {
+    const name = sdk.createMcpToolName(server, tool.name);
+    nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1);
+  }
   const definitions: ToolDefinition[] = [];
   const skipped: string[] = [];
   for (const tool of tools) {
     const name = sdk.createMcpToolName(
       server,
       tool.name,
-      (candidate) =>
-        sharedNamespace ||
-        used.has(candidate) ||
-        names.indexOf(candidate) !== names.lastIndexOf(candidate),
+      (candidate) => sharedNamespace || used.has(candidate) || (nameCounts.get(candidate) ?? 0) > 1,
     );
     const schema = sdk.normalizeMcpInputSchema(tool.inputSchema);
     if (used.has(name) || schema.type !== 'object' || !sdk.isMcpInputSchemaDeclarable(schema)) {
@@ -308,7 +310,7 @@ function findServer(id: string): ManagedServer {
   return entry;
 }
 
-export async function mcpTools(): Promise<ToolDefinition[]> {
+export async function mcpTools(waitForDiscovery = true): Promise<ToolDefinition[]> {
   try {
     syncFromConfigs();
   } catch {
@@ -321,14 +323,14 @@ export async function mcpTools(): Promise<ToolDefinition[]> {
     if (entry.connecting) pending.push(entry.connecting);
     else if (entry.status === 'disconnected') pending.push(connectServer(entry));
   }
-  // 多个会话共享发现过程。慢服务超过等待上限后，下一轮再取它的工具。
-  if (pending.length) {
+  // 慢服务继续在后台连接，只有初次加载扩展时短暂等待。
+  if (waitForDiscovery && pending.length) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([
         Promise.all(pending),
         new Promise<void>((resolve) => {
-          timer = setTimeout(resolve, CONNECT_TIMEOUT_MS);
+          timer = setTimeout(resolve, STARTUP_WAIT_MS);
         }),
       ]);
     } finally {
@@ -338,11 +340,18 @@ export async function mcpTools(): Promise<ToolDefinition[]> {
   return [...servers.values()].flatMap((entry) => entry.tools);
 }
 
-/** Pi 会话启动后仍能注册工具。首轮请求前等发现完成，后续只更新有变动的定义。 */
-export function mcpExtension(api: ExtensionAPI): void {
-  let registered = new Map<string, ToolDefinition>();
+/** Pi 绑定会话后每注册一个工具都会重建整张工具表，初始工具在加载扩展时一起注册。 */
+export async function mcpExtension(api: ExtensionAPI): Promise<void> {
+  let registered = new Map((await mcpTools()).map((tool) => [tool.name, tool]));
+  for (const tool of registered.values()) api.registerTool(tool);
   api.on('before_agent_start', async () => {
-    const current = new Map((await mcpTools()).map((tool) => [tool.name, tool]));
+    const tools = await mcpTools(false);
+    if (
+      tools.length === registered.size &&
+      tools.every((tool) => registered.get(tool.name) === tool)
+    )
+      return;
+    const current = new Map(tools.map((tool) => [tool.name, tool]));
     for (const [name, tool] of registered) {
       if (!current.has(name)) api.registerTool({ ...tool, exposure: 'hidden' });
     }

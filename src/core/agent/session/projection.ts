@@ -94,15 +94,11 @@ export function projectMessages(
           reply.toolResults!.push(step);
         }
       }
-      reply.content = reply
-        .parts!.flatMap((part) => (part.type === 'text' ? [part.text] : []))
-        .join('\n\n');
       if (message.stopReason === 'aborted') reply.stopped = true;
       if (message.stopReason === 'error') {
         reply.interrupted = true;
         const notice = `本次执行中断：${message.errorMessage ?? '未知错误'}`;
         reply.parts!.push({ type: 'text', text: notice });
-        reply.content = reply.content ? `${reply.content}\n\n${notice}` : notice;
       }
       reply.finishedAt = message.timestamp + (message.durationMs ?? 0);
       if (entryId) reply.entryId = entryId;
@@ -153,6 +149,13 @@ export function projectMessages(
       });
       reply = null;
     }
+  }
+  // 一轮可穿插多次工具调用，等所有片段归入回复后只拼接一次正文。
+  for (const message of out) {
+    if (message.parts?.length)
+      message.content = message.parts
+        .flatMap((part) => (part.type === 'text' ? [part.text] : []))
+        .join('\n\n');
   }
   const last = out.at(-1);
   if (running && last?.role === 'assistant') {

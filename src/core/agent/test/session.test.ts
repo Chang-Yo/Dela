@@ -653,10 +653,17 @@ describe('projectMessages', () => {
   it('模型报错的回复标记中断并给出原因', () => {
     const [, reply] = projectMessages([
       { role: 'user', content: 'hi', timestamp: 1 },
-      assistant([], { stopReason: 'error', errorMessage: '401: unauthorized' }),
+      assistant([
+        { type: 'text', text: '第一段' },
+        { type: 'toolCall', id: 't1', name: 'read', arguments: {} },
+      ]),
+      assistant([{ type: 'text', text: '第二段' }], {
+        stopReason: 'error',
+        errorMessage: '401: unauthorized',
+      }),
     ] as AgentMessage[]);
     expect(reply).toMatchObject({ interrupted: true });
-    expect(reply!.content).toContain('401');
+    expect(reply!.content).toMatch(/^第一段\n\n第二段\n\n.*401/);
   });
 
   it('压缩后历史仍在，压缩标记落在发生的位置；运行中未落盘的尾部接在后面', () => {
