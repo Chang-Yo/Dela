@@ -320,7 +320,7 @@ export default function App() {
       {launchStage === 'flow' && (
         <OnboardingFlow
           views={views}
-          completed={onboarding.data?.completed ?? false}
+          completedVersion={onboarding.data?.completedVersion ?? 0}
           onConsentDone={() => setLaunchStage('app')}
           onWizardDone={() => setLaunchStage('completion')}
         />

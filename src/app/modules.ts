@@ -15,6 +15,7 @@ import { workspaceModule } from '../modules/workspace';
 import { campusModule } from '../sjtu/campus';
 import { canvasModule } from '../sjtu/canvas';
 import { classroomModule } from '../sjtu/classroom';
+import { jcourseModule } from '../sjtu/jcourse';
 import { jwcModule } from '../sjtu/jwc';
 import { shuiyuanModule } from '../sjtu/shuiyuan';
 import { timetableModule } from '../sjtu/timetable';
@@ -38,6 +39,7 @@ export const modules: ModuleDefinition[] = [
   canvasModule,
   shuiyuanModule,
   classroomModule,
+  jcourseModule,
   timetableModule,
   jwcModule,
   panModule,

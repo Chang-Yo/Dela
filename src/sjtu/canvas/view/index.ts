@@ -1,4 +1,4 @@
-import { Megaphone } from 'lucide-react';
+import { ClipboardCheck, Megaphone } from 'lucide-react';
 import { defineView, type SourceDefinition } from '../../../app/module';
 import { CANVAS_SOURCE_PREFIX } from '../contract';
 import { CanvasCredential } from './CanvasCredential';
@@ -6,11 +6,13 @@ import { CanvasLibrary } from './CanvasLibrary';
 import { CanvasOnboardingStep } from './CanvasOnboardingStep';
 import { cachedCanvasState, canvasClient } from './use-canvas';
 
+export const canvasChatSuggestion = { icon: ClipboardCheck, prompt: '看看最近Canvas的作业提交' };
+
 export const canvasView = defineView({
   pages: {},
   notices: { canvas: { label: 'Canvas', icon: Megaphone } },
   settings: { credentials: CanvasCredential },
-  onboarding: CanvasOnboardingStep,
+  onboarding: { component: CanvasOnboardingStep },
 });
 
 export { canvasClient } from './use-canvas';

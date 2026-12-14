@@ -8,6 +8,8 @@ import { ShuiyuanView } from './ShuiyuanView';
 import { openTopic } from './store';
 import { openPost } from './use-shuiyuan';
 
+export const shuiyuanChatSuggestion = { icon: ShuiyuanIcon, prompt: '现在水源有什么热点' };
+
 export const shuiyuanView = defineView({
   pages: {
     shuiyuan: {
@@ -21,7 +23,7 @@ export const shuiyuanView = defineView({
   },
   notices: { shuiyuan: { label: '水源', icon: ShuiyuanIcon } },
   settings: { credentials: ShuiyuanCredential },
-  onboarding: ShuiyuanOnboardingStep,
+  onboarding: { component: ShuiyuanOnboardingStep },
 
   opensLink: (url) => shuiyuanTopicFromUrl(url) !== null,
   start(navigate) {

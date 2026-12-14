@@ -43,6 +43,7 @@ import { emit, provideHostPorts } from '../../core/ports';
 import { electronPorts } from './host-electron';
 import {
   applyTheme,
+  reportDailyOpen,
   savedIcon,
   savedTheme,
   savedZoom,
@@ -334,7 +335,13 @@ async function createWindow(): Promise<void> {
   // 页面加载后再设置，避免导航重置缩放级别。
   window.webContents.setZoomFactor(savedZoom());
 
-  if (!smokeTest) createTray(window);
+  if (!smokeTest) {
+    createTray(window);
+    if (app.isPackaged) {
+      window.on('focus', () => void reportDailyOpen());
+      void reportDailyOpen();
+    }
+  }
 
   if (smokeTest && !terminalSmokeTest) {
     for (const name of ['white', 'black']) {

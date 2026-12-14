@@ -2,7 +2,16 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import { resolve } from 'node:path';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
+
+const { POSTHOG_PROJECT_TOKEN: projectToken } = loadEnv(
+  'production',
+  process.cwd(),
+  'POSTHOG_PROJECT_TOKEN',
+);
+if (projectToken && !/^phc_[a-zA-Z0-9_-]+$/.test(projectToken)) {
+  throw new Error('POSTHOG_PROJECT_TOKEN 只能使用 phc_ 开头的公开项目令牌');
+}
 
 function prepareMacosIcons(outputDirectory: string) {
   if (process.platform !== 'darwin') return;
@@ -24,6 +33,9 @@ function prepareMacosIcons(outputDirectory: string) {
 
 export default defineConfig({
   envDir: false,
+  define: {
+    'process.env.POSTHOG_PROJECT_TOKEN': JSON.stringify(projectToken ?? ''),
+  },
   plugins: [
     {
       name: 'macos-icons',
