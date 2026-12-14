@@ -85,6 +85,14 @@ const readOnlyConf = new Compartment();
 const lineSeparatorConf = new Compartment();
 const externalSync = Annotation.define<boolean>();
 
+function readOnlyExtensions(readOnly: boolean) {
+  return [
+    EditorState.readOnly.of(readOnly),
+    EditorView.editable.of(!readOnly),
+    EditorView.contentAttributes.of({ tabindex: '0' }),
+  ];
+}
+
 function replaceDocument(state: EditorState, value: string) {
   const separator = lineSeparatorOf(value);
   // CodeMirror 的位置把一次换行计为一格，即使文件中是 CRLF。
@@ -136,6 +144,7 @@ export function TextEditor({
   saveOnBlur = true,
   editorStateKey,
   readOnly = false,
+  focusOnEdit = false,
   extensions: extraExtensions = [],
   alwaysWrap = false,
   topInset = false,
@@ -155,6 +164,7 @@ export function TextEditor({
   /** 传入后在切换标签时保留撤销历史和光标。每个编辑器组应使用不同值。 */
   editorStateKey?: string;
   readOnly?: boolean;
+  focusOnEdit?: boolean;
   extensions?: Extension[];
   alwaysWrap?: boolean;
   topInset?: boolean;
@@ -211,7 +221,7 @@ export function TextEditor({
           : [],
       ),
       syntaxHighlighting(markdownHighlightStyle),
-      readOnlyConf.of(EditorState.readOnly.of(readOnly)),
+      readOnlyConf.of(readOnlyExtensions(readOnly)),
       ...extraExtensions,
       ...(showLineNumbers ? [lineNumbers()] : []),
       wrappingConf.of(wordWrap ? EditorView.lineWrapping : []),
@@ -323,9 +333,10 @@ export function TextEditor({
   }, [wordWrap]);
   useEffect(() => {
     view.current?.dispatch({
-      effects: readOnlyConf.reconfigure(EditorState.readOnly.of(readOnly)),
+      effects: readOnlyConf.reconfigure(readOnlyExtensions(readOnly)),
     });
-  }, [readOnly]);
+    if (focusOnEdit && !readOnly) view.current?.focus();
+  }, [readOnly, focusOnEdit]);
   useEffect(() => {
     view.current?.dispatch({
       effects: contentAttributesConf.reconfigure(

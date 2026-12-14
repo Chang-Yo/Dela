@@ -8,6 +8,7 @@ export type ShortcutActionId =
   | 'zoom-out'
   | 'zoom-reset'
   | 'toggle-word-wrap'
+  | 'toggle-document-mode'
   | 'split-right'
   | 'close-tab'
   | 'next-tab'
@@ -15,7 +16,7 @@ export type ShortcutActionId =
   | 'focus-group'
   | 'open-shortcuts';
 
-export type ShortcutScope = 'global' | 'workbench';
+export type ShortcutScope = 'global' | 'workbench' | 'document';
 
 export interface ShortcutAction {
   id: ShortcutActionId;
@@ -39,6 +40,13 @@ export const shortcutActions: readonly ShortcutAction[] = [
     group: '视图',
     label: '自动换行',
     defaultKeys: 'Alt+Z',
+  },
+  {
+    id: 'toggle-document-mode',
+    scope: 'document',
+    group: '工作台',
+    label: '切换文本编辑与预览',
+    defaultKeys: 'Mod+E',
   },
   {
     id: 'split-right',
