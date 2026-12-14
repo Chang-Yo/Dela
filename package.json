@@ -45,10 +45,10 @@
     "prepare:runtime": "node scripts/prepare-runtime.ts"
   },
   "dependencies": {
-    "@earendil-works/pi-agent-core": "1.1.0",
-    "@earendil-works/pi-ai": "1.1.0",
-    "@earendil-works/pi-coding-agent": "1.1.0",
-    "@earendil-works/pi-mcp": "1.1.0",
+    "@earendil-works/pi-agent-core": "1.9.1",
+    "@earendil-works/pi-ai": "1.9.1",
+    "@earendil-works/pi-coding-agent": "1.9.1",
+    "@earendil-works/pi-mcp": "1.9.1",
     "@napi-rs/keyring": "2.1.2",
     "better-sqlite3": "13.0.3",
     "cheerio": "1.2.0",
