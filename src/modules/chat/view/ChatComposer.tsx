@@ -170,7 +170,7 @@ export function ChatComposer({
   contextUsage?: ContextUsageView | null;
   hero?: boolean;
 }) {
-  const { navigate } = useChatTabSource();
+  const { navigate, suggestions } = useChatTabSource();
   const editorRef = useRef<ComposerEditorHandle | null>(null);
   const [menu, setMenu] = useState<MenuState>(null);
   const [index, setIndex] = useState(0);
@@ -385,6 +385,11 @@ export function ChatComposer({
   };
 
   const selectedSearch = searchEntries?.find(({ id }) => id === searchSelectedId) ?? null;
+  const showSuggestions =
+    hero &&
+    context?.projectId === null &&
+    suggestions &&
+    (!value || suggestions.some(({ prompt }) => prompt === value));
 
   return (
     <div className="relative">
@@ -739,6 +744,29 @@ export function ChatComposer({
           </PromptInputMenu>
         )}
       </PromptInput>
+      {showSuggestions && (
+        <div
+          role="group"
+          aria-label="随聊建议"
+          className="absolute inset-x-0 top-full mt-2 flex flex-col items-start gap-0.5 pl-1.5"
+        >
+          {suggestions.map(({ icon: Icon, prompt }) => (
+            <Button
+              key={prompt}
+              variant="ghost"
+              size="sm"
+              className="max-w-full gap-2 font-normal"
+              onClick={() => {
+                editorRef.current?.replaceRange(0, value.length, prompt);
+                editorRef.current?.focus();
+              }}
+            >
+              <Icon aria-hidden className="size-3.5" />
+              <span className="truncate">{prompt}</span>
+            </Button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
