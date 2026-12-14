@@ -38,6 +38,7 @@ export type SettingsSectionId =
   | 'remotes'
   | 'archived'
   | 'about'
+  | 'demos'
   | 'privacy'
   | 'terms';
 
@@ -57,6 +58,7 @@ export const settingsSectionLabels: Record<SettingsSectionId, string> = {
   remotes: '远程',
   archived: '已归档对话',
   about: '关于',
+  demos: '功能演示',
   privacy: '隐私条款',
   terms: '使用条款',
 };

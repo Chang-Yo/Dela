@@ -15,7 +15,9 @@ const { api, bridge, invoke } = vi.hoisted(() => {
   return { api, bridge, invoke };
 });
 import { LlmSection } from '../agent/LlmSection';
+import { DemosSection } from '../DemosSection';
 import { GeneralSection } from '../GeneralSection';
+import { releaseDemos } from '../../../update/view';
 import { dismissToast, toasts } from '../../../../ui/toast';
 
 let container: HTMLDivElement;
@@ -103,6 +105,37 @@ it('通用设置可关闭使用统计，保存失败时保留原来的状态并�
   await settle();
   expect(save).toHaveBeenLastCalledWith(false);
   expect(toggle.getAttribute('aria-checked')).toBe('false');
+});
+
+it('功能演示列出全部历史视频，按需播放和查看说明，不改变更新概览的已读状态', async () => {
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  const lastSeen = localStorage.getItem('dela.release-notes.last-seen');
+  await act(async () => root.render(<DemosSection />));
+  expect([...container.querySelectorAll('h2')].map((heading) => heading.textContent)).toEqual(
+    releaseDemos.map((demo) => demo.title),
+  );
+  const videos = [...container.querySelectorAll('video')];
+  expect(videos).toHaveLength(releaseDemos.filter((demo) => demo.video).length);
+  expect(videos.every((video) => !video.autoplay && video.preload === 'none')).toBe(true);
+
+  const first = releaseDemos[0]!;
+  expect(document.body.textContent).not.toContain(first.description);
+  const info = container.querySelector<HTMLButtonElement>(`[aria-label="${first.title}说明"]`)!;
+  await act(async () => info.click());
+  expect(document.body.textContent).toContain(first.description);
+  await act(async () => info.click());
+
+  const pause = vi.spyOn(videos[0]!, 'pause').mockImplementation(() => {});
+  await act(async () => {
+    videos[0]!.dispatchEvent(new Event('play'));
+    videos[1]!.dispatchEvent(new Event('play'));
+  });
+  expect(pause).toHaveBeenCalledOnce();
+  expect(localStorage.getItem('dela.release-notes.last-seen')).toBe(lastSeen);
 });
 
 function button(text: string): HTMLButtonElement {
