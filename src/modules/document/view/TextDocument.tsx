@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { MarkdownOutline } from './DocumentOutline';
 import { Copy, WrapText } from 'lucide-react';
 
@@ -56,7 +56,7 @@ export function TextDocument({
   groupId: string;
   initialContent?: DocumentContent;
 }) {
-  const { onEdit, saveAsNewFile, openDocument } = useContentLoader();
+  const { onEdit, saveAsNewFile, openDocument, matchesModeShortcut } = useContentLoader();
   const scrollKey = documentViewKey(`document:${entryId}`, groupId);
   const previewRef = useRef<HTMLDivElement | null>(null);
   const { load, edit, save } = useDocumentDrafts.getState();
@@ -64,7 +64,23 @@ export function TextDocument({
   const entries = useWorkspaceStore((state) => state.workspace.entries);
   const [error, setError] = useState<string | null>(null);
   const [confirmReload, setConfirmReload] = useState(false);
+  const [focusOnEdit, setFocusOnEdit] = useState(false);
   const mode = useDocumentViews((state) => state.views[scrollKey]?.mode ?? 'preview');
+  const changeMode = (next: typeof mode) => {
+    setFocusOnEdit(next === 'source');
+    rememberDocumentView(scrollKey, { mode: next });
+  };
+  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented || !matchesModeShortcut?.(event, groupId)) return;
+    if (draft?.content.format !== 'text' && draft?.content.format !== 'markdown') return;
+    if (
+      event.target instanceof Element &&
+      event.target.closest('input, textarea, [role="dialog"], [role="alertdialog"], [role="menu"]')
+    )
+      return;
+    event.preventDefault();
+    if (!event.repeat) changeMode(mode === 'preview' ? 'source' : 'preview');
+  });
   const wordWrap = useEditorSettings((state) => state.wordWrap);
   const reload = (mode: 'refresh' | 'discard') => {
     setError(null);
@@ -80,8 +96,10 @@ export function TextDocument({
       reload('refresh');
     };
     window.addEventListener('focus', refresh);
+    window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('focus', refresh);
+      window.removeEventListener('keydown', onKeyDown);
     };
   }, [entryId, load, initialContent]);
 
@@ -154,7 +172,7 @@ export function TextDocument({
       <DocumentToolbar
         items={markdown && preview ? <MarkdownOutline rootRef={previewRef} /> : undefined}
         mode={mode}
-        onModeChange={(next) => rememberDocumentView(scrollKey, { mode: next })}
+        onModeChange={changeMode}
         status={
           <span role="status" aria-live="polite" className="shrink-0 text-xs text-ink-3">
             {draft.saving ? '保存中…' : dirty ? '未保存' : readOnly ? '只读' : null}
@@ -270,6 +288,7 @@ export function TextDocument({
           editorStateKey={scrollKey}
           initialScroll={initialScroll}
           readOnly={readOnly || preview}
+          focusOnEdit={focusOnEdit}
           topInset
           ariaLabel={preview ? '文件只读预览' : '文件编辑器'}
           extensions={markdown && !readOnly ? [imageInsert(entryId)] : []}

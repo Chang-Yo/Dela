@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { defaultKeybindings, matchShortcut } from '../../../settings/contract';
 import { TextDocument } from '../TextDocument';
 import { ContentLoaderProvider, type ContentLoader } from '../loader';
 import { useDocumentDrafts } from '../drafts';
@@ -144,6 +145,35 @@ it.each([false, true])('文本默认只读，切换复用同一编辑器（文�
   });
   expect(editor.readOnly).toBe(true);
   expect(editor.value).toBe('正文');
+});
+
+it('快捷键只切换当前分栏，长按不重复切换，切回预览后仍可再次编辑', async () => {
+  useDocumentViews.setState({ views: {} });
+  const bindings = defaultKeybindings();
+  const matchesModeShortcut = (event: KeyboardEvent, group: string) =>
+    group === 'right' && matchShortcut(bindings, event, 'document') === 'toggle-document-mode';
+  await act(async () =>
+    root.render(
+      <ContentLoaderProvider loader={{ ...loader, matchesModeShortcut }}>
+        <TextDocument entryId="note" groupId="left" />
+        <TextDocument entryId="note" groupId="right" />
+      </ContentLoaderProvider>,
+    ),
+  );
+  const toggle = (repeat = false) =>
+    act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', ctrlKey: true, repeat }));
+    });
+  await toggle();
+  expect(container.querySelectorAll('article')).toHaveLength(1);
+  const editor = container.querySelector('textarea')!;
+  expect(editor.readOnly).toBe(false);
+  await toggle(true);
+  expect(container.querySelector('textarea')).toBe(editor);
+  await toggle();
+  expect(container.querySelectorAll('article')).toHaveLength(2);
+  await toggle();
+  expect(container.querySelector('textarea')?.value).toBe('正文');
 });
 
 it('预览与编辑共享滚动比例，模式切换按对方容器换算位置', async () => {

@@ -291,6 +291,7 @@ export function MarkdownPreview({
             className={cn(
               'space-y-4 [&_h1]:mt-4 [&_h1]:mb-6 [&_h1]:text-3xl [&_h1]:font-semibold [&_h2]:mt-8 [&_h2]:text-2xl [&_h2]:font-semibold [&_h3]:mt-6 [&_h3]:text-xl [&_h3]:font-semibold [&_p]:leading-relaxed [&_a]:text-accent-ink [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-line-strong [&_blockquote]:pl-4 [&_blockquote]:text-ink-3 [&_code]:font-mono [&_pre]:overflow-x-auto [&_img]:max-w-full [&_.katex-display]:overflow-x-auto [&_.katex-display]:overflow-y-hidden',
               codeBlockStyles,
+              '[&_[data-streamdown=code-block]>div:nth-child(2)]:sticky [&_[data-streamdown=code-block]>div:nth-child(2)]:h-8 [&_[data-streamdown=code-block]>div:nth-child(2)]:self-end [&_[data-streamdown=code-block-actions]]:opacity-100',
             )}
           >
             {text}
