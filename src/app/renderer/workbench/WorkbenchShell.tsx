@@ -20,6 +20,7 @@ import {
 } from '../../../modules/document/view';
 import { closeTabEverywhere, useWorkbenchLayout } from './layout-store';
 import { useShortcuts } from '../shell/shortcuts';
+import { matchShortcut } from '../../../modules/settings/contract';
 import { walkGroups } from './layout-schema';
 import { purgeRemovedEntries } from './removed-cleanup';
 import { Workbench } from './Workbench';
@@ -194,6 +195,14 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
   };
 
   const loader: ContentLoader = {
+    matchesModeShortcut: (event, groupId) =>
+      useWorkbenchLayout.getState().focus === groupId &&
+      matchShortcut(
+        bindings,
+        event,
+        'document',
+        window.dela?.platform === 'darwin' ? 'mac' : 'other',
+      ) === 'toggle-document-mode',
     onEdit: (key) => useWorkbenchLayout.getState().keepTab(`document:${key}`),
     saveAsNewFile: (entryId, text) =>
       openDialog(

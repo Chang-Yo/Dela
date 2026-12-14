@@ -3,6 +3,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { acceptCompletion, startCompletion } from '@codemirror/autocomplete';
 import { EditorSelection, EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { TextEditor, lineSeparatorOf, markdownImageInsert } from '../TextEditor';
@@ -32,6 +33,31 @@ describe('lineSeparatorOf', () => {
 });
 
 describe('TextEditor', () => {
+  it.each([
+    ['example.py', 'pri', 'print'],
+    ['example.ts', 'fo', 'for'],
+    ['example.rs', 'let scoreCount = 5;\nsco', 'let scoreCount = 5;\nscoreCount'],
+  ])('%s 按语言和文件内容补全当前单词', async (filename, value, expected) => {
+    await act(async () =>
+      root.render(
+        <TextEditor
+          value={value}
+          filename={filename}
+          onChange={() => {}}
+          onSave={() => {}}
+          onScroll={() => {}}
+        />,
+      ),
+    );
+    const view = EditorView.findFromDOM(container.querySelector('[role="textbox"]')!)!;
+    await act(async () => {
+      view.dispatch({ selection: { anchor: view.state.doc.length } });
+      await vi.waitFor(() => expect(startCompletion(view)).toBe(true));
+      await vi.waitFor(() => expect(acceptCompletion(view)).toBe(true));
+    });
+    expect(view.state.sliceDoc()).toBe(expected);
+  });
+
   it('外部改写 CRLF 文件的中间行并追加内容后，继续输入只改动指定位置', async () => {
     const onChange = vi.fn();
     const render = (value: string) =>

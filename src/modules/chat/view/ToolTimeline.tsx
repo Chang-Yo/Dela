@@ -9,11 +9,9 @@ import { formatDuration } from './format-duration';
 import { ChatMarkdown } from './markdown';
 import { BackgroundTaskContext, taskRun } from './task-run';
 import { TaskStep } from './task-step';
-import { stepMeta, toolBody, toolEntry } from './tool-views';
+import { toolEntry, toolStepContent } from './tool-views';
 
-// 回复的行内轨迹：思考与工具步骤按发生顺序夹在正文之间，每步一行，展开看输入输出。
-// 状态只用颜色表达：运行中 accent，失败 danger。整轮折叠后不再单独列出任何步骤，
-// 仍在后台运行的任务由折叠行尾报出；失败标在步骤行尾，整轮失败由错误卡说明。
+// 思考与工具步骤按发生顺序夹在正文之间。整轮折叠后，仍在运行的任务由折叠行尾报出。
 
 type ChatParts = NonNullable<WorkspaceChat['messages'][number]['parts']>;
 type Part = ChatParts[number];
@@ -32,16 +30,18 @@ function ChatToolStep({ result, live }: { result: AgentToolResult; live: boolean
           : 'done';
   const entry = toolEntry(result.name);
   const target = entry.target(result);
+  const { meta, variant, body } = toolStepContent(entry, result, status);
   // 失败也走工具视图，只由行尾标记与卡片色条提示，不把正文染红。
   return (
     <ToolStep
       icon={entry.icon}
       label={status === 'running' ? entry.doing : entry.done}
-      meta={stepMeta(result, status)}
+      meta={meta}
       status={status}
       target={{ text: target.text, title: target.title, mono: entry.mono }}
+      variant={variant}
     >
-      {toolBody(result, failed)}
+      {body}
     </ToolStep>
   );
 }

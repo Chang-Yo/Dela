@@ -20,6 +20,8 @@ type ToolStepProps = Omit<ComponentProps<'div'>, 'children'> & {
   target?: { text: string; title?: string; mono?: boolean };
   /** 行尾的一句结果：数量、行号、退出码、增删行数、用时等，由调用方按工具给出。 */
   meta?: ReactNode;
+  /** 突出可展开的标题，常显箭头，展开内容与标题行左对齐。 */
+  variant?: ComponentProps<typeof TraceDisclosure>['variant'];
   action?: ReactNode;
   /** 展开后的输入输出；不给时整行不可展开。 */
   children?: ReactNode;

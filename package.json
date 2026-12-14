@@ -1,6 +1,6 @@
 {
   "name": "dela",
-  "version": "3.4.3",
+  "version": "3.4.4",
   "private": true,
   "description": "A local-first campus project workspace",
   "author": "Dela contributors",
@@ -64,6 +64,7 @@
   },
   "devDependencies": {
     "@babel/core": "7.29.13",
+    "@codemirror/autocomplete": "6.20.3",
     "@codemirror/commands": "6.11.0",
     "@codemirror/lang-markdown": "6.5.2",
     "@codemirror/language": "6.12.4",

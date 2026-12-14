@@ -66,15 +66,35 @@ export function bashExitCode(text: string) {
 
 const webSearchSchema = z.object({
   query: z.string(),
-  results: z.array(z.object({ url: z.string(), title: z.string(), snippet: z.string() })),
+  results: z.array(z.object({ url: z.string(), title: z.string() })),
 });
 
-/** web_search 的输出是 JSON 文本；不符合约定返回 null，由调用方退回通用视图。只留 http(s) 链接。 */
+/** 搜索摘要留给模型，界面只取来源标题和可打开的 HTTP(S) 链接。 */
 export function parseWebSearch(text: string) {
   try {
     const parsed = webSearchSchema.safeParse(JSON.parse(text));
     if (!parsed.success) return null;
-    const results = parsed.data.results.filter(({ url }) => /^https?:\/\//i.test(url));
+    const results = parsed.data.results.flatMap(({ url, title }, index) => {
+      const page = URL.parse(url);
+      if (!page || !/^https?:\/\//i.test(url)) return [];
+      // 仅向 HTTPS 站点请求固定图标路径，不带结果页路径、查询参数或账号信息。
+      const canLoadIcon =
+        page.protocol === 'https:' &&
+        !page.port &&
+        /\.[a-z][a-z0-9-]*$/.test(page.hostname) &&
+        !/\.(local|localhost)$/.test(page.hostname);
+      return [
+        {
+          key: `${index}:${url}`,
+          url,
+          title: title || url,
+          label: page.hostname.replace(/^www\./, ''),
+          iconUrls: canLoadIcon
+            ? [`${page.origin}/favicon.ico`, `${page.origin}/img/favicon.png`]
+            : [],
+        },
+      ];
+    });
     return { ...parsed.data, results };
   } catch {
     return null;
@@ -87,13 +107,5 @@ export function prettyJson(text: string) {
     return JSON.stringify(JSON.parse(text), null, 2);
   } catch {
     return null;
-  }
-}
-
-export function hostnameOf(url: string) {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '');
-  } catch {
-    return url;
   }
 }

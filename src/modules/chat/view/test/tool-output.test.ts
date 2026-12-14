@@ -1,5 +1,28 @@
 import { expect, it } from 'vitest';
-import { editLineCounts, parseReadOutput } from '../tool-output';
+import { editLineCounts, parseReadOutput, parseWebSearch } from '../tool-output';
+
+it('搜索来源只对常规 HTTPS 域名请求图标，图标地址不含结果页路径和查询参数', () => {
+  const urls = [
+    'https://www.example.com/posts/42?q=hello#top',
+    'http://example.com/',
+    'https://127.0.0.1/',
+    'https://localhost/',
+    'https://app.local/',
+    'https://example.com:8443/',
+  ];
+  const results = [...urls, 'javascript:alert(1)', 'https://'].map((url) => ({
+    url,
+    title: '',
+    snippet: '',
+  }));
+  const search = parseWebSearch(JSON.stringify({ query: 'hello', results }))!;
+  expect(search.results.map((item) => item.url)).toEqual(urls);
+  expect(search.results[0]?.iconUrls).toEqual([
+    'https://www.example.com/favicon.ico',
+    'https://www.example.com/img/favicon.png',
+  ]);
+  expect(search.results.slice(1).flatMap((item) => item.iconUrls)).toEqual([]);
+});
 
 it('edit 只统计真正变动的行，首尾相同的行不计', () => {
   expect(editLineCounts([{ oldText: 'a\nb\nc\nd\ne', newText: 'a\nb\nX\nd\ne' }])).toEqual({

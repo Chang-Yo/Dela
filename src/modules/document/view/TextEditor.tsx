@@ -1,7 +1,23 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import {
+  acceptCompletion,
+  autocompletion,
+  closeBrackets,
+  closeBracketsKeymap,
+  closeCompletion,
+  completeAnyWord,
+  completeFromList,
+} from '@codemirror/autocomplete';
+import type { Completion, CompletionSource } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { markdown, markdownKeymap, markdownLanguage } from '@codemirror/lang-markdown';
-import { LanguageDescription, syntaxHighlighting } from '@codemirror/language';
+import {
+  LanguageDescription,
+  bracketMatching,
+  indentOnInput,
+  syntaxHighlighting,
+  syntaxTree,
+} from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import {
   Annotation,
@@ -20,9 +36,11 @@ import {
   keymap,
   lineNumbers,
   placeholder,
+  tooltips,
 } from '@codemirror/view';
 import type { ViewUpdate } from '@codemirror/view';
 import { search, searchKeymap } from '@codemirror/search';
+import { getStyleTags, tags } from '@lezer/highlight';
 import { codeHighlightStyle, markdownHighlightStyle } from './syntax-highlight';
 import { useEditorSettings } from './editor-settings';
 import { rememberDocumentView, scrollFractionOf, useDocumentViews } from './view-memory';
@@ -54,6 +72,43 @@ const editorTheme = EditorView.theme({
   },
   '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--syntax-caret)' },
   '.cm-placeholder': { color: 'var(--ink-3)' },
+  '&.cm-focused .cm-matchingBracket': {
+    backgroundColor: 'var(--accent-tint)',
+    outline: '1px solid var(--accent)',
+  },
+  '&.cm-focused .cm-nonmatchingBracket': {
+    backgroundColor: 'var(--danger-tint)',
+    outline: '1px solid var(--danger)',
+  },
+  '.cm-tooltip.cm-tooltip-autocomplete': {
+    backgroundColor: 'var(--surface)',
+    color: 'var(--ink)',
+    border: 'none',
+    borderRadius: 'var(--radius-control)',
+    boxShadow: 'var(--shadow-overlay)',
+  },
+  '.cm-tooltip.cm-tooltip-autocomplete > ul': {
+    fontFamily: 'var(--font-mono)',
+    padding: '0.25rem',
+    minWidth: 'min(14rem, 90vw)',
+    maxWidth: 'min(28rem, 90vw)',
+    maxHeight: '14rem',
+  },
+  '.cm-tooltip.cm-tooltip-autocomplete > ul > li': {
+    padding: '0.125rem 0.5rem',
+    borderRadius: 'var(--radius-chip)',
+    lineHeight: '1.625',
+  },
+  '.cm-tooltip-autocomplete li:hover': { backgroundColor: 'var(--hover)' },
+  '.cm-tooltip.cm-tooltip-autocomplete li[aria-selected]': {
+    backgroundColor: 'var(--accent-tint)',
+    color: 'var(--ink)',
+  },
+  '.cm-completionMatchedText': {
+    color: 'var(--accent-ink)',
+    fontWeight: '600',
+    textDecoration: 'none',
+  },
   // 行号栏横向滚动时 sticky：背景必须不透明并接管左侧留白，否则长行会从行号下透出。
   '.cm-scroller:has(.cm-gutters)': { paddingLeft: '0' },
   '.cm-gutters': {
@@ -76,7 +131,54 @@ type ResolvedLanguage =
   | { kind: 'code'; language: LanguageDescription }
   | { kind: 'text' };
 
+const completeCode: CompletionSource = async (context) => {
+  if (context.view?.compositionStarted) return null;
+  const { state, pos } = context;
+  const sources = state.languageDataAt<CompletionSource | readonly (string | Completion)[]>(
+    'autocomplete',
+    pos,
+  );
+  const includeDocumentWords = sources.every((source) => typeof source !== 'function');
+  if (includeDocumentWords) {
+    const token = getStyleTags(syntaxTree(state).resolveInner(pos, -1));
+    if (token?.tags.some((tag) => tag.set.includes(tags.comment) || tag.set.includes(tags.literal)))
+      return null;
+    if (!sources.length) return completeAnyWord(context);
+  }
+  const results = await Promise.all(
+    sources.map((source) =>
+      typeof source === 'function' ? source(context) : completeFromList(source)(context),
+    ),
+  );
+  if (includeDocumentWords) results.push(await completeAnyWord(context));
+  const primary = results.find((result) => result?.options.length);
+  if (!primary) return null;
+  // 一次补全只能替换一段文本，只合并替换范围相同的候选。
+  const options = results.flatMap((result) =>
+    result?.from === primary.from && result.to === primary.to ? result.options : [],
+  );
+  return {
+    ...primary,
+    // 语言包的代码模板也标为关键词，只取文字，避免展开模板和联动填空。
+    options: options.map((item) =>
+      item.type === 'keyword' && typeof item.apply === 'function'
+        ? { label: item.label, type: item.type }
+        : item,
+    ),
+  };
+};
+
+const codeEditing = [
+  bracketMatching(),
+  closeBrackets(),
+  indentOnInput(),
+  autocompletion({ override: [completeCode], filterStrict: true }),
+  tooltips({ tooltipSpace: (view) => view.dom.getBoundingClientRect() }),
+  keymap.of([...closeBracketsKeymap, { key: 'Tab', run: acceptCompletion }]),
+];
+
 const languageConf = new Compartment();
+const codeEditingConf = new Compartment();
 const placeholderConf = new Compartment();
 const wrappingConf = new Compartment();
 const layoutConf = new Compartment();
@@ -84,6 +186,14 @@ const contentAttributesConf = new Compartment();
 const readOnlyConf = new Compartment();
 const lineSeparatorConf = new Compartment();
 const externalSync = Annotation.define<boolean>();
+
+function readOnlyExtensions(readOnly: boolean) {
+  return [
+    EditorState.readOnly.of(readOnly),
+    EditorView.editable.of(!readOnly),
+    EditorView.contentAttributes.of({ tabindex: '0' }),
+  ];
+}
 
 function replaceDocument(state: EditorState, value: string) {
   const separator = lineSeparatorOf(value);
@@ -136,6 +246,7 @@ export function TextEditor({
   saveOnBlur = true,
   editorStateKey,
   readOnly = false,
+  focusOnEdit = false,
   extensions: extraExtensions = [],
   alwaysWrap = false,
   topInset = false,
@@ -155,6 +266,7 @@ export function TextEditor({
   /** 传入后在切换标签时保留撤销历史和光标。每个编辑器组应使用不同值。 */
   editorStateKey?: string;
   readOnly?: boolean;
+  focusOnEdit?: boolean;
   extensions?: Extension[];
   alwaysWrap?: boolean;
   topInset?: boolean;
@@ -194,7 +306,12 @@ export function TextEditor({
   ) => {
     void language.load().then((support) => {
       if (view.current === current && appliedFilename.current === name)
-        current.dispatch({ effects: languageConf.reconfigure(support) });
+        current.dispatch({
+          effects: languageConf.reconfigure([
+            support,
+            codeEditingConf.of(current.state.readOnly ? [] : codeEditing),
+          ]),
+        });
     });
   };
   useEffect(() => {
@@ -211,7 +328,7 @@ export function TextEditor({
           : [],
       ),
       syntaxHighlighting(markdownHighlightStyle),
-      readOnlyConf.of(EditorState.readOnly.of(readOnly)),
+      readOnlyConf.of(readOnlyExtensions(readOnly)),
       ...extraExtensions,
       ...(showLineNumbers ? [lineNumbers()] : []),
       wrappingConf.of(wordWrap ? EditorView.lineWrapping : []),
@@ -310,6 +427,7 @@ export function TextEditor({
     });
     if (initial.kind === 'code') loadLanguage(current, initial.language, filename);
     return () => {
+      closeCompletion(current);
       session.state = current.state;
       current.scrollDOM.removeEventListener('scroll', handleScroll);
       current.destroy();
@@ -322,10 +440,18 @@ export function TextEditor({
     });
   }, [wordWrap]);
   useEffect(() => {
-    view.current?.dispatch({
-      effects: readOnlyConf.reconfigure(EditorState.readOnly.of(readOnly)),
+    const current = view.current;
+    if (!current) return;
+    // 卸载补全扩展前先取消等待中的查询，避免它继续读取已移除的状态。
+    if (readOnly) closeCompletion(current);
+    current.dispatch({
+      effects: [
+        readOnlyConf.reconfigure(readOnlyExtensions(readOnly)),
+        codeEditingConf.reconfigure(readOnly ? [] : codeEditing),
+      ],
     });
-  }, [readOnly]);
+    if (focusOnEdit && !readOnly) current.focus();
+  }, [readOnly, focusOnEdit]);
   useEffect(() => {
     view.current?.dispatch({
       effects: contentAttributesConf.reconfigure(
@@ -352,6 +478,7 @@ export function TextEditor({
   useEffect(() => {
     const current = view.current;
     if (!current || appliedFilename.current === filename) return;
+    closeCompletion(current);
     appliedFilename.current = filename;
     const apply = (extension: Extension) => {
       if (view.current === current && appliedFilename.current === filename)

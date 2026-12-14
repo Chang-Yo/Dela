@@ -1,4 +1,8 @@
 import changelog from '../../../../CHANGELOG.md?raw';
+import codeCompletion from '../../../../assets/release-notes/code-completion.webm';
+import codeCompletionPoster from '../../../../assets/release-notes/code-completion.webp';
+import markdownTasks from '../../../../assets/release-notes/markdown-tasks.webm';
+import markdownTasksPoster from '../../../../assets/release-notes/markdown-tasks.webp';
 import jcourse from '../../../../assets/release-notes/jcourse.webm';
 import jcoursePoster from '../../../../assets/release-notes/jcourse.webp';
 import tabLock from '../../../../assets/release-notes/tab-lock.webm';
@@ -24,6 +28,22 @@ export interface Highlight {
 
 // 新介绍放在最前。afterVersion 填上一个已发布的版本，发版时无需提前猜测新版本号。
 const highlights: Highlight[] = [
+  {
+    afterVersion: '3.4.3',
+    video: codeCompletion,
+    image: codeCompletionPoster,
+    title: '代码自动补全',
+    description:
+      '输入名称的开头，用上下方向键选择建议，按 Tab 补全。建议来自当前语言的扩展或文件中已有的名称。',
+  },
+  {
+    afterVersion: '3.4.3',
+    video: markdownTasks,
+    image: markdownTasksPoster,
+    title: '在 Markdown 预览中勾选任务',
+    description:
+      '预览 Markdown 文件时，点击任务前的复选框即可勾选或取消勾选。改动会自动保存到原文件。',
+  },
   {
     afterVersion: '3.4.2',
     video: jcourse,
