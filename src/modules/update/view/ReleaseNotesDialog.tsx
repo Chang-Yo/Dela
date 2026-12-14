@@ -86,7 +86,9 @@ function ReleaseLog({
         {carousel && (
           <section className="mt-auto grid shrink-0 gap-2">
             <h3 className="text-sm font-medium">功能演示</h3>
-            <div className="grid grid-cols-3 gap-3">
+            <div
+              className={cn('grid gap-3', highlights.length === 2 ? 'grid-cols-2' : 'grid-cols-3')}
+            >
               {highlights.map((item, index) => (
                 <button
                   className={cn(
