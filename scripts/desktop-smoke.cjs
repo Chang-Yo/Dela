@@ -1,5 +1,5 @@
 // 独立 profile 检查真实主进程、原生菜单与可取消的退出，不访问真实账号或系统启动项。
-const { app, BrowserWindow, dialog, Menu } = require('electron');
+const { app, BrowserWindow, dialog, Menu, nativeTheme } = require('electron');
 const { dirname, join, resolve } = require('node:path');
 const { mkdtempSync } = require('node:fs');
 const { tmpdir } = require('node:os');
@@ -61,6 +61,13 @@ async function run(window) {
   };
   await wait(() => js("!!document.querySelector('main')"), 'app mounted');
   assert.equal(await js('window.dela.platform'), process.platform);
+  const systemBackground = window.getBackgroundColor();
+  const oppositeTheme = nativeTheme.shouldUseDarkColors ? 'light' : 'dark';
+  await js(`window.dela.bridge.invoke('settings:setTheme', '${oppositeTheme}')`);
+  await wait(() => window.getBackgroundColor() !== systemBackground, 'window follows manual theme');
+  await js("window.dela.bridge.invoke('settings:setTheme', 'system')");
+  await wait(() => window.getBackgroundColor() === systemBackground, 'window follows system theme');
+
   if (process.platform === 'darwin') {
     // 品牌源图是 1254 像素，Dock 必须用构建生成的 1024 画布图标，而不是未加留白的源图。
     assert.ok(dockIcon && !dockIcon.isEmpty(), 'Dock icon must use generated macOS assets');
