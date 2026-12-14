@@ -237,6 +237,7 @@ export async function saveMailAttachment(
     const lock = await client.getMailboxLock(row.folder_path);
     try {
       const download = await client.download(row.uid, attachmentPart, { uid: true });
+      if (!download.content) throw new Error('未能下载附件，请重新同步邮件');
       await pipeline(download.content, createWriteStream(temporaryPath, { flags: 'wx' }));
       await rename(temporaryPath, targetPath);
     } finally {

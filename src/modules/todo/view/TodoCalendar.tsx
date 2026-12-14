@@ -96,18 +96,19 @@ function DayOverflow({
 export function TodoCalendar({
   items,
   month,
+  todayKey,
   onOpenItem,
   onCreate,
 }: {
   items: readonly TodoItem[];
   month: Date;
+  todayKey: string;
   onOpenItem: (item: TodoItem) => void;
   /** 单击一天或拖过几天，起止都是当天零点。 */
   onCreate: (start: Date, end: Date) => void;
 }) {
   const grouped = groupTodosByDay(items);
   const days = monthGridDays(month);
-  const todayKey = dateKey(new Date());
   const [drag, setDrag] = useState<{ anchor: Date; current: Date } | null>(null);
   const range = drag
     ? drag.anchor <= drag.current

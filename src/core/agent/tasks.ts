@@ -1,6 +1,5 @@
 /** 后台任务（后台 bash 与子 Agent）：结束时向父会话投递一条通知（只投一次）；
  * 归档、删除父会话与退出应用时全部结束，不投递，重启不恢复。 */
-import { spawn } from 'node:child_process';
 import {
   createWriteStream,
   mkdirSync,
@@ -13,7 +12,7 @@ import {
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { finished } from 'node:stream/promises';
-import type { ToolDefinition, getShellConfig } from '@earendil-works/pi-coding-agent';
+import type { BashOperations, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type {
   BackgroundBashDetails,
   BackgroundTaskView,
@@ -64,7 +63,6 @@ const tasks = new Map<string, BackgroundTask>();
 const TAIL_CHARS = 4000;
 const NOTICE_LINES = 20;
 const OUTPUT_LIMIT = 50 * 1024;
-const EXIT_GRACE_MS = 100;
 
 let logDirectory: string | undefined;
 function logDir() {
@@ -188,23 +186,6 @@ function notice(task: BackgroundTask): TaskNotice {
   };
 }
 
-function killTree(pid: number) {
-  if (process.platform === 'win32') {
-    const killer = spawn(
-      join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe'),
-      ['/F', '/T', '/PID', String(pid)],
-      { stdio: 'ignore', windowsHide: true },
-    );
-    killer.once('error', () => {});
-    return;
-  }
-  try {
-    process.kill(-pid, 'SIGKILL');
-  } catch {
-    // 进程已退出。
-  }
-}
-
 export type BashRunner = (
   command: string,
   options: {
@@ -216,69 +197,20 @@ export type BashRunner = (
 
 function localBash(
   cwd: string,
-  shell: ReturnType<typeof getShellConfig>,
+  bash: BashOperations,
   commandPrefix: string | undefined,
 ): BashRunner {
-  return (command, { signal, timeout, onData }) => {
+  return async (command, options) => {
     const script = commandPrefix ? `${commandPrefix}\n${command}` : command;
-    const fromStdin = shell.commandTransport === 'stdin';
-    const child = spawn(shell.shell, fromStdin ? shell.args : [...shell.args, script], {
-      cwd,
-      detached: process.platform !== 'win32',
-      stdio: [fromStdin ? 'pipe' : 'ignore', 'pipe', 'pipe'],
-      windowsHide: true,
-    });
-    if (fromStdin) {
-      child.stdin?.on('error', () => {});
-      child.stdin?.end(script);
+    try {
+      const { exitCode } = await bash.exec(script, cwd, { ...options, env: process.env });
+      return { status: exitCode === 0 ? 'completed' : 'failed', exitCode };
+    } catch (error) {
+      if (error instanceof Error && error.message === `timeout:${options.timeout}`) {
+        return { status: 'failed', error: `Timed out after ${options.timeout} seconds.` };
+      }
+      throw error;
     }
-    let timedOut = false;
-    let finished = false;
-    const forward = (chunk: Buffer) => {
-      if (!finished) onData(chunk);
-    };
-    child.stdout?.on('data', forward);
-    child.stderr?.on('data', forward);
-    const stop = () => child.pid && killTree(child.pid);
-    signal.addEventListener('abort', stop, { once: true });
-    const timer = timeout
-      ? setTimeout(() => ((timedOut = true), stop()), timeout * 1000)
-      : undefined;
-    return new Promise<TaskOutcome>((resolve) => {
-      let exitCode: number | null = null;
-      let idle: NodeJS.Timeout | undefined;
-      const finish = (outcome?: TaskOutcome) => {
-        if (finished) return;
-        finished = true;
-        clearTimeout(timer);
-        clearTimeout(idle);
-        signal.removeEventListener('abort', stop);
-        child.stdout?.destroy();
-        child.stderr?.destroy();
-        if (outcome) resolve(outcome);
-        else if (timedOut)
-          resolve({ status: 'failed', error: `Timed out after ${timeout} seconds.` });
-        else
-          resolve({
-            status: exitCode === 0 ? 'completed' : 'failed',
-            exitCode,
-          });
-      };
-      // 退出后管道可能还被不在进程树里的后代攥着（Windows 上 Git Bash 的后台进程），close 不会来：
-      // 与 Pi 的 bash 一样，shell 退出后管道静默一小段时间就算结束。
-      const settle = () => {
-        clearTimeout(idle);
-        idle = setTimeout(() => finish(), EXIT_GRACE_MS);
-      };
-      child.once('error', (error) => finish({ status: 'failed', error: error.message }));
-      child.once('exit', (code) => {
-        exitCode = code;
-        settle();
-        child.stdout?.on('data', settle);
-        child.stderr?.on('data', settle);
-      });
-      child.once('close', () => finish());
-    });
   };
 }
 
@@ -374,9 +306,11 @@ export async function backgroundTools(
         ctx,
       ) {
         if (!params.background) return bash.execute(toolCallId, params, signal, onUpdate, ctx);
+        // 本机缺少 Bash 时立即报错，避免先返回一个已启动的任务 ID。
+        if (!remote) pi.getShellConfig(shellPath);
         const run: BashRunner = remote
           ? (command, options) => remote.runInBackground(command, cwd, options)
-          : localBash(cwd, pi.getShellConfig(shellPath), commandPrefix);
+          : localBash(cwd, pi.createLocalBashOperations({ shellPath }), commandPrefix);
         const id = startBash(parent, params.command, params.timeout, run);
         return {
           ...text(`Started background task (taskId: ${id}). Completion will be reported.`),
