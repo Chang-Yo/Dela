@@ -27,7 +27,7 @@ export interface Highlight {
 }
 
 // 新介绍放在最前。afterVersion 填上一个已发布的版本，发版时无需提前猜测新版本号。
-const highlights: Highlight[] = [
+export const highlights: readonly Highlight[] = [
   {
     afterVersion: '3.4.3',
     video: codeCompletion,

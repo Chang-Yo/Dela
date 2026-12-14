@@ -4,6 +4,7 @@ import {
   Blocks,
   Bot,
   BriefcaseBusiness,
+  CirclePlay,
   Cloud,
   HardDrive,
   Info,
@@ -40,6 +41,7 @@ const sections: Array<{ id: SettingsSectionId; group: string; icon: LucideIcon }
   { id: 'remotes', group: '工作区', icon: Cloud },
   { id: 'archived', group: '工作区', icon: Archive },
   { id: 'about', group: '其他', icon: Info },
+  { id: 'demos', group: '其他', icon: CirclePlay },
   { id: 'privacy', group: '其他', icon: ShieldCheck },
   { id: 'terms', group: '其他', icon: ScrollText },
 ];
@@ -59,6 +61,9 @@ type SettingsNavProps = {
   onSectionChange: (section: SettingsSectionId) => void;
 };
 
+const revealSection = (node: HTMLButtonElement | null) =>
+  node?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+
 export function SettingsNav({ value, onSectionChange }: SettingsNavProps) {
   // 窄屏那排横向分区行靠滚轮横滚；宽屏是纵列，不横向溢出，钩子自动放行。
   const navRef = useHorizontalWheel<HTMLElement>();
@@ -66,7 +71,7 @@ export function SettingsNav({ value, onSectionChange }: SettingsNavProps) {
   return (
     <nav
       aria-label="设置分区"
-      className="flex shrink-0 gap-1 overflow-x-auto border-b border-line bg-page p-2 [scrollbar-width:none] max-md:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] md:w-50 md:flex-col md:gap-4 md:overflow-y-auto md:border-b-0 md:border-r"
+      className="flex shrink-0 gap-1 overflow-x-auto border-b border-line bg-page p-2 [scrollbar-width:none] max-md:scroll-px-6 max-md:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] md:w-50 md:flex-col md:gap-4 md:overflow-y-auto md:scroll-py-2 md:border-b-0 md:border-r"
       ref={navRef}
     >
       {sectionGroups.map((group, index) => (
@@ -90,6 +95,7 @@ export function SettingsNav({ value, onSectionChange }: SettingsNavProps) {
                 )}
                 key={id}
                 onClick={() => onSectionChange(id)}
+                ref={active ? revealSection : undefined}
                 type="button"
               >
                 <Icon

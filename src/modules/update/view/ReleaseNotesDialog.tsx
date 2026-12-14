@@ -12,7 +12,7 @@ import { useMediaQuery } from '../../../ui/hooks/use-media-query';
 import { cn } from '../../../ui/lib/cn';
 import { takePendingReleaseNotes, type Highlight, type ReleaseNote } from './notes';
 
-function DemoMedia({ item }: { item: Highlight }) {
+export function DemoMedia({ item, autoPlay = false }: { item: Highlight; autoPlay?: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const [playing, setPlaying] = useState(false);
@@ -22,20 +22,21 @@ function DemoMedia({ item }: { item: Highlight }) {
     <>
       <video
         aria-label={item.title}
-        autoPlay={!reducedMotion}
+        autoPlay={autoPlay && !reducedMotion}
         className={mediaClass}
-        loop
+        loop={autoPlay}
         muted
         onPause={() => setPlaying(false)}
         onPlay={() => setPlaying(true)}
         playsInline
         poster={item.image}
+        preload="none"
         ref={video}
         src={item.video}
       />
       <Button
-        aria-label={playing ? '暂停演示' : '播放演示'}
-        className="absolute right-3 bottom-3 rounded-full bg-surface/90 shadow-hairline"
+        aria-label={`${playing ? '暂停' : '播放'}演示「${item.title}」`}
+        className="group absolute inset-0 size-full hover:bg-transparent focus-visible:-outline-offset-2"
         onClick={() => {
           const player = video.current!;
           if (player.paused) void player.play();
@@ -44,7 +45,16 @@ function DemoMedia({ item }: { item: Highlight }) {
         size="icon-sm"
         variant="ghost"
       >
-        {playing ? <Pause /> : <Play />}
+        <span
+          className={cn(
+            'grid place-items-center rounded-full bg-surface/90 group-hover:bg-surface',
+            autoPlay || playing
+              ? 'absolute right-3 bottom-3 size-7 shadow-hairline'
+              : 'size-11 text-ink shadow-raised',
+          )}
+        >
+          {playing ? <Pause /> : <Play className={autoPlay ? undefined : 'size-5 fill-current'} />}
+        </span>
       </Button>
     </>
   );
@@ -167,7 +177,7 @@ export function ReleaseNotesDialog() {
             {highlight ? (
               <>
                 <div className="relative aspect-video min-h-0 w-full bg-inset">
-                  <DemoMedia item={highlight} />
+                  <DemoMedia item={highlight} autoPlay />
                 </div>
                 <div className="shrink-0 px-6 pt-5">
                   <DialogTitle className="text-xl">{highlight.title}</DialogTitle>
