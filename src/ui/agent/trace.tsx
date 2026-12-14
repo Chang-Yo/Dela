@@ -1,4 +1,5 @@
 import { Fragment, useState, type ComponentProps, type ReactNode } from 'react';
+import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../lib/cn';
 import { Collapsible, CollapsibleChevron } from '../collapsible';
 import { fadeIn } from '../lib/motion';
@@ -8,6 +9,16 @@ const guide = 'ml-2 border-l border-line pl-3.75';
 
 const rowClass =
   'group/row flex h-7 w-full min-w-0 items-center gap-2 rounded-chip text-left text-sm text-ink-2';
+
+const chevronVariants = cva('size-3.5', {
+  variants: {
+    variant: {
+      default: 'opacity-0 group-hover/row:opacity-60 group-focus-visible/row:opacity-60',
+      prominent: 'rotate-90 opacity-60',
+    },
+  },
+  defaultVariants: { variant: 'default' },
+});
 
 /** 行的状态色，只染图标与行尾结果：运行中 accent，失败 danger。 */
 type TraceTone = 'neutral' | 'accent' | 'danger';
@@ -68,28 +79,28 @@ function TraceToggle({ open, className, ...props }: ComponentProps<'button'> & {
   );
 }
 
-/**
- * 一行步骤：图标、内容、行尾结果，可展开时再带箭头（悬停、聚焦或展开时出现）。没有 children 时只是一行。
- * action 放在行尾、展开按钮之外，避免按钮嵌套。
- */
+// 行尾操作放在展开按钮之外，避免按钮嵌套。
 function TraceDisclosure({
   icon,
   head,
   meta,
+  variant,
   tone = 'neutral',
   action,
   children,
   className,
   ...props
-}: Omit<ComponentProps<'div'>, 'children'> & {
-  icon: ReactNode;
-  head: ReactNode;
-  meta?: ReactNode;
-  tone?: TraceTone;
-  action?: ReactNode;
-  children?: ReactNode;
-}) {
+}: Omit<ComponentProps<'div'>, 'children'> &
+  VariantProps<typeof chevronVariants> & {
+    icon: ReactNode;
+    head: ReactNode;
+    meta?: ReactNode;
+    tone?: TraceTone;
+    action?: ReactNode;
+    children?: ReactNode;
+  }) {
   const [open, setOpen] = useState(false);
+  const prominent = variant === 'prominent';
   const content = (
     <>
       <TraceIcon tone={tone}>{icon}</TraceIcon>
@@ -100,12 +111,16 @@ function TraceDisclosure({
     </>
   );
   const row = children ? (
-    <TraceToggle onClick={() => setOpen(!open)} open={open}>
+    <TraceToggle
+      className={prominent ? 'text-ink' : undefined}
+      onClick={() => setOpen(!open)}
+      open={open}
+    >
       {content}
       <CollapsibleChevron
         className={cn(
-          'size-3.5 opacity-0 group-hover/row:opacity-60 group-focus-visible/row:opacity-60',
-          open && 'opacity-60',
+          chevronVariants({ variant }),
+          open && (prominent ? '-rotate-90' : 'opacity-60'),
         )}
         open={open}
       />
@@ -125,7 +140,7 @@ function TraceDisclosure({
       )}
       {children && (
         <Collapsible open={open}>
-          <div className={cn(guide, 'min-w-0 pt-0.5 pb-2')}>{children}</div>
+          <div className={cn(!prominent && guide, 'min-w-0 pt-0.5 pb-2')}>{children}</div>
         </Collapsible>
       )}
     </div>

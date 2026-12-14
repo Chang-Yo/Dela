@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, type ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import {
   Bot,
   CodeXml,
@@ -17,10 +17,8 @@ import type { AgentToolResult } from '../../../core/protocol/agent';
 import { DiffStat } from '../../../ui/agent/diff-stat';
 import { PlainLines } from '../../../ui/agent/plain-lines';
 import { SourceList } from '../../../ui/agent/source-list';
-import { SourceStack } from '../../../ui/agent/source-stack';
 import type { ToolStepStatus } from '../../../ui/agent/tool-step';
 import { ToolCard } from '../../../ui/agent/tool-card';
-import { Button } from '../../../ui/button';
 import { openLightbox } from '../../../ui/lightbox';
 import { agentClient } from './client';
 import type { Navigate } from '../../../app/module';
@@ -29,7 +27,6 @@ import { formatDuration } from './format-duration';
 import {
   bashExitCode,
   editLineCounts,
-  hostnameOf,
   lineCount,
   listingCount,
   parseReadOutput,
@@ -59,7 +56,7 @@ type ToolEntry = {
   reasonOutside?: boolean;
   /** key 是 input 中已作为对象显示的字段，通用视图不再重复。 */
   target: (result: AgentToolResult) => ToolTarget;
-  /** 进行中与完成后折叠行尾的结果；失败与中断由 stepMeta 统一处理。 */
+  /** 进行中与完成后折叠行尾的结果，失败与中断由 toolStepContent 统一处理。 */
   meta: (result: AgentToolResult, status: ToolStepStatus) => ReactNode;
   failure?: (result: AgentToolResult) => string | undefined;
   /** 没有可展示的内容时返回 null，该步骤就不可展开。 */
@@ -231,52 +228,6 @@ export async function openSubagent(taskId: string, navigate: Navigate) {
   const chat = await agentClient['open-session']({ sessionId: taskId });
   useSessions.getState().putChat(taskId, chat);
   navigate({ page: 'chat', projectId: chat.projectId, sessionId: taskId });
-}
-
-function WebSearchView({
-  results,
-  raw,
-}: {
-  results: { url: string; title: string; snippet: string }[];
-  raw: string;
-}) {
-  const [showRaw, setShowRaw] = useState(false);
-  return (
-    <Body>
-      {results.length ? (
-        <SourceList
-          items={results.map((item, index) => ({
-            key: `${index}:${item.url}`,
-            url: item.url,
-            title: item.title || item.url,
-            label: hostnameOf(item.url),
-            snippet: item.snippet,
-          }))}
-        />
-      ) : (
-        <Caption>没有结果</Caption>
-      )}
-      <Button
-        aria-expanded={showRaw}
-        className="-ml-2.5 aria-expanded:bg-transparent"
-        onClick={() => setShowRaw(!showRaw)}
-        size="sm"
-        variant="ghost"
-      >
-        原始输出
-      </Button>
-      {showRaw && (
-        <ToolCard
-          bodyClassName="max-h-64 overflow-y-auto"
-          copyText={raw}
-          icon={<CodeXml aria-hidden className="size-3.5 shrink-0 text-ink-3" />}
-          title="原始输出"
-        >
-          <PlainLines lines={(prettyJson(raw) ?? raw).split('\n')} />
-        </ToolCard>
-      )}
-    </Body>
-  );
 }
 
 function GenericView({ args, text, failed }: { args: string; text: string; failed: boolean }) {
@@ -455,29 +406,10 @@ const toolEntries: Record<string, ToolEntry> = {
     noun: '次',
     target: (result) => {
       const query = inputText(result, 'query');
-      return { text: query, title: query, key: 'query' };
+      return { text: query ? `“${query}”` : '', title: query, key: 'query' };
     },
-    meta: (result) => {
-      const parsed = parseWebSearch(outputText(result));
-      if (!parsed) return undefined;
-      if (!parsed.results.length) return '无结果';
-      const hosts = [...new Set(parsed.results.map(({ url }) => hostnameOf(url)))];
-      return (
-        <>
-          {`${parsed.results.length} 个结果`}
-          <SourceStack sources={hosts.map((host) => ({ key: host, label: host }))} />
-        </>
-      );
-    },
-    body: (result, failed) => {
-      const raw = outputText(result);
-      const parsed = parseWebSearch(raw);
-      return parsed ? (
-        <WebSearchView raw={raw} results={parsed.results} />
-      ) : (
-        genericBody(result, failed)
-      );
-    },
+    meta: () => undefined,
+    body: (result, failed) => (failed ? genericBody(result, failed) : null),
   },
   web_fetch: {
     icon: <Globe />,
@@ -525,31 +457,36 @@ export function toolEntry(name: string): ToolEntry {
   );
 }
 
-/** 折叠行尾的结果：中断与失败由这里统一给出，其余交给工具自己的 meta。 */
-export function stepMeta(result: AgentToolResult, status: ToolStepStatus): ReactNode {
-  const entry = toolEntry(result.name);
-  if (status === 'interrupted') return '未完成';
-  if (status === 'error') return entry.failure?.(result) ?? '失败';
-  return entry.meta(result, status);
-}
-
-/** 展开后的内容；没有可展示的内容时为 null。失败原因就是工具输出，多数视图已把它放进卡内。 */
-export function toolBody(result: AgentToolResult, failed: boolean): ReactNode {
-  const entry = toolEntry(result.name);
-  const reason =
-    failed && (entry.reasonOutside || !outputText(result))
-      ? outputText(result) || '工具没有返回原因'
-      : null;
-  const view = entry.body(result, failed);
-  if (!reason && !view) return null;
-  return (
-    <>
-      {reason && (
+/** 折叠行的结果数和展开后的来源共用同一份搜索结果。 */
+export function toolStepContent(entry: ToolEntry, result: AgentToolResult, status: ToolStepStatus) {
+  if (result.name === 'web_search' && status === 'done') {
+    const items = parseWebSearch(outputText(result))?.results;
+    if (!items) return { meta: '无法解析结果', body: null };
+    if (!items.length) return { meta: '无结果', body: null };
+    return {
+      meta: `${items.length} 个结果`,
+      variant: 'prominent' as const,
+      body: <SourceList items={items} />,
+    };
+  }
+  const meta =
+    status === 'interrupted'
+      ? '未完成'
+      : status === 'error'
+        ? (entry.failure?.(result) ?? '失败')
+        : entry.meta(result, status);
+  const failed = Boolean(result.output?.isError);
+  const body = entry.body(result, failed);
+  if (!failed || (!entry.reasonOutside && outputText(result))) return { meta, body };
+  return {
+    meta,
+    body: (
+      <>
         <p className="mb-1.5 break-words whitespace-pre-wrap text-xs leading-5 text-ink-3">
-          {reason}
+          {outputText(result) || '工具没有返回原因'}
         </p>
-      )}
-      {view}
-    </>
-  );
+        {body}
+      </>
+    ),
+  };
 }

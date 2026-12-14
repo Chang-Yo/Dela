@@ -1,8 +1,14 @@
-import type { ComponentProps } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { cn } from '../lib/cn';
-import { SourceAvatar } from './source-stack';
+import { Chip } from './chip';
 
-type SourceItem = { key: string; url: string; title: string; label: string; snippet?: string };
+type SourceItem = {
+  key: string;
+  url: string;
+  title: string;
+  label: string;
+  iconUrls: string[];
+};
 
 function SourceList({
   items,
@@ -10,31 +16,62 @@ function SourceList({
   ...props
 }: ComponentProps<'ul'> & { items: SourceItem[] }) {
   return (
-    <ul className={cn('grid min-w-0 gap-2.5', className)} data-slot="source-list" {...props}>
+    <ul
+      className={cn('flex min-w-0 flex-wrap gap-1.5', className)}
+      data-slot="source-list"
+      {...props}
+    >
       {items.map((item) => (
-        <li className="flex min-w-0 gap-2" key={item.key}>
-          <SourceAvatar className="mt-0.5">{item.label}</SourceAvatar>
-          <div className="min-w-0">
-            <p className="flex min-w-0 items-baseline gap-2 text-sm">
-              <a
-                className="min-w-0 truncate text-ink hover:underline"
-                href={item.url}
-                rel="noreferrer"
-                target="_blank"
-                title={item.title}
-              >
-                {item.title}
-              </a>
-              <span className="shrink-0 text-xs text-ink-3">{item.label}</span>
-            </p>
-            {item.snippet && (
-              <p className="line-clamp-2 text-xs leading-5 text-ink-3">{item.snippet}</p>
-            )}
-          </div>
+        <li key={item.key} className="min-w-0 max-w-full">
+          <Chip
+            asChild
+            className="h-6 gap-1.5 px-2 font-medium shadow-none transition-colors duration-base hover:bg-hover-strong hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+          >
+            <a
+              href={item.url}
+              rel="noreferrer"
+              target="_blank"
+              title={`${item.title} · ${item.label}`}
+            >
+              <SourceListIcon item={item} />
+              <span className="max-w-30 truncate">{item.title}</span>
+            </a>
+          </Chip>
         </li>
       ))}
     </ul>
   );
 }
 
-export { SourceList, type SourceItem };
+function SourceListIcon({ item }: { item: SourceItem }) {
+  const [attempt, setAttempt] = useState(0);
+  const [loaded, setLoaded] = useState(false);
+  const icon = item.iconUrls[attempt];
+  return (
+    <span
+      aria-hidden
+      className="relative flex size-4 shrink-0 items-center justify-center rounded-chip bg-fill text-xs leading-none font-medium text-ink uppercase"
+      data-slot="source-list-icon"
+    >
+      {!loaded && item.label[0]}
+      {icon && (
+        <img
+          alt=""
+          className={cn(
+            'absolute size-full rounded-chip theme-light bg-surface object-contain',
+            !loaded && 'opacity-0',
+          )}
+          decoding="async"
+          fetchPriority="low"
+          loading="lazy"
+          onError={() => setAttempt(attempt + 1)}
+          onLoad={() => setLoaded(true)}
+          referrerPolicy="no-referrer"
+          src={icon}
+        />
+      )}
+    </span>
+  );
+}
+
+export { SourceList };

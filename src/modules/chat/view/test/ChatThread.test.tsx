@@ -59,6 +59,49 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+it('网页搜索默认折叠，展开后只列出全部来源链接，保留同站不同页面', async () => {
+  const query = 'Dela';
+  const results = ['example.com/a', 'example.com/b', 'example.org/c', 'example.net/d'].map(
+    (title) => ({ title, url: `https://${title}`, snippet: `摘要 ${title}` }),
+  );
+  const search = {
+    id: 'search',
+    name: 'web_search',
+    input: { query },
+    finishedAt: 2,
+    output: { text: JSON.stringify({ query, results }) },
+  };
+  await act(async () =>
+    root.render(
+      <ChatThread
+        chat={{
+          ...chat,
+          messages: [
+            chat.messages[0]!,
+            {
+              role: 'assistant',
+              content: '',
+              startedAt: 1,
+              parts: [{ type: 'tools', results: [search] }],
+            },
+          ],
+        }}
+      />,
+    ),
+  );
+  const step = host.querySelector('[data-slot="tool-step"]')!;
+  const toggle = step.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(step.querySelectorAll('a')).toHaveLength(0);
+  await act(async () => toggle.click());
+  const sources = step.querySelector('ul')!;
+  const links = Array.from(sources.querySelectorAll('a'));
+  expect(links.map((link) => link.href)).toEqual(results.map((item) => item.url));
+  expect(sources.textContent).toBe(links.map((link) => link.textContent).join(''));
+  await act(async () => toggle.click());
+  expect(step.querySelectorAll('a')).toHaveLength(0);
+});
+
 it('整轮失败显示错误卡与重试，重试以原文重发', async () => {
   const onEditLast = vi.fn();
   await act(async () =>
