@@ -8,7 +8,7 @@ export const refreshCanvasCoursesTool = tool(
   z.object({}).strict(),
   async () => {
     requireCanvasConfigured();
-    const state = await withCanvasErrors(() => syncCanvasCourses());
+    const state = await withCanvasErrors(syncCanvasCourses);
     return {
       courseListSyncedAt: state.syncedAt,
       courses: state.courses.map(courseSummary),

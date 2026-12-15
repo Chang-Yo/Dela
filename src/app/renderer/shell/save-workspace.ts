@@ -1,6 +1,6 @@
 // 安装更新前的工作区保存：登记给 update 模块的 beforeInstall，任何一步失败都不安装。
 import { saveComposers } from '../../../modules/mail/view';
-import { useDocumentDrafts } from '../../../modules/document/view';
+import { hasUnsavedText, useDocumentDrafts } from '../../../modules/document/view';
 import { saveChatDrafts, runBadge, useRuns } from '../../../modules/chat/view';
 import { saveWorkbenchLayout } from '../workbench/layout-store';
 
@@ -19,7 +19,7 @@ export async function saveWorkspace(): Promise<void> {
   if (!(await saveWorkbenchLayout())) throw new Error('工作台布局未能保存，请重试。');
   if (
     Object.values(useDocumentDrafts.getState().drafts).some(
-      (draft) => draft.saving || draft.text !== draft.saved,
+      (draft) => draft.saving || hasUnsavedText(draft),
     )
   ) {
     throw new Error('保存期间笔记内容发生变化，请重试。');

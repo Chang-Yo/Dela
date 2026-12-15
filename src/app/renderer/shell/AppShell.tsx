@@ -19,18 +19,24 @@ import {
   Menu,
   MessageCirclePlus,
   Minus,
+  Monitor,
+  Moon,
   PanelLeft,
   PanelLeftClose,
   Plus,
+  RefreshCw,
   Search,
+  Send,
   Settings,
   Square,
   SquareCheckBig,
   SquareTerminal,
+  Sun,
   X,
 } from 'lucide-react';
 import { Resizable } from '../../../ui/resizable';
 import { useEditorSettings } from '../../../modules/document/view';
+import { FeedbackDialog, useFeedbackUpdates } from '../../../modules/settings/view';
 import { usePreferences } from './preferences';
 import { showToast, Toaster } from '../../../ui/toast';
 import { Lightbox } from '../../../ui/lightbox';
@@ -59,7 +65,7 @@ import { DropdownMenuItem } from '../../../ui/dropdown-menu';
 import { SplitButton, SplitButtonAction, SplitButtonMenu } from '../../../ui/split-button';
 import { drawerFromLeft, fadeIn, overlayFade } from '../../../ui/lib/motion';
 import { navIcon, navRow } from '../navigation/nav-styles';
-import { UpdateBadge } from '../../../modules/update/view';
+import { runUpdateAction, UpdateBadge } from '../../../modules/update/view';
 import { navEntries, useVisibleNavEntries } from '../navigation/entries';
 import { pages } from '../../views';
 import { Button } from '../../../ui/button';
@@ -222,8 +228,8 @@ export function AppShell({
   onNavigateBusiness,
 }: AppShellProps) {
   const [sidebarWidth, setSidebarWidth] = useState(200);
-  const [quickSettingsOpen, setQuickSettingsOpen] = useState(false);
-  const [quickSettingsKeyboard, setQuickSettingsKeyboard] = useState(false);
+  const [quickPanel, setQuickPanel] = useState<'hover' | 'keyboard' | 'feedback' | null>(null);
+  useFeedbackUpdates();
   const settingsButton = useRef<HTMLButtonElement>(null);
   const settingsOpen = useNavigationStore((state) => state.settingsOpen);
   const bindings = useShortcuts((state) => state.bindings);
@@ -232,6 +238,7 @@ export function AppShell({
   const setPreference = usePreferences((state) => state.setPreference);
   const [sidebarResizing, setSidebarResizing] = useState(false);
   const narrow = useMediaQuery('(max-width: 767px)');
+  const canShowQuickSettings = !narrow && !sidebarCollapsed && !settingsOpen;
   const drawer = mobileDrawer ?? null;
   const navDrawerOpen = drawer === 'nav' || drawer === 'page';
   const [helpOpen, setHelpOpen] = useState(false);
@@ -710,18 +717,18 @@ export function AppShell({
           <div
             className="grid shrink-0 gap-0.5 pt-2"
             onPointerEnter={(event) => {
-              if (event.pointerType === 'mouse' && !narrow && !sidebarCollapsed) {
-                setQuickSettingsKeyboard(false);
-                setQuickSettingsOpen(true);
-              }
+              if (event.pointerType === 'mouse' && canShowQuickSettings)
+                setQuickPanel((current) => current ?? 'hover');
             }}
             onPointerLeave={() => {
-              if (!quickSettingsKeyboard) setQuickSettingsOpen(false);
+              setQuickPanel((current) => (current === 'hover' ? null : current));
             }}
           >
             <Popover
-              open={quickSettingsOpen && !narrow && !sidebarCollapsed && !settingsOpen}
-              onOpenChange={setQuickSettingsOpen}
+              open={canShowQuickSettings && (quickPanel === 'hover' || quickPanel === 'keyboard')}
+              onOpenChange={(open) => {
+                if (!open) setQuickPanel(null);
+              }}
             >
               <PopoverAnchor asChild>
                 <button
@@ -729,14 +736,13 @@ export function AppShell({
                   aria-haspopup="dialog"
                   className={navRow(settingsOpen)}
                   onClick={() => {
-                    setQuickSettingsOpen(false);
+                    setQuickPanel(null);
                     navigate('settings');
                   }}
                   onKeyDown={(event) => {
-                    if (event.key === 'ArrowUp' && !narrow && !sidebarCollapsed) {
+                    if (event.key === 'ArrowUp' && canShowQuickSettings) {
                       event.preventDefault();
-                      setQuickSettingsKeyboard(true);
-                      setQuickSettingsOpen(true);
+                      setQuickPanel('keyboard');
                     }
                   }}
                   type="button"
@@ -756,29 +762,30 @@ export function AppShell({
               <PopoverContent
                 side="top"
                 align="start"
-                sideOffset={0}
-                className="grid w-72 gap-4 p-3"
+                className="grid w-48 gap-2 p-2.5 shadow-btn"
                 aria-label="快捷设置"
                 onOpenAutoFocus={(event) => {
-                  if (!quickSettingsKeyboard) event.preventDefault();
+                  if (quickPanel !== 'keyboard') event.preventDefault();
                 }}
-                onCloseAutoFocus={(event) => {
-                  event.preventDefault();
-                  if (quickSettingsKeyboard && !useNavigationStore.getState().settingsOpen)
-                    settingsButton.current?.focus();
+                onCloseAutoFocus={(event) => event.preventDefault()}
+                onEscapeKeyDown={() => {
+                  if (quickPanel === 'keyboard') settingsButton.current?.focus();
                 }}
               >
-                <div className="grid gap-2">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-ink-3">主题</span>
                   <SegmentedControl<ThemePreference>
                     aria-label="主题"
+                    className="w-28"
                     options={['light', 'system', 'dark']}
                     labels={{ light: '浅色', system: '跟随系统', dark: '深色' }}
+                    icons={{ light: Sun, system: Monitor, dark: Moon }}
+                    iconOnly
                     value={theme}
                     onValueChange={onThemeChange}
                   />
                 </div>
-                <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
+                <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
                   <span className="text-xs font-medium text-ink-3">界面缩放</span>
                   <div className="flex items-center gap-1" role="group" aria-label="界面缩放">
                     <Button
@@ -793,7 +800,7 @@ export function AppShell({
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="min-w-16 tabular-nums"
+                      className="w-12 px-1 tabular-nums"
                       aria-label="恢复默认缩放"
                       title="恢复默认缩放"
                       onClick={() => stepZoom(0)}
@@ -810,6 +817,34 @@ export function AppShell({
                       <Plus />
                     </Button>
                   </div>
+                </div>
+                <div className="grid gap-1 border-t border-line pt-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="-mx-1.5 justify-between px-1.5 text-ink-3"
+                    onClick={() => {
+                      setQuickPanel(null);
+                      navigate('settings');
+                      void runUpdateAction('check');
+                    }}
+                  >
+                    检查更新
+                    <span className="grid size-7 place-items-center">
+                      <RefreshCw aria-hidden="true" />
+                    </span>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="-mx-1.5 justify-between px-1.5 text-ink-3"
+                    onClick={() => setQuickPanel('feedback')}
+                  >
+                    反馈建议
+                    <span className="grid size-7 place-items-center">
+                      <Send aria-hidden="true" />
+                    </span>
+                  </Button>
                 </div>
               </PopoverContent>
             </Popover>
@@ -855,6 +890,7 @@ export function AppShell({
         id="app-main"
       >
         {children}
+        {quickPanel === 'feedback' && <FeedbackDialog onClose={() => setQuickPanel(null)} />}
         <Toaster />
         <Lightbox />
       </main>

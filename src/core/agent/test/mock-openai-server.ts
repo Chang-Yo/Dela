@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import titlePrompt from '../prompts/title.md?raw';
 
 export interface SseFrame {
   data: unknown;
@@ -68,6 +69,11 @@ export const mockFrames = { textDelta, reasoningDelta, toolCallDelta, finishFram
 
 export class MockOpenAiServer {
   readonly requests: RecordedRequest[] = [];
+  readonly titleRequests: RecordedRequest[] = [];
+  titleResponse: ScriptedResponse | Promise<ScriptedResponse> = {
+    kind: 'sse',
+    frames: [textDelta('{}'), finishFrame('stop')],
+  };
   private readonly server: Server;
   private readonly queue: ScriptedResponse[] = [];
   private readonly timers = new Set<NodeJS.Timeout>();
@@ -140,9 +146,15 @@ export class MockOpenAiServer {
       authorization: request.headers.authorization ?? null,
       body,
     };
-    this.requests.push(recorded);
-    for (const listener of this.listeners) listener(recorded);
-    const scripted = this.queue.shift();
+    // 标题请求与主对话并行，分开记录和应答，避免消耗工具或下一轮的回复。
+    const first = (body as { messages?: { content: unknown }[] } | undefined)?.messages?.[0];
+    const isTitle = first?.content === titlePrompt.trim();
+    if (isTitle) this.titleRequests.push(recorded);
+    else {
+      this.requests.push(recorded);
+      for (const listener of this.listeners) listener(recorded);
+    }
+    const scripted = isTitle ? await this.titleResponse : this.queue.shift();
     if (!scripted) {
       response.writeHead(500, { 'Content-Type': 'application/json' });
       response.end(JSON.stringify({ error: { message: 'mock: no scripted response' } }));

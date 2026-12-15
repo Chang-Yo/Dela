@@ -45,6 +45,7 @@ import {
   linkProjectFolder,
   readWorkspaceEntry,
   removeWorkspaceEntry,
+  resolveDocumentLink,
   saveNoteImage,
   saveWorkspaceNote,
   updateWorkspaceEntry,
@@ -111,6 +112,7 @@ export const workspaceModule = defineModule({
     localAncestors: localEntryAncestors,
     create: createWorkspaceEntry,
     inspectEntry: inspectWorkspaceEntry,
+    resolveDocumentLink,
     listDirectory: async (id) => {
       const item = id ? await inspectWorkspaceEntry(id) : null;
       if (!item?.remoteId) return listLocalDirectory(id);
@@ -138,7 +140,12 @@ export const workspaceModule = defineModule({
       await removeWorkspaceEntry(id);
       invalidateSessions();
     },
-    read: readWorkspaceEntry,
+    read: (id) => {
+      const remote = parseRemoteNodeId(id);
+      if (!remote) return readWorkspaceEntry(id);
+      const { target, root } = remoteTargetOf(remote.projectId);
+      return readRemoteDocument(remote.projectId, target, remotePathIn(root, remote.path));
+    },
     saveNote: ({ id, text, revision }) => {
       const remote = parseRemoteNodeId(id);
       if (!remote) return saveWorkspaceNote(id, text, revision);
@@ -170,10 +177,6 @@ export const workspaceModule = defineModule({
       const created = await importRemoteProject(remoteId, path, name);
       invalidateSessions();
       return created;
-    },
-    readRemoteDocument: ({ projectId, path }) => {
-      const { target, root } = remoteTargetOf(projectId);
-      return readRemoteDocument(projectId, target, remotePathIn(root, path));
     },
     downloadRemoteFile: ({ projectId, path }) => downloadRemote(projectId, path),
     openRemoteFile: async ({ projectId, path }) => {

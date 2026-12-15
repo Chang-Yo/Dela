@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { createClient } from '../../../core/protocol/contract';
+import { campusClient } from '../../campus/view';
 import { timetableContract } from '../contract';
 
 export const timetableClient = createClient(timetableContract, window.dela?.bridge);
@@ -14,8 +15,8 @@ export function useTimetableState(semester?: string) {
 }
 
 export async function connectAndSyncTimetable(semester?: string): Promise<string | null> {
-  const connected = await timetableClient.connect();
-  if (!connected.ok) return connected.error ?? '未完成登录';
+  const connected = await campusClient.login();
+  if (!connected.ok) return connected.error;
   const result = await timetableClient.sync(semester);
   if (!result.ok) return result.error ?? '同步失败';
   return null;

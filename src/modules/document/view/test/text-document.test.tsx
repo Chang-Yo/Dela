@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { defaultKeybindings, matchShortcut } from '../../../settings/contract';
 import { TextDocument } from '../TextDocument';
 import { ContentLoaderProvider, type ContentLoader } from '../loader';
 import { useDocumentDrafts } from '../drafts';
@@ -44,9 +45,7 @@ beforeEach(() => {
   document.body.append(container);
   root = createRoot(container);
   useDocumentViews.setState({
-    modes: { 'document:note:right': 'source' },
-    scrolls: {},
-    fractions: {},
+    views: { 'document:note:right': { mode: 'source' } },
   });
   useDocumentDrafts.setState({
     load: loadDraft,
@@ -54,7 +53,6 @@ beforeEach(() => {
       note: {
         content: { title: 'note.md', format: 'markdown', text: '正文', revision: 'r1' },
         text: '正文',
-        saved: '正文',
         saving: false,
         error: null,
       },
@@ -86,12 +84,12 @@ it('外壳操作变化不重新读取，隐藏页面保留草稿，窗口聚焦�
   expect(editor?.value).toBe('正文');
 
   await render(() => {});
-  expect(load).toHaveBeenCalledExactlyOnceWith('note', false, undefined);
+  expect(load).toHaveBeenCalledExactlyOnceWith('note', 'open', undefined);
   expect(container.querySelector('textarea')).toBe(editor);
 
   await act(async () => window.dispatchEvent(new Event('focus')));
   expect(load).toHaveBeenCalledTimes(2);
-  expect(load).toHaveBeenLastCalledWith('note', true);
+  expect(load).toHaveBeenLastCalledWith('note', 'refresh');
 
   await act(async () => {
     useDocumentDrafts.setState((state) => ({
@@ -102,7 +100,12 @@ it('外壳操作变化不重新读取，隐藏页面保留草稿，窗口聚焦�
   expect(load).toHaveBeenCalledTimes(2);
   await act(async () => {
     useDocumentDrafts.setState((state) => ({
-      drafts: { note: { ...state.drafts.note!, saved: '尚未保存的修改' } },
+      drafts: {
+        note: {
+          ...state.drafts.note!,
+          content: { ...state.drafts.note!.content, text: '尚未保存的修改' },
+        },
+      },
     }));
   });
 
@@ -113,7 +116,7 @@ it('外壳操作变化不重新读取，隐藏页面保留草稿，窗口聚焦�
 });
 
 it.each([false, true])('文本默认只读，切换复用同一编辑器（文件只读：%s）', async (readOnly) => {
-  useDocumentViews.setState({ modes: {} });
+  useDocumentViews.setState({ views: {} });
   const store = useDocumentDrafts.getState();
   useDocumentDrafts.setState({
     drafts: {
@@ -138,10 +141,71 @@ it.each([false, true])('文本默认只读，切换复用同一编辑器（文�
   expect(container.querySelector('textarea')).toBe(editor);
   expect(editor.readOnly).toBe(readOnly);
   await act(async () => {
-    container.querySelector<HTMLButtonElement>('[aria-label="切换到只读预览"]')!.click();
+    container.querySelector<HTMLButtonElement>('[aria-label="切换到预览"]')!.click();
   });
   expect(editor.readOnly).toBe(true);
   expect(editor.value).toBe('正文');
+});
+
+it('预览勾选嵌套任务时只改对应标记，另一栏同步显示原文', async () => {
+  const original = '# 📝\r\n\r\n- [ ] 同名\r\n  1. [ ] 同名\r\n\r\n> - [X] 同名\r\n';
+  const onEdit = vi.fn();
+  const note = useDocumentDrafts.getState().drafts.note!;
+  useDocumentDrafts.setState({
+    drafts: { note: { ...note, text: original, content: { ...note.content, text: original } } },
+  });
+  await act(async () =>
+    root.render(
+      <ContentLoaderProvider loader={{ ...loader, onEdit }}>
+        <TextDocument entryId="note" groupId="left" />
+        <TextDocument entryId="note" groupId="right" />
+      </ContentLoaderProvider>,
+    ),
+  );
+  const editor = container.querySelector('textarea')!;
+  const task = container.querySelector<HTMLElement>('ol [role="checkbox"]')!;
+  const scroller = container.querySelector('article')!.parentElement!;
+  // 模拟滚动事件尚未送达时勾选，不能用上次记录的位置覆盖当前阅读位置。
+  scroller.scrollTop = 300;
+  await act(async () => task.click());
+  expect(scroller.scrollTop).toBe(300);
+  expect(onEdit).toHaveBeenCalledExactlyOnceWith('note');
+  expect(task.getAttribute('aria-checked')).toBe('true');
+  const updated = original.replace('1. [ ]', '1. [x]');
+  expect(useDocumentDrafts.getState().drafts.note?.text).toBe(updated);
+  expect(editor.value).toBe(updated.replaceAll('\r\n', '\n'));
+  await act(async () => task.click());
+  expect(useDocumentDrafts.getState().drafts.note?.text).toBe(original);
+  await useDocumentDrafts.getState().save('note');
+});
+
+it('快捷键只切换当前分栏，长按不重复切换，切回预览后仍可再次编辑', async () => {
+  useDocumentViews.setState({ views: {} });
+  const bindings = defaultKeybindings();
+  const matchesModeShortcut = (event: KeyboardEvent, group: string) =>
+    group === 'right' && matchShortcut(bindings, event, 'document') === 'toggle-document-mode';
+  await act(async () =>
+    root.render(
+      <ContentLoaderProvider loader={{ ...loader, matchesModeShortcut }}>
+        <TextDocument entryId="note" groupId="left" />
+        <TextDocument entryId="note" groupId="right" />
+      </ContentLoaderProvider>,
+    ),
+  );
+  const toggle = (repeat = false) =>
+    act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', ctrlKey: true, repeat }));
+    });
+  await toggle();
+  expect(container.querySelectorAll('article')).toHaveLength(1);
+  const editor = container.querySelector('textarea')!;
+  expect(editor.readOnly).toBe(false);
+  await toggle(true);
+  expect(container.querySelector('textarea')).toBe(editor);
+  await toggle();
+  expect(container.querySelectorAll('article')).toHaveLength(2);
+  await toggle();
+  expect(container.querySelector('textarea')?.value).toBe('正文');
 });
 
 it('预览与编辑共享滚动比例，模式切换按对方容器换算位置', async () => {
@@ -162,7 +226,7 @@ it('预览与编辑共享滚动比例，模式切换按对方容器换算位置'
     value: 250,
     configurable: true,
   });
-  useDocumentViews.setState({ modes: {} });
+  useDocumentViews.setState({ views: {} });
   await act(async () => {
     root.render(
       <ContentLoaderProvider loader={loader}>
@@ -173,13 +237,13 @@ it('预览与编辑共享滚动比例，模式切换按对方容器换算位置'
   const preview = container.querySelector<HTMLDivElement>('.overflow-auto')!;
   preview.scrollTop = 750;
   await act(async () => preview.dispatchEvent(new Event('scroll')));
-  expect(useDocumentViews.getState().fractions['document:note:right']).toBe(0.5);
+  expect(useDocumentViews.getState().views['document:note:right']?.scroll?.fraction).toBe(0.5);
   await act(async () => {
     container.querySelector<HTMLButtonElement>('[aria-label="切换到代码"]')!.click();
   });
   expect(container.querySelector('textarea')!.scrollTop).toBe(375);
   await act(async () => {
-    container.querySelector<HTMLButtonElement>('[aria-label="切换到只读预览"]')!.click();
+    container.querySelector<HTMLButtonElement>('[aria-label="切换到预览"]')!.click();
   });
   expect(container.querySelector<HTMLDivElement>('.overflow-auto')!.scrollTop).toBe(750);
 });

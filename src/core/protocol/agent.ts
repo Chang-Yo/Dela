@@ -314,6 +314,7 @@ const sidechatTarget = z.object({ parentId: uuid });
 
 export const agentEvents = {
   'session-update': z.object({ sessionId: z.string(), chat: workspaceChatSchema }),
+  'session-title-changed': z.object({ projectId }),
   'session-stream': chatStreamEventSchema,
   'run-event': runEventSchema,
   queue: chatQueueEventSchema,

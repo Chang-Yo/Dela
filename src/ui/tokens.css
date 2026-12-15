@@ -28,6 +28,7 @@
 
   /* semantic */
   --success: oklch(0.603 0.155 150.883);
+  --important: oklch(0.51 0.197 298);
   --success-tint: oklch(0.958 0.017 159.118);
   --warning: oklch(0.689 0.179 49.902);
   --warning-tint: oklch(0.964 0.021 67.581);
@@ -132,6 +133,7 @@
   --accent-tint: oklch(0.68 0.173 253.301 / 0.16);
 
   --success: oklch(0.705 0.154 153.814);
+  --important: oklch(0.78 0.135 298);
   --success-tint: oklch(0.705 0.154 153.814 / 0.14);
   --warning: oklch(0.746 0.156 55.642);
   --warning-tint: oklch(0.746 0.156 55.642 / 0.14);
@@ -206,6 +208,7 @@
   --color-accent-ink: var(--accent-ink);
   --color-accent-tint: var(--accent-tint);
   --color-success: var(--success);
+  --color-important: var(--important);
   --color-success-tint: var(--success-tint);
   --color-warning: var(--warning);
   --color-warning-tint: var(--warning-tint);

@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({ askSession: vi.fn(async () => ({})) }));
 vi.mock('../session/run', () => ({ askSession: state.askSession }));
-vi.mock('../chat-commands', () => ({}));
+vi.mock('../chat-commands', () => ({ listChatCommands: () => [] }));
 vi.mock('../media', () => ({}));
 vi.mock('../providers', () => ({}));
 vi.mock('../session/commands', () => ({}));

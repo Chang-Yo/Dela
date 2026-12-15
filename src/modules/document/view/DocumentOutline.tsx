@@ -1,5 +1,7 @@
 import { useState, type RefObject } from 'react';
 import { List } from 'lucide-react';
+import GithubSlugger, { slug } from 'github-slugger';
+import { showToast } from '../../../ui/toast';
 import { Button } from '../../../ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
 import { errorMessage } from '../../../core/protocol/contract';
@@ -73,21 +75,48 @@ export function DocumentOutline({ read }: { read: () => Promise<OutlineItem[]> }
   );
 }
 
+const headingSelector = 'h1, h2, h3, h4, h5, h6';
+
+function headingTop(root: HTMLElement, heading: HTMLElement) {
+  return (
+    root.scrollTop +
+    heading.getBoundingClientRect().top -
+    root.getBoundingClientRect().top -
+    4 * parseFloat(getComputedStyle(document.documentElement).fontSize)
+  );
+}
+
+export function markdownAnchorTop(root: HTMLElement, fragment: string) {
+  if (!fragment) return 0;
+  for (const anchor of root.querySelectorAll<HTMLElement>('[id], a[name]')) {
+    // HTML 清洗会给脚注等锚点加上 user-content- 前缀。
+    if (
+      anchor.id === fragment ||
+      anchor.id === 'user-content-' + fragment ||
+      anchor.getAttribute('name') === fragment
+    )
+      return headingTop(root, anchor);
+  }
+  const slugger = new GithubSlugger();
+  const target = slug(fragment);
+  for (const heading of root.querySelectorAll<HTMLElement>(headingSelector)) {
+    if (slugger.slug(heading.textContent.trim()) === target) return headingTop(root, heading);
+  }
+  showToast({ variant: 'error', title: '找不到对应章节', description: fragment });
+  return root.scrollTop;
+}
+
 export function MarkdownOutline({ rootRef }: { rootRef: RefObject<HTMLDivElement | null> }) {
   return (
     <DocumentOutline
       read={async () =>
-        [...(rootRef.current?.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6') ?? [])].map(
+        [...(rootRef.current?.querySelectorAll<HTMLElement>(headingSelector) ?? [])].map(
           (heading) => ({
             title: heading.textContent ?? '',
             level: Number(heading.tagName.slice(1)) - 1,
             select: () => {
               const root = rootRef.current;
-              if (root)
-                root.scrollTop +=
-                  heading.getBoundingClientRect().top -
-                  root.getBoundingClientRect().top -
-                  4 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+              if (root) root.scrollTop = headingTop(root, heading);
             },
           }),
         )

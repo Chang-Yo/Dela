@@ -159,18 +159,27 @@ it('缺少 latest.yml 是检查失败，不能报已是最新，且可重试', a
   expect((await invoke('check')).phase).toBe('available');
 });
 
-it('推迟只在 ready 落盘，安装先清标记且只启动一次，不提前宣称成功', async () => {
-  await invoke('deferInstall');
-  expect(mocks.setPendingInstall).not.toHaveBeenCalled();
-  await invoke('check');
-  await invoke('download');
-  await invoke('deferInstall');
-  expect(mocks.setPendingInstall).toHaveBeenCalledWith(true);
-  expect((await invoke('install')).phase).toBe('installing');
-  expect(mocks.setPendingInstall).toHaveBeenLastCalledWith(false);
-  await invoke('install');
-  expect(mocks.quitAndInstall).toHaveBeenCalledExactlyOnceWith(false, true);
-});
+it.each(['win32', 'darwin'])(
+  '%s 确认安装后清除推迟标记，只请求一次更新并重启',
+  async (platform) => {
+    vi.stubGlobal('process', { ...process, platform });
+    await invoke('deferInstall');
+    expect(mocks.setPendingInstall).not.toHaveBeenCalled();
+    const available = await invoke('check');
+    const ready = await invoke('download');
+    expect(ready.revision).toBeGreaterThan(available.revision);
+    await invoke('deferInstall');
+    expect(mocks.setPendingInstall).toHaveBeenCalledWith(true);
+    const installing = await invoke('install');
+    expect(installing.phase).toBe('installing');
+    expect(installing.revision).toBeGreaterThan(ready.revision);
+    expect(mocks.setPendingInstall).toHaveBeenLastCalledWith(false);
+    expect((await invoke('install')).revision).toBe(installing.revision);
+    const { autoUpdater } = await import('electron-updater');
+    expect(autoUpdater.autoRunAppAfterInstall).toBe(true);
+    expect(mocks.quitAndInstall).toHaveBeenCalledExactlyOnceWith(false, true);
+  },
+);
 
 it('安装器异步启动失败会解除安装中状态', async () => {
   await invoke('check');

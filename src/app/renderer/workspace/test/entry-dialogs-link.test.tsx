@@ -163,9 +163,8 @@ it.each([false, true])(
     const child = `${from}/note.md`;
     const sibling = `${prefix}/repo/docs-other/note.md`;
     const draft = {
-      content: { title: 'note.md', format: 'markdown' as const, revision: 'r1' },
+      content: { title: 'note.md', format: 'markdown' as const, revision: 'r1', text: 'old' },
       text: 'new',
-      saved: 'old',
       saving: false,
       error: null,
     };
@@ -223,9 +222,8 @@ it.each([false, true])(
     api.inspectEntry = async () => item;
     api.remove = remove;
     const draft = {
-      content: { title: 'note.md', format: 'markdown' as const, revision: 'r1' },
+      content: { title: 'note.md', format: 'markdown' as const, revision: 'r1', text: 'saved' },
       text: 'saved',
-      saved: 'saved',
       saving: false,
       error: null,
     };

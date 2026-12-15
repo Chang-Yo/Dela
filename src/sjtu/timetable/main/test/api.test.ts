@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { parseSemesterStart, parseWeekNumbers, syncTimetable } from '../api';
 import { fetchGraduateTimetable } from '../graduate';
-import { campusRequest } from '../../../campus';
+import { requestTeachingSchedule } from '../../../campus';
 import { provideTestHostPorts } from '../../../../core/test/host-mock';
 
 vi.mock('electron', () => ({
@@ -12,10 +12,8 @@ vi.mock('electron', () => ({
 }));
 vi.mock('../../../campus', () => ({
   CampusAuthError: class CampusAuthError extends Error {},
-  campusRequest: vi.fn(),
+  requestTeachingSchedule: vi.fn(),
   flushCampusSession: vi.fn(),
-  getCampusSession: vi.fn(),
-  openCampusLoginWindow: vi.fn(),
 }));
 vi.mock('../graduate', () => ({ fetchGraduateTimetable: vi.fn() }));
 
@@ -44,7 +42,7 @@ describe('syncTimetable', () => {
   it('keeps cached lessons when both undergraduate and graduate timetables are empty', async () => {
     const database = vi.fn();
     provideTestHostPorts({ database });
-    vi.mocked(campusRequest).mockResolvedValue(JSON.stringify({ kbList: [] }));
+    vi.mocked(requestTeachingSchedule).mockResolvedValue({ kbList: [] });
     vi.mocked(fetchGraduateTimetable).mockResolvedValue({ lessons: [], semesterStart: null });
 
     await expect(syncTimetable('2026-2027-1')).resolves.toMatchObject({

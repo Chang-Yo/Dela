@@ -2,14 +2,12 @@ import { readLibrarySource } from '../../views';
 import { useEffect, type ReactNode } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
-import { parseRemoteNodeId } from '../../../modules/remotes/contract';
-import type { DocumentContent, TabId } from '../../../core/protocol/workbench';
+import type { TabId } from '../../../core/protocol/workbench';
 import {
   ChatTabSourceProvider,
   type ChatTabSource,
   type ReferenceEntry,
   type ReferenceSource,
-  useSessions,
   ChatHome,
   referenceEntryCandidates,
 } from '../../../modules/chat/view';
@@ -22,6 +20,7 @@ import {
 } from '../../../modules/document/view';
 import { closeTabEverywhere, useWorkbenchLayout } from './layout-store';
 import { useShortcuts } from '../shell/shortcuts';
+import { matchShortcut } from '../../../modules/settings/contract';
 import { walkGroups } from './layout-schema';
 import { purgeRemovedEntries } from './removed-cleanup';
 import { Workbench } from './Workbench';
@@ -35,7 +34,7 @@ import { currentContainerOf, WorkbenchExplorer } from './WorkbenchExplorer';
 import { ExplorerToggleButton } from './explorer-state';
 import { openTarget } from './open-target';
 import { ErrorText } from '../../../ui/error-text';
-import { chatReplyActions, opensInApp, sources } from '../../views';
+import { chatReplyActions, chatSuggestions, opensInApp, sources } from '../../views';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 
 function tabDocumentKey(tabId: TabId | null): string | null {
@@ -118,10 +117,11 @@ const referenceSource: ReferenceSource = {
 
 export const workbenchChatSource: ChatTabSource = {
   referenceSource,
+  suggestions: chatSuggestions,
   replyActions: chatReplyActions,
   navigate: (target) => useNavigationStore.getState().navigate(target),
   workbench: {
-    open: (tab, options) => openTarget(tab, options),
+    open: openTarget,
     openDocument: (key, options) =>
       options?.aside
         ? openTarget(documentTabId(key), { aside: true })
@@ -138,7 +138,6 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
   const bindings = useShortcuts((s) => s.bindings);
   const workspaceError = useWorkspaceStore((s) => s.error);
   useWorkspaceStore((s) => s.workspace.entries);
-  useSessions((s) => s.lists);
   const dialog = useEntryDialog((s) => s.request);
   const queryClient = useQueryClient();
 
@@ -179,8 +178,6 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
     else if (entry.parentId) useTreeState.getState().expand(entry.parentId, true);
   };
 
-  const onRemoved = (liveIds: Set<string>) => purgeRemovedEntries(liveIds);
-
   // home 也预热布局，切进工作台时不会先闪一帧空白；同项目重复 init 会早退。
   useEffect(() => {
     if (!loaded) return;
@@ -198,6 +195,14 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
   };
 
   const loader: ContentLoader = {
+    matchesModeShortcut: (event, groupId) =>
+      useWorkbenchLayout.getState().focus === groupId &&
+      matchShortcut(
+        bindings,
+        event,
+        'document',
+        window.dela?.platform === 'darwin' ? 'mac' : 'other',
+      ) === 'toggle-document-mode',
     onEdit: (key) => useWorkbenchLayout.getState().keepTab(`document:${key}`),
     saveAsNewFile: (entryId, text) =>
       openDialog(
@@ -209,30 +214,25 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
       const target = parseDocumentTabId(tabKey);
       if (!target) throw new Error('无效的预览标签');
       if (!window.dela) throw new Error('文件预览仅在桌面端可用');
-      const entries = useWorkspaceStore.getState().workspace.entries;
-      let sourceId: string | null = null;
-      let entry: WorkspaceEntry | undefined;
-      let entryId: string | null = null;
-      if ('sourceId' in target) sourceId = target.sourceId;
-      else {
-        entryId = target.entryId;
-        const remote = parseRemoteNodeId(entryId);
-        if (remote)
-          return {
-            content: await workspaceClient.readRemoteDocument(remote),
-            watchesDisk: false,
-          };
-        entry = entries.find((e) => e.id === entryId);
+      if ('sourceId' in target) {
+        const { sourceId } = target;
+        const content = await readLibrarySource(sourceId);
+        const document = sources.of(sourceId)?.document;
+        return { content, source: document ? { id: sourceId, document } : undefined };
       }
-      const content: DocumentContent = sourceId
-        ? await readLibrarySource(sourceId)
-        : await workspaceClient.read(entryId!);
-      const document = sourceId ? sources.of(sourceId)?.document : undefined;
+      const entry = useWorkspaceStore
+        .getState()
+        .workspace.entries.find((item) => item.id === target.entryId);
       return {
-        content,
-        source: sourceId && document ? { id: sourceId, document } : undefined,
-        watchesDisk: entry?.kind === 'file',
+        content: await workspaceClient.read(target.entryId),
+        watchesDisk: entry?.kind === 'file' && !entry.remoteId,
       };
+    },
+    openDocument: (entryId) => {
+      const tab = documentTabId(entryId);
+      useWorkbenchLayout.getState().openTab(tab);
+      const { root, focus } = useWorkbenchLayout.getState();
+      return walkGroups(root).find((group) => group.id === focus && group.active === tab)?.id;
     },
     openLink: (url) => {
       const sourceId = sources.fromLink(url, queryClient);
@@ -277,7 +277,7 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
             onClose={() => useEntryDialog.getState().close()}
             onCreated={onCreated}
             onOpenProject={(id) => void useNavigationStore.getState().openProject(id)}
-            onRemoved={onRemoved}
+            onRemoved={purgeRemovedEntries}
             request={dialog}
           />
         </div>

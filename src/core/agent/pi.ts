@@ -20,6 +20,7 @@ import {
   LLM_DEFAULT_OUTPUT_TOKENS,
 } from '../protocol/llm-models';
 import { hostPorts } from '../ports';
+import { mcpExtension } from '../capabilities/mcp';
 import type { HelperSession } from '../remote/helper';
 import systemPrompt from './prompts/system.md?raw';
 import compactionPrompt from './prompts/compaction.md?raw';
@@ -308,6 +309,7 @@ export async function openPiSession(input: OpenSessionInput) {
     appendSystemPrompt: input.appendSystemPrompt,
     // 内联扩展不受 noExtensions 限制，由 Dela 自己提供。
     extensionFactories: [
+      mcpExtension,
       (api) => {
         api.on('message_end', ({ message }) => {
           if (message.role !== 'user') return;
@@ -350,18 +352,19 @@ export async function openPiSession(input: OpenSessionInput) {
               : message,
           ),
         }));
-        const readFiles = new Set<string>();
+        const readOrWrittenFiles = new Set<string>();
         const fileKey = (path: string, cwd: string) => toolFilePath(path, cwd, input.mapToolPath);
-        api.on('session_compact', () => readFiles.clear());
-        api.on('session_tree', () => readFiles.clear());
+        api.on('session_compact', () => readOrWrittenFiles.clear());
+        api.on('session_tree', () => readOrWrittenFiles.clear());
         api.on('tool_result', (event, ctx) => {
-          if (event.toolName === 'read' && !event.isError && typeof event.input.path === 'string')
-            readFiles.add(fileKey(event.input.path, ctx.cwd));
+          if (event.toolName !== 'read' && event.toolName !== 'write') return;
+          if (!event.isError && typeof event.input.path === 'string')
+            readOrWrittenFiles.add(fileKey(event.input.path, ctx.cwd));
         });
         api.on('tool_call', async (event, ctx) => {
           if (
             pi.isToolCallEventType('edit', event) &&
-            !readFiles.has(fileKey(event.input.path, ctx.cwd))
+            !readOrWrittenFiles.has(fileKey(event.input.path, ctx.cwd))
           )
             return { block: true, reason: "File hasn't been read yet" };
           await input.beforeTool?.();

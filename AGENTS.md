@@ -1,6 +1,7 @@
 - **ATTENTION: This file can ONLY be modified and mantained by HUMAN.**
 - **To Agents: You can NEVER edit this file without permission. You can NEVER edit this file directly.**
   - If the user ask you to edit it, you should remind him/her to edit by own hand.
+- **Without the permission from user, you CANNOT edit the README file.**
 
 # Working core rules
 
@@ -23,6 +24,7 @@
 
 **"用最少的代码解决问题。不做臆测性编码。"**
 
+- 每份状态只由一处负责更新，其他地方从它读取或推导。
 - 不实现超出需求的特性。
 - 不为仅使用一次的代码做抽象。
 - 不添加未经要求的"灵活性"或"可配置性"。

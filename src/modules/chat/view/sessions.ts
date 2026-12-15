@@ -77,9 +77,15 @@ export const useSessions = create<SessionsState>((set, get) => {
 onAgentEvent('session-update', ({ sessionId, chat }) => {
   useSessions.getState().putChat(sessionId, chat);
 });
+onAgentEvent('session-title-changed', ({ projectId }) => {
+  void useSessions
+    .getState()
+    .refresh(projectId)
+    .catch(() => {});
+});
 // 流式增量只改末条 assistant 消息：历史消息保持对象身份，memo 化的消息组件
 // 不重渲（全量推送会让整线程每 100ms 重新解析一次 markdown）。
-onAgentEvent('session-stream', ({ sessionId, message, activeTool, contextUsage }) => {
+onAgentEvent('session-stream', ({ sessionId, message, activeTool }) => {
   const current = useSessions.getState().chats[sessionId];
   // 无缓存（会话未打开）或非运行态：丢弃增量，等待工具边界/终态的全量推送兜底。
   if (!current?.running) return;
@@ -91,7 +97,8 @@ onAgentEvent('session-stream', ({ sessionId, message, activeTool, contextUsage }
   const messages = replaceLast
     ? [...current.messages.slice(0, -1), keepToolImages(last, message)]
     : [...current.messages, message];
-  useSessions.getState().putChat(sessionId, { ...current, messages, activeTool, contextUsage });
+  // 用量随已保存的消息更新，流式片段沿用上次完整快照的统计。
+  useSessions.getState().putChat(sessionId, { ...current, messages, activeTool });
 });
 onAgentEvent('queue', ({ sessionId, queued }) => {
   const current = useSessions.getState().chats[sessionId];

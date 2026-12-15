@@ -113,15 +113,12 @@ export function PdfReader({
     onError: (error) =>
       showToast({ variant: 'error', title: '删除高亮失败', description: errorMessage(error) }),
   });
-  const reportSelection = useEffectEvent((next: PdfSelection | null) => {
-    setSelection(next);
-  });
   const captureSelection = useEffectEvent(async (instance: PDFViewer, signal: AbortSignal) => {
     const doc = instance.pdfDocument;
     if (!doc) return;
     const native = window.getSelection();
     const next = readPdfSelection(native, instance);
-    reportSelection(null);
+    setSelection(null);
     if (!next || !native) {
       return;
     }
@@ -146,11 +143,11 @@ export function PdfReader({
         after += '\n' + (await pageText(doc, page));
       }
       if (!signal.aborted)
-        reportSelection({ ...next, context: selectionContext(before, next.text, after) });
+        setSelection({ ...next, context: selectionContext(before, next.text, after) });
     } catch (error) {
       if (!signal.aborted) {
         console.warn('Unable to read PDF selection', error);
-        reportSelection(null);
+        setSelection(null);
       }
     }
   });
@@ -228,22 +225,20 @@ export function PdfReader({
       void captureSelection(instance, selectionRequest.signal);
     };
     const selectionKeyDown = (event: KeyboardEvent) => {
-      if (
-        !(
-          (event.shiftKey &&
-            [
-              'ArrowLeft',
-              'ArrowRight',
-              'ArrowUp',
-              'ArrowDown',
-              'Home',
-              'End',
-              'PageUp',
-              'PageDown',
-            ].includes(event.key)) ||
-          ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a')
-        )
-      )
+      if (!(
+        (event.shiftKey &&
+          [
+            'ArrowLeft',
+            'ArrowRight',
+            'ArrowUp',
+            'ArrowDown',
+            'Home',
+            'End',
+            'PageUp',
+            'PageDown',
+          ].includes(event.key)) ||
+        ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a')
+      ))
         return;
       cancelAnimationFrame(selectionFrame);
       selectionFrame = requestAnimationFrame(selectionChanged);
@@ -258,7 +253,7 @@ export function PdfReader({
       setPageCount(0);
       setDocumentId('');
       selectionRequest?.abort();
-      reportSelection(null);
+      setSelection(null);
       controller.abort();
       linkService.setDocument(null);
       instance.setDocument(null!);

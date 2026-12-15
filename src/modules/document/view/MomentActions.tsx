@@ -64,9 +64,7 @@ export function MomentActions({
       const file = note ?? (await create());
       const drafts = useDocumentDrafts.getState();
       await drafts.load(file.id);
-      const cached = useDocumentDrafts.getState().drafts[file.id];
-      if (drafts.drafts[file.id] && cached && !cached.saving && cached.text === cached.saved)
-        await drafts.load(file.id, true);
+      if (drafts.drafts[file.id]) await drafts.load(file.id, 'refresh');
       const current = useDocumentDrafts.getState().drafts[file.id];
       if (!current || current.content.readOnly) throw new Error('笔记无法编辑');
       const excerpt = [

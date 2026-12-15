@@ -12,6 +12,7 @@ vi.hoisted(() => {
   } as unknown as NonNullable<typeof window.dela>;
 });
 import { ConsentStep } from '../ConsentStep';
+import { OnboardingFlow } from '../OnboardingFlow';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -87,6 +88,49 @@ it('两份条款都要各自滑到底并同意，第二次同意才放行', asyn
 
   await agreeOnce();
   expect(onAgree).toHaveBeenCalledTimes(1);
+});
+
+it('老用户同意新条款后只补新增步骤，跳过后下次更新条款不再重复', async () => {
+  const enterApp = vi.fn();
+  const finishIntro = vi.fn();
+  const newStep = vi.fn(() => null);
+  const views = [
+    { pages: {}, onboarding: { component: () => null } },
+    {
+      pages: {},
+      onboarding: { component: newStep, position: 'after-document' as const, since: 2 },
+    },
+  ];
+  const acceptTerms = async (completedVersion: number) => {
+    await act(async () =>
+      root.render(
+        <OnboardingFlow
+          key={completedVersion}
+          views={views}
+          completedVersion={completedVersion}
+          onConsentDone={enterApp}
+          onWizardDone={finishIntro}
+        />,
+      ),
+    );
+    await agreeOnce();
+    await agreeOnce();
+  };
+
+  const invoke = vi.spyOn(window.dela!.bridge, 'invoke');
+  try {
+    await acceptTerms(1);
+    expect(enterApp).not.toHaveBeenCalled();
+    expect(newStep).toHaveBeenCalled();
+    await act(async () => button('跳过').click());
+    expect(invoke).toHaveBeenCalledWith('onboarding:complete', 2);
+    expect(enterApp).toHaveBeenCalledOnce();
+    await acceptTerms(2);
+    expect(enterApp).toHaveBeenCalledTimes(2);
+    expect(finishIntro).not.toHaveBeenCalled();
+  } finally {
+    invoke.mockRestore();
+  }
 });
 
 it('接受记录保存失败时停在条款页，重试成功后才进入应用', async () => {

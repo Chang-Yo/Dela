@@ -1,5 +1,8 @@
 export { settingsClient } from './client';
-export { CredentialRow } from './CredentialRow';
+export { FeedbackDialog, useFeedbackUpdates } from './FeedbackDialog';
+export { CredentialDialog } from './CredentialDialog';
+export { CredentialRow, DisconnectButton } from './CredentialRow';
+export { DelaBrand } from './dela-brand';
 export { SectionHeader } from './SectionHeader';
 export { SettingRow } from './SettingRow';
 export { SettingsGroup, SettingsGroupLabel } from './SettingsGroup';

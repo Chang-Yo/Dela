@@ -31,6 +31,7 @@ import { listRemoteDirectory, writeRemoteFile } from '../../../../core/remote/op
 import { coreSchema } from '../../../../core/data/schema';
 import { provideTestHostPorts } from '../../../../core/test/host-mock';
 import { importRemoteProject, projectLocation, workspaceModule } from '../../../workspace';
+import { remoteNodeId } from '../../contract';
 import { remotesSchema } from '../../data/schema';
 import { parentOf, targetOf } from '../api';
 import { remoteReferences, searchRemote } from '../../../workspace/main/actions';
@@ -115,6 +116,14 @@ describe('远程项目主进程链路（真机）', () => {
     const entries = await listRemoteDirectory(targetOf({ host, keyPath }), testRoot);
     expect(entries.some((entry) => entry.name === 'sub' && entry.directory)).toBe(true);
     expect(entries.some((entry) => entry.name === 'a b.txt' && !entry.directory)).toBe(true);
+
+    const note = remoteNodeId(project.id, `${testRoot}/sub/nested.md`);
+    await expect(workspaceModule.ipc!.call('read', note)).resolves.toMatchObject({
+      format: 'markdown',
+      text: 'nested\n',
+    });
+    const outside = remoteNodeId(project.id, `${testRoot}/../outside.md`);
+    expect(() => workspaceModule.ipc!.call('read', outside)).toThrow(/项目目录/);
 
     const { files } = await helperSession({ host, keyPath }).findFiles(testRoot, '', 1000);
     expect(files).toContain('a b.txt');

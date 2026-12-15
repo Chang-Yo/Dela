@@ -792,6 +792,12 @@ describe('导入已有文件夹作为项目', () => {
       parentId: project.id,
       kind: 'file',
     });
+    expect(getWorkspaceState(project.id).entries).toEqual(
+      entries.filter((item) => item.parentId === project.id),
+    );
+    expect(getWorkspaceState(null).entries).toEqual(
+      entries.filter((item) => item.parentId === null),
+    );
   });
 
   it('拒绝文件、不存在的目录与工作区根目录本身', () => {

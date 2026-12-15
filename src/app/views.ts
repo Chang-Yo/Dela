@@ -13,16 +13,18 @@ import type {
   SourceDefinition,
   ViewDefinition,
 } from './module';
-import { mailView } from '../modules/mail/view';
+import { mailChatSuggestion, mailView } from '../modules/mail/view';
 import { automationView } from '../modules/automation/view';
 import { notificationsView } from '../modules/notifications/view';
 import { todoView } from '../modules/todo/view';
 import { updateView } from '../modules/update/view';
-import { canvasView } from '../sjtu/canvas/view';
+import { campusView } from '../sjtu/campus/view';
+import { canvasChatSuggestion, canvasView } from '../sjtu/canvas/view';
 import { classroomView } from '../sjtu/classroom/view';
+import { jcourseView } from '../sjtu/jcourse/view';
 import { jwcView } from '../sjtu/jwc/view';
 import { sjtuMailView } from '../sjtu/mail/view';
-import { shuiyuanView } from '../sjtu/shuiyuan/view';
+import { shuiyuanChatSuggestion, shuiyuanView } from '../sjtu/shuiyuan/view';
 import { timetableView } from '../sjtu/timetable/view';
 import { panView } from '../sjtu/pan/view';
 import { websiteTrackerView } from '../sjtu/website-tracker/view';
@@ -31,10 +33,12 @@ const moduleViews = [
   mailView,
   sjtuMailView,
   todoView,
+  campusView,
   timetableView,
   classroomView,
   shuiyuanView,
   canvasView,
+  jcourseView,
   jwcView,
   panView,
   websiteTrackerView,
@@ -100,6 +104,7 @@ export const sources = {
   references: sourceList.flatMap((source) => source.references ?? []),
 };
 
+export const chatSuggestions = [shuiyuanChatSuggestion, canvasChatSuggestion, mailChatSuggestion];
 export const chatReplyActions = views.flatMap((view) => view.chatReplyActions ?? []);
 export const projectMenus = views.flatMap((view) => view.projectMenu ?? []);
 export const projectMenuIcons = views.flatMap((view) => view.projectMenuIcon ?? []);

@@ -1,6 +1,20 @@
 // @vitest-environment jsdom
-import { beforeEach, expect, it } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { notesBetween, parseReleaseNotes, takePendingReleaseNotes } from '../notes';
+
+vi.mock('../../../../../CHANGELOG.md?raw', () => ({
+  default: `## 3.4.6 - 2026-12-18
+- 后续修复
+## 3.4.5 - 2026-12-15
+- 提交反馈建议
+## 3.4.4 - 2026-12-14
+- 编辑器与 Markdown 任务
+## 3.4.3 - 2026-12-14
+- 首次发布轮播
+## 3.4.2 - 2026-12-13
+- 旧版本
+`,
+}));
 
 const sample = `# Changelog
 
@@ -42,7 +56,28 @@ it('跨版本升级合并 (lastSeen, current] 区间，新版本在前', () => {
 });
 
 it('首次安装只记录版本不弹，同版本再次启动也不弹', () => {
-  expect(takePendingReleaseNotes('1.0.4')).toEqual([]);
+  expect(takePendingReleaseNotes('1.0.4')).toBeNull();
   expect(localStorage.getItem('dela.release-notes.last-seen')).toBe('1.0.4');
-  expect(takePendingReleaseNotes('1.0.4')).toEqual([]);
+  expect(takePendingReleaseNotes('1.0.4')).toBeNull();
+});
+
+it.each(['3.4.1', '3.4.2'])('从 %s 逐版升级只显示新增演示，同一版本不重复展示', (version) => {
+  takePendingReleaseNotes(version);
+  expect(takePendingReleaseNotes('3.4.3')?.highlights).toHaveLength(3);
+  const release = takePendingReleaseNotes('3.4.4');
+  expect(release?.highlights.map((item) => item.afterVersion)).toEqual(['3.4.3', '3.4.3']);
+  expect(takePendingReleaseNotes('3.4.4')).toBeNull();
+  expect(takePendingReleaseNotes('3.4.5')?.highlights.map((item) => item.afterVersion)).toEqual([
+    '3.4.4',
+  ]);
+  expect(takePendingReleaseNotes('3.4.6')?.highlights).toEqual([]);
+});
+
+it('跨版本升级优先展示最新的三个演示，回退版本后不重复展示', () => {
+  takePendingReleaseNotes('3.4.2');
+  const release = takePendingReleaseNotes('3.4.5');
+  expect(release?.notes.map((note) => note.version)).toEqual(['3.4.5', '3.4.4', '3.4.3']);
+  expect(release?.highlights.map((item) => item.afterVersion)).toEqual(['3.4.4', '3.4.3', '3.4.3']);
+  expect(takePendingReleaseNotes('3.4.2')).toBeNull();
+  expect(takePendingReleaseNotes('3.4.4')).toBeNull();
 });

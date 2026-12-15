@@ -1,82 +1,46 @@
-import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { errorMessage } from '../../../core/protocol/contract';
-import { showToast } from '../../../ui/toast';
-import { ErrorText } from '../../../ui/error-text';
-import { Button } from '../../../ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../ui/dialog';
-import { Field } from '../../../ui/field';
-import { Input } from '../../../ui/input';
-import type { CanvasState } from '../contract';
+import { useQueryClient } from '@tanstack/react-query';
+import { CredentialDialog, DisconnectButton } from '../../../modules/settings/view';
 import { canvasClient, stateKey, useCanvasState } from './use-canvas';
 
-export function CanvasConnectDialog({ onClose }: { onClose: () => void }) {
+export function CanvasDisconnectButton({ onClose }: { onClose?: () => void }) {
+  const queryClient = useQueryClient();
+  return (
+    <DisconnectButton
+      title="断开 Canvas 连接？"
+      description="移除本机的 Access Token，停止同步课程和作业。已下载的课件会保留。要撤销令牌，请前往 Canvas 设置。"
+      onDisconnect={async () => {
+        queryClient.setQueryData(stateKey, await canvasClient.disconnect());
+        onClose?.();
+      }}
+    />
+  );
+}
+
+export function CanvasConnectDialog({
+  onClose,
+  showDisconnect,
+}: {
+  onClose: () => void;
+  showDisconnect?: boolean;
+}) {
   const queryClient = useQueryClient();
   const { connected } = useCanvasState();
-  const [token, setToken] = useState('');
-  const done = (state: CanvasState) => {
-    queryClient.setQueryData(stateKey, state);
-    onClose();
-  };
-  const connect = useMutation({
-    mutationFn: (value: string) => canvasClient.connect(value),
-    onSuccess: done,
-  });
-  const disconnect = useMutation({
-    mutationFn: () => canvasClient.disconnect(),
-    onSuccess: done,
-    onError: (cause) =>
-      showToast({ variant: 'error', title: '断开连接失败', description: errorMessage(cause) }),
-  });
-  const busy = connect.isPending || disconnect.isPending;
-
   return (
-    <Dialog
-      onOpenChange={(open) => {
-        if (!open && !busy) onClose();
+    <CredentialDialog
+      title={connected ? '更换 Canvas Access Token' : '连接 Canvas'}
+      label="Access Token"
+      description={
+        connected
+          ? '验证新令牌并读取课程列表后，再替换本机保存的令牌。'
+          : '在 Canvas 个人设置中创建访问许可证，复制令牌后粘贴到这里。'
+      }
+      url="https://oc.sjtu.edu.cn/profile/settings"
+      onSave={async (token) => {
+        queryClient.setQueryData(stateKey, await canvasClient.connect(token));
       }}
-      open
+      onClose={onClose}
     >
-      <DialogContent scroll>
-        <DialogTitle>配置 Canvas</DialogTitle>
-        <DialogDescription>
-          {connected
-            ? '输入新的个人 Access Token 以替换当前连接。'
-            : '输入个人 Access Token，验证成功后读取课程列表；凭据加密保存在本机。'}
-        </DialogDescription>
-        <form
-          className="grid gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            connect.mutate(token);
-          }}
-        >
-          <Field label="Access Token">
-            <Input
-              autoComplete="off"
-              autoFocus
-              onChange={(event) => setToken(event.target.value)}
-              required
-              type="password"
-              value={token}
-            />
-          </Field>
-          {connect.error && <ErrorText>{errorMessage(connect.error)}</ErrorText>}
-          <div className="flex items-center justify-end gap-2">
-            {connected && (
-              <Button disabled={busy} onClick={() => disconnect.mutate()} variant="ghost">
-                断开
-              </Button>
-            )}
-            <Button disabled={busy} onClick={onClose} variant="ghost">
-              取消
-            </Button>
-            <Button disabled={busy} type="submit">
-              {connect.isPending ? '处理中…' : '保存并连接'}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+      {showDisconnect && connected && <CanvasDisconnectButton onClose={onClose} />}
+    </CredentialDialog>
   );
 }

@@ -1,4 +1,4 @@
-// Agent 协议的主进程实现：只做转发，校验由协议 schema 完成。
+// Agent 协议接入：复用契约入参校验，将协议请求交给会话与任务实现。
 import { AGENT_PROTOCOL_VERSION, agentContract } from '../protocol/agent';
 import { implement } from '../protocol/contract';
 import { listChatCommands } from './chat-commands';
@@ -46,7 +46,7 @@ export const agentProtocol = implement(agentContract, {
   'list-models': () => usableLlmProviders().map(({ id, name, models }) => ({ id, name, models })),
   'set-model': ({ sessionId, providerId, model }) => setSessionModel(sessionId, providerId, model),
   'set-effort': ({ sessionId, level }) => setSessionEffort(sessionId, level),
-  'list-commands': () => listChatCommands(),
+  'list-commands': listChatCommands,
   'run-command': ({ sessionId, name, args }) => runSessionCommand(sessionId, name, args),
   'open-sidechat': ({ parentId }) => openSidechat(parentId),
   'ask-sidechat': ({ parentId, ...input }) => askSidechat(parentId, input),

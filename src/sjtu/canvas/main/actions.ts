@@ -13,7 +13,6 @@ import {
   getSource,
   isCanvasFileLink,
   linkedCanvasFile,
-  syncCanvasCourses,
   syncCanvasCourseTrees,
   type StoredSource,
 } from './api';
@@ -36,13 +35,13 @@ export async function revealSource(id: string) {
 }
 
 export async function connectCanvas(token: string): Promise<CanvasState> {
-  await configureCanvas(token);
+  const state = await configureCanvas(token);
   publishTodoState();
   void refreshTodos().catch((error: unknown) => console.error('TODO sync failed', error));
   void refreshCanvasTrees().catch((error: unknown) =>
     console.error('Canvas tree sync failed', error),
   );
-  return syncCanvasCourses();
+  return state;
 }
 
 export function disconnectCanvas(): CanvasState {

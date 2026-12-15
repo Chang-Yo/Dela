@@ -10,6 +10,13 @@ import { exportUserData } from './main/backup';
 import { cacheSize, clearCaches } from './main/cache';
 import { recordConsent } from './main/consent';
 import {
+  feedbackHistory,
+  feedbackImages,
+  readFeedbackReply,
+  refreshFeedback,
+  submitFeedback,
+} from './main/feedback';
+import {
   getKeybindingOverrides,
   getTaskNotificationPrefs,
   normalizeFontSize,
@@ -23,7 +30,9 @@ import {
   writeSetting,
 } from './main/prefs';
 import { openAtLogin, setOpenAtLogin, setTheme, setZoom } from './main/system';
+import { reportDailyOpen, setUsageStatistics, usageStatistics } from './main/usage';
 
+export { reportDailyOpen };
 export { excludeFromBackup } from './main/backup';
 export { registerCacheDirectory } from './main/cache';
 export { hasConsented } from './main/consent';
@@ -54,6 +63,13 @@ export const settingsModule = defineModule({
     },
     openAtLogin,
     setOpenAtLogin,
+    usageStatistics,
+    setUsageStatistics,
+    submitFeedback,
+    feedbackHistory,
+    feedbackImages,
+    readFeedbackReply,
+    refreshFeedback,
     taskNotifications: getTaskNotificationPrefs,
     setTaskNotifications: setTaskNotificationPrefs,
     keybindings: getKeybindingOverrides,
@@ -61,7 +77,10 @@ export const settingsModule = defineModule({
     resetKeybindings: resetKeybindingOverrides,
     instruction: getAgentInstruction,
     setInstruction: setAgentInstruction,
-    recordConsent,
+    recordConsent: () => {
+      recordConsent();
+      void reportDailyOpen();
+    },
     exportData: () => {
       const client = hostPorts().workspaceClient();
       return exportUserData(client && BrowserWindow.fromWebContents(client as WebContents));

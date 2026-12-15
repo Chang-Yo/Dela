@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import type { AgentSessionEvent } from '@earendil-works/pi-coding-agent';
+import type { AgentSession, AgentSessionEvent } from '@earendil-works/pi-coding-agent';
+import { z } from 'zod';
 import {
   agentContract,
-  type AgentToolResult,
   type ChatAskInput,
   type ChatQueuedDraft,
   type RunStatus,
@@ -17,19 +17,16 @@ import { agentEnvironment } from '../environment';
 import { readLegacyChatImages } from '../../protocol/chat-input';
 import { chatAttachmentView, releaseChatAttachments } from '../media';
 import { openPiSession, rewindLastUser } from '../pi';
+import titlePrompt from '../prompts/title.md?raw';
 import { taskTool, type SubagentResult } from '../subagent';
 import { backgroundTools, stopAllTasks, type TaskNotice, type TaskParent } from '../tasks';
-import { live, liveSteps, type Live, type Run } from './live';
+import { live, type Live, type Run } from './live';
 import {
   encodeMeta,
-  liveMessages,
-  projectMessages,
+  createReplyStream,
   publish,
   queuedTexts,
   snapshot,
-  toolOutput,
-  usageOf,
-  withoutToolImages,
   TASK_NOTICE,
 } from './projection';
 import { composePrompt } from './prompt';
@@ -40,6 +37,7 @@ import {
   row,
   sessionCwd,
   storeActivity,
+  storeGeneratedTitle,
   storeModel,
   storeSessionFile,
   storeTitle,
@@ -131,44 +129,57 @@ export function invalidateSessions(providerId?: string) {
   }
 }
 
-const streamTimers = new Map<string, number>();
+const generatedTitle = z.strictObject({ title: z.string().trim().min(1).max(60) });
+
+async function generateSessionTitle(
+  id: string,
+  session: AgentSession,
+  text: string,
+  fallback: string,
+) {
+  if (!session.model) return;
+  const reply = await session.modelRuntime.completeSimple(
+    session.model,
+    {
+      systemPrompt: titlePrompt.trim(),
+      messages: [
+        { role: 'user', content: Array.from(text).slice(0, 1000).join(''), timestamp: Date.now() },
+      ],
+    },
+    { maxTokens: 256, maxRetries: 0, signal: AbortSignal.timeout(30_000) },
+  );
+  if (reply.stopReason !== 'stop') return;
+  const json = reply.content
+    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    .join('');
+  const { title } = generatedTitle.parse(JSON.parse(json));
+  const changed = storeGeneratedTitle(id, fallback, title.replace(/\s+/g, ' '));
+  if (changed) emit(agentContract, 'session-title-changed', changed);
+}
 
 function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
-  const steps = liveSteps.get(id) ?? new Map<string, AgentToolResult>();
-  liveSteps.set(id, steps);
+  const reply = entry.run?.reply;
   switch (event.type) {
+    case 'message_start':
+      // 主请求收到响应后才生成标题，避免标题抢先占用模型额度。失败时保留首句。
+      if (event.message.role === 'assistant' && entry.run?.pendingTitle) {
+        const { text, fallback } = entry.run.pendingTitle;
+        entry.run.pendingTitle = undefined;
+        if (event.message.stopReason !== 'error' && event.message.stopReason !== 'aborted')
+          void generateSessionTitle(id, entry.session, text, fallback).catch(() => {});
+      }
+      break;
     case 'tool_execution_start':
-      steps.set(event.toolCallId, {
-        id: event.toolCallId,
-        name: event.toolName,
-        input: event.args,
-        startedAt: Date.now(),
-      });
-      if (entry.run) entry.run.tool = event.toolName;
-      runEvent(id, 'running', event.toolName);
+    case 'tool_execution_end':
+      reply?.trackTool(event);
+      runEvent(id, 'running', reply?.activeTool);
       publish(id);
       break;
-    case 'tool_execution_update': {
-      const step = steps.get(event.toolCallId);
-      if (step) step.output = toolOutput(event.partialResult ?? {});
+    case 'tool_execution_update':
+      reply?.trackTool(event);
       if (event.toolName === 'task') publish(id);
       else stream(id, entry);
       break;
-    }
-    case 'tool_execution_end': {
-      const step = steps.get(event.toolCallId);
-      if (step) {
-        step.output = {
-          ...toolOutput(event.result ?? {}),
-          ...(event.isError ? { isError: true } : {}),
-        };
-        step.finishedAt = Date.now();
-      }
-      if (entry.run) entry.run.tool = undefined;
-      runEvent(id, 'running');
-      publish(id);
-      break;
-    }
     case 'message_update':
       stream(id, entry);
       break;
@@ -198,21 +209,12 @@ function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
 }
 
 function stream(id: string, entry: Live) {
-  const now = Date.now();
-  if (now - (streamTimers.get(id) ?? 0) < 100) return;
-  streamTimers.set(id, now);
-  const messages = projectMessages(
-    liveMessages(entry.session, entry.session.state.streamingMessage),
-    liveSteps.get(id),
-    true,
-  );
-  const last = messages.at(-1);
-  if (last?.role === 'assistant')
+  const message = entry.run?.reply.update();
+  if (message)
     emit(agentContract, 'session-stream', {
       sessionId: id,
-      message: withoutToolImages(last),
-      activeTool: entry.run?.tool,
-      contextUsage: usageOf(entry),
+      message,
+      activeTool: entry.run?.reply.activeTool,
     });
 }
 
@@ -395,17 +397,25 @@ export async function askSession(
     undefined,
     previous?.attachments,
   );
-  if (row(id).title === '新对话')
-    storeTitle(
-      id,
-      userText || comments[0]?.comment || comments[0]?.quote || attachments[0]?.name || '图片请求',
-    );
+  const firstMessage = !input.replaceLastUser && entry.session.messages.length === 0;
   const result = await runTurn(
     id,
     entry,
     turnId,
     input.attachments,
-    () => entry.session.prompt(prompt, images.length ? { images } : undefined),
+    (run) => {
+      if (firstMessage && !onFinish && row(id).title === '新对话') {
+        const label =
+          userText ||
+          comments[0]?.comment ||
+          comments[0]?.quote ||
+          attachments[0]?.name ||
+          '图片请求';
+        const fallback = storeTitle(id, label.replace(/\s+/g, ' '));
+        if (userText) run.pendingTitle = { text: userText, fallback };
+      }
+      return entry.session.prompt(prompt, images.length ? { images } : undefined);
+    },
     { replaceLastUser: input.replaceLastUser, notify: !onFinish },
   );
   onFinish?.(result);
@@ -421,13 +431,14 @@ async function runTurn(
   entry: Live,
   turnId: string,
   attachments: string[],
-  start: () => Promise<void>,
+  start: (run: Run) => Promise<void>,
   options: { replaceLastUser?: boolean; notify?: boolean } = {},
 ): Promise<TurnStatus> {
   const meta = row(id);
   const child = meta.parent_id !== null;
   let finishRun!: () => void;
   const run: Run = {
+    reply: createReplyStream(entry.session),
     id: turnId,
     cancelled: false,
     steers: [],
@@ -437,7 +448,6 @@ async function runTurn(
     }),
   };
   entry.run = run;
-  liveSteps.set(id, new Map());
   runEvent(id, 'running');
   let status: TurnStatus = 'completed';
   const startedAt = new Date().toISOString();
@@ -460,7 +470,7 @@ async function runTurn(
     if (options.replaceLastUser) await rewindLastUser(entry.session);
     const priorCount = entry.session.messages.length;
     if (run.cancelled) status = 'stopped';
-    else await start();
+    else await start(run);
     const last = entry.session.messages.slice(priorCount).findLast((m) => m.role === 'assistant');
     if (run.cancelled || (last?.role === 'assistant' && last.stopReason === 'aborted'))
       status = 'stopped';
@@ -496,7 +506,6 @@ async function runTurn(
         ...run.steers.flatMap((steer) => steer.input.attachments),
       ]);
       entry.run = undefined;
-      liveSteps.delete(id);
       if (entry.session.sessionFile) storeSessionFile(id, entry.session.sessionFile);
       touch(id, entry);
       runEvent(id, status, undefined, turnId, changesError);

@@ -7,11 +7,10 @@ import { reply } from '../../test/mock-model';
 import { loadPi, openPiSession, rewindLastUser } from '../pi';
 import { MockOpenAiServer, mockFrames } from './mock-openai-server';
 
-it('edit 要求先 read，重新加载会话、压缩或切换分支后须再读', async () => {
+it('edit 可连续编辑当前上下文中成功 read 或 write 过的文件', async () => {
   const cwd = mkdtempSync(join(tmpdir(), 'dela-edit-'));
   const path = join(cwd, 'note.txt');
   writeFileSync(path, 'first\nsecond');
-  writeFileSync(join(cwd, 'other.txt'), 'first');
   const server = await MockOpenAiServer.start();
   const pi = await loadPi();
   const history = pi.SessionManager.inMemory(cwd);
@@ -55,10 +54,20 @@ it('edit 要求先 read，重新加载会话、压缩或切换分支后须再读
     await session.prompt(name);
     return session.messages.findLast((m) => m.role === 'toolResult' && m.toolCallId === id);
   };
-  const edit = (oldText: string, newText: string) =>
-    call('edit', { path, edits: [{ oldText, newText }] });
+  const edit = (oldText: string, newText: string, target = path) =>
+    call('edit', { path: target, edits: [{ oldText, newText }] });
   const blocked = { isError: true, content: [{ type: 'text', text: "File hasn't been read yet" }] };
   try {
+    const other = join(cwd, 'other.txt');
+    expect(await call('write', { path: './other.txt', content: 'draft' })).toMatchObject({
+      isError: false,
+    });
+    expect(await edit('draft', 'revised', other)).toMatchObject({ isError: false });
+    expect(await edit('revised', 'final', other)).toMatchObject({ isError: false });
+    expect(readFileSync(other, 'utf8')).toBe('final');
+
+    expect(await call('write', { path: cwd, content: 'draft' })).toMatchObject({ isError: true });
+    expect(await edit('draft', 'revised', cwd)).toMatchObject(blocked);
     await call('read', { path: 'other.txt' });
     expect(await call('read', { path, offset: 99 })).toMatchObject({ isError: true });
     expect(await edit('first', 'edited')).toMatchObject(blocked);

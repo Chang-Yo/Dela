@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from './button';
+import { useNow } from './hooks/use-now';
 import { cn } from './lib/cn';
 
 const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
@@ -29,8 +30,8 @@ function Calendar({
   onValueChange: (date: Date) => void;
   className?: string;
 }) {
-  const [month, setMonth] = useState(() => value ?? new Date());
-  const today = new Date();
+  const today = new Date(useNow(60_000));
+  const [month, setMonth] = useState(value ?? today);
   return (
     <div className={cn('w-56', className)} data-slot="calendar">
       <div className="flex items-center justify-between pb-1">

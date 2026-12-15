@@ -64,12 +64,10 @@ export interface WorkspaceCreateInput {
 
 const entryId = workspaceEntryIdSchema;
 const remotePath = z.string().min(1).max(4096);
-const documentId = entryId.or(
-  z.string().refine((value) => {
-    const remote = parseRemoteNodeId(value);
-    return remote !== null && remotePath.safeParse(remote.path).success;
-  }),
-);
+const documentId = entryId.refine((value) => {
+  const remote = parseRemoteNodeId(value);
+  return !remote || remotePath.safeParse(remote.path).success;
+});
 const projectId = workspaceEntryIdSchema;
 const localPaths = z.array(z.string().min(1).max(32_767)).max(100);
 const importSelection = z.enum(['file', 'folder']);
@@ -104,6 +102,10 @@ export const workspaceContract = defineContract(
     localAncestors: { input: entryId, output: entries },
     create: { input: z.custom<WorkspaceCreateInput>(), output: z.custom<WorkspaceEntry>() },
     inspectEntry: { input: entryId, output: z.custom<WorkspaceEntry>() },
+    resolveDocumentLink: {
+      input: z.object({ id: entryId, href: z.string().min(1).max(32_767) }),
+      output: entryId,
+    },
     listDirectory: { input: entryId.nullable(), output: entries },
     update: {
       input: z.object({
@@ -113,7 +115,7 @@ export const workspaceContract = defineContract(
       output: z.custom<WorkspaceEntryUpdate>(),
     },
     remove: { input: entryId, output: z.void() },
-    read: { input: entryId, output: document },
+    read: { input: documentId, output: document },
     /** 原地覆写文本文件；revision 与磁盘不一致时拒绝。 */
     saveNote: {
       input: z.object({
@@ -167,7 +169,6 @@ export const workspaceContract = defineContract(
       input: z.object({ remoteId: z.string(), path: z.string(), name: z.string().optional() }),
       output: z.custom<WorkspaceEntry>(),
     },
-    readRemoteDocument: { input: z.object({ projectId, path: remotePath }), output: document },
     /** 弹保存对话框下载到本地，取消返回 null。 */
     downloadRemoteFile: {
       input: z.object({ projectId, path: remotePath }),

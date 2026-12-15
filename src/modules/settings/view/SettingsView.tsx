@@ -4,6 +4,7 @@ import { AboutSection } from './AboutSection';
 import { AppearanceSection } from './AppearanceSection';
 import { CapabilitiesSection } from './agent/CapabilitiesSection';
 import { CommandsSection } from './agent/CommandsSection';
+import { DemosSection } from './DemosSection';
 import { GeneralSection } from './GeneralSection';
 import { LlmSection } from './agent/LlmSection';
 import { McpSection } from './agent/McpSection';
@@ -46,7 +47,7 @@ export function SettingsView({
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface md:flex-row">
       <SettingsNav onSectionChange={onSectionChange} value={section} />
-      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-width:none]">
+      <div key={section} className="min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-width:none]">
         <div className="mx-auto w-full max-w-228 px-4 pb-8 pt-5 md:px-10 md:pt-8">
           {section === 'general' && <GeneralSection />}
           {section === 'appearance' && (
@@ -69,6 +70,7 @@ export function SettingsView({
           {section === 'skills' && <SkillsSection />}
           {section === 'mcp' && <McpSection />}
           {section === 'about' && <AboutSection />}
+          {section === 'demos' && <DemosSection />}
           {section === 'privacy' && <PrivacySection />}
           {section === 'terms' && <TermsSection />}
         </div>

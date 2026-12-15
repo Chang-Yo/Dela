@@ -15,25 +15,22 @@ import {
 import { calendarColorStyle, colorFor } from '../../../ui/lib/calendar-colors';
 import { addDays, dateKey, dayMilliseconds, startOfDay, weekDays } from '../../../ui/lib/dates';
 import { cn } from '../../../ui/lib/cn';
-import { useNow } from '../../../ui/hooks/use-now';
-
-// 当前时间线与「今天」高亮的刷新间隔：now 仅在渲染时取值，需定期重渲染保持新鲜。
-const NOW_REFRESH_INTERVAL_MS = 60_000;
 
 export type CalendarItemDetail = { lesson: TimetableLesson; date: Date | null };
 
 export function WeekCalendar({
   lessons,
+  now,
   weekStart,
   onOpen,
 }: {
   lessons: readonly TimetableLesson[];
+  now: Date;
   weekStart: Date | null;
   onOpen: (detail: CalendarItemDetail) => void;
 }) {
-  useNow(NOW_REFRESH_INTERVAL_MS);
   const timelineHeight = `${minutesToRem(timelineEnd - timelineStart)}rem`;
-  const now = new Date();
+  const todayKey = dateKey(now);
   const currentDayIndex = weekStart
     ? Math.floor((startOfDay(now).getTime() - weekStart.getTime()) / dayMilliseconds)
     : -1;
@@ -55,7 +52,7 @@ export function WeekCalendar({
           <div className="sticky left-0 bg-surface" />
           {weekDays.map((day, index) => {
             const date = weekStart ? addDays(weekStart, index) : null;
-            const today = date ? dateKey(date) === dateKey(new Date()) : false;
+            const today = date ? dateKey(date) === todayKey : false;
             return (
               <div className="border-l px-2 py-2 text-center" key={day}>
                 <span className="text-xs text-ink-3">{day}</span>

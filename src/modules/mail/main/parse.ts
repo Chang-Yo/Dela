@@ -105,6 +105,7 @@ export async function downloadHtmlImages(
         uid: true,
         maxBytes: remaining + 1,
       });
+      if (!download.content) continue;
       const data = await drainStream(download.content);
       if (data.length > remaining) {
         remaining = 0;
@@ -136,6 +137,7 @@ export async function downloadMessageBody(
     uid: true,
     maxBytes: BODY_MAX_BYTES,
   });
+  if (!download.content) throw new Error('未能下载邮件正文，请重新同步邮件');
   let content = (await drainStream(download.content)).toString('utf8');
   if (textPart.type !== 'text/html') return { text: content, html: null };
   content = await downloadHtmlImages(client, uid, structure, content);

@@ -73,6 +73,7 @@ describe('sessions mirror store', () => {
     pushUpdate('s1', {
       ...chat('s1', 1),
       running: true,
+      contextUsage: { tokens: 100, contextWindow: 1000, percent: 10 },
       messages: [
         { role: 'user', content: '问' },
         { role: 'assistant', content: '', startedAt: 100, parts: [] },
@@ -89,6 +90,7 @@ describe('sessions mirror store', () => {
     expect(merged.messages).toHaveLength(2);
     expect(merged.messages[1]).toMatchObject({ content: '正在回答' });
     expect(merged.activeTool).toBe('Read');
+    expect(merged.contextUsage).toBe(history.contextUsage);
     // 历史消息对象身份不变：memo 化的消息组件依赖引用相等跳过重渲。
     expect(merged.messages[0]).toBe(userMessage);
     // 非运行态（终态已到或未开始）的增量被丢弃，等待全量推送兜底。

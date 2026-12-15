@@ -58,20 +58,20 @@ export const shuiyuanModule = defineModule({
     return migrateShuiyuanSnapshots();
   },
   ipc: implement(shuiyuanContract, {
-    state: () => getShuiyuanState(),
+    state: getShuiyuanState,
     startAuth: () => startShuiyuanAuth(hostPorts().workspaceClient() as WebContents),
-    bind: (payload) => bindShuiyuan(payload),
-    unbind: () => unbindShuiyuan(),
-    siteStructure: () => getShuiyuanSiteStructure(),
+    bind: bindShuiyuan,
+    unbind: unbindShuiyuan,
+    siteStructure: getShuiyuanSiteStructure,
     topics: ({ feed, moreUrl }) => listShuiyuanTopics(feed, moreUrl),
     topic: ({ id, postNumber }) => getShuiyuanTopic(id, postNumber),
     posts: ({ topicId, postIds }) => loadShuiyuanPosts(topicId, postIds),
-    locatePost: (postId) => locateShuiyuanPost(postId),
-    bookmarks: () => listShuiyuanBookmarks(),
-    messages: () => listShuiyuanMessages(),
-    notifications: () => listShuiyuanNotifications(),
-    markNotificationsRead: () => markShuiyuanNotificationsRead(),
-    counts: () => getShuiyuanCounts(),
+    locatePost: locateShuiyuanPost,
+    bookmarks: listShuiyuanBookmarks,
+    messages: listShuiyuanMessages,
+    notifications: listShuiyuanNotifications,
+    markNotificationsRead: markShuiyuanNotificationsRead,
+    counts: getShuiyuanCounts,
     reply: ({ topicId, raw, replyToPostNumber }) =>
       createShuiyuanReply(topicId, raw, replyToPostNumber),
     upload: ({ fileName, base64 }) => createShuiyuanUpload(fileName, base64),
@@ -86,7 +86,7 @@ export const shuiyuanModule = defineModule({
       id: 'shuiyuan',
       section: 'connections',
       title: '水源社区',
-      keywords: ['连接', '水源', '社区', '论坛', 'shuiyuan'],
+      keywords: ['连接', '水源', '社区', '论坛', 'shuiyuan', '授权', '解除授权', '解除绑定'],
     });
     registerSecretLabel('shuiyuan-key', '水源凭据');
     registerBuiltinSkill(shuiyuanSkill);

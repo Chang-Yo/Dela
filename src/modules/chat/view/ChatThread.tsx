@@ -41,14 +41,14 @@ function UserMessage({
 }: {
   message: WorkspaceChat['messages'][number];
   onOpenSource: ((key: string) => void) | undefined;
-  onEdit: (text: string) => void;
+  onEdit: ((text: string) => void) | undefined;
   editable: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(message.content);
   const confirmEdit = () => {
     setEditing(false);
-    onEdit(text.trim());
+    onEdit?.(text.trim());
   };
   const options = savedReferenceOptions(message);
   const matched = new Set(matchReferenceTokens(message.content, options).map(({ ref }) => ref.key));
@@ -346,7 +346,6 @@ export function ChatThread({
     streaming,
   );
 
-  const handleEditLast = (text: string) => onEditLast?.(text);
   // 重试＝以最后一条用户消息原文重发（编辑重发同一路径，Pi 会话树保留失败分支）。
   const lastUser = lastUserIndex >= 0 ? messages[lastUserIndex] : undefined;
   const retry =
@@ -429,7 +428,7 @@ export function ChatThread({
                     key={`${chat.sessionId}:${index}`}
                     message={message}
                     onOpenSource={onOpenSource}
-                    onEdit={handleEditLast}
+                    onEdit={onEditLast}
                     editable={index === lastUserIndex && !streaming && onEditLast !== undefined}
                   />
                 ) : (

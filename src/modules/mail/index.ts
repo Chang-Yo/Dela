@@ -46,6 +46,7 @@ import { registerMailNotices } from './main/notice-source';
 import { attachmentResourceResolver, mailResourceResolver } from './main/resources';
 import { mailSearch } from './main/search';
 import { addComposeImage, releaseComposeFiles } from './main/send';
+import { updateMailPassword } from './main/sync';
 
 export { hasMailComposer } from './main/actions';
 export { mailAttachment, readMailMessage, saveMailAttachment } from './main/api';
@@ -76,6 +77,7 @@ export const mailModule = defineModule({
   ipc: implement(mailContract, {
     state: getMailState,
     configure: configureMailAccount,
+    updatePassword: updateMailPassword,
     disconnect: disconnectMailAccount,
     folders: listMailFolders,
     messages: ({ folderId, limit }) => listMailMessages(folderId, limit),
@@ -108,7 +110,7 @@ export const mailModule = defineModule({
       id: 'mail',
       section: 'connections',
       title: '邮箱',
-      keywords: ['连接', '邮箱', '邮件', 'imap', 'smtp', 'mail'],
+      keywords: ['连接', '邮箱', '邮件', '密码', '退出登录', 'imap', 'smtp', 'mail'],
     });
     registerSettingsSearch({
       id: 'mail-trash-retention',

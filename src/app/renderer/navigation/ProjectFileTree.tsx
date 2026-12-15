@@ -304,7 +304,6 @@ export function ProjectFileTree({
     rememberResult(id);
     onSelect(id);
   };
-  const runRemote = (action: RemoteEntryAction, id: string) => onRemoteAction?.(action, id);
   const menuTrigger = (name: string) => (
     <DropdownMenuTrigger asChild>
       <Button
@@ -467,12 +466,12 @@ export function ProjectFileTree({
               )}
               {remoteIds.has(item.id) && onRemoteAction && (
                 <>
-                  <DropdownMenuItem onSelect={() => runRemote('download', item.id)}>
+                  <DropdownMenuItem onSelect={() => onRemoteAction('download', item.id)}>
                     <Download />
                     下载到本地
                   </DropdownMenuItem>
                   {!item.container && (
-                    <DropdownMenuItem onSelect={() => runRemote('open', item.id)}>
+                    <DropdownMenuItem onSelect={() => onRemoteAction('open', item.id)}>
                       <ExternalLink />
                       用系统默认程序打开
                     </DropdownMenuItem>

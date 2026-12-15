@@ -1,21 +1,10 @@
-import type { WebContents } from 'electron';
 import { z } from 'zod';
 import { hostPorts } from '../../../core/ports';
-import { semesterSchema, type TimetableResult } from '../contract';
+import { CampusAuthError, flushCampusSession, requestTeachingSchedule } from '../../campus';
+import type { TimetableResult } from '../contract';
 import { fetchGraduateTimetable } from './graduate';
-import { currentSemester } from './store';
-export { currentSemester, listLessons, querySchedule, getTimetableState } from './store';
-import {
-  CampusAuthError,
-  campusRequest,
-  flushCampusSession,
-  getCampusSession,
-  openCampusLoginWindow,
-} from '../../campus';
 
-const CAMPUS_ORIGIN = 'https://i.sjtu.edu.cn';
-const LOGIN_URL = `${CAMPUS_ORIGIN}/jaccountlogin`;
-const TIMETABLE_URL = `${CAMPUS_ORIGIN}/kbcx/xskbcx_cxXsgrkb.html?gnmkdm=N2151`;
+export { listLessons, querySchedule, getTimetableState } from './store';
 
 const rawLessonSchema = z
   .object({
@@ -64,14 +53,6 @@ export function parseSemesterStart(values: readonly unknown[] | undefined): stri
   return dates[0] ?? null;
 }
 
-function semesterParams(semester: string): { xnm: string; xqm: string } {
-  const parsed = semesterSchema.safeParse(semester);
-  if (!parsed.success) throw new Error('学期格式无效');
-  const [year, , term] = parsed.data.split('-');
-  const termCodes: Record<string, string> = { '1': '3', '2': '12', '3': '16' };
-  return { xnm: year!, xqm: termCodes[term!]! };
-}
-
 function parsePeriods(value: string | undefined): { start: number; end: number; text: string } {
   const numbers = (value ?? '').match(/\d+/g)?.map(Number) ?? [];
   const start = numbers[0] ?? 1;
@@ -101,50 +82,11 @@ export function parseWeekNumbers(value: string | undefined): number[] {
   return [...result].sort((a, b) => a - b);
 }
 
-export function openLoginWindow(sender: WebContents): Promise<TimetableResult> {
-  return openCampusLoginWindow({
-    sender,
-    title: '登录教学信息服务网',
-    url: LOGIN_URL,
-    reached: (url) =>
-      (url.startsWith('https://i.sjtu.edu.cn/') || url.startsWith('http://i.sjtu.edu.cn/')) &&
-      !url.includes('/jaccountlogin'),
-    probe: async () => {
-      await fetchTimetable(currentSemester());
-      await flushCampusSession();
-    },
-  });
-}
-
-async function fetchTimetable(semester: string) {
-  const { xnm, xqm } = semesterParams(semester);
-  const body = new URLSearchParams({ xnm, xqm, kzlx: 'ck', xsdm: '' });
-  const text = await campusRequest(await getCampusSession(), TIMETABLE_URL, {
-    service: '课表',
-    loginError: '登录已失效，请重新登录',
-    loginStatus: 901,
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-      'X-Requested-With': 'XMLHttpRequest',
-      Referer: `${CAMPUS_ORIGIN}/kbcx/xskbcx_cxXsgrkbIndex.html?gnmkdm=N2151`,
-    },
-    body: body.toString(),
-  });
-  let payload: unknown;
-  try {
-    payload = JSON.parse(text);
-  } catch {
-    throw new Error('课表接口没有返回预期的数据，请重新登录后再试');
-  }
-  const parsed = responseSchema.safeParse(payload);
-  if (!parsed.success) throw new Error('课表返回了无法识别的数据');
-  return parsed.data;
-}
-
 // 研究生在教学信息服务网能登录但课表为空，此时改读研究生教学信息平台。
 async function fetchTimetableData(semester: string) {
-  const data = await fetchTimetable(semester);
+  const parsed = responseSchema.safeParse(await requestTeachingSchedule(semester));
+  if (!parsed.success) throw new Error('课表返回了无法识别的数据');
+  const data = parsed.data;
   if (data.kbList.length === 0) {
     const graduate = await fetchGraduateTimetable(semester);
     if (graduate.lessons.length === 0)

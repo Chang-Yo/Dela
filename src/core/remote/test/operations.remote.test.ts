@@ -72,7 +72,10 @@ describe('远程工具（真机）', () => {
   });
 
   it('access 对不存在的文件报错', async () => {
-    await expect(ops.read.access(mangled(`${root}/nope.txt`))).rejects.toThrow(/不存在|不可读/);
+    const path = `${root}/nope.txt`;
+    await expect(ops.read.access(mangled(path))).rejects.toThrow(
+      new Error(`File not found or unreadable: ${path}`),
+    );
   });
 
   it('POSIX 文件名里的反斜杠不会变成目录分隔符', async () => {

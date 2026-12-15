@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { LlmProviderView, LlmSaveInput, LlmVerifyResult } from '../../../../core/protocol/llm';
+import type { FeedbackInput } from '../../contract';
 
 // 契约客户端在模块加载时取 bridge，须先于导入页面装好；设置用例替换 invoke 的实现，
 // 模型用例经 stubLlm 按通道登记 handler。
@@ -14,8 +15,11 @@ const { api, bridge, invoke } = vi.hoisted(() => {
   window.dela = { bridge } as unknown as NonNullable<typeof window.dela>;
   return { api, bridge, invoke };
 });
+import { FeedbackDialog } from '../FeedbackDialog';
 import { LlmSection } from '../agent/LlmSection';
+import { DemosSection } from '../DemosSection';
 import { GeneralSection } from '../GeneralSection';
+import { releaseDemos } from '../../../update/view';
 import { dismissToast, toasts } from '../../../../ui/toast';
 
 let container: HTMLDivElement;
@@ -45,6 +49,7 @@ it('登录项等待系统批准时保持关闭、说明原因，批准后可重�
   const routes: Record<string, (input: unknown) => unknown> = {
     'settings:openAtLogin': () => false,
     'settings:setOpenAtLogin': setOpenAtLogin,
+    'settings:usageStatistics': () => ({ enabled: true, available: false }),
     'settings:taskNotifications': () => ({ failed: true, completed: false }),
   };
   invoke.mockImplementation(async (channel: string, input: unknown) => routes[channel]?.(input));
@@ -67,6 +72,72 @@ it('登录项等待系统批准时保持关闭、说明原因，批准后可重�
   expect(toggle.getAttribute('aria-checked')).toBe('true');
   expect(setOpenAtLogin).toHaveBeenNthCalledWith(1, true);
   expect(setOpenAtLogin).toHaveBeenNthCalledWith(2, true);
+});
+
+it('通用设置可关闭使用统计，保存失败时保留原来的状态并提示', async () => {
+  window.dela = { bridge } as unknown as NonNullable<typeof window.dela>;
+  const save = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('写入失败'))
+    .mockResolvedValue({ enabled: false, available: true });
+  api['settings:openAtLogin'] = () => false;
+  api['settings:usageStatistics'] = () => ({ enabled: true, available: true });
+  api['settings:setUsageStatistics'] = save;
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={new QueryClient()}>
+        <GeneralSection />
+      </QueryClientProvider>,
+    ),
+  );
+  await settle();
+  const toggle = container.querySelector<HTMLButtonElement>('[aria-label="使用统计"]')!;
+  const info = container.querySelector<HTMLButtonElement>('[aria-label="使用统计说明"]')!;
+  expect(info.getAttribute('aria-expanded')).toBe('false');
+  await act(async () => info.click());
+  expect(info.getAttribute('aria-expanded')).toBe('true');
+  expect(save).not.toHaveBeenCalled();
+  await act(async () => info.click());
+  expect(toggle.getAttribute('aria-checked')).toBe('true');
+  await act(async () => toggle.click());
+  await settle();
+  expect(toggle.getAttribute('aria-checked')).toBe('true');
+  expect(toasts()).toEqual([expect.objectContaining({ variant: 'error' })]);
+  await act(async () => toggle.click());
+  await settle();
+  expect(save).toHaveBeenLastCalledWith(false);
+  expect(toggle.getAttribute('aria-checked')).toBe('false');
+});
+
+it('功能演示列出全部历史视频，按需播放和查看说明，不改变更新概览的已读状态', async () => {
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  const lastSeen = localStorage.getItem('dela.release-notes.last-seen');
+  await act(async () => root.render(<DemosSection />));
+  expect([...container.querySelectorAll('h2')].map((heading) => heading.textContent)).toEqual(
+    releaseDemos.map((demo) => demo.title),
+  );
+  const videos = [...container.querySelectorAll('video')];
+  expect(videos).toHaveLength(releaseDemos.filter((demo) => demo.video).length);
+  expect(videos.every((video) => !video.autoplay && video.preload === 'none')).toBe(true);
+
+  const first = releaseDemos[0]!;
+  expect(document.body.textContent).not.toContain(first.description);
+  const info = container.querySelector<HTMLButtonElement>(`[aria-label="${first.title}说明"]`)!;
+  await act(async () => info.click());
+  expect(document.body.textContent).toContain(first.description);
+  await act(async () => info.click());
+
+  const pause = vi.spyOn(videos[0]!, 'pause').mockImplementation(() => {});
+  await act(async () => {
+    videos[0]!.dispatchEvent(new Event('play'));
+    videos[1]!.dispatchEvent(new Event('play'));
+  });
+  expect(pause).toHaveBeenCalledOnce();
+  expect(localStorage.getItem('dela.release-notes.last-seen')).toBe(lastSeen);
 });
 
 function button(text: string): HTMLButtonElement {
@@ -95,12 +166,90 @@ async function renderLlm() {
   await settle();
 }
 
-async function fill(input: HTMLInputElement, value: string) {
+async function fill(input: HTMLInputElement | HTMLTextAreaElement, value: string) {
   await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
+
+it('反馈重试复用回执，修改正文后换用新回执', async () => {
+  window.dela = { bridge } as unknown as NonNullable<typeof window.dela>;
+  api['settings:feedbackHistory'] = () => [];
+  const submit = vi
+    .fn<(input: FeedbackInput) => Promise<number>>()
+    .mockRejectedValue(new Error('offline'));
+  api['settings:submitFeedback'] = submit;
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={new QueryClient()}>
+        <FeedbackDialog onClose={vi.fn()} />
+      </QueryClientProvider>,
+    ),
+  );
+  const text = document.querySelector('textarea')!;
+  const send = async () => {
+    await act(async () => text.form!.requestSubmit());
+    await settle();
+    return submit.mock.lastCall![0].receipt;
+  };
+  await fill(text, '课表空白');
+  const receipt = await send();
+  expect(await send()).toBe(receipt);
+  await fill(text, '切换周次后课表空白');
+  expect(await send()).not.toBe(receipt);
+  expect(submit).toHaveBeenCalledTimes(3);
+});
+
+it('展开反馈才读取截图和标记当前回复，返回表单保留草稿', async () => {
+  vi.stubGlobal('matchMedia', () => ({
+    matches: true,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  window.dela = { bridge } as unknown as NonNullable<typeof window.dela>;
+  const images = vi.fn().mockResolvedValue(['data:image/jpeg;base64,/9j/']);
+  const read = vi.fn();
+  const record = {
+    id: 7,
+    type: 'bug',
+    content: '打开课表',
+    status: 'processing',
+    createdAt: 1,
+    reply: '已复现',
+    replyUpdatedAt: 20,
+    replyReadAt: 0,
+  };
+  api['settings:feedbackHistory'] = () => [record];
+  api['settings:feedbackImages'] = images;
+  api['settings:readFeedbackReply'] = read;
+  api['settings:refreshFeedback'] = () => [{ id: 7, status: 'processing', newReply: false }];
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={new QueryClient()}>
+        <FeedbackDialog onClose={vi.fn()} />
+      </QueryClientProvider>,
+    ),
+  );
+  await settle();
+  await fill(document.querySelector('textarea')!, '尚未提交');
+  const click = async (selector: string) => {
+    await act(async () => document.querySelector<HTMLButtonElement>(selector)!.click());
+    await settle();
+  };
+  await click('[data-slot="dialog-footer"] button');
+  expect(images).not.toHaveBeenCalled();
+  expect(read).not.toHaveBeenCalled();
+  await click('article button[aria-expanded="false"]');
+  expect(images).toHaveBeenCalledWith(7);
+  expect(read).toHaveBeenCalledWith({ id: 7, replyUpdatedAt: 20 });
+  expect(document.querySelector('article')?.textContent).toContain(record.content);
+  expect(document.querySelector('article')?.textContent).toContain(record.reply);
+  await click('[aria-label="刷新反馈记录"]');
+  expect(toasts()).toHaveLength(1);
+  await click('[data-slot="dialog-header"] button:not([aria-label])');
+  expect(document.querySelector('textarea')?.value).toBe('尚未提交');
+});
 
 it('discards model detection results after the API address changes', async () => {
   const provider: LlmProviderView = {

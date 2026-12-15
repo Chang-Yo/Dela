@@ -311,9 +311,7 @@ export function Explorer({
             event.dataTransfer.setData('text/plain', item.name);
             setDragId(item.id);
           },
-          onDragEnd: () => {
-            resetDrag();
-          },
+          onDragEnd: resetDrag,
           onDragOver: (event: DragEvent) => {
             if (onImportFiles && isFileDrag(event)) {
               const target = fileDropTarget(item, branch);
