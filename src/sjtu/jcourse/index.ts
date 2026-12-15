@@ -1,5 +1,5 @@
 import { defineModule } from '../../app/module';
-import { registerBuiltinSkill, setGlobalSkillEnabled } from '../../core/capabilities/skills';
+import { registerBuiltinSkill } from '../../core/capabilities/skills';
 import { implement } from '../../core/protocol/contract';
 import { registerSettingsSearch } from '../../modules/settings';
 import { jcourseContract } from './contract';
@@ -10,15 +10,8 @@ export const jcourseModule = defineModule({
   id: 'jcourse',
   ipc: implement(jcourseContract, {
     configured: hasJcourseKey,
-    async connect(key) {
-      const replacing = hasJcourseKey();
-      await connectJcourse(key);
-      if (!replacing) await setGlobalSkillEnabled(jcourseSkill.name, true);
-    },
-    async disconnect() {
-      disconnectJcourse();
-      await setGlobalSkillEnabled(jcourseSkill.name, false);
-    },
+    connect: connectJcourse,
+    disconnect: disconnectJcourse,
   }),
   register() {
     registerSettingsSearch({
