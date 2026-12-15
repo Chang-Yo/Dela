@@ -7,7 +7,7 @@ const { join, resolve } = require('node:path');
 const assert = require('node:assert/strict');
 const root = resolve('.');
 const profile = mkdtempSync(join(tmpdir(), 'dela-shuiyuan-'));
-app.setPath('userData', profile);
+for (const name of ['userData', 'documents', 'home']) app.setPath(name, profile);
 
 const iso = (minutesAgo) => new Date(Date.now() - minutesAgo * 60000).toISOString();
 const topic = (id, title, extra = {}) => ({
@@ -167,6 +167,7 @@ ipcMain.on('contract:manifest', (event) => {
     channels: Object.keys(routes),
     events: [
       'agent:session-update',
+      'agent:session-title-changed',
       'agent:session-stream',
       'agent:queue',
       'agent:run-event',

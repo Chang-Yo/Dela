@@ -11,14 +11,15 @@ import {
 import { existsSync, readFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { readCredential } from '../../../core/data/credentials';
+import { readCredential, removeCredential } from '../../../core/data/credentials';
+import { attachContextMenu } from '../../../modules/workspace';
+import type { CampusLoginResult } from '../contract';
 import {
   CampusAuthError,
   readCampusCookies,
   writeCampusCookies,
   updateCampusCookie,
 } from './cookies';
-import { attachContextMenu } from '../../../modules/workspace';
 
 export { CampusAuthError } from './cookies';
 
@@ -119,6 +120,20 @@ export async function flushCampusSession(): Promise<void> {
   if (persistenceError) throw persistenceError;
 }
 
+export async function hasCampusCookies(): Promise<boolean> {
+  const campus = await getCampusSession();
+  return (await campus.cookies.get({})).some(campusCookie);
+}
+
+export async function clearCampusSession(): Promise<void> {
+  const campus = await getCampusSession();
+  await campus.clearData({ dataTypes: ['cookies'] });
+  await campus.cookies.flushStore();
+  removeCredential('campus-cookies');
+  importedCookies = null;
+  persistenceError = undefined;
+}
+
 export interface CampusRequestOptions {
   service: string;
   loginError: string;
@@ -129,10 +144,7 @@ export interface CampusRequestOptions {
   body?: string;
 }
 
-/**
- * 直接消费 Chromium 响应：session.fetch 内部构造 Response 可能抛出未捕获的状态码异常。
- * 重定向一律视为登录失效；超时、断网与 408/500/502/503/504 的 `cause` 为 'transient'，由调用方决定重试。
- */
+// 直接读取 Chromium 响应，避免非标准状态码触发未捕获的异常。临时故障由调用方决定是否重试。
 export function campusRequest(
   campus: Session,
   url: string,
@@ -207,10 +219,7 @@ export interface CampusLoginOptions {
   readonly url: string;
   readonly reached: (url: string) => boolean;
   readonly probe: () => Promise<void>;
-  /**
-   * 入口页本身就在目标域时（课堂视频）：首次导航必然尚未登录，
-   * 探测失败不关窗；页内导航及定时重探覆盖 SPA 与异步登录完成。
-   */
+  /** 课堂视频的入口页就在目标域，首次探测失败时需等待异步登录完成。 */
   readonly retryProbe?: boolean;
 }
 
@@ -252,7 +261,6 @@ export function createCampusLoginWindow(sender: WebContents, title: string): Bro
   return window;
 }
 
-type CampusLoginResult = { ok: true } | { ok: false; error: string };
 const loginWindows = new Map<
   string,
   { window: BrowserWindow; result: Promise<CampusLoginResult> }
@@ -274,7 +282,7 @@ export async function openCampusLoginWindow(
   const result = new Promise<CampusLoginResult>((resolve) => {
     let completed = false;
     let retryTimer: ReturnType<typeof setInterval> | undefined;
-    const finish = (result: { ok: true } | { ok: false; error: string }) => {
+    const finish = (result: CampusLoginResult) => {
       if (completed) return;
       completed = true;
       clearInterval(retryTimer);
@@ -325,10 +333,7 @@ export async function openCampusLoginWindow(
 
 const HIDDEN_LOGIN_PROBES = 30;
 
-/**
- * 不弹窗地在校园分区加载一次性登录地址，每秒探测一次，探测通过即完成。
- * 目标站点可能在页面脚本的首个接口请求里才下发会话，因此不以导航到达为准。
- */
+/** 目标站点可能在页面脚本第一次请求时才下发会话，后台登录以探测结果为准。 */
 export async function hiddenCampusLogin(url: string, probe: () => Promise<void>): Promise<void> {
   await getCampusSession();
   const window = new BrowserWindow({

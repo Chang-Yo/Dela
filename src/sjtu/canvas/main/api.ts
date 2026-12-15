@@ -22,6 +22,7 @@ import type { DocumentContent } from '../../../core/protocol/workbench';
 
 const origin = 'https://oc.sjtu.edu.cn';
 const apiRoot = `${origin}/api/v1/`;
+const coursesPath = 'courses?include[]=term&per_page=50';
 type Row = Record<string, unknown>;
 const rowSchema = z.record(z.string(), z.unknown());
 const str = (value: unknown) => (typeof value === 'string' ? value : '');
@@ -65,14 +66,14 @@ async function request(path: string, token = loadCanvasToken()): Promise<Respons
   return response;
 }
 
-async function list(path: string): Promise<Row[]> {
+async function list(path: string, token?: string): Promise<Row[]> {
   let next: string | null = new URL(path, apiRoot).href;
   const visited = new Set<string>();
   const result: Row[] = [];
   while (next) {
     if (visited.has(next)) throw new Error('Canvas 返回了重复分页');
     visited.add(next);
-    const response = await request(next);
+    const response = await request(next, token);
     result.push(...z.array(rowSchema).parse(await response.json()));
     next = canvasNextPage(response.headers.get('link'));
   }
@@ -96,8 +97,11 @@ export function getCanvasState(): CanvasState {
 }
 
 export async function configureCanvas(token: string) {
-  await request('users/self/profile', z.string().trim().min(1).max(4096).parse(token));
-  saveCanvasToken(token.trim());
+  const candidate = z.string().trim().min(1).max(4096).parse(token);
+  await request('users/self/profile', candidate);
+  const courses = await list(coursesPath, candidate);
+  saveCanvasToken(candidate);
+  return storeCanvasCourses(courses);
 }
 
 /** 交大视频不接受 Canvas 令牌：换取直达「课堂视频」LTI 入口的一次性网页登录地址，地址本身即凭据。 */
@@ -122,7 +126,10 @@ export async function classroomLoginUrl(): Promise<string> {
 }
 
 export async function syncCanvasCourses(): Promise<CanvasState> {
-  const courses = await list('courses?include[]=term&per_page=50');
+  return storeCanvasCourses(await list(coursesPath));
+}
+
+function storeCanvasCourses(courses: Row[]): CanvasState {
   const db = localDatabase();
   const old = new Map(getCanvasState().courses.map((c) => [c.id, c]));
   db.transaction(() => {
@@ -144,7 +151,7 @@ export async function syncCanvasCourses(): Promise<CanvasState> {
       };
       insert.run(id, JSON.stringify(data));
     }
-    // Retain inaccessible historical courses and project references; never turn a failed sync into deletion.
+    // 保留已无权访问的历史课程和项目引用。
     db.prepare("INSERT OR REPLACE INTO workspace_settings VALUES ('canvas-sync', ?)").run(
       new Date().toISOString(),
     );
@@ -232,7 +239,7 @@ async function syncCourse(id: number): Promise<CanvasState> {
       errors.push(`${name}：${error instanceof Error ? error.message : '同步失败'}`);
     }
   };
-  // Each branch commits its own successful snapshot; unavailable tabs leave their old cache intact.
+  // 各分区独立同步，读取失败的分区保留原有缓存。
   await branch('files', '文件', async () => {
     const [folders, files] = await Promise.all([
       list(`courses/${id}/folders?per_page=50`),
@@ -554,7 +561,7 @@ async function downloadFile(source: StoredSource): Promise<{ path: string; mime:
       target.hostname === 's3.jcloud.sjtu.edu.cn' ||
       target.hostname.endsWith('.s3.jcloud.sjtu.edu.cn');
     if (target.protocol !== 'https:' || !allowedHost) throw new Error('Canvas 下载重定向无效');
-    // Signed storage URL is a credential: never expose it or forward the Canvas Authorization header.
+    // 存储签名链接也是凭据，不向外暴露，也不向存储站转发 Canvas 令牌。
     response = await fetch(target, { redirect: 'error', signal: AbortSignal.timeout(120000) });
   }
   if (!response.ok) throw new Error(`文件下载失败（HTTP ${response.status}）`);
@@ -734,8 +741,7 @@ export function listTodoCanvasAssignments(courseId: number) {
   return list(`courses/${courseId}/assignments?include[]=submission&per_page=50`);
 }
 
-/** @ 引用候选（通用池会话）：courses 目录下、已下载到本地的最新学期（未归档）课件。
- *  缓存索引在 workspace_settings（canvas-file:* → 本地路径）。 */
+/** 通用会话的 @ 引用只列出最新学期未归档、已下载的课件。 */
 export function cachedCourseFiles(): CachedCourseFile[] {
   const state = getCanvasState();
   const latest = latestTermOf(state.courses);
@@ -765,8 +771,7 @@ export function cachedCourseFiles(): CachedCourseFile[] {
   );
 }
 
-/** 批量导出所选课程「文件」目录下的课件到 target：复用 cachedFile 按需下载后拷贝，
- *  结构为 <target>/<课程名>/<课程内相对路径>；同名课程目录自动追加 [courseId] 消解。 */
+/** 按课程内的相对路径批量导出课件，同名课程用课程 ID 区分。 */
 export async function exportCanvasCourseFiles(
   courseIds: number[],
   target: string,

@@ -18,6 +18,7 @@ import { automationView } from '../modules/automation/view';
 import { notificationsView } from '../modules/notifications/view';
 import { todoView } from '../modules/todo/view';
 import { updateView } from '../modules/update/view';
+import { campusView } from '../sjtu/campus/view';
 import { canvasChatSuggestion, canvasView } from '../sjtu/canvas/view';
 import { classroomView } from '../sjtu/classroom/view';
 import { jcourseView } from '../sjtu/jcourse/view';
@@ -31,6 +32,7 @@ const moduleViews = [
   mailView,
   sjtuMailView,
   todoView,
+  campusView,
   timetableView,
   classroomView,
   shuiyuanView,

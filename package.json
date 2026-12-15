@@ -27,7 +27,7 @@
     "start": "electron .",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
-    "lint": "oxlint --deny-warnings src scripts && node scripts/lint-styles.ts && node scripts/lint-ui.ts && node scripts/lint-tables.ts && node scripts/lint-comments.ts",
+    "lint": "oxlint --deny-warnings src scripts && node scripts/lint-styles.ts && node scripts/lint-ui.ts && node scripts/lint-tables.ts && node scripts/lint-campus.ts && node scripts/lint-comments.ts",
     "metrics": "node scripts/refactor-metrics.ts",
     "test": "vitest run --passWithNoTests",
     "test:remote": "vitest run --config vitest.remote.config.ts",

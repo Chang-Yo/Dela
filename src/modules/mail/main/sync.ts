@@ -9,6 +9,7 @@ import {
   type MailSyncStatus,
 } from '../contract';
 import { clearMailCredentials, loadMailCredentials, saveMailCredentials } from './credentials';
+import { storedMailServer } from './server';
 import {
   addressJson,
   collectAttachments,
@@ -336,15 +337,17 @@ export async function configureMailAccount(input: MailConfigureInput): Promise<M
   return { ok: true };
 }
 
+export async function updateMailPassword(password: string): Promise<MailResult> {
+  const account = getAccountRow();
+  if (!account) return { ok: false, error: '请先连接邮箱' };
+  return configureMailAccount({ address: account.address, password, server: storedMailServer() });
+}
+
 export function disconnectMailAccount(): MailResult {
+  clearMailCredentials();
   syncGeneration += 1;
   const db = hostPorts().database();
   db.prepare('DELETE FROM mail_accounts').run();
-  try {
-    clearMailCredentials();
-  } catch {
-    // 凭据文件已不存在时忽略。
-  }
   updateSync({
     phase: 'idle',
     folderPath: null,
@@ -354,6 +357,7 @@ export function disconnectMailAccount(): MailResult {
     startedAt: null,
     finishedAt: null,
   });
+  emitMailCacheChanged();
   return { ok: true };
 }
 

@@ -9,7 +9,13 @@ import { settingsSchema } from './data/schema';
 import { exportUserData } from './main/backup';
 import { cacheSize, clearCaches } from './main/cache';
 import { recordConsent } from './main/consent';
-import { feedbackHistory, refreshFeedback, submitFeedback } from './main/feedback';
+import {
+  feedbackHistory,
+  feedbackImages,
+  readFeedbackReply,
+  refreshFeedback,
+  submitFeedback,
+} from './main/feedback';
 import {
   getKeybindingOverrides,
   getTaskNotificationPrefs,
@@ -61,6 +67,8 @@ export const settingsModule = defineModule({
     setUsageStatistics,
     submitFeedback,
     feedbackHistory,
+    feedbackImages,
+    readFeedbackReply,
     refreshFeedback,
     taskNotifications: getTaskNotificationPrefs,
     setTaskNotifications: setTaskNotificationPrefs,

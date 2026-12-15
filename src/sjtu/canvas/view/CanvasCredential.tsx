@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { GraduationCap } from 'lucide-react';
 import { CredentialRow } from '../../../modules/settings/view';
 import { Button } from '../../../ui/button';
-import { CanvasConnectDialog } from './CanvasConnectDialog';
+import { CanvasConnectDialog, CanvasDisconnectButton } from './CanvasConnectDialog';
 import { useCanvasState } from './use-canvas';
 
 export function CanvasCredential() {
@@ -14,11 +14,12 @@ export function CanvasCredential() {
       icon={GraduationCap}
       name="Canvas"
       settingId="canvas"
-      status={connected ? '已连接' : '未连接'}
+      status={connected ? '已保存 Access Token' : '未配置 Access Token'}
     >
-      <Button className="shrink-0" onClick={() => setDialog(true)} size="sm" variant="secondary">
-        {connected ? '管理' : '配置'}
+      <Button onClick={() => setDialog(true)} size="sm" variant="secondary">
+        {connected ? '更换 Token' : '填写 Token'}
       </Button>
+      {connected && <CanvasDisconnectButton />}
       {dialog && <CanvasConnectDialog onClose={() => setDialog(false)} />}
     </CredentialRow>
   );

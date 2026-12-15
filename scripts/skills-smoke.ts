@@ -1,5 +1,10 @@
 import { mailModule, openEmailDraft } from '../src/modules/mail';
-import { getTodoState, publishTodoState, registerTaskSource } from '../src/modules/todo';
+import {
+  getTodoState,
+  publishTodoState,
+  registerTaskSource,
+  todoModule,
+} from '../src/modules/todo';
 import { canvasTaskSource } from '../src/sjtu/canvas/main/todo-source';
 import { registerResourceResolver } from '../src/core/capabilities/resources';
 import { workspaceModule, workspaceResourceResolver } from '../src/modules/workspace';
@@ -14,18 +19,11 @@ import { dirname, join, resolve } from 'node:path';
 import { provideHostPorts } from '../src/core/ports';
 import { electronPorts } from '../src/app/main/host-electron';
 import { openDatabase, closeDatabase } from '../src/app/main/database';
-import { canvasSchema } from '../src/sjtu/canvas/data/schema';
-import { todoModule } from '../src/modules/todo';
-import {
-  readCredential,
-  removeCredential,
-  writeCredential,
-  migrateCredential,
-} from '../src/core/data/credentials';
+import { readCredential, writeCredential, migrateCredential } from '../src/core/data/credentials';
 import { getCanvasState } from '../src/sjtu/canvas/main/api';
-import { timetableSchema } from '../src/sjtu/timetable/data/schema';
+import { modules } from '../src/app/modules';
 import { locateBash } from '../src/modules/terminal';
-import { getCampusSession, flushCampusSession } from '../src/sjtu/campus';
+import { campusModule, getCampusSession, flushCampusSession } from '../src/sjtu/campus';
 import { readCampusCookies } from '../src/sjtu/campus/main/cookies';
 import {
   registerBuiltinSkill,
@@ -37,11 +35,13 @@ import { classroomSkill } from '../src/sjtu/classroom/main/agent';
 import { jcourseSkill } from '../src/sjtu/jcourse/main/agent';
 import { jcourseCredential } from '../src/sjtu/jcourse/main/api';
 import { shuiyuanSkill } from '../src/sjtu/shuiyuan/main/agent';
-import { timetableSkill } from '../src/sjtu/timetable/main/agent';
+import { shuiyuanModule } from '../src/sjtu/shuiyuan';
+import { canvasModule } from '../src/sjtu/canvas';
 
 const profile = mkdtempSync(join(tmpdir(), 'dela-skills-中文-'));
 app.setPath('userData', profile);
 app.setPath('documents', profile);
+app.setPath('home', profile);
 
 async function main() {
   await app.whenReady();
@@ -63,15 +63,17 @@ async function main() {
         name === 'skills' ? join(bundle, 'out/skills') : electronPorts.paths.bundled(name),
     },
   });
-  for (const skill of [canvasSkill, classroomSkill, jcourseSkill, shuiyuanSkill, timetableSkill])
+  for (const skill of [canvasSkill, classroomSkill, jcourseSkill, shuiyuanSkill])
     registerBuiltinSkill(skill);
+  const timetable = modules.find((item) => item.id === 'timetable');
   const database = openDatabase([
     workspaceModule,
     mailModule,
-    { id: 'canvas', schema: canvasSchema },
+    canvasModule,
     todoModule,
-    { id: 'timetable', schema: timetableSchema },
+    ...(timetable ? [timetable] : []),
   ]);
+  timetable?.register?.();
   todoModule.register?.();
   mailModule.register?.();
   ensureBuiltinSkills();
@@ -186,22 +188,25 @@ async function main() {
   writeCredential('large-test', large);
   assert.equal(readCredential('large-test'), large);
   assert.deepEqual(run('me', {}, 'jcourse'), { id: 42, username: 'student' });
-  for (const skill of ['canvas', 'timetable', 'classroom', 'shuiyuan', 'todo', 'mail', 'jcourse'])
+  for (const skill of ['canvas', 'classroom', 'shuiyuan', 'todo', 'mail', 'jcourse'])
     assert.ok(run('help', {}, skill).length > 0);
-  database
-    .prepare('INSERT INTO timetable_sync VALUES (?, ?, ?)')
-    .run('2026-2027-1', '2026-09-01T00:00:00Z', '2026-09-07');
-  database
-    .prepare(`INSERT INTO timetable_lessons
-    (semester, source_id, course_code, course_name, weekday, start_period, end_period, periods_text, weeks_text, week_numbers)
-    VALUES (?, ?, ?, ?, 1, 1, 2, '1-2', '1-16', '[1,2]')`)
-    .run('2026-2027-1', 'test', 'CS42', '共享课表');
-  const schedule = run(
-    'query_schedule',
-    { semester: '2026-2027-1', startDate: '2026-09-07', endDate: '2026-09-07' },
-    'timetable',
-  );
-  assert.equal(schedule.items[0].title, '共享课表');
+  if (timetable) {
+    assert.ok(run('help', {}, 'timetable').length > 0);
+    database
+      .prepare('INSERT INTO timetable_sync VALUES (?, ?, ?)')
+      .run('2026-2027-1', '2026-09-01T00:00:00Z', '2026-09-07');
+    database
+      .prepare(`INSERT INTO timetable_lessons
+      (semester, source_id, course_code, course_name, weekday, start_period, end_period, periods_text, weeks_text, week_numbers)
+      VALUES (?, ?, ?, ?, 1, 1, 2, '1-2', '1-16', '[1,2]')`)
+      .run('2026-2027-1', 'test', 'CS42', '共享课表');
+    const schedule = run(
+      'query_schedule',
+      { semester: '2026-2027-1', startDate: '2026-09-07', endDate: '2026-09-07' },
+      'timetable',
+    );
+    assert.equal(schedule.items[0].title, '共享课表');
+  }
   electronPorts.secrets.write(
     'shuiyuan-key',
     JSON.stringify({
@@ -297,12 +302,41 @@ async function main() {
   assert.equal(opened.text, longBody);
   assert.equal(opened.files.length, 1);
   assert.equal(opened.files[0]?.name, '草稿附件.txt');
-  removeCredential('canvas-token');
-  publishTodoState();
+  const independent = ['canvas-token', 'shuiyuan-key', 'mail-credentials', jcourseCredential];
+  const savedCredentials = independent.map(readCredential);
+  assert.ok(savedCredentials.every(Boolean));
+  await campusModule.ipc!.call('logout', undefined);
+  assert.equal(readCredential('campus-cookies'), null);
+  assert.equal(await campusModule.ipc!.call('hasCookies', undefined), false);
+  assert.deepEqual(independent.map(readCredential), savedCredentials);
+
+  await campus.cookies.set({ url: 'https://v.sjtu.edu.cn/', name: 'session', value: 'new' });
+  await flushCampusSession();
+  const session = readCredential('campus-cookies');
+  assert.ok(
+    readCampusCookies().getCookieStringSync('https://v.sjtu.edu.cn/').includes('session=new'),
+  );
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async (url, options) => {
+      assert.equal(url, 'https://shuiyuan.sjtu.edu.cn/user-api-key/revoke');
+      assert.equal(options?.method, 'POST');
+      return new Response(null, { status: 204 });
+    };
+    await shuiyuanModule.ipc!.call('unbind', undefined);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.equal(readCredential('shuiyuan-key'), null);
+  assert.equal(readCredential('campus-cookies'), session);
+  assert.equal(readCredential('canvas-token'), token);
+  await canvasModule.ipc!.call('disconnect', undefined);
+  assert.equal(readCredential('campus-cookies'), session);
+  assert.equal(await campusModule.ipc!.call('hasCookies', undefined), true);
   assert.equal(run('query_todos', {}, 'todo').total, 0);
   assert.equal(run('get_canvas_status').credentialSaved, false);
   console.log(
-    'PASS: seven skills via Bash, credential and cookie migration, shared tasks, mail drafts and exports',
+    'PASS: skills via Bash, credential isolation and migration, shared tasks, mail drafts and exports',
   );
 }
 
