@@ -9,7 +9,7 @@
 
 本页说明你的数据存放在哪里，以及哪些内容会离开你的设备。使用本软件时的责任划分见[《Dela 使用条款》](https://dela.changyo.me/terms)。
 
-最后更新：2026-12-15
+最后更新：2026-12-16
 
 ## 1. 数据保存在本机
 
@@ -31,14 +31,14 @@
 
 同一目录下的加密凭据文件：
 
-| 凭据文件             | 保存的内容                          |
-| -------------------- | ----------------------------------- |
-| mail-credentials.bin | 邮箱地址与密码                      |
-| canvas-token.bin     | Canvas 访问令牌                     |
-| shuiyuan-key.bin     | 水源 User API Key、用户名与绑定时间 |
-| campus-session.bin   | 教学信息服务网的登录会话 Cookie     |
-| mineru-token.bin     | MinerU API Token                    |
-| jcourse-key.secret   | 选课社区用户 API Key                |
+| 凭据文件              | 保存的内容                                         |
+| --------------------- | -------------------------------------------------- |
+| mail-credentials.bin  | 邮箱地址与密码                                     |
+| canvas-token.bin      | Canvas 访问令牌                                    |
+| shuiyuan-key.bin      | 水源 User API Key、用户名与绑定时间                |
+| campus-cookies.secret | 校园登录会话 Cookie（旧版使用 campus-session.bin） |
+| mineru-token.bin      | MinerU API Token                                   |
+| jcourse-key.secret    | 选课社区用户 API Key                               |
 
 用户主目录下 `~/.dela` 中的**明文**配置文件，你和 magpie 等工具可以直接编辑：
 
@@ -87,10 +87,10 @@
 | 模型目录       | pi.dev：后台拉取 Pi 内置厂商的最新模型目录（约每 4 小时一次），请求只含厂商名与 Pi 版本，不含密钥与对话内容。                                                                                                                                                                                                                                                                                                       |
 | 学校邮箱       | mail.sjtu.edu.cn：IMAP 993 收信、SMTP 465 发信，使用你保存的邮箱密码。                                                                                                                                                                                                                                                                                                                                              |
 | Canvas         | oc.sjtu.edu.cn：使用你保存的访问令牌；下载文件时可能重定向到 s3.jcloud.sjtu.edu.cn 的签名地址；登录交大视频时以令牌换取一次性网页会话并打开「课堂视频」外部工具。                                                                                                                                                                                                                                                   |
-| 教学信息服务网 | i.sjtu.edu.cn：使用登录窗口取得的会话 Cookie。                                                                                                                                                                                                                                                                                                                                                                      |
+| 教学信息服务网 | i.sjtu.edu.cn 使用校园会话 Cookie 同步课表、查询教务数据、发起 GPA 和学积分统计及下载培养方案。会话过期时，技能会通过 jaccount.sjtu.edu.cn 尝试续登。                                                                                                                                                                                                                                                               |
 | 交大视频       | v.sjtu.edu.cn：在线播放与下载课堂录像，使用登录窗口或 Canvas「课堂视频」外部工具取得的会话 Cookie。                                                                                                                                                                                                                                                                                                                 |
 | 水源社区       | shuiyuan.sjtu.edu.cn：使用绑定时取得的 User API Key；绑定后约每两分钟检查未读通知；按需请求待导出的楼层、图片和附件。                                                                                                                                                                                                                                                                                               |
-| 选课社区       | course.sjtu.plus。引导页保存 API Key 时验证账号，成功后默认开启本机 jcourse Skill。Agent 使用时会发送 API Key 和查询参数，也可以用你的身份提交评价、投票、调整关注或修改社区选课记录。                                                                                                                                                                                                                              |
+| 选课社区       | course.sjtu.plus。绑定 API Key 时验证账号。教务网的课程查询只使用校园登录。Agent 调用选课社区时会向社区发送 API Key 和查询参数，也可以用你的身份提交评价、投票、调整关注或修改社区选课记录。                                                                                                                                                                                                                        |
 | jAccount       | jaccount.sjtu.edu.cn：登录页由学校提供，本应用不读取你输入的账号与密码，只保存登录后的会话 Cookie。                                                                                                                                                                                                                                                                                                                 |
 | MCP 服务器     | 只连接你在 设置 › MCP Server 中添加的远程地址，携带你填写的请求头；Agent 调用其工具时，把工具参数发往该服务器。本地命令型服务器在本机运行，联网行为由该程序决定。                                                                                                                                                                                                                                                   |
 | 远程项目       | 只连接你在 设置 › 远程 中自行添加的 SSH 主机。                                                                                                                                                                                                                                                                                                                                                                      |

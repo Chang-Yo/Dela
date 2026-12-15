@@ -54,12 +54,18 @@ export async function requestCampusScript(
     service: string;
     loginError: string;
     loginStatus?: number;
+    method?: 'GET' | 'POST';
+    body?: string;
     headers?: Record<string, string>;
   },
 ): Promise<string> {
   let response: Response;
   try {
-    response = await fetchCampusScript(url, { headers: options.headers });
+    response = await fetchCampusScript(url, {
+      headers: options.headers,
+      method: options.method,
+      body: options.body,
+    });
   } catch {
     throw new Error(`无法连接${options.service}，请检查网络后重试`, { cause: 'transient' });
   }

@@ -3,7 +3,7 @@ import skill from './skill/SKILL.md?raw';
 
 export const timetableSkill: BuiltinSkill = {
   name: 'curriculum',
-  settingsDescription: '课表：查询从教学信息服务网同步的课程安排',
+  settingsDescription: '课表与考试：查本地课表、当前和历史学期的个人课表、周课表与考试安排',
   files: [
     { path: 'SKILL.md', content: skill },
     { path: 'scripts/run.cjs', bundled: 'timetable/scripts/run.cjs' },

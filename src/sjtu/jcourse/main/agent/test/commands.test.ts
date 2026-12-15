@@ -4,7 +4,7 @@ import { connectJcourse } from '../../api';
 import { jcourseCommands } from '../skill/scripts/commands';
 
 vi.mock('../../../../../core/data/credentials', () => ({
-  readCredential: () => 'test-key',
+  readCredential: (name: string) => (name === 'jcourse-key' ? 'test-key' : null),
   writeCredential: vi.fn(),
 }));
 
@@ -82,4 +82,66 @@ it.each([
   expect(String(address)).toBe(`https://course.sjtu.plus/api/${path}`);
   expect(options?.method).toBe(method);
   expect(options?.body && JSON.parse(String(options.body))).toEqual(body);
+});
+
+it('queries official sections with campus credentials only and hides staff numbers', async () => {
+  request.mockResolvedValueOnce(
+    Response.json({
+      totalResult: 40,
+      totalPage: 2,
+      items: [
+        {
+          kcdm: 'CS01',
+          kcmc: '模拟课',
+          xkrs: 0,
+          rkjs: '12345|教师',
+          jsxx: 'private',
+          kcap: '周四<br>教室',
+        },
+      ],
+    }),
+  );
+  const result = await jcourseCommands.offerings.execute({
+    course: '模拟课',
+    semester: '2024-2025-2',
+    generalEducation: false,
+  });
+  expect(result).toMatchObject({
+    nextPage: 2,
+    items: [{ teacher: '教师', enrolled: 0, schedule: '周四\n教室' }],
+  });
+  expect(JSON.stringify(result)).not.toMatch(/12345|private/);
+  const [url, init] = request.mock.calls[0]!;
+  expect(new URL(String(url)).origin).toBe('https://i.sjtu.edu.cn');
+  expect(new Headers(init?.headers).has('Authorization')).toBe(false);
+  expect(Object.fromEntries(new URLSearchParams(String(init?.body)))).toMatchObject({
+    xnm: '2024',
+    xqm: '12',
+    kcdm: '模拟课',
+    sftsk: '否',
+  });
+});
+
+it('reads chapter and book rows even when the syllabus grid reports zero total', async () => {
+  request
+    .mockResolvedValueOnce(
+      new Response(
+        '<input id="xnm" value="2026"><input id="xqm" value="3"><input id="kch_id" value="private"><input id="kcmc_cx" value="模拟课"><input id="khfs" value="&lt;p&gt;考试 60%&lt;/p&gt;">',
+      ),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        totalResult: 0,
+        items: [{ zj: '一', jxnr: '<b>导论</b><script>private</script>' }],
+      }),
+    )
+    .mockResolvedValueOnce(Response.json({ items: [{ jcmc: '课本', jczz: '作者' }] }));
+  const result = await jcourseCommands.syllabus.execute({ syllabusId: 'syllabus-1' });
+  expect(result).toMatchObject({
+    assessment: '考试 60%',
+    chapters: [{ chapter: '一', content: '导论' }],
+    textbooks: [{ title: '课本', authors: '作者' }],
+  });
+  expect(JSON.stringify(result)).not.toContain('private');
+  expect(() => jcourseCommands.syllabus.execute({ syllabusId: 'https://example.com' })).toThrow();
 });
