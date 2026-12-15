@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { requestTeachingScript } from '../../../../campus/runtime';
 import { timetableCommands } from '../skill/scripts/commands';
 
 vi.mock('../../store', async () => {
@@ -71,4 +72,45 @@ describe('query_schedule', () => {
       }),
     ).toThrow('The date does not exist.');
   });
+});
+
+vi.mock('../../../../campus/runtime', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../campus/runtime')>()),
+  requestTeachingScript: vi.fn(),
+}));
+
+it('queries the specified spring term and omits student data', async () => {
+  vi.mocked(requestTeachingScript).mockResolvedValueOnce(
+    JSON.stringify({
+      xsxx: { xh: 'private' },
+      kbList: [{ kcmc: '课程', xqj: '2', userModel: { id: 'private' } }],
+    }),
+  );
+  const result = await timetableCommands.online_schedule.execute({ semester: '2025-2026-2' });
+  expect(requestTeachingScript).toHaveBeenCalledWith(
+    expect.any(String),
+    expect.objectContaining({ body: expect.stringContaining('xnm=2025&xqm=12') }),
+  );
+  expect(result).toMatchObject({ items: [{ courseName: '课程', weekday: 2 }] });
+  expect(JSON.stringify(result)).not.toContain('private');
+});
+
+it('matches the requested teaching week to official dates and rejects mismatched weeks', async () => {
+  const body = JSON.stringify({
+    zs: '4',
+    kbList: [{ kcmc: '课', xqj: '3' }],
+    rqazcList: [{ xqj: 3, rq: '2026-10-07' }],
+  });
+  vi.mocked(requestTeachingScript).mockResolvedValue(body);
+  const week = { semester: '2026-2027-1', week: 4 };
+  await expect(timetableCommands.online_schedule.execute(week)).resolves.toMatchObject({
+    items: [{ date: '2026-10-07' }],
+  });
+  expect(requestTeachingScript).toHaveBeenCalledWith(
+    expect.stringContaining('N2154'),
+    expect.objectContaining({ body: expect.stringContaining('zs=4') }),
+  );
+  await expect(timetableCommands.online_schedule.execute({ ...week, week: 5 })).rejects.toThrow(
+    '教学周',
+  );
 });
