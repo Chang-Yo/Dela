@@ -9,7 +9,6 @@ Dela 遵循 [语义化版本规范 2.0.0](https://semver.org/lang/zh-CN/)。请�
 - 每个版本一个扁平列表，也不另写摘要。
 - 每个条目尽量使用动词开头，比如新增，修复，优化等等
 - 不应该将每条 commit 记录都写入CHANGELOG,这里不是 commit 记录清单，而是同时面向开发者和用户的更新文档
-- 架构、边界与开发流程见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
 
 ## 3.4.5 - 2026-12-15
 
