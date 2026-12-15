@@ -1,6 +1,5 @@
 import { leaveComposer } from './compose-close';
 import type { PageDrawer } from '../../../app/module';
-import type { PreparedEmail, MailConfigureInput } from '../contract';
 import { FilePenLine, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
@@ -12,6 +11,7 @@ import {
   type MailMessageSummary,
   type MailState,
   type MailTrashItem,
+  type PreparedEmail,
 } from '../contract';
 import { MailAccountForm } from './MailAccountForm';
 import { MailFolders, type MailSelection } from './MailFolders';
@@ -27,7 +27,14 @@ import { cn } from '../../../ui/lib/cn';
 import { ConnectCard } from '../../../ui/connect-card';
 import { useMediaQuery } from '../../../ui/hooks/use-media-query';
 import { useMailPreferences } from './store';
-import { draftsKey, mailBoxKey, mailClient, mailStateKey, useMailState } from './use-mail';
+import {
+  draftsKey,
+  mailBoxKey,
+  mailClient,
+  mailStateKey,
+  useMailConnection,
+  useMailState,
+} from './use-mail';
 import { showToast } from '../../../ui/toast';
 import { errorMessage, subscribe } from '../../../core/protocol/contract';
 import { Alert } from '../../../ui/alert';
@@ -91,9 +98,12 @@ export function MailView({
   drawerContainer,
   openRequest,
 }: MailViewProps) {
+  const state = useMailState();
   if (!window.dela) return <MailUnavailable />;
   return (
     <DesktopMailView
+      key={state?.account?.address}
+      state={state}
       mobileDrawerOpen={mobileDrawerOpen}
       onMobileDrawerClose={onMobileDrawerClose}
       drawerContainer={drawerContainer}
@@ -176,13 +186,13 @@ function refreshMailbox(client: QueryClient) {
 }
 
 function DesktopMailView({
+  state,
   mobileDrawerOpen,
   onMobileDrawerClose,
   drawerContainer,
   openRequest,
-}: MailViewProps) {
+}: MailViewProps & { state: MailState | undefined }) {
   const queryClient = useQueryClient();
-  const state = useMailState();
   const account = state?.account ?? null;
   const accountAddress = account?.address ?? '';
   const [chosen, setChosen] = useState<MailSelection | null>(null);
@@ -191,8 +201,7 @@ function DesktopMailView({
   const [request, setRequest] = useState(openRequest);
   const [pendingTarget, setPendingTarget] = useState(openRequest?.messageId ?? null);
   const [search, setSearch] = useState('');
-  const [configureError, setConfigureError] = useState<string | null>(null);
-  const [configuring, setConfiguring] = useState(false);
+  const connection = useMailConnection();
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
   const [mobileReading, setMobileReading] = useState(false);
   const foldersCollapsed = useMailPreferences((state) => state.foldersCollapsed);
@@ -407,19 +416,6 @@ function DesktopMailView({
     if (accountAddress) void mailClient.sync().catch(() => {});
   }, [accountAddress]);
 
-  const handleConfigure = async (input: MailConfigureInput) => {
-    setConfiguring(true);
-    setConfigureError(null);
-    try {
-      const result = await mailClient.configure(input);
-      if (result.ok) queryClient.setQueryData(mailStateKey, await mailClient.state());
-      else setConfigureError(result.error);
-    } catch (reason) {
-      setConfigureError(errorMessage(reason));
-    }
-    setConfiguring(false);
-  };
-
   const handleDisconnect = async () => {
     if (!confirmingDisconnect) {
       setConfirmingDisconnect(true);
@@ -433,16 +429,10 @@ function DesktopMailView({
       return;
     setConfirmingDisconnect(false);
     try {
-      await mailClient.disconnect();
+      await connection.disconnect();
     } catch (reason) {
       showToast({ variant: 'error', title: '退出登录失败', description: errorMessage(reason) });
-      return;
     }
-    queryClient.setQueryData(mailStateKey, await mailClient.state());
-    queryClient.removeQueries({ queryKey: mailBoxKey });
-    setPendingTarget(null);
-    setChosen(null);
-    setOpened(null);
   };
 
   const handleDeleteMessage = async (message: MailMessageDetail) => {
@@ -592,11 +582,11 @@ function DesktopMailView({
           >
             <div className="w-full">
               <MailAccountForm
-                error={configureError}
-                onSubmit={(input) => void handleConfigure(input)}
+                error={connection.error}
+                onSubmit={connection.connect}
                 submit={
-                  <Button disabled={configuring} type="submit">
-                    {configuring ? '正在验证…' : '连接并同步'}
+                  <Button disabled={connection.busy} type="submit">
+                    {connection.busy ? '正在验证…' : '连接并同步'}
                   </Button>
                 }
               />

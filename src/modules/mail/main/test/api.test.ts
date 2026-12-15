@@ -19,10 +19,10 @@ import {
   setMailTrashRetention,
   startMailSync,
 } from '../api';
-import { mailSyncStatus } from '../sync';
+import { disconnectMailAccount, mailSyncStatus, updateMailPassword } from '../sync';
 import { provideTestHostPorts } from '../../../../core/test/host-mock';
 import { mailSchema } from '../../data/schema';
-import { loadMailCredentials } from '../credentials';
+import { clearMailCredentials, loadMailCredentials, saveMailCredentials } from '../credentials';
 import { storedMailServer } from '../server';
 
 vi.mock('electron', () => ({ ipcMain: {}, shell: {} }));
@@ -476,6 +476,35 @@ describe('mail server settings', () => {
       password: 'pw',
     });
     imapHarness.options = [];
+  });
+
+  it('更新密码时沿用原账号和服务器，保留已同步邮件', async () => {
+    const folder = insertFolder(db, 'INBOX', '\\Inbox');
+    insertMessage(db, folder, 1);
+    await expect(updateMailPassword('updated')).resolves.toEqual({ ok: true });
+    expect(imapHarness.options.at(-1)).toMatchObject({
+      host: 'imap.example.com',
+      auth: { user: 'reader@example.com', pass: 'updated' },
+    });
+    expect(saveMailCredentials).toHaveBeenCalledWith({
+      address: 'reader@example.com',
+      password: 'updated',
+    });
+    expect(listMailMessages(folder, 10)).toHaveLength(1);
+  });
+
+  it('移除邮箱密码失败时保留账号和缓存，允许重试退出', () => {
+    const folder = insertFolder(db, 'INBOX', '\\Inbox');
+    insertMessage(db, folder, 1);
+    vi.mocked(clearMailCredentials).mockImplementationOnce(() => {
+      throw new Error('移除失败');
+    });
+    expect(disconnectMailAccount).toThrow('移除失败');
+    expect(getMailState().account?.address).toBe('reader@example.com');
+    expect(listMailMessages(folder, 10)).toHaveLength(1);
+    expect(disconnectMailAccount()).toEqual({ ok: true });
+    expect(getMailState().account).toBeNull();
+    expect(folderPaths(db)).toEqual([]);
   });
 
   it('connects a third-party account to its own servers and keeps them for sending', async () => {

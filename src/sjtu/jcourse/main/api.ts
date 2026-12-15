@@ -1,7 +1,20 @@
 import { z } from 'zod';
-import { readCredential, writeCredential } from '../../../core/data/credentials';
+import {
+  hasCredential,
+  readCredential,
+  removeCredential,
+  writeCredential,
+} from '../../../core/data/credentials';
 
 export const jcourseCredential = 'jcourse-key';
+
+export function hasJcourseKey() {
+  return hasCredential(jcourseCredential);
+}
+
+export function disconnectJcourse() {
+  removeCredential(jcourseCredential);
+}
 
 type RequestOptions = {
   key?: string;
@@ -15,7 +28,7 @@ export async function jcourseRequest(
   { key, query, method, body }: RequestOptions = {},
 ): Promise<unknown> {
   const apiKey = key ?? readCredential(jcourseCredential);
-  if (!apiKey) throw new Error('请先在 Dela 引导页连接选课社区');
+  if (!apiKey) throw new Error('请先在 Dela「设置 → 凭据」中填写选课社区 API Key');
   const url = new URL(`https://course.sjtu.plus/api/${path}`);
   for (const [name, value] of Object.entries(query ?? {})) {
     if (value === undefined) continue;

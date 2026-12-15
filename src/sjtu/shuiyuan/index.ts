@@ -86,7 +86,7 @@ export const shuiyuanModule = defineModule({
       id: 'shuiyuan',
       section: 'connections',
       title: '水源社区',
-      keywords: ['连接', '水源', '社区', '论坛', 'shuiyuan'],
+      keywords: ['连接', '水源', '社区', '论坛', 'shuiyuan', '授权', '解除授权', '解除绑定'],
     });
     registerSecretLabel('shuiyuan-key', '水源凭据');
     registerBuiltinSkill(shuiyuanSkill);
