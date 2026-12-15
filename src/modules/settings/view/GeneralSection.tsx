@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Button } from '../../../ui/button';
 import { InfoTip } from '../../../ui/info-tip';
 import { Switch } from '../../../ui/switch';
+import { FeedbackDialog } from './FeedbackDialog';
 import { SectionHeader } from './SectionHeader';
 import { SettingRow } from './SettingRow';
 import { SettingsGroup } from './SettingsGroup';
@@ -20,6 +22,7 @@ export function GeneralSection() {
     enabled: Boolean(window.dela),
   }).data;
   const [busy, setBusy] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const usage = useQuery({
     queryKey: ['settings', 'usageStatistics'],
     queryFn: () => settingsClient.usageStatistics(),
@@ -75,16 +78,13 @@ export function GeneralSection() {
             <span className="inline-flex items-center gap-1">
               使用统计
               <InfoTip label="使用统计说明" align="start">
-                <p>
-                  开启后，每天首次打开或切回主窗口时，Dela 会向
-                  PostHog（欧盟）发送打开时间和本次安装的固定随机编号。
-                </p>
-                <p>按北京时间统计，同一编号每天只计一次。关闭后停止发送。</p>
-                {usage.data?.available === false && <p>此版本不发送统计，只在本机保存你的选择。</p>}
+                {usage.data?.available === false
+                  ? '此版本不上报统计。'
+                  : '每天首次使用时向官网发送日期和当天的随机编号。'}
               </InfoTip>
             </span>
           }
-          description={usage.isError && '读取设置失败，请重新打开设置。'}
+          description={usage.isError && '读取失败'}
         >
           <Switch
             aria-label="使用统计"
@@ -96,6 +96,14 @@ export function GeneralSection() {
       </SettingsGroup>
       <MagpieControl />
       <UpdateControl />
+      <SettingsGroup>
+        <SettingRow settingId="feedback" title="反馈">
+          <Button size="sm" variant="secondary" onClick={() => setFeedbackOpen(true)}>
+            提交反馈建议
+          </Button>
+        </SettingRow>
+      </SettingsGroup>
+      {feedbackOpen && <FeedbackDialog onClose={() => setFeedbackOpen(false)} />}
     </div>
   );
 }
