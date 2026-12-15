@@ -5,6 +5,7 @@ function SegmentedControl<T extends string>({
   options,
   labels,
   icons,
+  iconOnly,
   value,
   onValueChange,
   className,
@@ -13,6 +14,7 @@ function SegmentedControl<T extends string>({
   options: readonly T[];
   labels?: Readonly<Record<T, string>>;
   icons?: Readonly<Partial<Record<T, LucideIcon>>>;
+  iconOnly?: boolean;
   value: T | null;
   onValueChange: (value: T) => void;
   className?: string;
@@ -40,9 +42,13 @@ function SegmentedControl<T extends string>({
       />
       {options.map((opt) => {
         const Icon: LucideIcon | undefined = icons?.[opt];
+        const text = labels?.[opt] ?? opt;
+        const hideText = iconOnly && !!Icon;
         return (
           <button
             key={opt}
+            aria-label={hideText ? text : undefined}
+            title={hideText ? text : undefined}
             aria-pressed={opt === value}
             onClick={() => onValueChange(opt)}
             // 无 type 会默认提交表单（邮箱连接表单里也用到它）。
@@ -51,8 +57,13 @@ function SegmentedControl<T extends string>({
             transition-colors duration-base
             ${opt === value ? 'text-ink' : 'text-ink-3 hover:text-ink'}`}
           >
-            {Icon && <Icon aria-hidden="true" className="size-3.5 shrink-0" />}
-            {labels?.[opt] ?? opt}
+            {Icon && (
+              <Icon
+                aria-hidden="true"
+                className={cn('shrink-0', hideText ? 'size-4' : 'size-3.5')}
+              />
+            )}
+            {!hideText && text}
           </button>
         );
       })}

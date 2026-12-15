@@ -23,10 +23,16 @@ const settingsSearchItems: SettingsSearchItem[] = [
     keywords: ['通用', '自启动', '开机', '启动', 'login', 'auto'],
   },
   {
+    id: 'feedback',
+    section: 'general',
+    title: '提交反馈建议',
+    keywords: ['反馈', '意见', '故障', '历史', 'bug', 'feedback'],
+  },
+  {
     id: 'usage-statistics',
     section: 'general',
     title: '使用统计',
-    keywords: ['隐私', '活跃设备', '日活', '数据收集', '上报', 'PostHog', 'analytics'],
+    keywords: ['隐私', '活跃设备', '日活', '数据收集', '上报', 'Cloudflare', 'analytics'],
   },
   {
     id: 'message-alerts',

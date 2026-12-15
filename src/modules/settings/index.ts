@@ -9,6 +9,7 @@ import { settingsSchema } from './data/schema';
 import { exportUserData } from './main/backup';
 import { cacheSize, clearCaches } from './main/cache';
 import { recordConsent } from './main/consent';
+import { feedbackHistory, refreshFeedback, submitFeedback } from './main/feedback';
 import {
   getKeybindingOverrides,
   getTaskNotificationPrefs,
@@ -58,6 +59,9 @@ export const settingsModule = defineModule({
     setOpenAtLogin,
     usageStatistics,
     setUsageStatistics,
+    submitFeedback,
+    feedbackHistory,
+    refreshFeedback,
     taskNotifications: getTaskNotificationPrefs,
     setTaskNotifications: setTaskNotificationPrefs,
     keybindings: getKeybindingOverrides,

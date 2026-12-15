@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { LlmProviderView, LlmSaveInput, LlmVerifyResult } from '../../../../core/protocol/llm';
+import type { FeedbackInput } from '../../contract';
 
 // 契约客户端在模块加载时取 bridge，须先于导入页面装好；设置用例替换 invoke 的实现，
 // 模型用例经 stubLlm 按通道登记 handler。
@@ -14,6 +15,7 @@ const { api, bridge, invoke } = vi.hoisted(() => {
   window.dela = { bridge } as unknown as NonNullable<typeof window.dela>;
   return { api, bridge, invoke };
 });
+import { FeedbackDialog } from '../FeedbackDialog';
 import { LlmSection } from '../agent/LlmSection';
 import { DemosSection } from '../DemosSection';
 import { GeneralSection } from '../GeneralSection';
@@ -164,12 +166,39 @@ async function renderLlm() {
   await settle();
 }
 
-async function fill(input: HTMLInputElement, value: string) {
+async function fill(input: HTMLInputElement | HTMLTextAreaElement, value: string) {
   await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
+
+it('反馈重试复用回执，修改正文后换用新回执', async () => {
+  window.dela = { bridge } as unknown as NonNullable<typeof window.dela>;
+  const submit = vi
+    .fn<(input: FeedbackInput) => Promise<number>>()
+    .mockRejectedValue(new Error('offline'));
+  api['settings:submitFeedback'] = submit;
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={new QueryClient()}>
+        <FeedbackDialog onClose={vi.fn()} />
+      </QueryClientProvider>,
+    ),
+  );
+  const text = document.querySelector('textarea')!;
+  const send = async () => {
+    await act(async () => text.form!.requestSubmit());
+    await settle();
+    return submit.mock.lastCall![0].receipt;
+  };
+  await fill(text, '课表空白');
+  const receipt = await send();
+  expect(await send()).toBe(receipt);
+  await fill(text, '切换周次后课表空白');
+  expect(await send()).not.toBe(receipt);
+  expect(submit).toHaveBeenCalledTimes(3);
+});
 
 it('discards model detection results after the API address changes', async () => {
   const provider: LlmProviderView = {
