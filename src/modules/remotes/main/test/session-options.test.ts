@@ -25,10 +25,6 @@ vi.mock('../../../../core/capabilities/skills', () => ({
   globalSkillDirectories: () => ['C:\\skills'],
   readDisabledSkillPaths: () => new Set<string>(),
 }));
-vi.mock('../../../../core/capabilities/mcp', () => ({
-  mcpToolDefinitions: () => [],
-  executeMcpTool: vi.fn(),
-}));
 vi.mock('../../../../core/capabilities/tools', () => ({
   readDisabledTools: () => state.disabled,
   builtinToolDefinitions: () => [],

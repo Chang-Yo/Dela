@@ -1,4 +1,6 @@
 import changelog from '../../../../CHANGELOG.md?raw';
+import feedback from '../../../../assets/release-notes/feedback.webm';
+import feedbackPoster from '../../../../assets/release-notes/feedback.webp';
 import codeCompletion from '../../../../assets/release-notes/code-completion.webm';
 import codeCompletionPoster from '../../../../assets/release-notes/code-completion.webp';
 import markdownTasks from '../../../../assets/release-notes/markdown-tasks.webm';
@@ -27,7 +29,15 @@ export interface Highlight {
 }
 
 // 新介绍放在最前。afterVersion 填上一个已发布的版本，发版时无需提前猜测新版本号。
-const highlights: Highlight[] = [
+export const highlights: readonly Highlight[] = [
+  {
+    afterVersion: '3.4.4',
+    video: feedback,
+    image: feedbackPoster,
+    title: '提交反馈建议',
+    description:
+      '展开侧栏，将鼠标移到左下角「设置」，点击「反馈建议」即可提交。再次打开「反馈建议」，点击左下角「反馈记录」查看处理进度。',
+  },
   {
     afterVersion: '3.4.3',
     video: codeCompletion,

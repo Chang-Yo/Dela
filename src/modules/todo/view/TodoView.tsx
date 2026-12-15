@@ -276,7 +276,7 @@ export function TodoView({ target }: { target: NavTargets['todo'] }) {
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState('all');
   const [view, setView] = useState<(typeof views)[number]>('calendar');
-  const [month, setMonth] = useState(() => startOfDay(new Date()));
+  const [month, setMonth] = useState(() => startOfDay(new Date(now)));
   const showCompleted = useTodoPreferences((state) => state.showCompleted);
   const [detailId, setDetailId] = useState<string | null>(target.todoId ?? null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -451,6 +451,7 @@ export function TodoView({ target }: { target: NavTargets['todo'] }) {
           <TodoCalendar
             items={items}
             month={month}
+            todayKey={dateKey(new Date(now))}
             onCreate={(start, end) => {
               if (window.dela) startCreating({ start, end });
             }}

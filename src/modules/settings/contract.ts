@@ -38,6 +38,7 @@ export type SettingsSectionId =
   | 'remotes'
   | 'archived'
   | 'about'
+  | 'demos'
   | 'privacy'
   | 'terms';
 
@@ -57,6 +58,7 @@ export const settingsSectionLabels: Record<SettingsSectionId, string> = {
   remotes: '远程',
   archived: '已归档对话',
   about: '关于',
+  demos: '功能演示',
   privacy: '隐私条款',
   terms: '使用条款',
 };
@@ -79,6 +81,25 @@ export const iconSchema = z.enum(['white', 'black']);
 export const zoomSchema = z.literal(zoomLevels);
 export const taskNotificationsSchema = z.object({ completed: z.boolean(), failed: z.boolean() });
 const usageStatisticsSchema = z.object({ enabled: z.boolean(), available: z.boolean() });
+export const feedbackTypes = ['bug', 'suggestion', 'other'] as const;
+export const screenshotPrefix = 'data:image/jpeg;base64,';
+export const screenshotMaxLength = screenshotPrefix.length + ((300 * 1024) / 3) * 4;
+export const feedbackStatus = z.enum(['pending', 'processing', 'resolved']);
+const feedbackInput = z.object({
+  receipt: z.uuidv4(),
+  type: z.enum(feedbackTypes),
+  content: z.string().trim().min(1).max(2000),
+  contact: z.string().trim().max(100),
+  images: z.array(z.string().startsWith(screenshotPrefix).max(screenshotMaxLength)).max(5),
+});
+export type FeedbackInput = z.infer<typeof feedbackInput>;
+export interface FeedbackItem {
+  id: number;
+  type: FeedbackInput['type'];
+  content: string;
+  status: z.infer<typeof feedbackStatus>;
+  createdAt: number;
+}
 // 键须是目录内的动作 id（未知 id 报错而不是静默丢弃）；值要么是 null（显式解绑），要么是合法键位串。
 export const keybindingOverridesSchema = z.record(
   z.string().refine(isShortcutActionId),
@@ -100,6 +121,12 @@ export const settingsContract = defineContract('settings', {
   setOpenAtLogin: { input: z.boolean(), output: z.boolean() },
   usageStatistics: { input: z.undefined(), output: usageStatisticsSchema },
   setUsageStatistics: { input: z.boolean(), output: usageStatisticsSchema },
+  submitFeedback: { input: feedbackInput, output: z.number() },
+  feedbackHistory: { input: z.undefined(), output: z.custom<FeedbackItem[]>() },
+  refreshFeedback: {
+    input: z.boolean(),
+    output: z.array(z.number()),
+  },
   taskNotifications: { input: z.undefined(), output: z.custom<TaskNotificationPrefs>() },
   setTaskNotifications: {
     input: taskNotificationsSchema,

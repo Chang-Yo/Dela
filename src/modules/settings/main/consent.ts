@@ -11,7 +11,7 @@ function revisionOf(markdown: string): string {
 
 const revisions = { terms: revisionOf(terms), privacy: revisionOf(privacy) };
 
-const firstUsageStatisticsRevision = '2026-12-13';
+const firstUsageStatisticsRevision = '2026-12-15';
 export const usageStatisticsDisclosed =
   revisions.terms >= firstUsageStatisticsRevision &&
   revisions.privacy >= firstUsageStatisticsRevision;

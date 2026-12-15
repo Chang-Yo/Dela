@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
 import { errorMessage } from '../../../core/protocol/contract';
 import { Button } from '../../../ui/button';
 import { DesktopOnlyNotice } from '../../../ui/desktop-only-notice';
+import { useNow } from '../../../ui/hooks/use-now';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select';
 import { SemesterStartPicker } from './SemesterStartPicker';
 import { TimetableConnectCard } from './TimetableConnectCard';
@@ -53,7 +54,8 @@ function DesktopTimetableView() {
   const [busy, setBusy] = useState(false);
   const [detail, setDetail] = useState<CalendarItemDetail | null>(null);
 
-  const currentWeek = weekForDate(state?.semesterStart ?? null, new Date());
+  const now = new Date(useNow(60_000));
+  const currentWeek = weekForDate(state?.semesterStart ?? null, now);
   const selectedWeek =
     weekChoice && weekChoice.semester === state?.semester
       ? weekChoice.week
@@ -65,7 +67,7 @@ function DesktopTimetableView() {
   };
 
   const semesterWeekStart = weekStartFor(state?.semesterStart ?? null, selectedWeek);
-  const visibleWeekStart = semesterWeekStart ?? mondayOf(new Date());
+  const visibleWeekStart = semesterWeekStart ?? mondayOf(now);
 
   const foundWeeks = [...new Set(lessons.flatMap((lesson) => lesson.weekNumbers))].sort(
     (a, b) => a - b,
@@ -223,7 +225,12 @@ function DesktopTimetableView() {
       {!state.lastSyncedAt ? (
         <TimetableConnectCard semester={semester} />
       ) : (
-        <WeekCalendar lessons={weekLessons} onOpen={setDetail} weekStart={semesterWeekStart} />
+        <WeekCalendar
+          lessons={weekLessons}
+          now={now}
+          onOpen={setDetail}
+          weekStart={semesterWeekStart}
+        />
       )}
 
       {detail ? <EventDetailDialog detail={detail} onClose={() => setDetail(null)} /> : null}

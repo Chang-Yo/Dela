@@ -106,14 +106,14 @@ export function getAccountRow(): AccountRow | null {
   );
 }
 
-export function readMailSetting(key: string): string | undefined {
+function readMailSetting(key: string): string | undefined {
   const row = localDatabase()
     .prepare('SELECT value FROM workspace_settings WHERE key=?')
     .get(key) as { value: string } | undefined;
   return row?.value;
 }
 
-export function writeMailSetting(key: string, value: string): void {
+function writeMailSetting(key: string, value: string): void {
   localDatabase()
     .prepare('INSERT OR REPLACE INTO workspace_settings VALUES (?, ?)')
     .run(key, value);

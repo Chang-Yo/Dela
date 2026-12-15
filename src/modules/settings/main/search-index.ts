@@ -23,10 +23,16 @@ const settingsSearchItems: SettingsSearchItem[] = [
     keywords: ['通用', '自启动', '开机', '启动', 'login', 'auto'],
   },
   {
+    id: 'feedback',
+    section: 'general',
+    title: '提交反馈建议',
+    keywords: ['反馈', '意见', '故障', '历史', 'bug', 'feedback'],
+  },
+  {
     id: 'usage-statistics',
     section: 'general',
     title: '使用统计',
-    keywords: ['隐私', '活跃设备', '日活', '数据收集', '上报', 'PostHog', 'analytics'],
+    keywords: ['隐私', '活跃设备', '日活', '数据收集', '上报', 'Cloudflare', 'analytics'],
   },
   {
     id: 'message-alerts',
@@ -163,6 +169,12 @@ const settingsSearchItems: SettingsSearchItem[] = [
   },
   { id: 'about', section: 'about', title: '关于', keywords: ['版本', '更新', 'credits', '关于'] },
   {
+    id: 'demos',
+    section: 'demos',
+    title: settingsSectionLabels.demos,
+    keywords: ['更新概览', '演示视频', '教程', 'demo'],
+  },
+  {
     id: 'privacy',
     section: 'privacy',
     title: '隐私条款',
@@ -196,6 +208,7 @@ export const settingsSectionSummaries: Record<SettingsSectionId, string> = {
   remotes: 'SSH 远程主机与连接',
   archived: '恢复或永久删除已归档对话',
   about: '版本信息',
+  demos: '查看历次更新中的功能演示视频',
   privacy: '数据存放与外发说明',
   terms: '使用本软件的责任划分',
 };

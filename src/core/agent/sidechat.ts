@@ -4,7 +4,6 @@ import { existsSync } from 'node:fs';
 import type { AgentSession, AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 import {
   agentContract,
-  type AgentToolResult,
   type ChatAskInput,
   type SidechatView,
   type WorkspaceChat,
@@ -14,7 +13,7 @@ import { releaseChatAttachments } from './media';
 import { loadPi, openPiSession, writeSessionFile } from './pi';
 import { usableLlmProviders } from './providers';
 import { live } from './session/live';
-import { projectMessages, snapshot, toolOutput, withoutToolImages } from './session/projection';
+import { createReplyStream, projectMessages, snapshot } from './session/projection';
 import { composePrompt } from './session/prompt';
 import { messageMetadata, readUserMessage, withUserMetadata } from './session/message-meta';
 import { adoptSessionFile, readySelection, row, sessionCwd } from './session/store';
@@ -27,9 +26,11 @@ interface Side {
   providerId: string;
   /** 借来的主会话条目：Pi 压缩后消息数量会变化，不能用数组下标作为边界。 */
   baseEntryIds: Set<string>;
-  run?: { cancelled: boolean; tool?: string; done: Promise<void> };
-  steps: Map<string, AgentToolResult>;
-  streamedAt: number;
+  run?: {
+    cancelled: boolean;
+    done: Promise<void>;
+    reply: ReturnType<typeof createReplyStream>;
+  };
   unsubscribe: () => void;
 }
 
@@ -51,8 +52,8 @@ function view(parentId: string, side: Side): SidechatView {
   return {
     parentId,
     running: Boolean(side.run),
-    activeTool: side.run?.tool,
-    messages: projectMessages(messages(side), side.steps, Boolean(side.run)),
+    activeTool: side.run?.reply.activeTool,
+    messages: side.run ? side.run.reply.snapshot() : projectMessages(messages(side)),
   };
 }
 
@@ -61,58 +62,30 @@ function publish(parentId: string, side: Side) {
 }
 
 function stream(parentId: string, side: Side) {
-  const now = Date.now();
-  if (now - side.streamedAt < 100) return;
-  side.streamedAt = now;
-  const streaming = side.session.state.streamingMessage;
-  const ownMessages = messages(side);
-  const last = projectMessages(
-    streaming ? [...ownMessages, streaming] : ownMessages,
-    side.steps,
-    true,
-  ).at(-1);
-  if (last?.role === 'assistant')
+  const message = side.run?.reply.update();
+  if (message)
     emit(agentContract, 'sidechat-stream', {
       sessionId: parentId,
-      message: withoutToolImages(last),
-      activeTool: side.run?.tool,
+      message,
+      activeTool: side.run?.reply.activeTool,
     });
 }
 
 function onEvent(parentId: string, side: Side, event: AgentSessionEvent) {
   switch (event.type) {
     case 'tool_execution_start':
-      side.steps.set(event.toolCallId, {
-        id: event.toolCallId,
-        name: event.toolName,
-        input: event.args,
-        startedAt: Date.now(),
-      });
-      if (side.run) side.run.tool = event.toolName;
+    case 'tool_execution_end':
+      side.run?.reply.trackTool(event);
       publish(parentId, side);
       break;
-    case 'tool_execution_update': {
-      const step = side.steps.get(event.toolCallId);
-      if (step) step.output = toolOutput(event.partialResult ?? {});
+    case 'tool_execution_update':
+      side.run?.reply.trackTool(event);
       stream(parentId, side);
       break;
-    }
-    case 'tool_execution_end': {
-      const step = side.steps.get(event.toolCallId);
-      if (step) {
-        step.output = {
-          ...toolOutput(event.result ?? {}),
-          ...(event.isError ? { isError: true } : {}),
-        };
-        step.finishedAt = Date.now();
-      }
-      if (side.run) side.run.tool = undefined;
-      publish(parentId, side);
-      break;
-    }
     case 'message_update':
       stream(parentId, side);
       break;
+    case 'compaction_end':
     case 'message_end':
       // Pi 先通知监听者再把这条消息写进会话记录，而旁问的快照读的是记录：等写入后再推送。
       queueMicrotask(() => publish(parentId, side));
@@ -165,8 +138,6 @@ async function createSide(parentId: string): Promise<Side> {
     refreshContext,
     providerId: selection.provider.id,
     baseEntryIds: new Set(session.sessionManager.getBranch().map(({ id }) => id)),
-    steps: new Map(),
-    streamedAt: 0,
     unsubscribe: () => {},
   };
   side.unsubscribe = session.subscribe((event) => onEvent(parentId, side, event));
@@ -199,7 +170,11 @@ export async function askSidechat(parentId: string, input: ChatAskInput): Promis
     throw new Error('模型提供商已停用或不可用，请重新启用');
   const { prompt, images } = composePrompt(input, row(parentId).project_id, side.cwd);
   let finish!: () => void;
-  const run = { cancelled: false, done: new Promise<void>((resolve) => (finish = resolve)) };
+  const run = {
+    reply: createReplyStream(side.session, () => messages(side)),
+    cancelled: false,
+    done: new Promise<void>((resolve) => (finish = resolve)),
+  };
   side.run = run;
   publish(parentId, side);
   try {
@@ -208,7 +183,6 @@ export async function askSidechat(parentId: string, input: ChatAskInput): Promis
   } finally {
     releaseChatAttachments(input.attachments);
     side.run = undefined;
-    side.steps.clear();
     if (sides.get(parentId) === side) publish(parentId, side);
     finish();
   }
