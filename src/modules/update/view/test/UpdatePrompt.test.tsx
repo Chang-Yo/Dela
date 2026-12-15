@@ -69,12 +69,29 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it('只有下载完成才弹：其它阶段都不打扰用户', async () => {
-  const quiet = ['idle', 'checking', 'up-to-date', 'available', 'downloading'];
+it('检查中、已是最新和下载中都不弹窗', async () => {
+  const quiet = ['idle', 'checking', 'up-to-date', 'downloading'];
   for (const phase of quiet) {
     await show({ ...readyState, phase } as UpdateSnapshot);
     expect(document.body.querySelector('[role="dialog"]'), phase).toBeNull();
   }
+});
+
+it('稍后更新只跳过同一版本，发现下一版时仍可选择立即更新', async () => {
+  const available: UpdateSnapshot = { ...readyState, phase: 'available', progress: 0 };
+  const next = { ...readyState, version: '1.0.2', revision: 2 };
+  const download = vi.fn(async () => next);
+  bridge.procedures.set('update:download', download);
+
+  await show(available);
+  await act(async () => button('稍后更新').click());
+  await show(available);
+  expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+  expect(download).not.toHaveBeenCalled();
+
+  await show({ ...available, version: next.version });
+  await act(async () => button('立即更新').click());
+  expect(download).toHaveBeenCalledOnce();
 });
 
 it('答过就不再出现，但下一版下载完会重新问', async () => {
