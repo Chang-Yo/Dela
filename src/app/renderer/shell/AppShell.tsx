@@ -24,6 +24,7 @@ import {
   PanelLeft,
   PanelLeftClose,
   Plus,
+  RefreshCw,
   Search,
   Send,
   Settings,
@@ -64,7 +65,7 @@ import { DropdownMenuItem } from '../../../ui/dropdown-menu';
 import { SplitButton, SplitButtonAction, SplitButtonMenu } from '../../../ui/split-button';
 import { drawerFromLeft, fadeIn, overlayFade } from '../../../ui/lib/motion';
 import { navIcon, navRow } from '../navigation/nav-styles';
-import { UpdateBadge } from '../../../modules/update/view';
+import { runUpdateAction, UpdateBadge } from '../../../modules/update/view';
 import { navEntries, useVisibleNavEntries } from '../navigation/entries';
 import { pages } from '../../views';
 import { Button } from '../../../ui/button';
@@ -817,7 +818,22 @@ export function AppShell({
                     </Button>
                   </div>
                 </div>
-                <div className="grid border-t border-line pt-2">
+                <div className="grid gap-1 border-t border-line pt-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="-mx-1.5 justify-between px-1.5 text-ink-3"
+                    onClick={() => {
+                      setQuickPanel(null);
+                      navigate('settings');
+                      void runUpdateAction('check');
+                    }}
+                  >
+                    检查更新
+                    <span className="grid size-7 place-items-center">
+                      <RefreshCw aria-hidden="true" />
+                    </span>
+                  </Button>
                   <Button
                     variant="ghost"
                     size="sm"
