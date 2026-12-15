@@ -99,7 +99,16 @@ export interface FeedbackItem {
   content: string;
   status: z.infer<typeof feedbackStatus>;
   createdAt: number;
+  reply: string;
+  replyUpdatedAt: number;
+  replyReadAt: number;
 }
+const feedbackUpdate = z.object({
+  id: z.int().positive(),
+  status: feedbackStatus,
+  newReply: z.boolean(),
+});
+export type FeedbackUpdate = z.infer<typeof feedbackUpdate>;
 // 键须是目录内的动作 id（未知 id 报错而不是静默丢弃）；值要么是 null（显式解绑），要么是合法键位串。
 export const keybindingOverridesSchema = z.record(
   z.string().refine(isShortcutActionId),
@@ -123,9 +132,14 @@ export const settingsContract = defineContract('settings', {
   setUsageStatistics: { input: z.boolean(), output: usageStatisticsSchema },
   submitFeedback: { input: feedbackInput, output: z.number() },
   feedbackHistory: { input: z.undefined(), output: z.custom<FeedbackItem[]>() },
+  feedbackImages: { input: z.int().positive(), output: feedbackInput.shape.images },
+  readFeedbackReply: {
+    input: z.object({ id: z.int().positive(), replyUpdatedAt: z.int().positive() }),
+    output: z.void(),
+  },
   refreshFeedback: {
     input: z.boolean(),
-    output: z.array(z.number()),
+    output: z.array(feedbackUpdate),
   },
   taskNotifications: { input: z.undefined(), output: z.custom<TaskNotificationPrefs>() },
   setTaskNotifications: {

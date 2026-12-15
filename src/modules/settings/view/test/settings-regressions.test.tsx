@@ -175,6 +175,7 @@ async function fill(input: HTMLInputElement | HTMLTextAreaElement, value: string
 
 it('反馈重试复用回执，修改正文后换用新回执', async () => {
   window.dela = { bridge } as unknown as NonNullable<typeof window.dela>;
+  api['settings:feedbackHistory'] = () => [];
   const submit = vi
     .fn<(input: FeedbackInput) => Promise<number>>()
     .mockRejectedValue(new Error('offline'));
@@ -198,6 +199,56 @@ it('反馈重试复用回执，修改正文后换用新回执', async () => {
   await fill(text, '切换周次后课表空白');
   expect(await send()).not.toBe(receipt);
   expect(submit).toHaveBeenCalledTimes(3);
+});
+
+it('展开反馈才读取截图和标记当前回复，返回表单保留草稿', async () => {
+  vi.stubGlobal('matchMedia', () => ({
+    matches: true,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  window.dela = { bridge } as unknown as NonNullable<typeof window.dela>;
+  const images = vi.fn().mockResolvedValue(['data:image/jpeg;base64,/9j/']);
+  const read = vi.fn();
+  const record = {
+    id: 7,
+    type: 'bug',
+    content: '打开课表',
+    status: 'processing',
+    createdAt: 1,
+    reply: '已复现',
+    replyUpdatedAt: 20,
+    replyReadAt: 0,
+  };
+  api['settings:feedbackHistory'] = () => [record];
+  api['settings:feedbackImages'] = images;
+  api['settings:readFeedbackReply'] = read;
+  api['settings:refreshFeedback'] = () => [{ id: 7, status: 'processing', newReply: false }];
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={new QueryClient()}>
+        <FeedbackDialog onClose={vi.fn()} />
+      </QueryClientProvider>,
+    ),
+  );
+  await settle();
+  await fill(document.querySelector('textarea')!, '尚未提交');
+  const click = async (selector: string) => {
+    await act(async () => document.querySelector<HTMLButtonElement>(selector)!.click());
+    await settle();
+  };
+  await click('[data-slot="dialog-footer"] button');
+  expect(images).not.toHaveBeenCalled();
+  expect(read).not.toHaveBeenCalled();
+  await click('article button[aria-expanded="false"]');
+  expect(images).toHaveBeenCalledWith(7);
+  expect(read).toHaveBeenCalledWith({ id: 7, replyUpdatedAt: 20 });
+  expect(document.querySelector('article')?.textContent).toContain(record.content);
+  expect(document.querySelector('article')?.textContent).toContain(record.reply);
+  await click('[aria-label="刷新反馈记录"]');
+  expect(toasts()).toHaveLength(1);
+  await click('[data-slot="dialog-header"] button:not([aria-label])');
+  expect(document.querySelector('textarea')?.value).toBe('尚未提交');
 });
 
 it('discards model detection results after the API address changes', async () => {

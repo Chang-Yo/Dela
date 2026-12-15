@@ -14,7 +14,8 @@ export function UpdatePrompt() {
   const installing = snapshot?.phase === 'installing';
   const busy = preparingInstall || installing;
   const version = snapshot?.version ?? snapshot?.currentVersion;
-  if (!busy && (snapshot?.phase !== 'ready' || dismissedVersion === version)) return null;
+  const canPrompt = snapshot?.phase === 'available' || snapshot?.phase === 'ready';
+  if (!busy && (!canPrompt || dismissedVersion === version)) return null;
 
   const dismiss = () => useUpdateState.setState({ dismissedVersion: version ?? null });
   const remindLater = async () => {
@@ -53,6 +54,19 @@ export function UpdatePrompt() {
                 backgroundSize: '200% 100%',
               }}
             />
+          </>
+        ) : snapshot?.phase === 'available' ? (
+          <>
+            <DialogTitle>检测到新版本发布，是否下载更新？</DialogTitle>
+            <DialogDescription>
+              当前版本 {snapshot.currentVersion}，新版本 {version}
+            </DialogDescription>
+            <DialogFooter>
+              <Button autoFocus onClick={dismiss} variant="ghost">
+                稍后更新
+              </Button>
+              <Button onClick={() => void runUpdateAction('download')}>立即更新</Button>
+            </DialogFooter>
           </>
         ) : (
           <>

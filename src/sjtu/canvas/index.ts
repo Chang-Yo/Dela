@@ -82,8 +82,8 @@ export const canvasModule = defineModule({
     registerSettingsSearch({
       id: 'canvas',
       section: 'connections',
-      title: 'Canvas',
-      keywords: ['连接', 'canvas', '令牌', 'token', '课程', '作业'],
+      title: 'Canvas Access Token',
+      keywords: ['连接', '更换', '断开', 'canvas', '令牌', 'token', '课程', '作业'],
     });
     registerSecretLabel('canvas-token', 'Canvas 凭据');
     registerBuiltinSkill(canvasSkill);

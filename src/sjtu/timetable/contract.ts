@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { defineContract } from '../../core/protocol/contract';
+import { semesterSchema } from '../campus/contract';
 
 export interface TimetableLesson {
   readonly id: number;
@@ -50,8 +51,6 @@ export const classPeriods = [
   [19 * 60 + 50, 20 * 60 + 20],
 ] as const;
 
-export const semesterSchema = z.string().regex(/^\d{4}-\d{4}-[123]$/);
-
 const result = z.custom<TimetableResult>();
 const state = z.custom<TimetableState>();
 
@@ -66,7 +65,6 @@ export const timetableContract = defineContract('timetable', {
     output: z.void(),
   },
   sync: { input: semesterSchema.optional(), output: result },
-  connect: { input: z.undefined(), output: result },
 });
 
 declare module '../../app/module' {

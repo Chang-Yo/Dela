@@ -373,8 +373,8 @@ importers:
         specifier: 5.41.0
         version: 5.41.0
       office-lite:
-        specifier: 0.1.6
-        version: 0.1.6
+        specifier: 0.1.7
+        version: 0.1.7
       oxc-transform-react:
         specifier: 0.156.0
         version: 0.156.0
@@ -4555,8 +4555,8 @@ packages:
     resolution: {integrity: sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==}
     engines: {node: '>=12.20.0'}
 
-  office-lite@0.1.6:
-    resolution: {integrity: sha512-LbTRUqmmW4ERFK1mlO9HMQiacF+u4AnCn+ogACc4OufFLiKIBBQHJ9cuGy30J/SELuyqseWYG4CLGx6CXn8fUA==}
+  office-lite@0.1.7:
+    resolution: {integrity: sha512-ZyWm0yD00VR6Rkn68cDt6Kx6m7NLvBDoDcA6X2fKWZsOrj4Y+Uly7lb+hWCymBa9Yh3eKVp9IsBgXHz2aDvVLg==}
     peerDependencies:
       vue: '>=3.0.0'
     peerDependenciesMeta:
@@ -10308,7 +10308,7 @@ snapshots:
 
   obug@3.0.0: {}
 
-  office-lite@0.1.6: {}
+  office-lite@0.1.7: {}
 
   on-exit-leak-free@2.1.2: {}
 

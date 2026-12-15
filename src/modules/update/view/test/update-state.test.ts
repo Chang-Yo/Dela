@@ -82,6 +82,18 @@ describe('useUpdateState', () => {
     expect(useUpdateState.getState().snapshot).toEqual(ready);
   });
 
+  it('稍后手动下载只在开始时通知一次，完成后仍会提示安装', () => {
+    startUpdateMirror();
+    push(available);
+    useUpdateState.setState({ dismissedVersion: available.version });
+    push({ ...downloading, progress: 0 });
+    expect(toast).toHaveBeenCalledOnce();
+    push({ ...downloading, revision: 3 });
+    push({ ...ready, revision: 4 });
+    expect(toast).toHaveBeenCalledOnce();
+    expect(useUpdateState.getState().dismissedVersion).toBeNull();
+  });
+
   it('下载回执补齐漏掉的推送，迟到的回执和进度不能覆盖安装状态', async () => {
     startUpdateMirror();
     harness.state.procedures['update:download'] = async () => ready;

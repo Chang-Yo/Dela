@@ -119,7 +119,9 @@ export function CanvasLibrary(props: LibraryProps) {
           </Button>
         </div>
       )}
-      {dialog === 'connect' && <CanvasConnectDialog onClose={() => setDialog(null)} />}
+      {dialog === 'connect' && (
+        <CanvasConnectDialog showDisconnect onClose={() => setDialog(null)} />
+      )}
       {dialog === 'export' && <CanvasExportDialog onClose={() => setDialog(null)} />}
     </>
   );

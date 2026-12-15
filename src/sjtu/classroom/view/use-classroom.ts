@@ -1,15 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createClient, errorMessage } from '../../../core/protocol/contract';
 import { showToast } from '../../../ui/toast';
+import { campusSessionKey } from '../../campus/view';
 import { classroomContract } from '../contract';
 import { useClassroom } from './store';
 
 export const classroomClient = createClient(classroomContract, window.dela?.bridge);
+const classroomKey = [...campusSessionKey, 'classroom'];
 
 /** 读取失败时提示原因；已有课程时页面保留旧列表，没有时退回登录卡。 */
 export function useCourses() {
   return useQuery({
-    queryKey: ['classroom', 'courses'],
+    queryKey: [...classroomKey, 'courses'],
     queryFn: async () => {
       try {
         return await classroomClient.courses();
@@ -21,10 +23,10 @@ export function useCourses() {
   });
 }
 
-// 录像、画面与文稿在本次运行内不变，重新登录时随 ['classroom'] 一起重读。
+// 录像、画面与文稿在本次运行内不变，重新登录时一起重读。
 function useVideos(courseId: number | undefined) {
   return useQuery({
-    queryKey: ['classroom', 'videos', courseId],
+    queryKey: [...classroomKey, 'videos', courseId],
     queryFn: () => classroomClient.videos(courseId!),
     enabled: courseId !== undefined,
     staleTime: Infinity,
@@ -33,7 +35,7 @@ function useVideos(courseId: number | undefined) {
 
 export function useStreams(videoId: number) {
   return useQuery({
-    queryKey: ['classroom', 'streams', videoId],
+    queryKey: [...classroomKey, 'streams', videoId],
     queryFn: () => classroomClient.streams(videoId),
     staleTime: Infinity,
   });
@@ -41,7 +43,7 @@ export function useStreams(videoId: number) {
 
 export function useTranscript(videoId: number) {
   return useQuery({
-    queryKey: ['classroom', 'transcript', videoId],
+    queryKey: [...classroomKey, 'transcript', videoId],
     queryFn: () => classroomClient.transcript(videoId),
     staleTime: Infinity,
   });
@@ -71,7 +73,7 @@ export function useConnect() {
       if (!result.ok) throw new Error(result.error);
     },
     // 不等重读：登录窗口关闭后按钮即从「等待登录」转为「正在获取视频列表」。
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['classroom'] }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: classroomKey }),
     onError: (error) =>
       showToast({ variant: 'error', title: '登录未完成', description: errorMessage(error) }),
   });

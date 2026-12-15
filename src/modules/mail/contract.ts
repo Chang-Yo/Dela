@@ -157,6 +157,7 @@ export const mailContract = defineContract(
       }),
       output: result,
     },
+    updatePassword: { input: z.string().min(1), output: result },
     disconnect: { input: z.undefined(), output: result },
     folders: { input: z.undefined(), output: z.custom<MailFolderInfo[]>() },
     messages: {

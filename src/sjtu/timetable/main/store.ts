@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { localDatabase } from '../../../core/data/local';
-import { semesterSchema, type TimetableLesson, type TimetableState } from '../contract';
+import { currentSemester, semesterSchema } from '../../campus/contract';
+import type { TimetableLesson, TimetableState } from '../contract';
 import { lessonOccurrences } from './schedule';
 
 type LessonRow = {
@@ -21,15 +22,6 @@ type LessonRow = {
   credits: number | null;
   note: string | null;
 };
-
-export function currentSemester(now = new Date()): string {
-  const year = now.getFullYear();
-  const month = now.getMonth() + 1;
-  if (month >= 9) return `${year}-${year + 1}-1`;
-  if (month <= 2) return `${year - 1}-${year}-1`;
-  if (month <= 7) return `${year - 1}-${year}-2`;
-  return `${year - 1}-${year}-3`;
-}
 
 function syncRow(
   semester: string,

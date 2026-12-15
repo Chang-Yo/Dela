@@ -15,7 +15,8 @@ vi.mock('../credentials', () => ({
 import { closeDatabase, getDatabase, openDatabase } from '../../../../app/main/database';
 import { provideTestHostPorts } from '../../../../core/test/host-mock';
 import { canvasSchema } from '../../data/schema';
-import { cachedCourseFiles, canvasFilePath, syncCanvasCourse } from '../api';
+import { cachedCourseFiles, canvasFilePath, configureCanvas, syncCanvasCourse } from '../api';
+import { saveCanvasToken } from '../credentials';
 
 const course = {
   id: 1,
@@ -69,6 +70,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
   closeDatabase();
   rmSync(state.root, { recursive: true, force: true });
+});
+
+it('更换令牌时用新令牌读取课程，读取失败保留旧令牌', async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(respond({ id: 1 }))
+    .mockResolvedValueOnce(new Response(null, { status: 403 }));
+  vi.stubGlobal('fetch', fetch);
+  await expect(configureCanvas(' candidate ')).rejects.toThrow('403');
+  expect(fetch.mock.calls[1]?.[1]?.headers).toEqual({ Authorization: 'Bearer candidate' });
+  expect(saveCanvasToken).not.toHaveBeenCalled();
+  fetch.mockResolvedValueOnce(respond({ id: 1 })).mockResolvedValueOnce(respond([]));
+  await configureCanvas(' candidate ');
+  expect(saveCanvasToken).toHaveBeenCalledWith('candidate');
 });
 
 describe('syncCanvasCourse discussions', () => {

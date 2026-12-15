@@ -5,7 +5,9 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BrowserWindowConstructorOptions, Session, WebContents } from 'electron';
+import type { BrowserWindowConstructorOptions, Cookie, Session, WebContents } from 'electron';
+import { readCampusCookies, updateCampusCookie, writeCampusCookies } from '../cookies';
+import { loginViaTeachingSite } from '../teaching';
 
 const mock = vi.hoisted(() => ({
   userData: '',
@@ -14,6 +16,9 @@ const mock = vi.hoisted(() => ({
   parent: {} as unknown,
   load: vi.fn<() => Promise<void>>(),
   netRequest: vi.fn(),
+  saved: null as string | null,
+  cookies: [] as Cookie[],
+  clearData: vi.fn(),
 }));
 
 // 工厂在 import 初始化前执行，不能引用 node:events（会在提升期解引用未初始化绑定），
@@ -74,21 +79,38 @@ vi.mock('electron', () => {
     safeStorage: { isEncryptionAvailable: () => true },
     session: {
       fromPartition: () => ({
-        cookies: { get: async () => [], on: () => {} },
+        clearData: mock.clearData,
+        flushStorageData: vi.fn(),
+        cookies: {
+          get: async () => mock.cookies,
+          on: () => {},
+          flushStore: async () => {},
+          set: async (cookie: Cookie) => mock.cookies.push(cookie),
+          remove: async () => {
+            mock.cookies = [];
+          },
+        },
       }),
     },
   };
 });
 vi.mock('../../../../modules/workspace', () => ({ attachContextMenu: () => {} }));
 vi.mock('../../../../core/data/credentials', () => ({
-  readCredential: () => null,
-  writeCredential: vi.fn(),
+  readCredential: () => mock.saved,
+  writeCredential: (_name: string, value: string) => {
+    mock.saved = value;
+  },
+  removeCredential: (name: string) => {
+    if (name === 'campus-cookies') mock.saved = null;
+  },
 }));
 
 import {
   CampusAuthError,
   campusRequest,
+  clearCampusSession,
   createCampusLoginWindow,
+  hasCampusCookies,
   openCampusLoginWindow,
 } from '../session';
 
@@ -120,6 +142,30 @@ afterEach(() => {
   for (const window of mock.windows as LoginWindowMock[]) window.close();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+it('退出同时清除校园窗口与脚本共用的 Cookie，下次读取不恢复旧会话', async () => {
+  const jar = readCampusCookies();
+  updateCampusCookie(jar, {
+    name: 'session',
+    value: 'fixture',
+    domain: '.sjtu.edu.cn',
+    path: '/',
+    secure: true,
+    httpOnly: true,
+    hostOnly: false,
+    session: true,
+    sameSite: 'lax',
+  });
+  writeCampusCookies(jar);
+  expect(await hasCampusCookies()).toBe(true);
+  mock.clearData.mockImplementationOnce(async () => {
+    mock.cookies = [];
+  });
+  await clearCampusSession();
+  expect(mock.clearData).toHaveBeenCalledWith({ dataTypes: ['cookies'] });
+  expect(readCampusCookies().getCookieStringSync('https://i.sjtu.edu.cn/')).toBe('');
+  expect(await hasCampusCookies()).toBe(false);
 });
 
 describe.each(['darwin', 'win32'])('校园窗口平台边界（%s）', (platform) => {
@@ -280,6 +326,29 @@ describe('campusRequest', () => {
       expect.objectContaining({ url, method: 'GET', useSessionCookies: true, redirect: 'manual' }),
     );
     expect(request.abort).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['{"kbList":[]}', true],
+    ['{"message":"尚未登录"}', false],
+    ['<html>登录</html>', false],
+  ] as const)('用教务接口验证校园登录 %s', async (body, ok) => {
+    const request = mockRequest(200, body);
+    const pending = loginViaTeachingSite(sender);
+    await flush();
+    const window = asWindow();
+    window.webContents.emit('did-navigate', {}, 'https://i.sjtu.edu.cn/jaccountlogin');
+    expect(request.end).not.toHaveBeenCalled();
+    window.webContents.emit('did-navigate', {}, 'https://i.sjtu.edu.cn/xtgl/index');
+    await expect(pending).resolves.toMatchObject({ ok });
+    expect(mock.netRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: expect.stringContaining(url),
+        method: 'POST',
+        useSessionCookies: true,
+      }),
+    );
+    expect(request.end).toHaveBeenCalledOnce();
   });
 
   it.each(['redirect', 401, 403] as const)('%s 回应抛登录失效错误', async (status) => {

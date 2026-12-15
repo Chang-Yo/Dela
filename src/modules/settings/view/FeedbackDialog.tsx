@@ -4,6 +4,7 @@ import { Bug, History, ImagePlus, Lightbulb, MessageSquareText, RefreshCw, X } f
 import { errorMessage } from '../../../core/protocol/contract';
 import { Badge } from '../../../ui/badge';
 import { Button } from '../../../ui/button';
+import { Collapsible, CollapsibleChevron } from '../../../ui/collapsible';
 import { EmptyState } from '../../../ui/empty-state';
 import { ErrorText } from '../../../ui/error-text';
 import {
@@ -20,7 +21,12 @@ import { openLightbox } from '../../../ui/lightbox';
 import { SegmentedControl } from '../../../ui/segmented-control';
 import { Textarea } from '../../../ui/textarea';
 import { showToast } from '../../../ui/toast';
-import { feedbackTypes, screenshotMaxLength, type FeedbackInput } from '../contract';
+import {
+  feedbackTypes,
+  screenshotMaxLength,
+  type FeedbackInput,
+  type FeedbackItem,
+} from '../contract';
 import { settingsClient } from './client';
 
 const typeLabels = { bug: '故障', suggestion: '建议', other: '其他' };
@@ -30,16 +36,26 @@ const historyKey = ['settings', 'feedbackHistory'];
 const interval = 15 * 60 * 1000;
 
 async function refresh(client: QueryClient, includeResolved: boolean) {
-  const resolved = await settingsClient.refreshFeedback(includeResolved);
-  if (resolved.length) {
+  const updates = await settingsClient.refreshFeedback(includeResolved);
+  const [first] = updates;
+  if (first) {
+    const replies = updates.filter((item) => item.newReply).length;
+    const resolved = updates.every((item) => item.status === 'resolved');
+    const processing = updates.every((item) => item.status === 'processing');
+    const subject = updates.length === 1 ? `反馈 #${first.id}` : `${updates.length} 条反馈`;
+    const status = resolved ? '已处理' : processing ? '处理中' : '有更新';
     showToast({
-      variant: 'success',
-      title:
-        resolved.length === 1 ? `反馈 #${resolved[0]} 已处理` : `${resolved.length} 条反馈已处理`,
+      variant: resolved ? 'success' : 'neutral',
+      title: `${subject} ${status}`,
+      description: replies
+        ? updates.length === 1
+          ? '开发者有新回复'
+          : `${replies} 条反馈有新回复`
+        : undefined,
     });
   }
   await client.invalidateQueries({ queryKey: historyKey });
-  return resolved;
+  return updates;
 }
 
 export function useFeedbackUpdates() {
@@ -54,50 +70,120 @@ export function useFeedbackUpdates() {
   });
 }
 
-function FeedbackHistory() {
-  const client = useQueryClient();
-  const history = useQuery({
-    queryKey: historyKey,
-    queryFn: () => settingsClient.feedbackHistory(),
-    networkMode: 'always',
-  });
-  const update = useMutation({
-    mutationFn: () => refresh(client, true),
-    networkMode: 'always',
-  });
-  if (history.isError) return <ErrorText className="mt-5">记录读取失败</ErrorText>;
-  if (!history.data) return null;
-  if (!history.data.length) return <EmptyState icon={History} title="暂无反馈" />;
+function hasUnreadReply(item: FeedbackItem) {
+  return Boolean(item.reply) && item.replyUpdatedAt > item.replyReadAt;
+}
+
+function Screenshots({
+  images,
+  onRemove,
+}: {
+  images: string[];
+  onRemove?: (index: number) => void;
+}) {
+  if (!images.length) return null;
   return (
-    <div className="mt-5 grid gap-3">
-      <Button
-        size="sm"
-        variant="outline"
-        className="justify-self-end"
-        disabled={update.isPending}
-        onClick={() => update.mutate()}
-      >
-        <RefreshCw />
-        {update.isPending ? '刷新中…' : '刷新'}
-      </Button>
-      {update.isError && <ErrorText>刷新失败</ErrorText>}
-      {history.data.map((item) => (
-        <article key={item.id} className="grid gap-2 rounded-card border border-line p-3 text-sm">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium">
-              #{item.id} · {typeLabels[item.type]}
-            </span>
-            <span className="mr-auto text-xs text-ink-3">
-              {new Date(item.createdAt).toLocaleString()}
-            </span>
-            <Badge size="2xs" tone={statusTones[item.status]}>
-              {statusLabels[item.status]}
-            </Badge>
-          </div>
-          <p className="wrap-anywhere whitespace-pre-wrap text-ink-2">{item.content}</p>
-        </article>
+    <div className="flex flex-wrap gap-2">
+      {images.map((image, index) => (
+        <div className="relative" key={index}>
+          <Button
+            variant="outline"
+            className="size-16 overflow-hidden p-0"
+            aria-label={`预览截图 ${index + 1}`}
+            onClick={() => openLightbox(image, `截图 ${index + 1}`)}
+          >
+            <img className="size-full object-contain" src={image} alt={`截图 ${index + 1}`} />
+          </Button>
+          {onRemove && (
+            <Button
+              className="absolute top-0 right-0"
+              size="icon-2xs"
+              aria-label={`移除截图 ${index + 1}`}
+              onClick={() => onRemove(index)}
+            >
+              <X />
+            </Button>
+          )}
+        </div>
       ))}
     </div>
+  );
+}
+
+function FeedbackImages({ id }: { id: number }) {
+  const images = useQuery({
+    queryKey: ['settings', 'feedbackImages', id],
+    queryFn: () => settingsClient.feedbackImages(id),
+    networkMode: 'always',
+    gcTime: 0,
+  });
+  if (images.isError) return <ErrorText>截图读取失败</ErrorText>;
+  return images.data && <Screenshots images={images.data} />;
+}
+
+function FeedbackRecord({ item }: { item: FeedbackItem }) {
+  const [open, setOpen] = useState(false);
+  const client = useQueryClient();
+  const unread = hasUnreadReply(item);
+  const markRead = useMutation({
+    mutationFn: () =>
+      settingsClient.readFeedbackReply({ id: item.id, replyUpdatedAt: item.replyUpdatedAt }),
+    networkMode: 'always',
+    onSuccess: () => client.invalidateQueries({ queryKey: historyKey }),
+    onError: () => showToast({ variant: 'error', title: '未能保存已读状态' }),
+  });
+  return (
+    <article className="min-w-0 overflow-hidden rounded-card border border-line text-sm">
+      <button
+        type="button"
+        aria-expanded={open}
+        className="flex w-full items-center gap-2 px-3 py-3 text-left transition-colors duration-base hover:bg-hover focus-visible:-outline-offset-2"
+        onClick={() => {
+          setOpen(!open);
+          if (unread) markRead.mutate();
+        }}
+      >
+        <span className="shrink-0 font-medium tabular-nums">#{item.id}</span>
+        <time
+          className="mr-auto truncate text-xs tabular-nums text-ink-3"
+          title={new Date(item.createdAt).toLocaleString()}
+        >
+          {new Date(item.createdAt).toLocaleDateString()}
+        </time>
+        {item.reply && (
+          <span
+            className="relative text-ink-3"
+            role="img"
+            aria-label={unread ? '未读回复' : '已回复'}
+          >
+            <MessageSquareText className="size-3.5" />
+            {unread && (
+              <span className="absolute -right-1 -top-1 size-2 rounded-full bg-accent ring-2 ring-surface" />
+            )}
+          </span>
+        )}
+        <Badge size="2xs" tone={statusTones[item.status]}>
+          {statusLabels[item.status]}
+        </Badge>
+        <CollapsibleChevron className="size-4 text-ink-3" open={open} />
+      </button>
+      <Collapsible open={open}>
+        <div className="grid min-w-0 gap-2 px-3 pb-3">
+          <span className="text-xs text-ink-3">{typeLabels[item.type]}反馈</span>
+          <p className="wrap-anywhere whitespace-pre-wrap leading-relaxed">{item.content}</p>
+          <FeedbackImages id={item.id} />
+        </div>
+        {item.reply && (
+          <div className="grid min-w-0 gap-2 border-t border-line bg-inset p-3">
+            <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
+              <span className="font-medium text-ink-2">开发者回复</span>
+              <time className="text-ink-3">{new Date(item.replyUpdatedAt).toLocaleString()}</time>
+            </div>
+            <p className="wrap-anywhere whitespace-pre-wrap leading-relaxed">{item.reply}</p>
+          </div>
+        )}
+      </Collapsible>
+    </article>
   );
 }
 
@@ -134,6 +220,16 @@ async function screenshot(file: File) {
 export function FeedbackDialog({ onClose }: { onClose: () => void }) {
   const client = useQueryClient();
   const [history, setHistory] = useState(false);
+  const records = useQuery({
+    queryKey: historyKey,
+    queryFn: () => settingsClient.feedbackHistory(),
+    networkMode: 'always',
+    enabled: Boolean(window.dela),
+  });
+  const update = useMutation({
+    mutationFn: () => refresh(client, true),
+    networkMode: 'always',
+  });
   const [type, setType] = useState<FeedbackInput['type']>('bug');
   const [content, setContent] = useState('');
   const [contact, setContact] = useState('');
@@ -180,6 +276,7 @@ export function FeedbackDialog({ onClose }: { onClose: () => void }) {
       <DialogContent
         size="lg"
         scroll
+        className={history ? 'flex h-120 flex-col overflow-hidden' : undefined}
         aria-describedby={undefined}
         onPaste={(event) => {
           if (history || !event.clipboardData.files.length) return;
@@ -192,22 +289,41 @@ export function FeedbackDialog({ onClose }: { onClose: () => void }) {
             <DialogTitle>{history ? '反馈记录' : '反馈建议'}</DialogTitle>
             {!history && (
               <InfoTip label="提交说明" side="bottom" align="start">
-                附带 Dela 版本和系统类型。请遮挡截图中的隐私信息。
+                附带 Dela 版本和系统类型。截图在本机和服务器保留 60 天，请遮挡隐私信息。
               </InfoTip>
             )}
           </div>
           <div className="flex items-center gap-2">
             {history && (
-              <Button variant="ghost" size="sm" onClick={() => setHistory(false)}>
-                <MessageSquareText />
-                写反馈
-              </Button>
+              <>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="刷新反馈记录"
+                  title="刷新反馈记录"
+                  disabled={update.isPending}
+                  onClick={() => update.mutate()}
+                >
+                  <RefreshCw className={update.isPending ? 'animate-spin' : undefined} />
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setHistory(false)}>
+                  <MessageSquareText />
+                  写反馈
+                </Button>
+              </>
             )}
             <DialogClose disabled={busy} />
           </div>
         </DialogHeader>
         {history ? (
-          <FeedbackHistory />
+          <div className="mt-5 grid min-h-0 flex-1 auto-rows-max content-start gap-2.5 overflow-y-auto">
+            {update.isError && <ErrorText>刷新失败</ErrorText>}
+            {records.isError && <ErrorText>记录读取失败</ErrorText>}
+            {records.data?.length === 0 && <EmptyState icon={History} title="暂无反馈" />}
+            {records.data?.map((item) => (
+              <FeedbackRecord key={item.id} item={item} />
+            ))}
+          </div>
         ) : (
           <form
             className="mt-5"
@@ -269,34 +385,10 @@ export function FeedbackDialog({ onClose }: { onClose: () => void }) {
                   />
                 </div>
                 {addImages.isError && <ErrorText>{errorMessage(addImages.error)}</ErrorText>}
-                {images.length > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {images.map((image, index) => (
-                      <div className="relative" key={index}>
-                        <Button
-                          variant="outline"
-                          className="size-16 overflow-hidden p-0"
-                          aria-label={`预览截图 ${index + 1}`}
-                          onClick={() => openLightbox(image, `截图 ${index + 1}`)}
-                        >
-                          <img
-                            className="size-full object-contain"
-                            src={image}
-                            alt={`截图 ${index + 1}`}
-                          />
-                        </Button>
-                        <Button
-                          className="absolute top-0 right-0"
-                          size="icon-2xs"
-                          aria-label={`移除截图 ${index + 1}`}
-                          onClick={() => setImages(images.filter((_, i) => i !== index))}
-                        >
-                          <X />
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                <Screenshots
+                  images={images}
+                  onRemove={(index) => setImages(images.filter((_, i) => i !== index))}
+                />
               </div>
               <label className="grid gap-2">
                 <span className="font-medium">
@@ -322,6 +414,13 @@ export function FeedbackDialog({ onClose }: { onClose: () => void }) {
               >
                 <History />
                 反馈记录
+                {records.data?.some(hasUnreadReply) && (
+                  <span
+                    className="size-2 rounded-full bg-accent"
+                    role="img"
+                    aria-label="有未读回复"
+                  />
+                )}
               </Button>
               <Button variant="ghost" disabled={busy} onClick={onClose}>
                 取消
