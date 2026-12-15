@@ -72,9 +72,15 @@ export const useUpdateState = create<UpdateState>(() => ({
 }));
 
 function receive(snapshot: UpdateSnapshot) {
-  const current = useUpdateState.getState().snapshot;
+  const { snapshot: current, dismissedVersion } = useUpdateState.getState();
   if (current && snapshot.revision <= current.revision) return;
-  useUpdateState.setState({ snapshot });
+  useUpdateState.setState({
+    snapshot,
+    dismissedVersion: snapshot.phase === 'ready' ? null : dismissedVersion,
+  });
+  if (current?.phase === 'available' && snapshot.phase === 'downloading') {
+    showToast({ variant: 'success', title: '已在后台下载更新' });
+  }
   if (snapshot.failedAt === 'install') {
     showToast({ variant: 'error', title: '安装失败', description: '请手动安装' });
   }
