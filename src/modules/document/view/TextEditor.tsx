@@ -73,6 +73,8 @@ const editorTheme = EditorView.theme({
   },
   '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--syntax-caret)' },
   '.cm-placeholder': { color: 'var(--ink-3)' },
+  // CodeMirror 默认给面板容器加边框，只有隐藏的查找面板时也会挤占编辑区。
+  '.cm-panels:has(> .cm-panel[hidden]:only-child)': { display: 'none' },
   '&.cm-focused .cm-matchingBracket': {
     backgroundColor: 'var(--accent-tint)',
     outline: '1px solid var(--accent)',

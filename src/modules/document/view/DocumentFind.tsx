@@ -202,7 +202,6 @@ export function DocumentFind({
           role="search"
           aria-label="文档内查找"
           data-slot="document-find"
-          data-replace={!!replacing}
           onMouseDown={(event) => {
             if (event.target instanceof Element && event.target.closest('button'))
               event.preventDefault();

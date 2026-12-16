@@ -223,23 +223,6 @@
   font-size: 0.8125rem;
 }
 
-/* 面板在悬浮工具栏下方。为首行留出空间，窄分栏把计数和翻页按钮移到下一行。 */
-[data-slot='document-toolbar']:has([data-slot='document-find']) {
-  position: relative;
-  flex-shrink: 0;
-  margin-bottom: var(--find-wrap, 0rem);
-}
-
-[data-slot='document-toolbar']:has([data-replace='true']) {
-  margin-bottom: calc(var(--find-wrap, 0rem) + 2.125rem);
-}
-
-@container (width < 25rem) {
-  [data-slot='document-toolbar'] {
-    --find-wrap: 1.75rem;
-  }
-}
-
 ::highlight(dela-find),
 .cm-editor .cm-content .cm-searchMatch,
 .pdfViewer .textLayer .highlight {
