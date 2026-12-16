@@ -8,8 +8,9 @@ const panelHeaderVariants = cva('flex shrink-0 items-center', {
       bordered: 'gap-2 border-b border-line px-3',
       plain: 'gap-1 px-2',
     },
-    size: { md: 'h-10', lg: 'h-11' },
+    size: { sm: 'h-9', md: 'h-10', lg: 'h-11' },
   },
+  compoundVariants: [{ variant: 'bordered', size: 'sm', className: 'px-1.5' }],
   defaultVariants: { variant: 'bordered', size: 'md' },
 });
 

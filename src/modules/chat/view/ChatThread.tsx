@@ -302,7 +302,6 @@ export function ChatThread({
   onFork,
   onSidechat,
   draftKey,
-  topInset = false,
   footer,
 }: {
   chat: WorkspaceChat;
@@ -313,7 +312,6 @@ export function ChatThread({
   onEditLast?: (text: string, comments?: ChatComment[]) => void;
   onFork?: (entryId: string) => void;
   onSidechat?: (quote: string) => void;
-  topInset?: boolean;
   footer?: ReactNode;
 }) {
   const title = useSessions(
@@ -387,7 +385,6 @@ export function ChatThread({
           className={cn(
             'relative mx-auto w-full max-w-chat px-4 py-4',
             footer && 'flex min-h-full flex-col justify-between pb-0',
-            topInset && 'pt-14',
           )}
         >
           <div>
