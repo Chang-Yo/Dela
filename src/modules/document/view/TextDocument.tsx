@@ -61,21 +61,23 @@ export function TextDocument({
   const [confirmReload, setConfirmReload] = useState(false);
   const [focusOnEdit, setFocusOnEdit] = useState(false);
   const mode = useDocumentViews((state) => state.views[scrollKey]?.mode ?? 'preview');
-  const changeMode = (next: typeof mode, focus = true) => {
-    setFocusOnEdit(focus && next === 'source');
+  const changeMode = (next: typeof mode, focusEditor = true) => {
+    setFocusOnEdit(focusEditor && next === 'source');
     rememberDocumentView(scrollKey, { mode: next });
   };
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || documentShortcut?.(event, groupId) !== 'toggle-document-mode')
       return;
     if (draft?.content.format !== 'text' && draft?.content.format !== 'markdown') return;
-    if (
-      event.target instanceof Element &&
-      event.target.closest('input, textarea, [role="dialog"], [role="alertdialog"], [role="menu"]')
-    )
-      return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
+    const find = target?.closest('[data-slot="document-find"]');
+    if (!find && target?.closest('input, textarea')) return;
     event.preventDefault();
-    if (!event.repeat) changeMode(mode === 'preview' ? 'source' : 'preview');
+    if (event.repeat) return;
+    // 切换模式会重建替换框，提前把焦点交还查找框。
+    find?.querySelector('input')?.focus();
+    changeMode(mode === 'preview' ? 'source' : 'preview', !find);
   });
   const wordWrap = useEditorSettings((state) => state.wordWrap);
   const reload = (mode: 'refresh' | 'discard') => {
@@ -177,7 +179,7 @@ export function TextDocument({
             root={markdown && preview ? previewRef : undefined}
             editor={markdown && preview ? null : editor}
             canReplace={!readOnly}
-            onEdit={preview ? () => changeMode('source', false) : undefined}
+            replaceBlocked={preview}
           />
         }
         mode={mode}

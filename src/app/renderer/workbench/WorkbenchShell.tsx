@@ -21,7 +21,7 @@ import {
 import { closeTabEverywhere, useWorkbenchLayout } from './layout-store';
 import { useShortcuts } from '../shell/shortcuts';
 import { parseRemoteNodeId } from '../../../modules/remotes/contract';
-import { matchShortcut } from '../../../modules/settings/contract';
+import { matchShortcut, acceleratorKeys } from '../../../modules/settings/contract';
 import { walkGroups } from './layout-schema';
 import { purgeRemovedEntries } from './removed-cleanup';
 import { Workbench } from './Workbench';
@@ -204,6 +204,8 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
             window.dela?.platform === 'darwin' ? 'mac' : 'other',
           )
         : null,
+    documentShortcutKeys: (id) =>
+      acceleratorKeys(bindings[id], window.dela?.platform === 'darwin' ? 'mac' : 'other'),
     onEdit: (key) => useWorkbenchLayout.getState().keepTab(`document:${key}`),
     saveAsNewFile: (entryId, text) =>
       openDialog(

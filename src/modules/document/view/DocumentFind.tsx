@@ -3,20 +3,30 @@ import { SearchQuery } from '@codemirror/search';
 import type { EditorView } from '@codemirror/view';
 import {
   ArrowDown,
+  ArrowRight,
   ArrowUp,
   CaseSensitive,
-  ChevronDown,
-  ChevronRight,
+  Ellipsis,
   Regex,
   Replace,
   ReplaceAll,
-  Search,
   WholeWord,
   X,
 } from 'lucide-react';
 import { Button } from '../../../ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '../../../ui/dropdown-menu';
 import { Input } from '../../../ui/input';
 import { cn } from '../../../ui/lib/cn';
+import { showToast } from '../../../ui/toast';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip';
+import { useDocumentFind } from './DocumentToolbar';
 import { useContentLoader } from './loader';
 import { findInEditor } from './editor-find';
 import { findInMarkdown } from './markdown-find';
@@ -27,6 +37,9 @@ const options = [
   ['wholeWord', '全字匹配', WholeWord],
   ['regexp', '使用正则表达式', Regex],
 ] as const;
+
+const box = 'flex h-7 min-w-0 items-center gap-0.5 rounded-control bg-field px-1';
+const fieldBorder = 'shadow-hairline focus-within:shadow-focus';
 
 export type FindCount = { current: number; total: number; noText?: boolean };
 
@@ -42,17 +55,18 @@ export function DocumentFind({
   editor,
   pdf,
   canReplace,
-  onEdit,
+  replaceBlocked,
 }: {
   groupId: string;
   root?: RefObject<HTMLDivElement | null>;
   editor?: EditorView | null;
   pdf?: RefObject<PdfFind | null>;
   canReplace?: boolean;
-  onEdit?: () => void;
+  /** 预览等只读视图：替换段照常显示但禁用，快捷键只提示、不切模式。 */
+  replaceBlocked?: boolean;
 }) {
-  const { documentShortcut } = useContentLoader();
-  const [mode, setMode] = useState<'find' | 'replace' | null>(null);
+  const { documentShortcut, documentShortcutKeys } = useContentLoader();
+  const { open, focus, show, close: hide, seedRef } = useDocumentFind();
   const [query, setQuery] = useState(() => new SearchQuery({ search: '', literal: true }));
   const [replacement, setReplacement] = useState('');
   const [result, setResult] = useState<FindCount | null>(null);
@@ -60,10 +74,49 @@ export function DocumentFind({
   const input = useRef<HTMLInputElement>(null);
   const replaceInput = useRef<HTMLInputElement>(null);
   const session = useRef<FindSession | null>(null);
-  const open = mode !== null;
-  const replacing = canReplace && mode === 'replace' && !onEdit;
   const invalid = !!query.search && !query.valid;
   const hasMatches = query.valid && !!result?.total;
+  const blocked = canReplace === true && replaceBlocked === true;
+  const modeKeys = documentShortcutKeys?.('toggle-document-mode') ?? [];
+  const blockedHint = `替换需要先切到源码${modeKeys.length ? `（${modeKeys.join('+')}）` : ''}`;
+
+  const change = (next: Partial<SearchQuery>) => {
+    setResult(null);
+    setQuery(new SearchQuery({ ...query, ...next, literal: !(next.regexp ?? query.regexp) }));
+  };
+  const close = () => {
+    hide();
+    setResult(null);
+    if (editor) editor.focus();
+    else root?.current?.focus({ preventScroll: true });
+  };
+  const step = (previous: boolean) => {
+    if (hasMatches) session.current?.step(previous);
+  };
+  const replace = (all: boolean) => {
+    if (hasMatches && !blocked) session.current?.replace?.(replacement, all);
+  };
+
+  // 入口按钮与快捷键都经工具栏打开查找条：选区在打开前填进查找框，焦点落在目标输入框。
+  const seedQuery = useEffectEvent(() => {
+    const selected = window.getSelection();
+    let text = '';
+    if (editor) {
+      const { from, to } = editor.state.selection.main;
+      text = editor.state.sliceDoc(from, to);
+    } else if (
+      selected &&
+      root?.current?.contains(selected.anchorNode) &&
+      root.current.contains(selected.focusNode)
+    ) {
+      text = selected.toString();
+    }
+    if (!panel.current?.contains(document.activeElement) && text && !/[\r\n]/.test(text))
+      change({ search: text, regexp: false });
+  });
+  useEffect(() => {
+    seedRef.current = seedQuery;
+  }, [seedRef]);
 
   useEffect(() => {
     if (!open || !query.valid) return;
@@ -81,44 +134,6 @@ export function DocumentFind({
     };
   }, [open, query, editor, root, pdf]);
 
-  const change = (next: Partial<SearchQuery>) => {
-    setResult(null);
-    setQuery(new SearchQuery({ ...query, ...next, literal: !(next.regexp ?? query.regexp) }));
-  };
-  const show = (replace: boolean) => {
-    const selected = window.getSelection();
-    let seed = '';
-    if (editor) {
-      const { from, to } = editor.state.selection.main;
-      seed = editor.state.sliceDoc(from, to);
-    } else if (
-      selected &&
-      root?.current?.contains(selected.anchorNode) &&
-      root.current.contains(selected.focusNode)
-    ) {
-      seed = selected.toString();
-    }
-    if (!panel.current?.contains(document.activeElement) && seed && !/[\r\n]/.test(seed)) {
-      change({ search: seed, regexp: false });
-    }
-    if (replace && canReplace) onEdit?.();
-    setMode(replace ? 'replace' : 'find');
-    input.current?.focus();
-    input.current?.select();
-  };
-  const close = () => {
-    setMode(null);
-    setResult(null);
-    if (editor) editor.focus();
-    else root?.current?.focus({ preventScroll: true });
-  };
-  const step = (previous: boolean) => {
-    if (hasMatches) session.current?.step(previous);
-  };
-  const replace = (all: boolean) => {
-    if (hasMatches && replacing) session.current?.replace?.(replacement, all);
-  };
-
   const handleKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing) return;
     const target = event.target instanceof Element ? event.target : null;
@@ -133,7 +148,20 @@ export function DocumentFind({
     const action = documentShortcut?.(event, groupId);
     if (action === 'find-in-document' || (action === 'replace-in-document' && canReplace)) {
       event.preventDefault();
-      if (!event.repeat) show(action === 'replace-in-document');
+      if (event.repeat) return;
+      if (action === 'replace-in-document' && blocked) {
+        // 已展开时沿用替换框的提示，避免全局通知遮住查找按钮。
+        if (open) replaceInput.current?.parentElement?.focus();
+        else showToast({ variant: 'neutral', title: blockedHint });
+        return;
+      }
+      const destination = action === 'replace-in-document' ? 'replace' : 'find';
+      if (open) {
+        seedQuery();
+        const field = destination === 'replace' ? replaceInput.current : input.current;
+        field?.focus();
+        field?.select();
+      } else show(destination);
       return;
     }
     if (!open || !(inPanel || editor?.dom.contains(target) || root?.current?.contains(target)))
@@ -141,16 +169,6 @@ export function DocumentFind({
     if (event.key === 'Escape') {
       event.preventDefault();
       close();
-    } else if (
-      event.key === 'Tab' &&
-      replacing &&
-      ((!event.shiftKey && target === input.current) ||
-        (event.shiftKey && target === replaceInput.current))
-    ) {
-      event.preventDefault();
-      const field = event.shiftKey ? input : replaceInput;
-      field.current?.focus();
-      field.current?.select();
     } else if (
       event.key === 'F3' ||
       ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'g')
@@ -183,61 +201,78 @@ export function DocumentFind({
           : result.total
             ? `${result.current || '–'} / ${result.total}`
             : '无结果';
-  return (
-    <>
+  const availableOptions = options.filter(([key]) => key !== 'regexp' || !pdf);
+  const replaceBox = (
+    <div
+      className={cn(box, fieldBorder, 'outline-none @2xl:flex-9')}
+      tabIndex={blocked ? -1 : undefined}
+    >
+      <Input
+        ref={replaceInput}
+        autoFocus={focus === 'replace'}
+        variant="ghost"
+        spellCheck={false}
+        className="h-7 min-w-0 flex-1 px-2"
+        aria-label="替换为"
+        placeholder="替换为"
+        disabled={blocked}
+        value={replacement}
+        onFocus={(event) => event.currentTarget.select()}
+        onChange={(event) => setReplacement(event.target.value)}
+      />
       <Button
         size="icon-xs"
         variant="ghost"
-        aria-label="查找"
-        title={canReplace ? '查找和替换' : '查找'}
-        aria-expanded={open}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => (open ? close() : show(false))}
+        aria-label="替换当前"
+        title="替换当前"
+        disabled={blocked || !hasMatches}
+        onClick={() => replace(false)}
       >
-        <Search />
+        <Replace />
       </Button>
-      {open && (
-        <div
-          ref={panel}
-          role="search"
-          aria-label="文档内查找"
-          data-slot="document-find"
-          onMouseDown={(event) => {
-            if (event.target instanceof Element && event.target.closest('button'))
-              event.preventDefault();
-          }}
-          className="absolute inset-x-4 top-full ml-auto flex max-w-md items-start gap-1 rounded-card border bg-surface p-1.5 shadow-overlay @max-[360px]:inset-x-2"
-        >
-          {canReplace && (
-            <Button
-              size="icon-2xs"
-              className="mt-1"
-              variant="ghost"
-              aria-label="切换替换"
-              aria-expanded={!!replacing}
-              title={replacing ? '收起替换' : onEdit ? '切换到源码并替换' : '展开替换'}
-              onClick={() => {
-                if (!replacing) onEdit?.();
-                setMode(replacing ? 'find' : 'replace');
-                input.current?.focus();
-              }}
-            >
-              {replacing ? <ChevronDown /> : <ChevronRight />}
-            </Button>
-          )}
-          <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1 gap-y-1.5 @max-[25rem]:grid-cols-1 @max-[25rem]:gap-y-1">
-            <div
-              className={cn(
-                'flex min-w-0 items-center gap-0.5 rounded-control bg-field pr-1 shadow-hairline focus-within:shadow-focus',
-                invalid && 'shadow-invalid',
-              )}
-            >
+      <Button
+        size="icon-xs"
+        variant="ghost"
+        aria-label="全部替换"
+        title="全部替换"
+        disabled={blocked || !hasMatches}
+        onClick={() => replace(true)}
+      >
+        <ReplaceAll />
+      </Button>
+    </div>
+  );
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-0 z-20">
+      <div
+        className={cn(
+          'mx-auto max-w-3xl overflow-hidden p-1 transition-[width,opacity] duration-slow ease-out-strong motion-reduce:transition-none',
+          open ? 'w-full' : 'w-8 opacity-0',
+          // 查找始终占用工具栏原位，窄栏仅让替换行浮在正文上。
+          open &&
+            canReplace &&
+            '@max-2xl:rounded-b-control @max-2xl:bg-surface @max-2xl:shadow-card',
+        )}
+      >
+        {open && (
+          <div
+            ref={panel}
+            role="search"
+            aria-label="文档内查找"
+            data-slot="document-find"
+            onMouseDown={(event) => {
+              if (event.target instanceof Element && event.target.closest('button'))
+                event.preventDefault();
+            }}
+            className="pointer-events-auto flex min-w-0 flex-col gap-1 @2xl:flex-row @2xl:items-center"
+          >
+            <div className={cn(box, '@2xl:flex-11', invalid ? 'shadow-invalid' : fieldBorder)}>
               <Input
                 ref={input}
+                autoFocus={focus === 'find'}
                 variant="ghost"
-                autoFocus
                 spellCheck={false}
-                className="h-7 flex-1 px-2"
+                className="h-7 min-w-0 flex-1 px-1 aria-invalid:shadow-none @xs:px-2"
                 aria-label="查找内容"
                 placeholder="查找"
                 aria-invalid={invalid}
@@ -245,57 +280,95 @@ export function DocumentFind({
                 onFocus={(event) => event.currentTarget.select()}
                 onChange={(event) => change({ search: event.target.value })}
               />
-              {options.map(
-                ([key, label, Icon]) =>
-                  (key !== 'regexp' || !pdf) && (
-                    <Button
+              <div className="hidden items-center gap-0.5 @xs:flex">
+                {availableOptions.map(([key, label, Icon]) => (
+                  <Button
+                    key={key}
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label={label}
+                    title={label}
+                    aria-pressed={query[key]}
+                    onClick={() => {
+                      change({ [key]: !query[key] });
+                      input.current?.focus();
+                    }}
+                  >
+                    <Icon />
+                  </Button>
+                ))}
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  aria-label="上一个匹配"
+                  title="上一个匹配 (Shift+Enter)"
+                  disabled={!hasMatches}
+                  onClick={() => step(true)}
+                >
+                  <ArrowUp />
+                </Button>
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  aria-label="下一个匹配"
+                  title="下一个匹配 (Enter)"
+                  disabled={!hasMatches}
+                  onClick={() => step(false)}
+                >
+                  <ArrowDown />
+                </Button>
+              </div>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    className="@xs:hidden"
+                    aria-label="查找选项"
+                    title="查找选项"
+                    aria-pressed={availableOptions.some(([key]) => query[key])}
+                  >
+                    <Ellipsis />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="end"
+                  onCloseAutoFocus={(event) => {
+                    event.preventDefault();
+                    input.current?.focus();
+                  }}
+                >
+                  {availableOptions.map(([key, label]) => (
+                    <DropdownMenuCheckboxItem
                       key={key}
-                      size="icon-2xs"
-                      variant="ghost"
-                      aria-label={label}
-                      title={label}
-                      aria-pressed={query[key]}
-                      onClick={() => {
-                        change({ [key]: !query[key] });
-                        input.current?.focus();
-                      }}
+                      checked={query[key]}
+                      onCheckedChange={(checked) => change({ [key]: checked })}
                     >
-                      <Icon />
-                    </Button>
-                  ),
-              )}
-            </div>
-            <div className="flex items-center gap-1">
+                      {label}
+                    </DropdownMenuCheckboxItem>
+                  ))}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem disabled={!hasMatches} onSelect={() => step(true)}>
+                    <ArrowUp />
+                    上一个匹配
+                  </DropdownMenuItem>
+                  <DropdownMenuItem disabled={!hasMatches} onSelect={() => step(false)}>
+                    <ArrowDown />
+                    下一个匹配
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
               <span
                 role="status"
                 aria-live="polite"
+                title={status || undefined}
                 className={cn(
-                  'min-w-14 px-1 text-center text-xs whitespace-nowrap tabular-nums text-ink-3 @max-[25rem]:mr-auto',
+                  'max-w-16 truncate px-0.5 text-center text-xs tabular-nums text-ink-3 empty:hidden @xs:max-w-24 @xs:min-w-14 @xs:empty:block',
                   (invalid || (query.search && result?.total === 0)) && 'text-danger',
                 )}
               >
                 {status}
               </span>
-              <Button
-                size="icon-xs"
-                variant="ghost"
-                aria-label="上一个匹配"
-                title="上一个匹配 (Shift+Enter)"
-                disabled={!hasMatches}
-                onClick={() => step(true)}
-              >
-                <ArrowUp />
-              </Button>
-              <Button
-                size="icon-xs"
-                variant="ghost"
-                aria-label="下一个匹配"
-                title="下一个匹配 (Enter)"
-                disabled={!hasMatches}
-                onClick={() => step(false)}
-              >
-                <ArrowDown />
-              </Button>
               <Button
                 size="icon-xs"
                 variant="ghost"
@@ -306,44 +379,25 @@ export function DocumentFind({
                 <X />
               </Button>
             </div>
-            {replacing && (
-              <div className="contents @max-[25rem]:flex @max-[25rem]:items-center @max-[25rem]:gap-1">
-                <Input
-                  ref={replaceInput}
-                  spellCheck={false}
-                  className="h-7 min-w-0 flex-1 px-2"
-                  aria-label="替换为"
-                  placeholder="替换为"
-                  value={replacement}
-                  onChange={(event) => setReplacement(event.target.value)}
+            {canReplace && (
+              <>
+                <ArrowRight
+                  aria-hidden
+                  className="hidden size-3.5 shrink-0 text-ink-3 @2xl:block"
                 />
-                <div className="flex items-center gap-1">
-                  <Button
-                    size="icon-xs"
-                    variant="ghost"
-                    aria-label="替换当前"
-                    title="替换当前"
-                    disabled={!hasMatches}
-                    onClick={() => replace(false)}
-                  >
-                    <Replace />
-                  </Button>
-                  <Button
-                    size="icon-xs"
-                    variant="ghost"
-                    aria-label="全部替换"
-                    title="全部替换"
-                    disabled={!hasMatches}
-                    onClick={() => replace(true)}
-                  >
-                    <ReplaceAll />
-                  </Button>
-                </div>
-              </div>
+                {blocked ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>{replaceBox}</TooltipTrigger>
+                    <TooltipContent side="bottom">{blockedHint}</TooltipContent>
+                  </Tooltip>
+                ) : (
+                  replaceBox
+                )}
+              </>
             )}
           </div>
-        </div>
-      )}
-    </>
+        )}
+      </div>
+    </div>
   );
 }

@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { Code, Eye, FolderOpen, MoreHorizontal, RefreshCw, ZoomIn } from 'lucide-react';
+import { createContext, useContext, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Code, Eye, FolderOpen, MoreHorizontal, RefreshCw, Search, ZoomIn } from 'lucide-react';
 import { Button } from '../../../ui/button';
 import {
   DropdownMenu,
@@ -21,6 +21,24 @@ type DocumentToolbarSlots = {
   find?: ReactNode;
 };
 
+type DocumentFindState = {
+  open: boolean;
+  focus: 'find' | 'replace';
+  show: (target: DocumentFindState['focus']) => void;
+  close: () => void;
+  /** 打开前把选区填进查找框；查找条挂载后登记，入口按钮与快捷键共用。 */
+  seedRef: RefObject<(() => void) | null>;
+};
+
+const DocumentFindContext = createContext<DocumentFindState | null>(null);
+
+/** 查找条覆盖整行，所以开合状态归工具栏：行内按钮整体让位，查找条自己负责查找与替换。 */
+export function useDocumentFind(): DocumentFindState {
+  const state = useContext(DocumentFindContext);
+  if (!state) throw new Error('DocumentFind 只能放在 DocumentToolbar 的 find 槽位里');
+  return state;
+}
+
 export function DocumentToolbar({
   mode = 'preview',
   onModeChange,
@@ -40,14 +58,24 @@ export function DocumentToolbar({
   status?: ReactNode;
   children?: ReactNode;
 } & DocumentToolbarSlots) {
+  const [open, setOpen] = useState(false);
+  const [focus, setFocus] = useState<DocumentFindState['focus']>('find');
+  const seedRef = useRef<(() => void) | null>(null);
+  const show = (target: DocumentFindState['focus']) => {
+    seedRef.current?.();
+    setFocus(target);
+    setOpen(true);
+  };
   const source = mode === 'source';
   const toggleLabel = source ? '切换到预览' : '切换到代码';
   return (
     <PanelHeader data-slot="document-toolbar" size="sm" className="relative @container">
       <div
+        inert={open}
         className={cn(
-          'min-w-0 flex-1 items-center gap-1',
+          'min-w-0 flex-1 items-center gap-1 transition-[opacity,translate] duration-slow ease-out-strong motion-reduce:transition-none',
           actions ? 'grid grid-cols-[1fr_auto_1fr]' : 'flex',
+          open && '-translate-x-1 opacity-0',
         )}
       >
         {items && (
@@ -96,7 +124,19 @@ export function DocumentToolbar({
                 {source ? <Eye /> : <Code />}
               </Button>
             )}
-            {find}
+            {find && (
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="查找"
+                title="查找"
+                aria-expanded={open}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => show('find')}
+              >
+                <Search />
+              </Button>
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button size="icon-sm" variant="ghost" title="更多" aria-label="更多文件操作">
@@ -121,6 +161,11 @@ export function DocumentToolbar({
           </div>
         </div>
       </div>
+      <DocumentFindContext.Provider
+        value={{ open, focus, show, close: () => setOpen(false), seedRef }}
+      >
+        {find}
+      </DocumentFindContext.Provider>
     </PanelHeader>
   );
 }
