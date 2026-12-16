@@ -19,7 +19,7 @@ import type { SearchQuery } from '@codemirror/search';
 import { DocumentFind, type FindCount } from './DocumentFind';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { BookMarked, Minus, MoveHorizontal, Plus, X } from 'lucide-react';
-import { DocumentToolbar, type DocumentToolbarSlots } from '../../../ui/document-toolbar';
+import { DocumentToolbar, type DocumentToolbarSlots } from './DocumentToolbar';
 import { Button } from '../../../ui/button';
 import { Input } from '../../../ui/input';
 import 'pdfjs-dist/web/pdf_viewer.css';

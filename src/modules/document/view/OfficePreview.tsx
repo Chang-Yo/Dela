@@ -3,7 +3,7 @@ import { renderDocx } from 'office-lite/docx';
 import { renderPptx } from 'office-lite/pptx';
 import { renderXlsx, type XlsxInstance } from 'office-lite/xlsx';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { DocumentToolbar, type DocumentToolbarSlots } from '../../../ui/document-toolbar';
+import { DocumentToolbar, type DocumentToolbarSlots } from './DocumentToolbar';
 import { Button } from '../../../ui/button';
 import { ErrorText } from '../../../ui/error-text';
 import { InlineButton } from '../../../ui/inline-button';

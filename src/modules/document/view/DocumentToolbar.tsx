@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react';
 import { Code, Eye, FolderOpen, MoreHorizontal, RefreshCw } from 'lucide-react';
-import { Button } from './button';
+import { Button } from '../../../ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from './dropdown-menu';
+} from '../../../ui/dropdown-menu';
 
 type DocumentMode = 'preview' | 'source';
 

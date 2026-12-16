@@ -19,7 +19,7 @@ import { parseDocumentTabId } from './tab-id';
 import { Spinner } from '../../../ui/spinner';
 import { errorMessage } from '../../../core/protocol/contract';
 import type { TabId } from '../../../core/protocol/workbench';
-import { DocumentToolbar, type DocumentToolbarSlots } from '../../../ui/document-toolbar';
+import { DocumentToolbar, type DocumentToolbarSlots } from './DocumentToolbar';
 import { parseRemoteNodeId } from '../../workspace/contract';
 import { MarkdownPreview } from './MarkdownPreview';
 

@@ -8,7 +8,7 @@ import { Button } from '../../../ui/button';
 import { showToast } from '../../../ui/toast';
 import { parseRemoteNodeId, noteAssetUrl } from '../../workspace/contract';
 import { workspaceClient } from '../../workspace/view';
-import { DocumentToolbar } from '../../../ui/document-toolbar';
+import { DocumentToolbar } from './DocumentToolbar';
 import { DropdownMenuItem } from '../../../ui/dropdown-menu';
 import { cn } from '../../../ui/lib/cn';
 import { MarkdownPreview } from './MarkdownPreview';
