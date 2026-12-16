@@ -52,14 +52,12 @@ import { usePreferenceWidth, usePreferences } from '../shell/preferences';
 import { useMobileDrawer } from '../shell/mobile-drawer';
 import { RemotePortsDialog } from '../workspace/remote-ports-dialog';
 import { useExplorerState } from './explorer-state';
-import { useViewportWidth } from '../../../ui/hooks/use-viewport-width';
 import { cn } from '../../../ui/lib/cn';
 import { overlayFade } from '../../../ui/lib/motion';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import { errorMessage } from '../../../core/protocol/contract';
 
 const SIDEBAR_MIN_WIDTH = 160;
-const SIDEBAR_MAX_WIDTH = 360;
 const DRAWER_WIDTH = 280;
 
 /** 切换项目后 selected 可能仍指向上一个项目的条目：不属于当前根的一律回落到根。 */
@@ -116,8 +114,18 @@ export function WorkbenchExplorer({
   const collapsed = usePreferences((s) => s.workspaceSidebarCollapsed);
   const mobileOpen = useMobileDrawer((s) => s.drawer === 'explorer');
   const narrow = useExplorerState((s) => s.narrow);
-  const viewportWidth = useViewportWidth();
+  const [maxWidth, setMaxWidth] = useState(() => Math.floor(window.innerWidth / 2));
   const drawerRef = useRef<HTMLElement>(null);
+
+  // 左侧导航也能伸缩，只按文件树和编辑区共用的空间计算上限。
+  const observeWorkbench = (panel: HTMLDivElement) => {
+    const workbench = panel.parentElement!;
+    const update = () => setMaxWidth(Math.floor(workbench.clientWidth / 2));
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(workbench);
+    return () => observer.disconnect();
+  };
 
   useEffect(() => {
     if (!narrow || !mobileOpen) return;
@@ -245,7 +253,8 @@ export function WorkbenchExplorer({
 
   // 窄屏抽屉只看 mobileOpen：忽略宽屏折叠残留，否则折叠目录后缩窗会永远打不开目录。
   const visible = narrow ? mobileOpen : !collapsed;
-  const effectiveWidth = Math.min(width, Math.max(200, Math.round(viewportWidth * 0.28)));
+  const minWidth = Math.min(SIDEBAR_MIN_WIDTH, maxWidth);
+  const effectiveWidth = Math.min(maxWidth, Math.max(minWidth, width));
   const personalOpen = expanded.includes(personalLibraryId) || Boolean(query.trim());
   const searchLabel = remoteRoot
     ? '查找远端文件'
@@ -297,6 +306,7 @@ export function WorkbenchExplorer({
         />
       )}
       <div
+        ref={observeWorkbench}
         className={cn(
           'relative min-h-0 shrink-0 overflow-hidden transition-[width] duration-base ease-out motion-reduce:transition-none max-md:max-w-[85vw]',
           resizing && 'transition-none',
@@ -536,11 +546,11 @@ export function WorkbenchExplorer({
       <Resizable
         className={narrow || !visible ? 'hidden' : undefined}
         label="调整目录宽度"
-        max={SIDEBAR_MAX_WIDTH}
-        min={SIDEBAR_MIN_WIDTH}
+        max={maxWidth}
+        min={minWidth}
         onValueChange={onValueChange}
         onResizingChange={onResizingChange}
-        value={width}
+        value={effectiveWidth}
       />
       {portsForProject !== null && (
         <RemotePortsDialog

@@ -250,8 +250,7 @@ export function AppShell({
   const effectiveOpenTarget: 'vscode' | 'explorer' = projectIsRemote ? 'vscode' : projectOpenTarget;
   const vscodeOpenLabel = projectIsRemote ? '在 VS Code 中打开（SSH）' : '在 VS Code 打开项目';
 
-  // 视口钳制：壳侧栏渲染宽度不超过视口约 28%（下限 200），给内容区保留可用宽度；
-  // 用户拖拽偏好保留原值，仅渲染时钳制（与目录侧栏的钳制合计 ≤ 约 56% 视口）。
+  // 主导航按视口限制显示宽度，保留用户拖拽偏好。文件树按剩余工作区宽度单独计算。
   const effectiveSidebarWidth = Math.min(
     sidebarWidth,
     Math.max(200, Math.round(viewportWidth * 0.28)),
