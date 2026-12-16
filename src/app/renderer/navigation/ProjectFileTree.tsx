@@ -88,6 +88,7 @@ export function ProjectFileTree({
   onSelect,
   onAction: onEntryAction,
   onDragItems,
+  sortBy = 'name',
   dropTarget,
   onOpenToSide,
   onOpenProject,
@@ -106,6 +107,7 @@ export function ProjectFileTree({
   onSelect: (id: string) => void;
   onAction: (action: EntryAction, id: string | null) => void;
   onDragItems?: (ids: string[]) => void;
+  sortBy?: 'name' | 'type' | 'modifiedAt' | 'size';
   dropTarget?: string | null;
   onOpenToSide?: (id: string) => void;
   onOpenProject?: (id: string) => void;
@@ -214,10 +216,22 @@ export function ProjectFileTree({
     expanded,
     rootId,
   );
+  const paths =
+    sortBy === 'size' || sortBy === 'modifiedAt'
+      ? visible.flatMap((entry) => (entry.path && !entry.remoteId ? [entry.path] : []))
+      : [];
+  const stats = useQuery({
+    queryKey: ['workspace', 'file-stats', paths],
+    queryFn: () => workspaceClient.localFileStats(paths),
+    enabled: Boolean(paths.length && window.dela),
+    refetchOnWindowFocus: true,
+    gcTime: 0,
+  });
   const nodes: ExplorerItem[] = visible.map((e) => {
     const accent = e.remoteId && e.kind !== 'folder' ? remoteAccent(e.remoteId, 'text') : undefined;
     return {
       id: e.id,
+      ...(e.path && stats.data?.[e.path]),
       parentId: e.parentId === rootId ? null : e.parentId,
       name: e.name,
       project: e.kind === 'project',
@@ -427,7 +441,7 @@ export function ProjectFileTree({
               }
             : undefined
         }
-        sortItems
+        sortItems={sortBy}
         onActivate={
           onActivate
             ? (id) => {

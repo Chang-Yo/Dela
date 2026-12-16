@@ -19,6 +19,8 @@ import { ErrorText } from '../../../ui/error-text';
 
 export interface ExplorerItem {
   gitIgnored?: boolean;
+  size?: number;
+  modifiedAt?: number;
   id: string;
   parentId: string | null;
   name: string;
@@ -88,7 +90,7 @@ export function Explorer({
   cut?: string[];
   onCommand?: (command: ExplorerCommand, item: ExplorerItem, ids: string[]) => void;
   onOpenToSide?: (id: string) => void;
-  sortItems?: boolean;
+  sortItems?: false | 'name' | 'type' | 'modifiedAt' | 'size';
   pending?: ExplorerPending | null;
   onActivate?: (id: string) => void;
 }) {
@@ -121,7 +123,19 @@ export function Explorer({
         group.sort((a, b) => {
           const aBranch = Boolean(a.container || children.has(a.id));
           const bBranch = Boolean(b.container || children.has(b.id));
-          return Number(bBranch) - Number(aBranch) || explorerCollator.compare(a.name, b.name);
+          if (aBranch !== bBranch) return Number(bBranch) - Number(aBranch);
+          if (sortItems === 'modifiedAt' || (sortItems === 'size' && !aBranch)) {
+            const diff = (b[sortItems] ?? 0) - (a[sortItems] ?? 0);
+            if (diff) return diff;
+          } else if (sortItems === 'type' && !aBranch) {
+            const type = (name: string) => {
+              const dot = name.lastIndexOf('.');
+              return dot > 0 ? name.slice(dot + 1) : '';
+            };
+            const diff = explorerCollator.compare(type(a.name), type(b.name));
+            if (diff) return diff;
+          }
+          return explorerCollator.compare(a.name, b.name);
         });
     }
     return children;

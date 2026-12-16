@@ -13,6 +13,8 @@ import {
   Globe,
   Plus,
   ArrowDownUp,
+  ArrowDownWideNarrow,
+  Check,
 } from 'lucide-react';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { parseRemoteNodeId, remoteNodeId } from '../../../modules/remotes/contract';
@@ -60,6 +62,7 @@ import { overlayFade } from '../../../ui/lib/motion';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import { errorMessage } from '../../../core/protocol/contract';
 
+const sorting = { name: '名称', modifiedAt: '修改时间', type: '类型', size: '大小' } as const;
 const SIDEBAR_MIN_WIDTH = 160;
 const SIDEBAR_MAX_WIDTH = 360;
 const DRAWER_WIDTH = 280;
@@ -165,6 +168,7 @@ export function WorkbenchExplorer({
   const [dragged, setDragged] = useState<string[]>([]);
   const [drop, setDrop] = useState<{ id: string | null; label: string } | null>(null);
   const clipboard = useTreeState((s) => s.clipboard);
+  const [sortBy, setSortBy] = useState<keyof typeof sorting>('name');
   const fileDrop = (event: DragEvent<HTMLDivElement>) => {
     const external = event.dataTransfer.types.includes('Files');
     if (!external && !dragged.length) return;
@@ -273,6 +277,7 @@ export function WorkbenchExplorer({
         if (!ids.length) setDrop(null);
       }}
       dropTarget={drop?.id}
+      sortBy={sortBy}
       entries={entries}
       expanded={expanded}
       pending={pending}
@@ -483,13 +488,34 @@ export function WorkbenchExplorer({
                 {drop.label}
               </div>
             )}
-            <SearchInput
-              aria-label={searchLabel}
-              className="mx-2 mb-1"
-              onChange={(e) => useTreeState.getState().setQuery(e.target.value)}
-              placeholder={remoteRoot ? '按文件名或路径查找…' : searchLabel + '…'}
-              value={query}
-            />
+            <div className="mx-2 mb-1 flex items-center gap-1">
+              <SearchInput
+                aria-label={searchLabel}
+                className="flex-1"
+                onChange={(e) => useTreeState.getState().setQuery(e.target.value)}
+                placeholder={remoteRoot ? '按文件名或路径查找…' : searchLabel + '…'}
+                value={query}
+              />
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    title={`按${sorting[sortBy]}排序`}
+                    aria-label="文件排序"
+                  >
+                    <ArrowDownWideNarrow />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {(Object.keys(sorting) as (keyof typeof sorting)[]).map((key) => (
+                    <DropdownMenuItem key={key} onSelect={() => setSortBy(key)}>
+                      按{sorting[key]}排序{sortBy === key && <Check className="ml-auto" />}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
             <div
               className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden md:mr-1"
               // 点空白处回到项目根：之后的新建落在二级，而不是沿用上次选中的子文件夹。
