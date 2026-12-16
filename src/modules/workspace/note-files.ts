@@ -36,6 +36,13 @@ export function decodeAssetPath(path: string): string {
   }
 }
 
-export function noteAssetUrl(entryId: string, ref: string): string {
+export function noteAssetUrl(entryId: string, ref: string): string | null {
+  if (/^(https?:\/\/|data:)/i.test(ref)) return ref;
+  if (
+    !ref ||
+    ref.startsWith('#') ||
+    (/^[a-z][a-z0-9+.-]*:/i.test(ref) && !/^(file:|[a-z]:(?:[\\/]|%5c))/i.test(ref))
+  )
+    return null;
   return `dela-resource://note-asset/${encodeURIComponent(ref)}?id=${encodeURIComponent(entryId)}`;
 }

@@ -38,7 +38,7 @@ import {
   validateFileMove,
   importFilePath,
 } from './file-system';
-import { imageMimeOf, pastedImageExtension } from '../../../core/protocol/files';
+import { formatByName, imageMimeOf, pastedImageExtension } from '../../../core/protocol/files';
 import { localFileFormat, readLocalText, textRevision, writeLocalText } from './files';
 import type { DocumentContent } from '../../../core/protocol/workbench';
 
@@ -170,18 +170,34 @@ export async function importRemoteProject(
   return entry(id);
 }
 
-export function resolveWorkspaceAsset(id: string, ref: string): { path: string; mime: string } {
-  const item = entry(id);
-  if (item.kind !== 'file') throw new Error('此条目没有本地目录');
-  const base = dirname(entryLocalPath(item));
-  const path = join(base, ...ref.split('/'));
-  const within = relative(base, path);
-  if (!within || within.startsWith('..') || isAbsolute(within))
-    throw new Error('资源路径超出文档目录');
-  const mime = imageMimeOf(path);
+export function resolveWorkspaceAsset(id: string, ref: string) {
+  const remote = parseRemoteNodeId(id);
+  const local = remote ? undefined : entry(id);
+  const source = remote?.path ?? (local?.kind === 'file' ? entryLocalPath(local) : undefined);
+  if (!source || formatByName(source) !== 'markdown')
+    throw new Error('只有 Markdown 文件可以引用图片');
+
+  const url = /^file:/i.test(ref) ? new URL(ref) : null;
+  if (url?.host) throw new Error('不支持文件共享地址');
+  const filename = url
+    ? fileURLToPath(url, { windows: !remote && process.platform === 'win32' })
+    : decodeURIComponent(ref.split(/[?#]/, 1)[0]!).replaceAll('\\', '/');
+  if (/^[\\/]{2}/.test(filename) || filename.includes('\0')) throw new Error('文件路径无效');
+  const mime = imageMimeOf(filename);
   if (!mime) throw new Error('不支持的图片格式');
-  if (!statSync(path).isFile()) throw new Error('图片文件不存在');
-  return { path, mime };
+
+  // 图片相对于文档所在机器和目录解析，允许跨项目，但不能借远端文档读取本机图片。
+  if (remote) {
+    const project = remoteProjectOf(id);
+    if (!project) throw new Error('找不到远程项目');
+    return {
+      path: posix.resolve(posix.dirname(remote.path), filename),
+      mime,
+      remoteId: project.remoteId,
+    };
+  }
+  const path = resolve(dirname(source), filename);
+  return { path, mime, remoteId: null };
 }
 
 export function saveNoteImage(id: string, name: string, bytes: Uint8Array): string {

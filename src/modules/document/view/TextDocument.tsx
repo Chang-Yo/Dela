@@ -4,20 +4,14 @@ import { Copy, WrapText } from 'lucide-react';
 
 import { Button } from '../../../ui/button';
 import { showToast } from '../../../ui/toast';
-import {
-  parseRemoteNodeId,
-  decodeAssetPath,
-  isRelativeAssetPath,
-  noteAssetUrl,
-} from '../../workspace/contract';
-import { useWorkspaceStore, workspaceClient } from '../../workspace/view';
+import { parseRemoteNodeId, noteAssetUrl } from '../../workspace/contract';
+import { workspaceClient } from '../../workspace/view';
 import { DocumentToolbar } from '../../../ui/document-toolbar';
 import { DropdownMenuItem } from '../../../ui/dropdown-menu';
 import { cn } from '../../../ui/lib/cn';
 import { MarkdownPreview } from './MarkdownPreview';
 import { useEditorSettings } from './editor-settings';
 import { useContentLoader } from './loader';
-import { remoteAssetUrl } from '../../remotes/contract';
 import { TextEditor, markdownImageInsert } from './TextEditor';
 import {
   documentScrollOf,
@@ -61,7 +55,6 @@ export function TextDocument({
   const previewRef = useRef<HTMLDivElement | null>(null);
   const { load, edit, save } = useDocumentDrafts.getState();
   const draft = useDocumentDrafts((state) => state.drafts[entryId]);
-  const entries = useWorkspaceStore((state) => state.workspace.entries);
   const [error, setError] = useState<string | null>(null);
   const [confirmReload, setConfirmReload] = useState(false);
   const [focusOnEdit, setFocusOnEdit] = useState(false);
@@ -276,13 +269,7 @@ export function TextDocument({
               rememberDocumentView(key, { mode: 'preview', pendingHeading: fragment });
             }
           }}
-          resolveImage={(src) => {
-            if (!isRelativeAssetPath(src)) return src;
-            const remote = parseRemoteNodeId(entryId);
-            if (!remote) return noteAssetUrl(entryId, decodeAssetPath(src));
-            const root = entries.find((entry) => entry.id === remote.projectId)?.path ?? '/';
-            return remoteAssetUrl(remote.projectId, root, remote.path, src);
-          }}
+          resolveImage={(src) => noteAssetUrl(entryId, src)}
           initialScroll={initialScroll}
           onScroll={onScroll}
         />

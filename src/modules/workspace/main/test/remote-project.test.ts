@@ -10,6 +10,8 @@ const state = vi.hoisted(() => ({
   root: '',
   db: null as Database.Database | null,
   locate: vi.fn(),
+  handle: vi.fn<(scheme: string, callback: (request: Request) => Promise<Response>) => void>(),
+  read: vi.fn(),
   watch: vi.fn(async () => ({ watching: 0 })),
   pick: vi.fn(),
   mkdir: vi.fn(),
@@ -22,6 +24,7 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock('electron', () => ({
   app: { getPath: () => state.root },
+  protocol: { handle: state.handle },
   dialog: { showOpenDialog: state.pick },
   shell: { openPath: vi.fn(), showItemInFolder: vi.fn() },
 }));
@@ -40,8 +43,10 @@ vi.mock('../../../../core/remote/helper', async (importOriginal) => ({
 vi.mock('../../../../core/remote/operations', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../core/remote/operations')>()),
   locateRemote: state.locate,
+  readRemoteRange: state.read,
 }));
 vi.mock('../../../../core/remote/watch', () => ({
+  syncRemoteWatch: vi.fn(),
   watchRemoteProject: state.watch,
   unwatchRemoteProject: vi.fn(),
 }));
@@ -54,6 +59,7 @@ import {
   getWorkspaceState,
   importRemoteProject,
   projectDirectory,
+  resolveWorkspaceAsset,
   remoteProjectOf,
   removeWorkspaceEntry,
   updateWorkspaceEntry,
@@ -64,6 +70,8 @@ import { provideTestHostPorts } from '../../../../core/test/host-mock';
 import { remotesModule } from '../../../remotes';
 import { workspaceSchema } from '../../data/schema';
 import { downloadRemote, remotePathIn, watchRemote } from '../actions';
+import { registerPreviewProtocol } from '../preview';
+import { noteAssetUrl } from '../../contract';
 import { onRemoteChange } from '../../../../core/remote/events';
 
 const remoteId = '11111111-1111-4111-8111-111111111111';
@@ -97,6 +105,8 @@ beforeEach(() => {
     projects: workspaceProjects,
   });
   state.locate.mockReset();
+  state.handle.mockClear();
+  state.read.mockReset();
   state.watch.mockClear();
   state.mkdir.mockReset();
   state.stat.mockReset();
@@ -113,9 +123,43 @@ beforeEach(() => {
 });
 
 describe('远端路径归属', () => {
+  it('Markdown 图片按文档所在服务器解析，支持跨项目、绝对路径和 file URL', async () => {
+    const project = await importRemoteProject(remoteId, '/root/proj');
+    const id = project.id + ':/root/proj/docs/笔记.md';
+    for (const [ref, path] of [
+      ['img/a.png', '/root/proj/docs/img/a.png'],
+      ['../图%201.png?raw#part', '/root/proj/图 1.png'],
+      ['../../外部.png', '/root/外部.png'],
+      ['/other/test.png', '/other/test.png'],
+      ['file:///home/user/a.png', '/home/user/a.png'],
+    ] as const) {
+      expect(resolveWorkspaceAsset(id, ref)).toEqual({ path, mime: 'image/png', remoteId });
+    }
+    expect(() => resolveWorkspaceAsset(id, '/home/user/note.txt')).toThrow('不支持的图片格式');
+  });
   it('读写前先折叠路径中的上级目录，拒绝越出项目根', () => {
     expect(remotePathIn('/root/proj', '/root/proj/docs/../note.md')).toBe('/root/proj/note.md');
     expect(() => remotePathIn('/root/proj', '/root/proj/../outside.md')).toThrow('项目目录');
+  });
+  it('跨项目图片只从所属远程连接取回，普通文件预览仍保持原范围', async () => {
+    const project = await importRemoteProject(remoteId, '/root/proj');
+    registerPreviewProtocol();
+    const handle = state.handle.mock.calls[0]![1];
+    state.stat.mockResolvedValue([{ exists: true, directory: false, size: 3 }]);
+    state.read.mockResolvedValue(Buffer.from([1, 2, 3]));
+    const id = project.id + ':/root/proj/note.md';
+    const image = await handle(new Request(noteAssetUrl(id, '../图%201.png')!));
+    expect(image.headers.get('content-type')).toBe('image/png');
+    expect(new Uint8Array(await image.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+    expect(state.read).toHaveBeenCalledWith(
+      expect.objectContaining({ host: 'root@10.0.0.5' }),
+      '/root/图 1.png',
+      0,
+      3,
+    );
+    const outside = 'dela-resource://remote/' + project.id + '?path=/root/other.pdf';
+    expect((await handle(new Request(outside))).status).toBe(404);
+    expect(state.read).toHaveBeenCalledTimes(1);
   });
   it('只有根目录之内才算项目内', () => {
     expect(withinRemoteRoot('/root/proj', '/root/proj')).toBe(true);
