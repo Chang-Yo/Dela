@@ -39,6 +39,7 @@ import {
 import { registerWorkspaceTools } from './main/agent';
 import {
   createWorkspaceEntry,
+  copyWorkspaceEntry,
   inspectWorkspaceEntry,
   importRemoteProject,
   importWorkspaceFiles,
@@ -163,9 +164,10 @@ export const workspaceModule = defineModule({
     projectBranches: projectGitBranches,
     switchProjectBranch: ({ id, branch }) => projectGitCheckout(id, branch),
     importFiles: async ({ parentId, kind }) => {
-      const paths = await pickImportFiles(kind);
+      const paths = await pickImportFiles(kind, parentId);
       if (paths.length) await importWorkspaceFiles(parentId, paths);
     },
+    copyEntry: ({ id, parentId }) => copyWorkspaceEntry(id, parentId),
     importDroppedFiles: async ({ parentId, paths }) => {
       await importWorkspaceFiles(parentId, paths);
     },

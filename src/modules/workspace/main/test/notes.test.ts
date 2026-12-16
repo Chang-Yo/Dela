@@ -21,6 +21,7 @@ vi.mock('node:child_process', () => ({ execFile: state.execFile }));
 
 import {
   createWorkspaceEntry,
+  copyWorkspaceEntry,
   importWorkspaceFiles,
   linkProjectFolder,
   readWorkspaceEntry,
@@ -240,7 +241,7 @@ describe('磁盘工作区', () => {
     expect(await searchLocalWorkspace(project.id, 'needle', controller.signal)).toEqual([]);
   });
 
-  it('先在项目外原位打开带图笔记，主动导入才创建独立副本', async () => {
+  it('先在项目外原位打开带图笔记，主动导入和粘贴才创建独立副本', async () => {
     const downloads = join(state.root, '我的下载');
     mkdirSync(downloads);
     const note = join(downloads, '课堂.md');
@@ -253,6 +254,8 @@ describe('磁盘工作区', () => {
     expect(readFileSync(note, 'utf8')).toContain('补充');
     expect(getWorkspaceState().entries).toEqual([]);
     const [imported] = await importWorkspaceFiles(null, [note]);
+    await copyWorkspaceEntry(imported!.id, null);
+    expect(readFileSync(join(workspaceRoot(), '课堂 (2).md'), 'utf8')).toContain('补充');
     writeFileSync(note, '只改原件');
     expect(readFileSync(imported!.path!, 'utf8')).not.toContain('只改原件');
   });
@@ -746,6 +749,8 @@ describe('folder↔project 转换', () => {
       db.prepare(
         'INSERT INTO sessions (id, project_id, file, archived, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
       ).run(crypto.randomUUID(), project.id, '', archived, iso, iso);
+    await expect(removeWorkspaceEntry(directory)).rejects.toThrow('单独移除项目');
+    expect(db.prepare('SELECT count(*) AS n FROM sessions').get()).toEqual({ n: 2 });
     await removeWorkspaceEntry(project.id);
     expect(db.prepare('SELECT count(*) AS n FROM sessions').get()).toEqual({
       n: 0,
