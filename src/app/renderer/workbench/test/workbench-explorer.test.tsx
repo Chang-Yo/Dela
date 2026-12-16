@@ -94,7 +94,7 @@ beforeEach(() => {
   useWorkspaceStore.setState({ workspace, loaded: true, error: null });
   useTreeState.setState({
     expanded: useTreeState.getInitialState().expanded,
-    query: '',
+    query: null,
     selected: null,
     pendingCreate: null,
     clipboard: null,
@@ -240,7 +240,13 @@ it('按可见顺序多选，已包含在文件夹中的子项不会被重复复�
       treeRow(name)!.dispatchEvent(new MouseEvent('click', { bubbles: true, ...options }));
     });
   };
-  await act(async () => useTreeState.getState().setQuery('child'));
+  const search = container.querySelector<HTMLButtonElement>(
+    'button[aria-controls="workspace-explorer-search"]',
+  )!;
+  await act(async () => search.click());
+  const filter = container.querySelector<HTMLInputElement>('header input')!;
+  expect(document.activeElement).toBe(filter);
+  await act(async () => type(filter, 'child'));
   await act(async () => {
     treeRow('child.md')!.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true }),
@@ -248,7 +254,8 @@ it('按可见顺序多选，已包含在文件夹中的子项不会被重复复�
   });
   expect(treeRow('child.md')?.getAttribute('aria-selected')).toBe('true');
   expect(treeRow(folder.name)?.getAttribute('aria-selected')).toBe('false');
-  await act(async () => useTreeState.getState().setQuery(''));
+  await act(async () => key(filter, 'Escape'));
+  expect(document.activeElement).toBe(search);
   await click('a.md', {});
   await click('c.md', { shiftKey: true });
   await click('child.md', { ctrlKey: true });

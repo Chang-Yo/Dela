@@ -1,5 +1,5 @@
 // 工作台目录侧栏的装配层：项目文件树 + 同步来的资料；树的展开/筛选/选中态在 navigation/store。
-import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import {
   ChevronsDownUp,
   ClipboardPaste,
@@ -13,6 +13,8 @@ import {
   Globe,
   Plus,
   ArrowDownUp,
+  Search,
+  X,
 } from 'lucide-react';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { parseRemoteNodeId, remoteNodeId } from '../../../modules/remotes/contract';
@@ -51,7 +53,7 @@ import {
 import { usePreferenceWidth, usePreferences } from '../shell/preferences';
 import { useMobileDrawer } from '../shell/mobile-drawer';
 import { RemotePortsDialog } from '../workspace/remote-ports-dialog';
-import { useExplorerState } from './explorer-state';
+import { ExplorerToggleButton, useExplorerState } from './explorer-state';
 import { cn } from '../../../ui/lib/cn';
 import { overlayFade } from '../../../ui/lib/motion';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
@@ -59,6 +61,84 @@ import { errorMessage } from '../../../core/protocol/contract';
 
 const SIDEBAR_MIN_WIDTH = 160;
 const DRAWER_WIDTH = 280;
+
+function ExplorerHeader({
+  label,
+  placeholder,
+  children,
+}: {
+  label: string;
+  placeholder: string;
+  children: ReactNode;
+}) {
+  const query = useTreeState((s) => s.query);
+  const setQuery = useTreeState((s) => s.setQuery);
+  const searchButton = useRef<HTMLButtonElement>(null);
+  const open = query !== null;
+  const action = open ? '关闭搜索' : label;
+  const close = () => {
+    setQuery(null);
+    searchButton.current?.focus();
+  };
+
+  return (
+    <PanelHeader
+      className="relative md:ps-10"
+      variant="plain"
+      onKeyDown={(event) => {
+        if (!open || event.key !== 'Escape') return;
+        event.stopPropagation();
+        if (event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        close();
+      }}
+    >
+      <div
+        inert={open}
+        className={cn(
+          'flex min-w-0 flex-1 items-center gap-1 transition-[opacity,translate] duration-slow ease-out-strong motion-reduce:transition-none',
+          open && '-translate-x-1 opacity-0',
+        )}
+      >
+        {children}
+      </div>
+      <div className="pointer-events-none absolute inset-x-1 top-1">
+        <div
+          id="workspace-explorer-search"
+          className={cn(
+            'ml-auto h-8 overflow-hidden rounded-control bg-field shadow-hairline transition-[width,opacity] duration-slow ease-out-strong motion-reduce:transition-none focus-within:shadow-focus',
+            open ? 'pointer-events-auto w-full' : 'w-8 opacity-0',
+          )}
+        >
+          {open && (
+            <SearchInput
+              autoFocus
+              aria-label={label}
+              className="pe-8 [&_input]:placeholder:text-ellipsis"
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={placeholder}
+              value={query}
+              variant="ghost"
+            />
+          )}
+        </div>
+      </div>
+      <Button
+        ref={searchButton}
+        aria-controls="workspace-explorer-search"
+        aria-expanded={open}
+        aria-label={action}
+        className="relative hover:bg-hover-strong"
+        onClick={() => (open ? close() : setQuery(''))}
+        size="icon-xs"
+        title={action}
+        variant="ghost"
+      >
+        {open ? <X /> : <Search />}
+      </Button>
+    </PanelHeader>
+  );
+}
 
 /** 切换项目后 selected 可能仍指向上一个项目的条目：不属于当前根的一律回落到根。 */
 export function currentContainerOf(activeKey: string | null, rootId: string | null): string | null {
@@ -107,7 +187,8 @@ export function WorkbenchExplorer({
   const connections = useRemoteConnections();
   const selected = useTreeState((s) => s.selected);
   const expanded = useTreeState((s) => s.expanded);
-  const query = useTreeState((s) => s.query);
+  const search = useTreeState((s) => s.query);
+  const query = search ?? '';
   const pendingCreate = useTreeState((s) => s.pendingCreate);
   const { width, resizing, onValueChange, onResizingChange } =
     usePreferenceWidth('workspaceSidebarWidth');
@@ -298,6 +379,9 @@ export function WorkbenchExplorer({
 
   return (
     <>
+      {(!visible || search === null) && (
+        <ExplorerToggleButton className="absolute left-2 top-1.5 z-overlay" />
+      )}
       {narrow && mobileOpen && (
         <div
           aria-hidden="true"
@@ -319,26 +403,37 @@ export function WorkbenchExplorer({
           inert={!visible}
           tabIndex={-1}
           className={cn(
-            'absolute inset-y-0 left-0 flex min-h-0 flex-col bg-surface transition-opacity duration-base motion-reduce:transition-none max-md:z-drawer max-md:shadow-overlay',
+            '@container/explorer absolute inset-y-0 left-0 flex min-h-0 flex-col bg-surface transition-opacity duration-base motion-reduce:transition-none max-md:z-drawer max-md:shadow-overlay',
             !visible && 'pointer-events-none opacity-0',
           )}
           style={{ width: narrow ? DRAWER_WIDTH : effectiveWidth }}
         >
-          <PanelHeader className="ps-10" variant="plain">
+          <ExplorerHeader
+            label={searchLabel}
+            placeholder={remoteRoot ? '按文件名或路径查找…' : searchLabel + '…'}
+          >
             <ProjectHoverCard
               project={root}
               connection={root?.remoteId ? connections[root.remoteId] : undefined}
               side="bottom"
             >
               <button
-                className="min-w-0 flex-1 truncate text-left text-xs font-medium text-ink-2 transition-colors duration-base hover:text-ink"
+                className={cn(
+                  'min-w-0 flex-1 truncate text-left text-xs font-medium text-ink-2 transition-colors duration-base hover:text-ink',
+                  projectId && 'explorer-project-title',
+                )}
                 onClick={() => useTreeState.getState().select(rootId)}
                 type="button"
               >
                 {projectId ? (root?.name ?? '项目与文件夹') : '资料'}
               </button>
             </ProjectHoverCard>
-            <div className="flex shrink-0 items-center gap-0.5">
+            <div
+              className={cn(
+                'flex min-w-0 items-center gap-0.5 *:min-w-0 *:shrink [&_svg]:max-w-3/4',
+                projectId && 'explorer-project-actions',
+              )}
+            >
               {!remoteRoot && root?.kind === 'project' && projectMenus.length > 0 && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -470,7 +565,7 @@ export function WorkbenchExplorer({
                 <ChevronsDownUp />
               </Button>
             </div>
-          </PanelHeader>
+          </ExplorerHeader>
           <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" id="workspace-explorer">
             {drop && (
               <div
@@ -480,13 +575,6 @@ export function WorkbenchExplorer({
                 {drop.label}
               </div>
             )}
-            <SearchInput
-              aria-label={searchLabel}
-              className="mx-2 mb-1"
-              onChange={(e) => useTreeState.getState().setQuery(e.target.value)}
-              placeholder={remoteRoot ? '按文件名或路径查找…' : searchLabel + '…'}
-              value={query}
-            />
             <div
               className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden md:mr-1"
               // 点空白处回到项目根：之后的新建落在二级，而不是沿用上次选中的子文件夹。

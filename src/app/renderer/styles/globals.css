@@ -164,6 +164,19 @@ button:hover .sidebar-title {
   mask-image: none;
 }
 
+/* 项目工具占满标题栏时，让图标平分空间，避免项目名只露出半个字。 */
+@container explorer (width < 12rem) {
+  .explorer-project-title {
+    display: none;
+  }
+
+  .explorer-project-actions {
+    flex: 1;
+    justify-content: space-evenly;
+    gap: 0;
+  }
+}
+
 .group\/nav:hover .sidebar-title,
 .group\/nav:focus-within .sidebar-title,
 .group\/nav:has([data-state='open']) .sidebar-title {
