@@ -21,7 +21,6 @@ import { PanelHeader } from '../../../ui/panel-header';
 import { CollapsibleChevron } from '../../../ui/collapsible';
 import { SearchInput } from '../../../ui/search-input';
 import { Resizable } from '../../../ui/resizable';
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -35,8 +34,7 @@ import {
   type RemoteEntryAction,
 } from '../navigation/ProjectFileTree';
 import type { ExplorerPending } from '../../../modules/workspace/view';
-import { useRemoteActivity } from '../navigation/remote-activity';
-import { RemoteConnectionTip } from '../navigation/remote-connection-tip';
+import { ProjectHoverCard } from '../navigation/ProjectHoverCard';
 import { remoteDestination, useRemoteConnections } from '../navigation/remote-connections';
 import { projectMenuIcons, projectMenus, sources } from '../../views';
 import { ancestorChainOf, personalLibraryId, useTreeState } from '../navigation/store';
@@ -109,7 +107,6 @@ export function WorkbenchExplorer({
   const root = entries.find((e) => e.id === rootId);
   const remoteRoot = Boolean(root?.remoteId);
   const connections = useRemoteConnections();
-  const activity = useRemoteActivity((s) => s.byProject);
   const selected = useTreeState((s) => s.selected);
   const expanded = useTreeState((s) => s.expanded);
   const query = useTreeState((s) => s.query);
@@ -318,29 +315,19 @@ export function WorkbenchExplorer({
           style={{ width: narrow ? DRAWER_WIDTH : effectiveWidth }}
         >
           <PanelHeader className="ps-10" variant="plain">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  className="min-w-0 flex-1 truncate text-left text-xs font-medium text-ink-2 transition-colors duration-base hover:text-ink"
-                  onClick={() => useTreeState.getState().select(rootId)}
-                  title={
-                    remoteRoot ? undefined : projectId ? (root?.name ?? '项目与文件夹') : '资料'
-                  }
-                  type="button"
-                >
-                  {projectId ? (root?.name ?? '项目与文件夹') : '资料'}
-                </button>
-              </TooltipTrigger>
-              {remoteRoot && root && (
-                <TooltipContent className="px-2.5 py-2" side="bottom">
-                  <RemoteConnectionTip
-                    activity={activity[root.id]}
-                    connection={connections[root.remoteId!]}
-                    project={root}
-                  />
-                </TooltipContent>
-              )}
-            </Tooltip>
+            <ProjectHoverCard
+              project={root}
+              connection={root?.remoteId ? connections[root.remoteId] : undefined}
+              side="bottom"
+            >
+              <button
+                className="min-w-0 flex-1 truncate text-left text-xs font-medium text-ink-2 transition-colors duration-base hover:text-ink"
+                onClick={() => useTreeState.getState().select(rootId)}
+                type="button"
+              >
+                {projectId ? (root?.name ?? '项目与文件夹') : '资料'}
+              </button>
+            </ProjectHoverCard>
             <div className="flex shrink-0 items-center gap-0.5">
               {!remoteRoot && root?.kind === 'project' && projectMenus.length > 0 && (
                 <DropdownMenu>
