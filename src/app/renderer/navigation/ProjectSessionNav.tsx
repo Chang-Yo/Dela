@@ -233,9 +233,9 @@ export function ProjectSessionNav({
   ) => {
     const key = project.id;
     const label = project.name;
-    const Icon = project.remoteId ? Server : Folder;
-    const accent = project.remoteId ? { color: remoteAccent(project.remoteId, 'text') } : undefined;
     const expanded = openProjects.includes(key);
+    const Icon = project.remoteId ? Server : expanded ? FolderOpen : Folder;
+    const accent = project.remoteId ? { color: remoteAccent(project.remoteId, 'text') } : undefined;
     const full = fullSessionLists.includes(key);
     const unpinned = sessions.filter((session) => !session.pinned);
     const visible = full ? unpinned : unpinned.slice(0, RECENT_SESSIONS);
@@ -414,15 +414,8 @@ export function ProjectSessionNav({
         )}
         {expanded && (
           <div className="grid grid-cols-1 gap-px pb-1">
-            {sessions.length === 0 && onNewChat && (
-              <button
-                className="flex h-7 items-center gap-2 rounded-control pl-8 pr-2 text-left text-sm text-ink-3 transition-colors duration-base hover:bg-hover hover:text-ink-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
-                onClick={() => onNewChat(key)}
-                type="button"
-              >
-                <SquarePen className="size-3.5 shrink-0" />
-                新建第一个对话
-              </button>
+            {sessions.length === 0 && (
+              <p className="flex h-7 items-center pl-8 pr-2 text-sm text-ink-3">无对话记录</p>
             )}
             {visible.map((session) => (
               <SessionRow
