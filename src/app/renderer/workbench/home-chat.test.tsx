@@ -242,7 +242,7 @@ it('历史快速切换时延迟返回不能覆盖最新会话，项目历史仍�
   await act(async () => useNavigationStore.getState().openChat('project-history', 'project'));
   expect(useNavigationStore.getState().view).toBe('workbench');
   expect(useNavigationStore.getState().projectId).toBe('project');
-  expect(useWorkbenchLayout.getState().pendingReveal?.tabId).toBe('chat:project-history');
+  expect(useWorkbenchLayout.getState().pendingReveal?.tabs).toEqual(['chat:project-history']);
 });
 
 describe('会话命令', () => {

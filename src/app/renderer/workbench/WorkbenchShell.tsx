@@ -20,6 +20,7 @@ import {
 } from '../../../modules/document/view';
 import { closeTabEverywhere, useWorkbenchLayout } from './layout-store';
 import { useShortcuts } from '../shell/shortcuts';
+import { parseRemoteNodeId } from '../../../modules/remotes/contract';
 import { matchShortcut } from '../../../modules/settings/contract';
 import { walkGroups } from './layout-schema';
 import { purgeRemovedEntries } from './removed-cleanup';
@@ -221,12 +222,9 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
         const document = sources.of(sourceId)?.document;
         return { content, source: document ? { id: sourceId, document } : undefined };
       }
-      const entry = useWorkspaceStore
-        .getState()
-        .workspace.entries.find((item) => item.id === target.entryId);
       return {
         content: await workspaceClient.read(target.entryId),
-        watchesDisk: entry?.kind === 'file' && !entry.remoteId,
+        watchesDisk: !parseRemoteNodeId(target.entryId),
       };
     },
     openDocument: (entryId) => {

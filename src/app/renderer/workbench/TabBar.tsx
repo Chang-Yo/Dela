@@ -8,6 +8,8 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import { Pin, X } from 'lucide-react';
+import { parseRemoteNodeId } from '../../../modules/remotes/contract';
+import { walkGroups } from './layout-schema';
 import type { GroupNode } from '../../../modules/workspace/contract';
 import {
   ContextMenu,
@@ -34,6 +36,15 @@ import type { TabId } from '../../../core/protocol/workbench';
 
 export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: boolean }) {
   const titleOf = useTabTitles();
+  const root = useWorkbenchLayout((s) => s.root);
+  const files = new Map<TabId, string>();
+  for (const node of walkGroups(root))
+    for (const tab of node.tabs) {
+      if (!tab.startsWith('document:') || tab.startsWith('document:source:')) continue;
+      const id = tab.slice('document:'.length);
+      const path = parseRemoteNodeId(id)?.path ?? id;
+      if (/[\\/]/.test(path)) files.set(tab, path);
+    }
   const openTab = useWorkbenchLayout((s) => s.openTab);
   const closeTab = useWorkbenchLayout((s) => s.closeTab);
   const closeTabs = useWorkbenchLayout((s) => s.closeTabs);
@@ -230,6 +241,27 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
           const isPreview = group.preview === tab;
           const Icon = iconOf(tab);
           const title = titleOf(tab);
+          const path = files.get(tab);
+          const duplicates = path
+            ? [...files].filter(([key]) => key !== tab && titleOf(key) === title)
+            : [];
+          let suffix = '';
+          if (path && duplicates.length) {
+            const parts = path.split(/[\\/]/).slice(0, -1);
+            for (let count = 1; count <= parts.length; count++) {
+              suffix = parts.slice(-count).join('/');
+              if (
+                !duplicates.some(
+                  ([, other]) =>
+                    other
+                      .split(/[\\/]/)
+                      .slice(-count - 1, -1)
+                      .join('/') === suffix,
+                )
+              )
+                break;
+            }
+          }
           return (
             <ContextMenu key={tab}>
               <ContextMenuTrigger asChild>
@@ -274,13 +306,16 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
                   <Icon className="size-3.5 shrink-0 opacity-70" tabId={tab} />
                   <span
                     className={cn(
-                      'min-w-0 flex-1 truncate px-0.5 text-left text-xs',
+                      'flex min-w-0 flex-1 items-baseline gap-1.5 px-0.5 text-left text-xs',
                       isPreview && 'italic',
                       unfocused && 'opacity-55',
                     )}
-                    title={isPreview ? `${title}（预览，双击保留）` : title}
+                    title={isPreview ? `${path ?? title}（预览，双击保留）` : (path ?? title)}
                   >
-                    {title}
+                    <span className="truncate">{title}</span>
+                    {suffix && (
+                      <span className="max-w-1/2 shrink-0 truncate text-ink-3">{suffix}</span>
+                    )}
                   </span>
                   {isPinned ? (
                     <Button

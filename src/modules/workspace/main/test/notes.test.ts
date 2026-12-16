@@ -240,6 +240,23 @@ describe('磁盘工作区', () => {
     expect(await searchLocalWorkspace(project.id, 'needle', controller.signal)).toEqual([]);
   });
 
+  it('先在项目外原位打开带图笔记，主动导入才创建独立副本', async () => {
+    const downloads = join(state.root, '我的下载');
+    mkdirSync(downloads);
+    const note = join(downloads, '课堂.md');
+    const image = join(downloads, '图 1.png');
+    writeFileSync(image, PNG);
+    writeFileSync(note, '![图](图%201.png)');
+    const content = await readWorkspaceEntry(note);
+    expect(resolveWorkspaceAsset(note, '图%201.png').path).toBe(image);
+    saveWorkspaceNote(note, content.text + '\n补充', content.revision!);
+    expect(readFileSync(note, 'utf8')).toContain('补充');
+    expect(getWorkspaceState().entries).toEqual([]);
+    const [imported] = await importWorkspaceFiles(null, [note]);
+    writeFileSync(note, '只改原件');
+    expect(readFileSync(imported!.path!, 'utf8')).not.toContain('只改原件');
+  });
+
   it('外部创建的文件可发现、打开与保存，无需数据库条目或笔记身份', async () => {
     const project = await createWorkspaceEntry({
       parentId: null,

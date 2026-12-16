@@ -47,7 +47,7 @@ export function previewable(tabId: TabId): boolean {
 type Store = WorkbenchLayout & {
   projectId: string | null;
   ready: boolean;
-  pendingReveal: { tabId: TabId; projectId: string | null; keep: boolean } | null;
+  pendingReveal: { tabs: TabId[]; projectId: string | null; keep: boolean } | null;
   init(projectId: string | null): Promise<void>;
   reveal(tabId: TabId, projectId: string | null, keep?: boolean): void;
   openTab(
@@ -219,7 +219,10 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
       if (keep) get().keepTab(tabId, get().focus);
       return;
     }
-    set({ pendingReveal: { tabId, projectId, keep } });
+    const pending = get().pendingReveal;
+    const tabs =
+      keep && pending?.keep && pending.projectId === projectId ? [...pending.tabs, tabId] : [tabId];
+    set({ pendingReveal: { tabs, projectId, keep } });
   },
 
   init: async (projectId) => {
@@ -246,7 +249,7 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
     if (pendingReveal) {
       set({ pendingReveal: null });
       if (pendingReveal.projectId === projectId)
-        get().reveal(pendingReveal.tabId, projectId, pendingReveal.keep);
+        for (const tab of pendingReveal.tabs) get().reveal(tab, projectId, pendingReveal.keep);
     }
     if (!loadFailed) schedulePersist();
   },

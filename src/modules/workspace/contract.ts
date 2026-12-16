@@ -206,6 +206,7 @@ export const workspaceContract = defineContract(
     },
   },
   {
+    openFiles: z.array(entryId),
     changed: z.custom<string[]>(),
     /** 远端某个目录可能变了（工具写过文件、跑过 bash 或远端监视报告）。 */
     remoteChange: z.string(),
