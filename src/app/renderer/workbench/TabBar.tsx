@@ -31,14 +31,17 @@ import {
   tabMoveIndex,
 } from './tab-dnd';
 import { GroupToolbar } from './GroupToolbar';
+import { useExplorerHidden } from './explorer-state';
 import { Button } from '../../../ui/button';
 import type { TabId } from '../../../core/protocol/workbench';
 
 export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: boolean }) {
   const titleOf = useTabTitles();
   const root = useWorkbenchLayout((s) => s.root);
+  const explorerHidden = useExplorerHidden();
+  const groups = walkGroups(root);
   const files = new Map<TabId, string>();
-  for (const node of walkGroups(root))
+  for (const node of groups)
     for (const tab of node.tabs) {
       if (!tab.startsWith('document:') || tab.startsWith('document:source:')) continue;
       const id = tab.slice('document:'.length);
@@ -214,19 +217,20 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
   const activeTab = group.active;
   if (!group.tabs.length)
     return (
-      <div className="flex h-10 shrink-0 items-center justify-end px-2">
+      <div className="flex h-10 shrink-0 items-center justify-end border-b border-line px-2">
         <GroupToolbar group={group} />
       </div>
     );
 
   return (
-    <div className="@container flex h-10 min-w-0 shrink-0 items-center bg-surface px-2">
+    <div className="@container flex h-10 min-w-0 shrink-0 items-center border-b border-line bg-surface px-2">
       <div
         ref={listRef}
         role="tablist"
         aria-label={activeTab ? `标签页：${titleOf(activeTab)}` : '工作组标签页'}
         className={cn(
-          'ml-7 flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto rounded-card bg-inset p-1 [scrollbar-width:none]',
+          'flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]',
+          explorerHidden && groups[0]?.id === group.id && 'ml-7',
           preview && '[&_[role=tab]]:pointer-events-none',
         )}
         onDragOver={onDragOver}
@@ -278,10 +282,10 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
                   tabIndex={active ? 0 : -1}
                   style={{ order: preview ? previewTabs.indexOf(tab) : undefined }}
                   className={cn(
-                    'group/tab relative flex h-7 min-w-32 max-w-56 shrink-0 select-none items-center gap-1.5 px-2 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
+                    'group/tab relative flex h-7 min-w-32 max-w-56 shrink-0 select-none items-center gap-1.5 px-2 focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent @max-xs:min-w-0 @max-xs:max-w-full',
                     preview?.tabId === tab && 'opacity-30',
                     active
-                      ? 'rounded-control bg-surface text-ink shadow-hairline'
+                      ? 'rounded-control bg-surface text-ink inset-ring-1 inset-ring-line'
                       : 'rounded-control text-ink-3 hover:bg-hover hover:text-ink',
                   )}
                   onClick={() => openTab(tab, group.id)}

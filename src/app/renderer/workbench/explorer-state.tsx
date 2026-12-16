@@ -24,16 +24,24 @@ if (typeof window !== 'undefined') {
   });
 }
 
+/** 目录是否收起：收起时切换按钮浮在工作区左上角，标签栏要让出位置。 */
+export function useExplorerHidden() {
+  const narrow = useExplorerState((s) => s.narrow);
+  const mobileOpen = useMobileDrawer((s) => s.drawer === 'explorer');
+  const collapsed = usePreferences((s) => s.workspaceSidebarCollapsed);
+  return narrow ? !mobileOpen : collapsed;
+}
+
 export function ExplorerToggleButton({ className }: { className?: string }) {
   const narrow = useExplorerState((s) => s.narrow);
   const mobileOpen = useMobileDrawer((s) => s.drawer === 'explorer');
   const collapsed = usePreferences((s) => s.workspaceSidebarCollapsed);
-  const hidden = narrow ? !mobileOpen : collapsed;
+  const hidden = useExplorerHidden();
   if (narrow && mobileOpen) return null;
   return (
     <Button
       variant="ghost"
-      size="icon-sm"
+      size="icon-xs"
       aria-label={hidden ? '展开目录' : '收起目录'}
       className={className}
       onClick={() => {

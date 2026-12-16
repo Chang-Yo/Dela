@@ -21,6 +21,8 @@ const { api, dela, listeners } = vi.hoisted(() => {
     },
   } as unknown as NonNullable<typeof window.dela>;
   window.dela = dela;
+  // 标签栏跟随目录和分栏宽度变化，jsdom 没有这两个浏览器 API。
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {} }));
   return { api, dela, listeners };
 });
 import { useNavigationStore } from '../navigation/view';

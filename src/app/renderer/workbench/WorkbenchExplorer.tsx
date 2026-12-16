@@ -83,7 +83,7 @@ function ExplorerHeader({
 
   return (
     <PanelHeader
-      className="relative md:ps-10"
+      className="relative gap-0.5 border-b border-line md:ps-9"
       variant="plain"
       onKeyDown={(event) => {
         if (!open || event.key !== 'Escape') return;
@@ -380,7 +380,7 @@ export function WorkbenchExplorer({
   return (
     <>
       {(!visible || search === null) && (
-        <ExplorerToggleButton className="absolute left-2 top-1.5 z-overlay" />
+        <ExplorerToggleButton className="absolute left-2 top-2 z-overlay" />
       )}
       {narrow && mobileOpen && (
         <div
