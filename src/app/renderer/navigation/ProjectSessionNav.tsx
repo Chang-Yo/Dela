@@ -419,8 +419,6 @@ export function ProjectSessionNav({
             )}
             {visible.map((session) => (
               <SessionRow
-                projectName={label}
-                remoteId={project.remoteId}
                 active={session.id === activeSessionId}
                 badge={runBadge(session.id)}
                 key={session.id}
@@ -508,8 +506,6 @@ export function ProjectSessionNav({
                       <SessionRow
                         key={session.id}
                         session={session}
-                        projectName={project.name}
-                        remoteId={project.remoteId}
                         active={session.id === activeSessionId}
                         onOpen={onOpenSession}
                         onDelete={onDeleteSession}
@@ -523,7 +519,6 @@ export function ProjectSessionNav({
                     <SessionRow
                       key={session.id}
                       session={session}
-                      projectName="随聊"
                       active={session.id === activeSessionId}
                       onOpen={onOpenSession}
                       onDelete={onDeleteSession}
@@ -604,7 +599,6 @@ export function ProjectSessionNav({
                     key={session.id}
                     onDelete={onDeleteSession}
                     onOpen={onOpenSession}
-                    projectName="随聊"
                     scheduled={automationSessionIds.has(session.id)}
                     session={session}
                   />

@@ -160,6 +160,10 @@
   mask-image: linear-gradient(to right, black calc(100% - var(--spacing) * 6), transparent);
 }
 
+button:hover .sidebar-title {
+  mask-image: none;
+}
+
 .group\/nav:hover .sidebar-title,
 .group\/nav:focus-within .sidebar-title,
 .group\/nav:has([data-state='open']) .sidebar-title {
