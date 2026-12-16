@@ -115,8 +115,8 @@ export function useRemoteTree(
             name: entry.name,
             path: entry.path!,
             directory: entry.kind !== 'file',
-            size: entry.size ?? null,
-            modifiedAt: entry.modifiedAt ?? null,
+            size: null,
+            modifiedAt: null,
           }));
           if (root) if (!signal.aborted) setPhase(projectId, 'ready');
           return items;
@@ -193,8 +193,6 @@ export function useRemoteTree(
           id: childKey,
           parentId,
           name: child.name,
-          size: child.size ?? undefined,
-          modifiedAt: child.modifiedAt ?? undefined,
           container: child.directory,
           readOnly: false,
           accent: child.directory ? undefined : accent,

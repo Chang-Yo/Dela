@@ -37,8 +37,6 @@ export function relocateWorkspacePath(path: string, from: string, to: string): s
 
 export interface WorkspaceEntry {
   gitIgnored?: boolean;
-  size?: number;
-  modifiedAt?: number;
   id: string;
   parentId: string | null;
   name: string;
@@ -101,10 +99,6 @@ export const workspaceContract = defineContract(
       output: entries,
     },
     localReferenceFiles: { input: entryId, output: entries },
-    localFileStats: {
-      input: z.array(z.string().min(1).max(32_767)),
-      output: z.record(z.string(), z.object({ size: z.number(), modifiedAt: z.number() })),
-    },
     localAncestors: { input: entryId, output: entries },
     create: { input: z.custom<WorkspaceCreateInput>(), output: z.custom<WorkspaceEntry>() },
     inspectEntry: { input: entryId, output: z.custom<WorkspaceEntry>() },

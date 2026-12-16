@@ -16,24 +16,6 @@ function storedEntries(): WorkspaceEntry[] {
     .all() as WorkspaceEntry[];
 }
 
-// 只有按大小或修改时间排序时才为每个条目读取属性。
-export async function localFileStats(paths: string[]) {
-  const stats: Record<string, { size: number; modifiedAt: number }> = {};
-  for (let i = 0; i < paths.length; i += 64) {
-    await Promise.all(
-      paths.slice(i, i + 64).map(async (path) => {
-        try {
-          const info = await stat(path);
-          stats[path] = { size: info.size, modifiedAt: info.mtimeMs };
-        } catch {
-          // 列表读取后条目可能被移走，其他条目仍可排序。
-        }
-      }),
-    );
-  }
-  return stats;
-}
-
 function within(root: string, path: string) {
   const suffix = relative(root, path);
   return !isAbsolute(suffix) && suffix !== '..' && !suffix.startsWith(`..${sep}`);

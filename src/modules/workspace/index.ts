@@ -53,12 +53,7 @@ import {
   workspaceRootDirectory,
 } from './main/api';
 import { loadWorkspaceLayout, saveWorkspaceLayout } from './main/layout';
-import {
-  listLocalDirectory,
-  localEntryAncestors,
-  localFileStats,
-  searchLocalWorkspace,
-} from './main/local-tree';
+import { listLocalDirectory, localEntryAncestors, searchLocalWorkspace } from './main/local-tree';
 import {
   openProjectDirectory,
   projectGitBranch,
@@ -115,7 +110,6 @@ export const workspaceModule = defineModule({
     searchLocal: ({ rootId, query }) => searchLocal(rootId, query),
     localReferenceFiles: async (cwd) =>
       (await searchLocalWorkspace(cwd, '')).filter((item) => item.kind === 'file'),
-    localFileStats,
     localAncestors: localEntryAncestors,
     create: createWorkspaceEntry,
     inspectEntry: inspectWorkspaceEntry,
@@ -133,8 +127,6 @@ export const workspaceModule = defineModule({
           parentId: item.id,
           path: child.path,
           name: child.name,
-          size: child.size ?? undefined,
-          modifiedAt: child.modifiedAt ?? undefined,
           kind: child.directory ? ('folder' as const) : ('file' as const),
           remoteId: item.remoteId,
           updatedAt: '',
