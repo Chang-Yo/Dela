@@ -362,8 +362,13 @@ export function ProjectFileTree({
   };
   const menuTrigger = (name: string) => (
     <DropdownMenuTrigger asChild>
-      <Button variant="ghost" size="icon-xs" aria-label={`${name} 的操作`}>
-        <Ellipsis />
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        className="border-2 border-transparent bg-clip-padding focus-visible:-outline-offset-2"
+        aria-label={`${name} 的操作`}
+      >
+        <Ellipsis className="size-3" />
       </Button>
     </DropdownMenuTrigger>
   );
@@ -456,7 +461,11 @@ export function ProjectFileTree({
         actions={(item, ids, targets) => (
           <DropdownMenu>
             {menuTrigger(item.name)}
-            <DropdownMenuContent align="start" onCloseAutoFocus={afterMenuClose.onCloseAutoFocus}>
+            <DropdownMenuContent
+              align="start"
+              className="*:data-[slot=dropdown-menu-item]:h-7 *:data-[slot=dropdown-menu-item]:gap-1.5 *:data-[slot=dropdown-menu-separator]:my-0.5"
+              onCloseAutoFocus={afterMenuClose.onCloseAutoFocus}
+            >
               {ids.length > 1 ? (
                 ids.some((id) => !directories.has(id)) && (
                   <>

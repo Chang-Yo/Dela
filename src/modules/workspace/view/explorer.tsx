@@ -397,7 +397,7 @@ export function Explorer({
         if (event.relatedTarget?.contains(event.currentTarget)) setSelection(null);
       }}
       aria-label={label}
-      className="grid min-w-0 w-full content-start gap-0 py-1"
+      className="mx-1.5 grid min-w-0 content-start gap-0 py-1"
       style={
         virtualized
           ? {
@@ -513,7 +513,7 @@ export function Explorer({
                 }
               }}
               className={cn(
-                'group isolate relative flex h-6 min-w-0 cursor-default items-center gap-1 pr-1 text-sm outline-none before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:transition-colors focus-visible:ring-2 focus-visible:ring-accent',
+                'group isolate relative flex h-6 min-w-0 cursor-default items-center gap-1 rounded-chip pr-1 text-sm outline-none before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:rounded-chip before:transition-colors focus-visible:inset-ring-2 focus-visible:inset-ring-accent',
                 cut?.includes(item.id) && 'opacity-50',
                 marked
                   ? 'before:bg-selected font-medium text-ink'

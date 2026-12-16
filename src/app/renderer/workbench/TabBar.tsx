@@ -353,7 +353,7 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
                   )}
                 </div>
               </ContextMenuTrigger>
-              <ContextMenuContent>
+              <ContextMenuContent className="*:data-[slot=context-menu-item]:h-7">
                 {isPreview && (
                   <ContextMenuItem onSelect={() => keepTab(tab, group.id)}>保留</ContextMenuItem>
                 )}
