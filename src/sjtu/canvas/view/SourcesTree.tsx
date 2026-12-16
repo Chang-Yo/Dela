@@ -15,7 +15,7 @@ import {
 } from '../../../ui/dropdown-menu';
 import { Button } from '../../../ui/button';
 import { compareCanvasTerms, latestTermOf } from '../contract';
-import { canvasClient, stateKey, useCanvasState, useLibraryGrouping } from './use-canvas';
+import { canvasClient, stateKey, useCanvasState } from './use-canvas';
 
 const fileManagerName = window.dela?.platform === 'darwin' ? 'Finder' : '资源管理器';
 
@@ -30,24 +30,21 @@ export function SourcesTree({
 }: LibraryProps) {
   const queryClient = useQueryClient();
   const canvas = useCanvasState();
-  const bySource = useLibraryGrouping((state) => state.bySource);
   const [loading, setLoading] = useState<number[]>([]);
   // 待确认归档的课程 id；课程对象从 canvas 现查，确认时以最新归档态为准。
   const [confirmCourseId, setConfirmCourseId] = useState<number | null>(null);
   const confirmCourse =
     confirmCourseId === null ? undefined : canvas.courses.find((c) => c.id === confirmCourseId);
   const nodes: ExplorerItem[] = [];
-  if (bySource) nodes.push({ id: 'canvas', parentId: null, name: 'Canvas', container: true });
   const terms = [...new Set(canvas.courses.map((c) => c.term))].sort(compareCanvasTerms);
   const latestTerm = latestTermOf(canvas.courses);
-  const group = bySource ? 'canvas' : null;
   const archive = 'canvas:archive';
   if (canvas.courses.some((course) => course.archived || course.term !== latestTerm))
-    nodes.push({ id: archive, parentId: group, name: '往期与归档课程', container: true });
+    nodes.push({ id: archive, parentId: null, name: '往期与归档课程', container: true });
   for (const term of terms)
     nodes.push({
       id: `term:${term}`,
-      parentId: term === latestTerm ? group : archive,
+      parentId: term === latestTerm ? null : archive,
       name: term,
       container: true,
     });

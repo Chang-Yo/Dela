@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Download, Ellipsis, Folder, GraduationCap, KeyRound, RefreshCw } from 'lucide-react';
+import { Download, Ellipsis, GraduationCap, RefreshCw } from 'lucide-react';
 import type { LibraryProps } from '../../../app/module';
 import { errorMessage } from '../../../core/protocol/contract';
 import { showToast } from '../../../ui/toast';
@@ -17,12 +17,11 @@ import { latestTermOf } from '../contract';
 import { CanvasConnectDialog } from './CanvasConnectDialog';
 import { CanvasExportDialog } from './CanvasExportDialog';
 import { SourcesTree } from './SourcesTree';
-import { canvasClient, stateKey, useCanvasState, useLibraryGrouping } from './use-canvas';
+import { canvasClient, stateKey, useCanvasState } from './use-canvas';
 
 export function CanvasLibrary(props: LibraryProps) {
   const queryClient = useQueryClient();
   const canvas = useCanvasState();
-  const { bySource, toggle } = useLibraryGrouping();
   const [syncing, setSyncing] = useState(false);
   const [dialog, setDialog] = useState<'connect' | 'export' | null>(null);
 
@@ -86,19 +85,6 @@ export function CanvasLibrary(props: LibraryProps) {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
-            <DropdownMenuItem onSelect={() => setDialog('connect')}>
-              <KeyRound />
-              {canvas.connected ? '更换 Canvas 令牌' : '连接 Canvas'}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onSelect={() => {
-                toggle();
-                if (!bySource) props.onExpand('canvas', true);
-              }}
-            >
-              <Folder />
-              {bySource ? '按课程分组' : '按来源分组'}
-            </DropdownMenuItem>
             <DropdownMenuItem disabled={!canvas.connected} onSelect={() => setDialog('export')}>
               <Download />
               批量导出课件
