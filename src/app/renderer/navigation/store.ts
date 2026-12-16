@@ -35,6 +35,7 @@ export const personalLibraryId = 'library:personal';
 export type PendingCreate = { parentId: string | null; kind: 'file' | 'folder' };
 
 type Store = {
+  clipboard: { ids: string[]; cut: boolean } | null;
   pendingCreate: PendingCreate | null;
   startCreate: (pending: PendingCreate) => void;
   cancelCreate: () => void;
@@ -55,6 +56,7 @@ type Store = {
 };
 
 export const useTreeState = create<Store>((set) => ({
+  clipboard: null,
   pendingCreate: null,
   // 目标文件夹要展开，输入行才看得见。
   startCreate: (pending) =>

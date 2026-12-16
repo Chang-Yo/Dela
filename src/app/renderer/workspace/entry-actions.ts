@@ -5,35 +5,38 @@ import { type WorkspaceEntry, relocateWorkspacePath } from '../../../modules/wor
 import { sources } from '../../views';
 import { useDocumentDrafts } from '../../../modules/document/view';
 import { useWorkbenchLayout } from '../workbench/layout-store';
-import { useTreeState } from '../navigation/store';
+import { useTreeState, personalLibraryId } from '../navigation/store';
 import { localPathsOf, workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import { showToast } from '../../../ui/toast';
 import { errorMessage } from '../../../core/protocol/contract';
 import { parseRemoteNodeId } from '../../../modules/remotes/contract';
 import { walkGroups } from '../workbench/layout-schema';
 
-export async function updateEntry(
-  id: string,
-  input: { name?: string; parentId?: string | null; kind?: 'folder' | 'project' },
-) {
+async function saveBeforeChange(id: string) {
   const item = useWorkspaceStore.getState().workspace.entries.find((entry) => entry.id === id);
   const from = parseRemoteNodeId(id) ? id : (item?.path ?? id);
   for (const key of Object.keys(useDocumentDrafts.getState().drafts))
     if (key === from || relocateWorkspacePath(key, from, '') !== key)
       if (!(await useDocumentDrafts.getState().save(key)))
-        throw new Error('文件尚未保存成功，请先保存后再移动或重命名');
+        throw new Error('文件尚未保存成功，请先保存后再操作');
+  return from;
+}
+
+export async function updateEntry(
+  id: string,
+  input: { name?: string; parentId?: string | null; kind?: 'folder' | 'project' },
+) {
+  await saveBeforeChange(id);
   const result = await workspaceClient.update({ id, patch: input });
   if (result?.fromPath && result.toPath) {
     useDocumentDrafts.getState().relocatePaths(result.fromPath, result.toPath);
     useWorkbenchLayout.getState().relocatePaths(result.fromPath, result.toPath);
+    const remap = (path: string) => relocateWorkspacePath(path, result.fromPath!, result.toPath!);
     const tree = useTreeState.getState();
     useTreeState.setState({
-      selected: tree.selected
-        ? relocateWorkspacePath(tree.selected, result.fromPath, result.toPath)
-        : null,
-      expanded: tree.expanded.map((path) =>
-        relocateWorkspacePath(path, result.fromPath!, result.toPath!),
-      ),
+      clipboard: tree.clipboard && { ...tree.clipboard, ids: tree.clipboard.ids.map(remap) },
+      selected: tree.selected ? remap(tree.selected) : null,
+      expanded: tree.expanded.map(remap),
     });
   }
   return result;
@@ -105,13 +108,11 @@ export function canMoveEntry(
   return !target || !isDescendant(entries, target, id);
 }
 
-export async function removeFileEntry(item: WorkspaceEntry) {
-  const from = parseRemoteNodeId(item.id) ? item.id : (item.path ?? item.id);
+async function removeFileEntry(id: string) {
+  const from = await saveBeforeChange(id);
   const affected = (key: string) => key === from || relocateWorkspacePath(key, from, '') !== key;
   const drafts = useDocumentDrafts.getState();
-  for (const key of Object.keys(drafts.drafts).filter(affected))
-    if (!(await drafts.save(key))) throw new Error('文件尚未保存成功，请先保存后再删除');
-  await workspaceClient.remove(item.id);
+  await workspaceClient.remove(id);
   for (const key of [...new Set([...drafts.openKeys, ...Object.keys(drafts.drafts)])].filter(
     affected,
   ))
@@ -123,24 +124,45 @@ export async function removeFileEntry(item: WorkspaceEntry) {
       if (key && affected(key)) layout.closeTab(tab, group.id);
     }
   useTreeState.setState((state) => ({
+    clipboard: state.clipboard?.ids.some(affected) ? null : state.clipboard,
     expanded: state.expanded.filter((key) => !affected(key)),
     selected: state.selected && affected(state.selected) ? null : state.selected,
   }));
 }
 
-export function moveEntry(
-  dragId: string,
-  targetId: string | null,
-  rootId: string | null,
-  onMoved?: (targetId: string | null) => void,
+export async function changeEntries(
+  ids: string[],
+  action: 'copy' | 'move' | 'remove',
+  parentId: string | null = null,
 ) {
   const entries = useWorkspaceStore.getState().workspace.entries;
-  const parentId = targetId ?? rootId;
-  if (!canMoveEntry(entries, dragId, parentId)) return;
+  if (action !== 'remove' && !ids.every((id) => canMoveEntry(entries, id, parentId)))
+    throw new Error('请选择同一台机器上的其他文件夹，跨本地与远端请使用上传或下载');
+  let done = 0;
+  try {
+    for (const id of ids) {
+      if (action === 'move') await updateEntry(id, { parentId });
+      else if (action === 'copy') {
+        await saveBeforeChange(id);
+        await workspaceClient.copyEntry({ id, parentId });
+      } else await removeFileEntry(id);
+      done++;
+    }
+    if (action !== 'remove') useTreeState.getState().expand(parentId ?? personalLibraryId, true);
+  } catch (cause) {
+    if (!done) throw cause;
+    throw new Error(`已完成 ${done}/${ids.length} 项，操作中止。${errorMessage(cause)}`);
+  } finally {
+    if (done) await useWorkspaceStore.getState().refresh();
+  }
+}
+
+export function pasteEntries(target: string | null) {
+  const { clipboard } = useTreeState.getState();
+  if (!clipboard) return;
   void runEntryWork(async () => {
-    await updateEntry(dragId, { parentId });
-    await useWorkspaceStore.getState().refresh();
-    onMoved?.(targetId);
+    await changeEntries(clipboard.ids, clipboard.cut ? 'move' : 'copy', target);
+    if (clipboard.cut) useTreeState.setState({ clipboard: null });
   });
 }
 

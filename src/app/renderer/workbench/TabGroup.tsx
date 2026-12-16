@@ -6,7 +6,7 @@ import { ErrorBoundary } from '../shell/ErrorBoundary';
 import { cn } from '../../../ui/lib/cn';
 import { GroupEmptyState } from './GroupEmptyState';
 import { openFiles } from '../navigation/view';
-import { localPathsOf } from '../../../modules/workspace/view';
+import { explorerFileDragType, localPathsOf } from '../../../modules/workspace/view';
 import { useWorkbenchLayout } from './layout-store';
 import { kindOf, registry, useTabTitles } from './registry';
 import { TabBar } from './TabBar';
@@ -81,6 +81,7 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
 
   const opensFiles = (event: DragEvent<HTMLElement>) => {
     const data = event.dataTransfer;
+    if (data.types.includes(explorerFileDragType)) return true;
     if (!data.types.includes('Files')) return false;
     const target = event.target as HTMLElement;
     if (group.active?.startsWith('chat:') && contentRef.current?.contains(target)) return false;
@@ -136,7 +137,8 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
       event.preventDefault();
       event.stopPropagation();
       clearDropPreview();
-      const paths = localPathsOf(Array.from(event.dataTransfer.files));
+      const ids = event.dataTransfer.getData(explorerFileDragType);
+      const paths = ids ? ids.split('\n') : localPathsOf(Array.from(event.dataTransfer.files));
       void openFiles(paths, group.id);
       return;
     }

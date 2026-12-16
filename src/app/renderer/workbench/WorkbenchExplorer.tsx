@@ -1,7 +1,8 @@
 // 工作台目录侧栏的装配层：项目文件树 + 同步来的资料；树的展开/筛选/选中态在 navigation/store。
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import {
   ChevronsDownUp,
+  ClipboardPaste,
   Cloud,
   Download,
   FilePlus2,
@@ -36,7 +37,7 @@ import {
 import type { ExplorerPending } from '../../../modules/workspace/view';
 import { useRemoteActivity } from '../navigation/remote-activity';
 import { RemoteConnectionTip } from '../navigation/remote-connection-tip';
-import { useRemoteConnections } from '../navigation/remote-connections';
+import { remoteDestination, useRemoteConnections } from '../navigation/remote-connections';
 import { projectMenuIcons, projectMenus, sources } from '../../views';
 import { ancestorChainOf, personalLibraryId, useTreeState } from '../navigation/store';
 import { useNavigationStore as useAppNavigation } from '../navigation/view';
@@ -44,7 +45,8 @@ import {
   importDroppedFiles,
   importFromDialog,
   canMoveEntry,
-  moveEntry,
+  changeEntries,
+  pasteEntries,
   promoteEntry,
   runEntryWork,
 } from '../workspace/entry-actions';
@@ -160,13 +162,44 @@ export function WorkbenchExplorer({
     useMobileDrawer.getState().setDrawer(null);
   };
 
-  const move = (dragId: string, targetId: string | null) =>
-    moveEntry(dragId, targetId, rootId, (target) => {
-      if (target) expand(target, true);
-    });
+  const [dragged, setDragged] = useState<string[]>([]);
+  const [drop, setDrop] = useState<{ id: string | null; label: string } | null>(null);
+  const clipboard = useTreeState((s) => s.clipboard);
+  const fileDrop = (event: DragEvent<HTMLDivElement>) => {
+    const external = event.dataTransfer.types.includes('Files');
+    if (!external && !dragged.length) return;
+    const folder = (event.target as Element).closest<HTMLElement>('[data-drop-folder]')?.dataset
+      .dropFolder;
+    const id = folder || rootId;
+    const copy = external || (window.dela?.platform === 'darwin' ? event.altKey : event.ctrlKey);
+    const allowed = external || dragged.every((source) => canMoveEntry(entries, source, id));
+    event.preventDefault();
+    event.dataTransfer.dropEffect = allowed ? (copy ? 'copy' : 'move') : 'none';
+    if (event.type === 'drop') {
+      setDrop(null);
+      setDragged([]);
+      if (!allowed) return;
+      if (external) importDropped(Array.from(event.dataTransfer.files), id);
+      else void runEntryWork(() => changeEntries(dragged, copy ? 'copy' : 'move', id));
+      return;
+    }
+    if (!allowed) {
+      setDrop(null);
+      return;
+    }
+    const path =
+      (id && parseRemoteNodeId(id)?.path) ||
+      entries.find((entry) => entry.id === id)?.path ||
+      id ||
+      libraryRoot;
+    const host = root?.remoteId && remoteDestination(connections[root.remoteId]);
+    const verb = external ? (remoteRoot ? '上传至' : '导入副本至') : copy ? '复制到' : '移动到';
+    const label = `${verb} ${host ? host + ':' : ''}${path}`;
+    if (drop?.id !== id || drop.label !== label) setDrop({ id, label });
+  };
   const importDropped = (files: File[], targetId: string | null) =>
     importDroppedFiles(files, targetId, rootId, (target) => {
-      if (target) expand(target, true);
+      expand(target ?? personalLibraryId, true);
     });
   const [portsForProject, setPortsForProject] = useState<string | null>(null);
   const remoteAction = (action: RemoteEntryAction, id: string) => {
@@ -234,14 +267,17 @@ export function WorkbenchExplorer({
 
   const fileTree = (
     <ProjectFileTree
-      canDrop={(dragId, targetId) => canMoveEntry(entries, dragId, targetId)}
+      key={rootId}
+      onDragItems={(ids) => {
+        setDragged(ids);
+        if (!ids.length) setDrop(null);
+      }}
+      dropTarget={drop?.id}
       entries={entries}
       expanded={expanded}
       pending={pending}
       onAction={treeAction}
       onExpand={expand}
-      onImportFiles={rootId ? importDropped : undefined}
-      onMove={move}
       onOpenProject={openProject}
       onOpenToSide={openToSide}
       onActivate={keepDocument}
@@ -388,6 +424,12 @@ export function WorkbenchExplorer({
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" onCloseAutoFocus={afterMenuClose.onCloseAutoFocus}>
+                  {clipboard && (
+                    <DropdownMenuItem onSelect={() => pasteEntries(rootId)}>
+                      <ClipboardPaste />
+                      粘贴到根目录
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem
                     onSelect={() => {
                       const parentId = container();
@@ -432,7 +474,15 @@ export function WorkbenchExplorer({
               </Button>
             </div>
           </PanelHeader>
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col" id="workspace-explorer">
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" id="workspace-explorer">
+            {drop && (
+              <div
+                role="status"
+                className="pointer-events-none absolute inset-x-2 bottom-2 z-10 rounded-control bg-surface px-3 py-2 text-xs text-ink shadow-overlay [overflow-wrap:anywhere]"
+              >
+                {drop.label}
+              </div>
+            )}
             <SearchInput
               aria-label={searchLabel}
               className="mx-2 mb-1"
@@ -444,34 +494,28 @@ export function WorkbenchExplorer({
               className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden md:mr-1"
               // 点空白处回到项目根：之后的新建落在二级，而不是沿用上次选中的子文件夹。
               onClick={(event) => {
-                if (event.target === event.currentTarget) useTreeState.getState().select(rootId);
+                if (event.target === event.currentTarget) {
+                  event.currentTarget.focus();
+                  useTreeState.getState().select(rootId);
+                }
               }}
               onDoubleClick={(event) => {
                 if (event.target === event.currentTarget) startCreate('file', container());
               }}
-              onDragOver={(event) => {
-                if (event.dataTransfer.types.includes('Files')) {
+              tabIndex={-1}
+              onKeyDown={(event) => {
+                if (event.target !== event.currentTarget || !clipboard) return;
+                if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') {
                   event.preventDefault();
-                  event.dataTransfer.dropEffect = 'copy';
-                  return;
+                  pasteEntries(rootId);
                 }
-                if (event.target !== event.currentTarget) return;
-                if (!event.dataTransfer.types.includes('application/x-dela-entry')) return;
-                event.preventDefault();
-                event.dataTransfer.dropEffect = 'move';
               }}
-              onDrop={(event) => {
-                if (event.dataTransfer.types.includes('Files')) {
-                  if (event.defaultPrevented) return;
-                  event.preventDefault();
-                  importDropped(Array.from(event.dataTransfer.files), null);
-                  return;
-                }
-                if (event.target !== event.currentTarget) return;
-                event.preventDefault();
-                const drag = event.dataTransfer.getData('application/x-dela-entry');
-                if (drag) move(drag, null);
+              onDragOver={fileDrop}
+              onDragLeave={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+                  setDrop(null);
               }}
+              onDrop={fileDrop}
             >
               {projectId === null ? (
                 <>

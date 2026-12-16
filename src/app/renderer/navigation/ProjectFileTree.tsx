@@ -1,6 +1,11 @@
 // 两端共用文件菜单与拖拽入口，远端附加传输动作。
 import {
   Cloud,
+  ClipboardPaste,
+  Copy,
+  CopyPlus,
+  Files,
+  Scissors,
   Download,
   Ellipsis,
   ExternalLink,
@@ -23,6 +28,7 @@ import { type WorkspaceEntry, hiddenWorkspaceNames } from '../../../modules/work
 import {
   Explorer,
   type ExplorerItem,
+  type ExplorerCommand,
   type ExplorerPending,
   useWorkspaceStore,
 } from '../../../modules/workspace/view';
@@ -31,14 +37,18 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
   useAfterMenuClose,
 } from '../../../ui/dropdown-menu';
-import type { EntryAction } from '../workspace/entry-actions';
+import { pasteEntries, type EntryAction } from '../workspace/entry-actions';
+import { useEntryDialog } from '../workspace/entry-dialog-store';
+import { useTreeState } from './store';
+import { openFiles } from './view';
 import { libraryEntriesOf } from '../workspace/library-entries';
 import { remoteAccent } from '../../../modules/remotes/view';
 import { remoteTitle, useRemoteTree } from './remote-tree';
-import { remoteNodeId } from '../../../modules/remotes/contract';
+import { parseRemoteNodeId, remoteNodeId } from '../../../modules/remotes/contract';
 import { showToast } from '../../../ui/toast';
 import { onWorkspaceEvent, workspaceClient } from '../../../modules/workspace/view';
 import { ErrorText } from '../../../ui/error-text';
@@ -77,9 +87,8 @@ export function ProjectFileTree({
   onExpand,
   onSelect,
   onAction: onEntryAction,
-  onMove,
-  canDrop,
-  onImportFiles,
+  onDragItems,
+  dropTarget,
   onOpenToSide,
   onOpenProject,
   onRemoteAction,
@@ -96,9 +105,8 @@ export function ProjectFileTree({
   onExpand: (id: string, open: boolean) => void;
   onSelect: (id: string) => void;
   onAction: (action: EntryAction, id: string | null) => void;
-  onMove?: (dragId: string, targetId: string | null) => void;
-  canDrop?: (dragId: string, targetId: string) => boolean;
-  onImportFiles?: (files: File[], targetId: string | null) => void;
+  onDragItems?: (ids: string[]) => void;
+  dropTarget?: string | null;
   onOpenToSide?: (id: string) => void;
   onOpenProject?: (id: string) => void;
   onRemoteAction?: (action: RemoteEntryAction, id: string) => void;
@@ -146,7 +154,7 @@ export function ProjectFileTree({
   const entries = libraryRoot ? libraryEntriesOf(merged, libraryRoot) : merged;
   const ids = new Set(expanded);
   if (rootId) ids.add(rootId);
-  const parents = new Map(entries.map((item) => [item.id, item.parentId]));
+  const byId = new Map(entries.map((item) => [item.id, item]));
   const belongs = (id: string) => {
     const seen = new Set<string>();
     let current: string | null | undefined = id;
@@ -154,7 +162,7 @@ export function ProjectFileTree({
       if (current === rootId) return true;
       if (current === null) return false;
       seen.add(current);
-      current = parents.get(current);
+      current = byId.get(current)?.parentId;
       if (current && current !== rootId && !ids.has(current)) return false;
     }
     return false;
@@ -239,7 +247,6 @@ export function ProjectFileTree({
           name: parts[index]!,
           container: directory,
           readOnly: false,
-          importable: directory,
           accent: directory ? undefined : remoteAccent(remoteProject.remoteId, 'text'),
           title: remoteTitle(remote.destinations[remoteProject.remoteId!], path),
         });
@@ -278,12 +285,11 @@ export function ProjectFileTree({
   const remoteProjects = new Set(
     entries.filter((entry) => entry.kind === 'project' && entry.remoteId).map((entry) => entry.id),
   );
+  const directories = new Set(filtered.filter((item) => item.container).map((item) => item.id));
   const remoteIds = new Set(remoteItems.map((item) => item.id));
-  const remoteDirs = new Set(remoteItems.filter((item) => item.container).map((item) => item.id));
   const rememberResult = (id: string) => {
-    const result = entries.find((item) => item.id === id);
+    const result = byId.get(id);
     if (!result || baseEntries.some((item) => item.id === id)) return;
-    const byId = new Map(searchEntries.map((item) => [item.id, item]));
     const chain: WorkspaceEntry[] = [];
     let current: WorkspaceEntry | undefined = result;
     while (current && !chain.some((item) => item.id === current!.id)) {
@@ -297,21 +303,52 @@ export function ProjectFileTree({
     onEntryAction(action, id);
   };
   const selectNode = (id: string) => {
-    if (remoteDirs.has(id)) {
+    if (remoteIds.has(id) && directories.has(id)) {
       onExpand(id, !expanded.includes(id));
       return;
     }
     rememberResult(id);
     onSelect(id);
   };
+  const clipboard = useTreeState((s) => s.clipboard);
+  const mac = window.dela?.platform === 'darwin';
+  const mod = mac ? '⌘' : 'Ctrl+';
+  const shiftAlt = mac ? '⇧⌥' : 'Shift+Alt+';
+  const shortcut = (keys: string) => (
+    <DropdownMenuShortcut className="pl-2 tracking-normal">{keys}</DropdownMenuShortcut>
+  );
+  const command = (action: ExplorerCommand | 'move', item: ExplorerItem, ids: string[]) => {
+    if (action === 'copyPath' || action === 'copyRelativePath')
+      return copyPaths(ids, action === 'copyRelativePath');
+    if (action === 'reveal') {
+      if (!remoteIds.has(item.id) && !remoteProjects.has(item.id))
+        runFileCommand('定位失败', () => workspaceClient.openLocal(item.id));
+      return;
+    }
+    if (action === 'escape') return useTreeState.setState({ clipboard: null });
+    if (action === 'paste')
+      return pasteEntries(item.container ? item.id : (item.parentId ?? rootId));
+    if (action === 'copy' || action === 'cut')
+      return useTreeState.setState({ clipboard: { ids, cut: action === 'cut' } });
+    if (action === 'open') {
+      void openFiles(ids.filter((id) => !directories.has(id)));
+      return;
+    }
+    if (ids.length > 1 && action !== 'rename') {
+      useEntryDialog.getState().open({ action, id: ids[0]!, ids });
+    } else onAction(action, action === 'rename' ? item.id : ids[0]!);
+  };
+  const copyPaths = (ids: string[], relative: boolean) => {
+    const base = ((rootId ? byId.get(rootId)?.path : libraryRoot) ?? '').replace(/[\\/]+$/, '');
+    const paths = ids.map((id) => {
+      const path = parseRemoteNodeId(id)?.path ?? byId.get(id)?.path ?? id;
+      return relative ? path.slice(base.length + 1) : path;
+    });
+    runFileCommand('复制路径失败', () => navigator.clipboard.writeText(paths.join('\n')));
+  };
   const menuTrigger = (name: string) => (
     <DropdownMenuTrigger asChild>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-
-        aria-label={`${name} 的操作`}
-      >
+      <Button variant="ghost" size="icon-xs" aria-label={`${name} 的操作`}>
         <Ellipsis />
       </Button>
     </DropdownMenuTrigger>
@@ -324,7 +361,7 @@ export function ProjectFileTree({
       }}
     >
       <PanelRightOpen />
-      在侧边打开
+      在侧边打开{shortcut(mod + 'Enter')}
     </DropdownMenuItem>
   );
   const createItems = (id: string) => (
@@ -370,23 +407,18 @@ export function ProjectFileTree({
       )}
       {remote.connecting && <ConnectingHint />}
       <Explorer
+        key={trimmedQuery}
         label="我的内容"
+        filtering={searching}
         items={filtered}
         selected={selected}
         expanded={open}
         onExpand={onExpand}
         onSelect={selectNode}
-        onMove={
-          onMove
-            ? (drag, target) => {
-                rememberResult(drag);
-                if (target) rememberResult(target);
-                onMove(drag, target);
-              }
-            : undefined
-        }
-        canDrop={canDrop}
-        onImportFiles={onImportFiles}
+        onCommand={command}
+        cut={clipboard?.cut ? clipboard.ids : undefined}
+        dropTarget={dropTarget}
+        onDragItems={onDragItems}
         onOpenToSide={
           onOpenToSide
             ? (id) => {
@@ -407,87 +439,136 @@ export function ProjectFileTree({
         pending={
           pending && { ...pending, parentId: pending.parentId === rootId ? null : pending.parentId }
         }
-        actions={(item) => (
+        actions={(item, ids, targets) => (
           <DropdownMenu>
             {menuTrigger(item.name)}
             <DropdownMenuContent align="start" onCloseAutoFocus={afterMenuClose.onCloseAutoFocus}>
-              {item.project && !remoteProjects.has(item.id) && projectMenus.length > 0 && (
-                <>
-                  {projectMenus.map((Menu, index) => (
-                    <Menu key={index} projectId={item.id} />
-                  ))}
-                  <DropdownMenuSeparator />
-                </>
-              )}
-              {item.project && onOpenProject && (
-                <DropdownMenuItem onSelect={() => onOpenProject(item.id)}>
-                  <SquareArrowOutUpRight />
-                  打开项目
-                </DropdownMenuItem>
-              )}
-              {item.container && (!item.readOnly || item.project) && (
-                <>
-                  {createItems(item.id)}
-                  <DropdownMenuItem onSelect={() => onAction('import', item.id)}>
-                    <FileInput />
-                    导入本地文件
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => onAction('importFolder', item.id)}>
-                    <FolderInput />
-                    导入本地文件夹
-                  </DropdownMenuItem>
-                </>
-              )}
-              {item.container && !item.project && !remoteIds.has(item.id) && (
-                <DropdownMenuItem onSelect={() => onAction('promote', item.id)}>
-                  <FolderKanban />
-                  作为项目开展
-                </DropdownMenuItem>
-              )}
-              {!item.container && !remoteIds.has(item.id) && (
-                <>
-                  <DropdownMenuItem
-                    onSelect={() =>
-                      runFileCommand('定位失败', () => workspaceClient.openLocal(item.id))
-                    }
-                  >
-                    <FolderOpen />
-                    在文件夹中显示
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onSelect={() =>
-                      runFileCommand('打开失败', () => workspaceClient.openFile(item.id))
-                    }
-                  >
-                    <ExternalLink />
-                    用系统默认程序打开
-                  </DropdownMenuItem>
-                </>
-              )}
-              {remoteIds.has(item.id) && onRemoteAction && (
-                <>
-                  <DropdownMenuItem onSelect={() => onRemoteAction('download', item.id)}>
-                    <Download />
-                    下载到本地
-                  </DropdownMenuItem>
-                  {!item.container && (
-                    <DropdownMenuItem onSelect={() => onRemoteAction('open', item.id)}>
-                      <ExternalLink />
-                      用系统默认程序打开
+              {ids.length > 1 ? (
+                ids.some((id) => !directories.has(id)) && (
+                  <>
+                    <DropdownMenuItem onSelect={() => command('open', item, ids)}>
+                      <Files />
+                      打开选中的文件{shortcut('Enter')}
                     </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                  </>
+                )
+              ) : (
+                <>
+                  {onOpenToSide && !item.container && openToSideItem(item.id)}
+                  {item.project && !remoteProjects.has(item.id) && projectMenus.length > 0 && (
+                    <>
+                      {projectMenus.map((Menu, index) => (
+                        <Menu key={index} projectId={item.id} />
+                      ))}
+                      <DropdownMenuSeparator />
+                    </>
+                  )}
+                  {item.project && onOpenProject && (
+                    <DropdownMenuItem onSelect={() => onOpenProject(item.id)}>
+                      <SquareArrowOutUpRight />
+                      打开项目
+                    </DropdownMenuItem>
+                  )}
+                  {item.container && (!item.readOnly || item.project) && (
+                    <>
+                      {createItems(item.id)}
+                      <DropdownMenuItem onSelect={() => onAction('import', item.id)}>
+                        <FileInput />
+                        {remoteIds.has(item.id) ? '上传本地文件' : '导入本地文件'}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => onAction('importFolder', item.id)}>
+                        <FolderInput />
+                        {remoteIds.has(item.id) ? '上传本地文件夹' : '导入本地文件夹'}
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                  {item.container && !item.project && !remoteIds.has(item.id) && (
+                    <DropdownMenuItem onSelect={() => onAction('promote', item.id)}>
+                      <FolderKanban />
+                      作为项目开展
+                    </DropdownMenuItem>
+                  )}
+                  {!remoteIds.has(item.id) && !remoteProjects.has(item.id) && (
+                    <>
+                      {!item.container && (
+                        <DropdownMenuItem
+                          onSelect={() =>
+                            runFileCommand('打开失败', () => workspaceClient.openFile(item.id))
+                          }
+                        >
+                          <ExternalLink />
+                          用系统默认程序打开
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuItem onSelect={() => command('reveal', item, ids)}>
+                        <FolderOpen />
+                        {item.container ? '打开所在目录' : '在文件夹中显示'}
+                        {shortcut(shiftAlt + 'R')}
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                  {remoteIds.has(item.id) && onRemoteAction && (
+                    <>
+                      <DropdownMenuItem onSelect={() => onRemoteAction('download', item.id)}>
+                        <Download />
+                        下载到本地
+                      </DropdownMenuItem>
+                      {!item.container && (
+                        <DropdownMenuItem onSelect={() => onRemoteAction('open', item.id)}>
+                          <ExternalLink />
+                          用系统默认程序打开
+                        </DropdownMenuItem>
+                      )}
+                    </>
                   )}
                 </>
               )}
-              {onOpenToSide && openToSideItem(item.id)}
-              <DropdownMenuItem
-                onSelect={() => afterMenuClose.defer(() => onAction('rename', item.id))}
-              >
-                <Pencil />
-                重命名
+              {ids.length === 1 && <DropdownMenuSeparator />}
+              {!item.project && (
+                <>
+                  <DropdownMenuItem onSelect={() => command('cut', item, targets)}>
+                    <Scissors />
+                    剪切{ids.length > 1 && ` ${targets.length} 项`}
+                    {shortcut(mod + 'X')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => command('copy', item, targets)}>
+                    <Copy />
+                    复制{ids.length > 1 && ` ${targets.length} 项`}
+                    {shortcut(mod + 'C')}
+                  </DropdownMenuItem>
+                </>
+              )}
+              {ids.length === 1 && (
+                <DropdownMenuItem
+                  disabled={!clipboard}
+                  onSelect={() => command('paste', item, ids)}
+                >
+                  <ClipboardPaste />
+                  粘贴{shortcut(mod + 'V')}
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => copyPaths(ids, false)}>
+                <CopyPlus />
+                复制绝对路径{shortcut(shiftAlt + 'C')}
               </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => copyPaths(ids, true)}>
+                <Files />
+                复制相对路径{shortcut(mod + shiftAlt + 'C')}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              {ids.length === 1 && (
+                <DropdownMenuItem
+                  onSelect={() => afterMenuClose.defer(() => onAction('rename', item.id))}
+                >
+                  <Pencil />
+                  重命名…{shortcut('F2')}
+                </DropdownMenuItem>
+              )}
               {!item.readOnly && !remoteProjects.has(item.id) && (
                 <DropdownMenuItem
-                  onSelect={() => afterMenuClose.defer(() => onAction('move', item.id))}
+                  onSelect={() => afterMenuClose.defer(() => command('move', item, targets))}
                 >
                   <FolderInput />
                   移动到…
@@ -495,10 +576,12 @@ export function ProjectFileTree({
               )}
               <DropdownMenuItem
                 variant="destructive"
-                onSelect={() => afterMenuClose.defer(() => onAction('remove', item.id))}
+                onSelect={() => afterMenuClose.defer(() => command('remove', item, targets))}
               >
                 <Trash2 />
-                {remoteIds.has(item.id) ? '永久删除…' : '移除'}
+                {remoteIds.has(item.id) ? '永久删除' : item.project ? '移除' : '移至回收站'}
+                {ids.length > 1 && ` ${targets.length} 项`}…
+                {!item.project && shortcut(mac ? '⌘⌫' : 'Del')}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

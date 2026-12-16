@@ -195,7 +195,6 @@ export function useRemoteTree(
           name: child.name,
           container: child.directory,
           readOnly: false,
-          importable: child.directory,
           accent: child.directory ? undefined : accent,
           title: remoteTitle(destination, child.path),
         });

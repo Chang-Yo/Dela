@@ -97,6 +97,7 @@ beforeEach(() => {
     query: '',
     selected: null,
     pendingCreate: null,
+    clipboard: null,
   });
 });
 
@@ -213,6 +214,63 @@ const treeRow = (label: string) =>
   [...document.querySelectorAll('[role="treeitem"]')].find(
     (el) => el.getAttribute('aria-label') === label,
   );
+
+it('按可见顺序多选，已包含在文件夹中的子项不会被重复复制', async () => {
+  const folder = { ...localFolder, id: localFolder.path! };
+  const files = ['a.md', 'b.md', 'c.md', 'd.md'].map((name) => ({
+    ...localFolder,
+    name,
+    kind: 'file' as const,
+    id: localProject.path + '/' + name,
+    path: localProject.path + '/' + name,
+  }));
+  const nested = {
+    ...files[0]!,
+    id: folder.id + '/child.md',
+    name: 'child.md',
+    parentId: folder.id,
+  };
+  useWorkspaceStore.setState({
+    workspace: { ...workspace, entries: [localProject, folder, nested, ...files.toReversed()] },
+  });
+  useTreeState.setState({ expanded: [folder.id] });
+  await render(localProject.id);
+  const click = async (name: string, options: MouseEventInit) => {
+    await act(async () => {
+      treeRow(name)!.dispatchEvent(new MouseEvent('click', { bubbles: true, ...options }));
+    });
+  };
+  await act(async () => useTreeState.getState().setQuery('child'));
+  await act(async () => {
+    treeRow('child.md')!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true }),
+    );
+  });
+  expect(treeRow('child.md')?.getAttribute('aria-selected')).toBe('true');
+  expect(treeRow(folder.name)?.getAttribute('aria-selected')).toBe('false');
+  await act(async () => useTreeState.getState().setQuery(''));
+  await click('a.md', {});
+  await click('c.md', { shiftKey: true });
+  await click('child.md', { ctrlKey: true });
+  await click(folder.name, { ctrlKey: true });
+  await click('b.md', { ctrlKey: true });
+  expect(treeRow('b.md')?.getAttribute('aria-selected')).toBe('false');
+  const copy = vi.fn();
+  api.copyEntry = copy;
+  api.state = async () => workspace;
+  window.dela = desktop;
+  await act(async () => {
+    treeRow('b.md')!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'c', ctrlKey: true, bubbles: true }),
+    );
+  });
+  await act(async () => {
+    blank().dispatchEvent(new KeyboardEvent('keydown', { key: 'v', ctrlKey: true, bubbles: true }));
+  });
+  expect(copy.mock.calls.map(([input]) => input)).toEqual(
+    [folder, files[0]!, files[2]!].map(({ id }) => ({ id, parentId: localProject.id })),
+  );
+});
 
 it('reveals all new remote ancestors before their directory listings have loaded', () => {
   const id = `${remoteProject.id}:/home/u/proj/www/deep/ddd.md`;
