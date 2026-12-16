@@ -22,7 +22,7 @@ import {
   Monitor,
   Moon,
   PanelLeft,
-  PanelLeftClose,
+  SquarePaddingLeft,
   Plus,
   RefreshCw,
   Search,
@@ -373,10 +373,10 @@ export function AppShell({
               narrow ? (
                 <Menu strokeWidth={1.8} />
               ) : (
-                <PanelLeft strokeWidth={1.8} />
+                <SquarePaddingLeft strokeWidth={1.8} />
               )
             ) : (
-              <PanelLeftClose strokeWidth={1.8} />
+              <PanelLeft strokeWidth={1.8} />
             )}
           </Button>
           <Button
