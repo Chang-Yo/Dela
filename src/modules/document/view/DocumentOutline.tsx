@@ -78,6 +78,13 @@ export function DocumentOutline({ read }: { read: () => Promise<OutlineItem[]> }
 const headingSelector = 'h1, h2, h3, h4, h5, h6';
 
 function headingTop(root: HTMLElement, heading: HTMLElement) {
+  for (
+    let parent = heading.parentElement;
+    parent && parent !== root;
+    parent = parent.parentElement
+  ) {
+    if (parent instanceof HTMLDetailsElement) parent.open = true;
+  }
   return (
     root.scrollTop +
     heading.getBoundingClientRect().top -

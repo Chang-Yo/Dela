@@ -107,14 +107,11 @@ const remoteChunkSize = 1024 * 1024;
 
 /** 每次 pull 只向 helper 要一块，PDF 阅读器跳页取消流即停。 */
 async function remoteFileResponse(
-  projectId: string,
+  remoteId: string,
   path: string,
   request: Request,
 ): Promise<Response> {
-  const location = projectLocation(projectId);
-  if (location.kind !== 'remote') throw new Error('项目不是远端项目');
-  if (!withinRemoteRoot(location.path, path)) throw new Error('远端路径不在项目根目录内');
-  const target = targetOf(remoteById(location.remoteId));
+  const target = targetOf(remoteById(remoteId));
   const entry = await statRemoteFile(target, path);
   const size = entry.size ?? 0;
   const plan = rangePlan(request, size, remoteDocumentMime(path));
@@ -157,28 +154,31 @@ export function registerPreviewProtocol(): void {
       const url = new URL(request.url);
       const host = previewHosts.get(url.hostname);
       if (host) return await host(request, url);
-      // remote-raw 与 remote 同一实现，供 Markdown 里的相对图片取字节；只放行项目根目录内的路径。
-      if (url.hostname === 'remote' || url.hostname === 'remote-raw') {
+      if (url.hostname === 'remote') {
         const projectId = decodeURIComponent(url.pathname.slice(1));
         const path = url.searchParams.get('path');
         if (!projectId || !path) throw new Error('无效的远端文档地址');
-        return await remoteFileResponse(projectId, path, request);
+        const location = projectLocation(projectId);
+        if (location.kind !== 'remote') throw new Error('项目不是远端项目');
+        if (!withinRemoteRoot(location.path, path)) throw new Error('远端路径不在项目根目录内');
+        return await remoteFileResponse(location.remoteId, path, request);
       }
-      // 协议只是显示通道；解析按条目目录约束，不向 renderer 开放任意磁盘读取。
       if (url.hostname === 'note-asset') {
         const id = url.searchParams.get('id');
         const ref = decodeURIComponent(url.pathname.slice(1));
-        if (!id || !ref || ref.includes('\\')) throw new Error('无效的图片地址');
-        const { path, mime } = resolveWorkspaceAsset(id, ref);
-        const size = (await fileStat(path)).size;
+        if (!id || !ref) throw new Error('无效的图片地址');
+        const { path, mime, remoteId } = resolveWorkspaceAsset(id, ref);
+        if (remoteId) return await remoteFileResponse(remoteId, path, request);
+        const info = await fileStat(path);
+        if (!info.isFile()) throw new Error('图片文件不存在');
         const headers = new Headers({
           'content-type': mime,
-          'content-length': String(size),
+          'content-length': String(info.size),
           'cache-control': 'no-cache',
           'x-content-type-options': 'nosniff',
         });
         const body =
-          request.method === 'HEAD' || size === 0
+          request.method === 'HEAD' || info.size === 0
             ? null
             : (Readable.toWeb(createReadStream(path)) as never);
         return new Response(body, { status: 200, headers });
