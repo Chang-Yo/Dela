@@ -170,6 +170,13 @@ it('随聊发送首条消息后保持首页聊天，继续显示同一会话的�
 });
 
 it('标题晚于回答到达时，已打开的项目标签直接显示新标题', async ({ onTestFinished }) => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
   const scrollIntoView = Element.prototype.scrollIntoView;
   Element.prototype.scrollIntoView = () => {};
   onTestFinished(() => {

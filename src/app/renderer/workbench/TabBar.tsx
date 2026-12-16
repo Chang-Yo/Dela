@@ -134,10 +134,15 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
   };
 
   useEffect(() => {
-    if (!group.active) return;
-    listRef.current
-      ?.querySelector('[data-active="true"]')
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const list = listRef.current;
+    if (!list || !group.active) return;
+    const reveal = () =>
+      list
+        .querySelector('[data-active="true"]')
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    return () => observer.disconnect();
   }, [group.active]);
 
   const setTabRef = (tab: TabId) => (element: HTMLDivElement | null) => {
