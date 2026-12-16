@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Code, Eye, FolderOpen, MoreHorizontal, RefreshCw } from 'lucide-react';
+import { Code, Eye, FolderOpen, MoreHorizontal, RefreshCw, ZoomIn } from 'lucide-react';
 import { Button } from '../../../ui/button';
 import {
   DropdownMenu,
@@ -10,6 +10,7 @@ import {
 } from '../../../ui/dropdown-menu';
 import { cn } from '../../../ui/lib/cn';
 import { PanelHeader } from '../../../ui/panel-header';
+import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
 
 type DocumentMode = 'preview' | 'source';
 
@@ -55,8 +56,22 @@ export function DocumentToolbar({
           </div>
         )}
         {actions && (
-          <div role="toolbar" aria-label="画布调整" className="col-start-2 flex items-center gap-1">
-            {actions}
+          <div role="toolbar" aria-label="画布调整" className="col-start-2 flex items-center">
+            <div className="hidden items-center gap-1 @xs:flex">{actions}</div>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label="缩放选项"
+                  title="缩放选项"
+                  className="@xs:hidden"
+                >
+                  <ZoomIn />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="flex w-fit items-center gap-1">{actions}</PopoverContent>
+            </Popover>
           </div>
         )}
         <div

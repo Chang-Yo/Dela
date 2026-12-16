@@ -32,7 +32,7 @@ export function DocumentOutline({ read }: { read: () => Promise<OutlineItem[]> }
       }}
     >
       <PopoverTrigger asChild>
-        <Button size="icon-xs" variant="ghost" aria-label="目录" title="目录">
+        <Button size="icon-sm" variant="ghost" aria-label="目录" title="目录">
           <List />
         </Button>
       </PopoverTrigger>
