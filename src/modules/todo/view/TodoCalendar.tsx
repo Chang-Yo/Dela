@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { TodoItem } from '../contract';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
 import { cn } from '../../../ui/lib/cn';
+import { menuLabel, menuRow } from '../../../ui/lib/menu-styles';
 import { calendarColorStyle } from '../../../ui/lib/calendar-colors';
 import { dateKey, formatMonthDay, weekDays } from '../../../ui/lib/dates';
 import { groupTodosByDay, monthGridDays, todoCalendarColor, todoChipTime } from './todo-calendar';
@@ -50,17 +51,21 @@ function DayOverflow({
         +{items.length - 3}
         <span className="@max-[320px]:hidden"> 更多</span>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-60">
-        <p className="px-2.5 pb-1 pt-2 text-xs font-medium text-ink-3">{formatMonthDay(date)}</p>
-        <ul className="grid gap-0.5 p-1">
+      <PopoverContent align="start" className="w-72">
+        <p className={menuLabel}>{formatMonthDay(date)}</p>
+        <ul className="grid grid-cols-1 gap-0.5">
           {items.map((item) => {
             const done = item.status === 'done';
+            const time = todoChipTime(item.time);
+            const group = item.group?.label ?? '个人待办';
             return (
               <li key={item.id}>
                 <button
                   type="button"
+                  title={`${item.title} · ${group}`}
                   className={cn(
-                    'flex w-full min-w-0 items-start gap-1.5 rounded px-1.5 py-1 text-left text-xs transition-opacity hover:opacity-80',
+                    menuRow(),
+                    'w-full text-left transition-opacity hover:opacity-80 focus-visible:-outline-offset-2',
                     done && 'opacity-60',
                   )}
                   onClick={() => {
@@ -69,20 +74,11 @@ function DayOverflow({
                   }}
                   style={calendarColorStyle(todoCalendarColor(item))}
                 >
-                  <span className="shrink-0 tabular-nums opacity-70">
-                    {todoChipTime(item.time)}
+                  {time && <span className="shrink-0 text-xs tabular-nums opacity-70">{time}</span>}
+                  <span className={cn('flex-1 truncate font-medium', done && 'line-through')}>
+                    {item.title}
                   </span>
-                  <span className="min-w-0 flex-1">
-                    <span
-                      className={cn('block truncate font-medium', done && 'line-through')}
-                      title={item.title}
-                    >
-                      {item.title}
-                    </span>
-                    <span className="mt-0.5 block truncate text-xs opacity-70">
-                      {item.group?.label ?? '个人待办'}
-                    </span>
-                  </span>
+                  <span className="max-w-20 truncate text-xs opacity-70">{group}</span>
                 </button>
               </li>
             );

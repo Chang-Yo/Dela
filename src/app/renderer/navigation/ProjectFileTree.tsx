@@ -314,9 +314,7 @@ export function ProjectFileTree({
   const mac = window.dela?.platform === 'darwin';
   const mod = mac ? '⌘' : 'Ctrl+';
   const shiftAlt = mac ? '⇧⌥' : 'Shift+Alt+';
-  const shortcut = (keys: string) => (
-    <DropdownMenuShortcut className="pl-2 tracking-normal">{keys}</DropdownMenuShortcut>
-  );
+  const shortcut = (keys: string) => <DropdownMenuShortcut>{keys}</DropdownMenuShortcut>;
   const command = (action: ExplorerCommand | 'move', item: ExplorerItem, ids: string[]) => {
     if (action === 'copyPath' || action === 'copyRelativePath')
       return copyPaths(ids, action === 'copyRelativePath');
@@ -447,11 +445,7 @@ export function ProjectFileTree({
         actions={(item, ids, targets) => (
           <DropdownMenu>
             {menuTrigger(item.name)}
-            <DropdownMenuContent
-              align="start"
-              className="*:data-[slot=dropdown-menu-item]:h-7 *:data-[slot=dropdown-menu-item]:gap-1.5 *:data-[slot=dropdown-menu-separator]:my-0.5"
-              onCloseAutoFocus={afterMenuClose.onCloseAutoFocus}
-            >
+            <DropdownMenuContent align="start" onCloseAutoFocus={afterMenuClose.onCloseAutoFocus}>
               {ids.length > 1 ? (
                 ids.some((id) => !directories.has(id)) && (
                   <>

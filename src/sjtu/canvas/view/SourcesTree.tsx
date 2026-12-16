@@ -10,6 +10,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '../../../ui/dropdown-menu';
 import { Button } from '../../../ui/button';
@@ -133,17 +134,17 @@ export function SourcesTree({
                 {course ? (
                   <>
                     {course.syncedAt && (
-                      <p className="px-2 py-1 text-xs text-ink-3">
+                      <DropdownMenuLabel>
                         更新于 {new Date(course.syncedAt).toLocaleString('zh-CN')}
-                      </p>
+                      </DropdownMenuLabel>
                     )}
                     {course.error && (
-                      <p
+                      <DropdownMenuLabel
                         role="status"
-                        className="max-w-64 break-words whitespace-pre-line px-2 py-1 text-xs text-danger"
+                        className="max-w-64 wrap-anywhere whitespace-pre-line font-normal text-danger"
                       >
                         {course.error}
-                      </p>
+                      </DropdownMenuLabel>
                     )}
                     <DropdownMenuItem onSelect={() => setConfirmCourseId(course.id)}>
                       <Archive />
