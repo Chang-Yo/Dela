@@ -6,6 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { acceptCompletion, startCompletion } from '@codemirror/autocomplete';
 import { EditorSelection, EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
+import { SearchQuery } from '@codemirror/search';
+import { history, undo } from '@codemirror/commands';
+import { documentSearch, findInEditor } from '../editor-find';
 import { TextEditor, lineSeparatorOf, markdownImageInsert } from '../TextEditor';
 
 let root: Root;
@@ -33,6 +36,37 @@ describe('lineSeparatorOf', () => {
 });
 
 describe('TextEditor', () => {
+  it('按查询逐个跳转，正则替换保留换行符，全部替换可一次撤销', () => {
+    const original = 'p1 p2\r\np3 p4';
+    const report = vi.fn();
+    const view = new EditorView({
+      parent: container,
+      doc: original,
+      extensions: [
+        history(),
+        EditorState.lineSeparator.of(lineSeparatorOf(original)),
+        documentSearch.of([]),
+      ],
+    });
+    try {
+      const query = new SearchQuery({ search: 'p(\\d)', regexp: true });
+      const find = findInEditor(view, query, report);
+      expect(report).toHaveBeenLastCalledWith({ current: 1, total: 4 });
+      find.step(true);
+      expect(report).toHaveBeenLastCalledWith({ current: 4, total: 4 });
+      find.replace('page $1', false);
+      expect(view.state.sliceDoc()).toBe('p1 p2\r\np3 page 4');
+      find.replace('page $1', true);
+      expect(view.state.sliceDoc()).toBe('page 1 page 2\r\npage 3 page 4');
+      expect(report).toHaveBeenLastCalledWith({ current: 0, total: 0 });
+      undo(view);
+      expect(view.state.sliceDoc()).toBe('p1 p2\r\np3 page 4');
+      find.close();
+    } finally {
+      view.destroy();
+    }
+  });
+
   it.each([
     ['example.py', 'pri', 'print'],
     ['example.ts', 'fo', 'for'],

@@ -488,6 +488,7 @@ export function MarkdownPreview({
   return (
     <div
       key={viewKey}
+      tabIndex={-1}
       className={cn('min-h-0 flex-1 overflow-auto', className)}
       style={{ overflowAnchor: 'none' }}
       ref={(element) => {

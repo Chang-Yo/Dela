@@ -1,6 +1,8 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { MarkdownOutline } from './DocumentOutline';
 import { Copy, WrapText } from 'lucide-react';
+import type { EditorView } from '@codemirror/view';
+import { DocumentFind } from './DocumentFind';
 
 import { Button } from '../../../ui/button';
 import { showToast } from '../../../ui/toast';
@@ -50,7 +52,8 @@ export function TextDocument({
   groupId: string;
   initialContent?: DocumentContent;
 }) {
-  const { onEdit, saveAsNewFile, openDocument, matchesModeShortcut } = useContentLoader();
+  const { onEdit, saveAsNewFile, openDocument, documentShortcut } = useContentLoader();
+  const [editor, setEditor] = useState<EditorView | null>(null);
   const scrollKey = documentViewKey(`document:${entryId}`, groupId);
   const previewRef = useRef<HTMLDivElement | null>(null);
   const { load, edit, save } = useDocumentDrafts.getState();
@@ -59,12 +62,13 @@ export function TextDocument({
   const [confirmReload, setConfirmReload] = useState(false);
   const [focusOnEdit, setFocusOnEdit] = useState(false);
   const mode = useDocumentViews((state) => state.views[scrollKey]?.mode ?? 'preview');
-  const changeMode = (next: typeof mode) => {
-    setFocusOnEdit(next === 'source');
+  const changeMode = (next: typeof mode, focus = true) => {
+    setFocusOnEdit(focus && next === 'source');
     rememberDocumentView(scrollKey, { mode: next });
   };
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    if (event.defaultPrevented || !matchesModeShortcut?.(event, groupId)) return;
+    if (event.defaultPrevented || documentShortcut?.(event, groupId) !== 'toggle-document-mode')
+      return;
     if (draft?.content.format !== 'text' && draft?.content.format !== 'markdown') return;
     if (
       event.target instanceof Element &&
@@ -136,7 +140,7 @@ export function TextDocument({
       </div>
     );
   const markdown = draft.content.format === 'markdown';
-  const readOnly = draft.content.readOnly === true;
+  const readOnly = draft.content.readOnly === true || draft.content.truncated === true;
   const preview = mode === 'preview';
   const changeText = (text: string) => {
     onEdit?.(entryId);
@@ -168,6 +172,15 @@ export function TextDocument({
     >
       <DocumentToolbar
         items={markdown && preview ? <MarkdownOutline rootRef={previewRef} /> : undefined}
+        find={
+          <DocumentFind
+            groupId={groupId}
+            root={markdown && preview ? previewRef : undefined}
+            editor={markdown && preview ? null : editor}
+            canReplace={!readOnly}
+            onEdit={preview ? () => changeMode('source', false) : undefined}
+          />
+        }
         mode={mode}
         onModeChange={changeMode}
         status={
@@ -275,6 +288,7 @@ export function TextDocument({
         />
       ) : (
         <TextEditor
+          onView={setEditor}
           value={draft.text}
           filename={draft.content.title}
           editorStateKey={scrollKey}

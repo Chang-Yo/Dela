@@ -7,7 +7,16 @@ import {
   type PDFDocumentLoadingTask,
   type PDFDocumentProxy,
 } from 'pdfjs-dist';
-import { EventBus, LinkTarget, PDFLinkService, PDFViewer } from 'pdfjs-dist/web/pdf_viewer.mjs';
+import {
+  EventBus,
+  FindState,
+  LinkTarget,
+  PDFFindController,
+  PDFLinkService,
+  PDFViewer,
+} from 'pdfjs-dist/web/pdf_viewer.mjs';
+import type { SearchQuery } from '@codemirror/search';
+import { DocumentFind, type FindCount } from './DocumentFind';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { BookMarked, Minus, MoveHorizontal, Plus, X } from 'lucide-react';
 import { DocumentToolbar, type DocumentToolbarSlots } from '../../../ui/document-toolbar';
@@ -43,6 +52,61 @@ const annotationIcons = Object.fromEntries(
   ).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1), url]),
 );
 
+export class PdfFind extends PDFFindController {
+  hasText = false;
+
+  override match(query: string | string[], content: string, page: number) {
+    if (content.trim()) this.hasText = true;
+    return super.match(query, content, page);
+  }
+
+  start(query: SearchQuery, report: (result: FindCount) => void) {
+    const listeners = new AbortController();
+    const options = { signal: listeners.signal };
+    const bus = this._eventBus;
+    const params = {
+      source: this,
+      query: query.search,
+      caseSensitive: query.caseSensitive,
+      entireWord: query.wholeWord,
+      highlightAll: true,
+    };
+    bus.on(
+      'updatefindmatchescount',
+      ({ matchesCount }: { matchesCount: FindCount }) => {
+        if (matchesCount.total) report(matchesCount);
+      },
+      options,
+    );
+    bus.on(
+      'updatefindcontrolstate',
+      ({
+        state,
+        matchesCount,
+        rawQuery,
+      }: {
+        state: number;
+        matchesCount: FindCount;
+        rawQuery: string;
+      }) => {
+        if (rawQuery !== query.search || state === FindState.PENDING) return;
+        if (state === FindState.NOT_FOUND) report({ ...matchesCount, noText: !this.hasText });
+        else if (matchesCount.total) report(matchesCount);
+      },
+      options,
+    );
+    bus.dispatch('find', { ...params, type: '', findPrevious: false });
+    return {
+      step: (previous: boolean) =>
+        bus.dispatch('find', { ...params, type: 'again', findPrevious: previous }),
+      close: () => {
+        listeners.abort();
+        bus.dispatch('findbarclose', { source: this });
+      },
+    };
+  }
+}
+
 class SafePdfLinkService extends PDFLinkService {
   override addLinkAttributes(link: HTMLAnchorElement, url: string, newWindow?: boolean) {
     const parsed = URL.parse(url);
@@ -65,6 +129,7 @@ async function pageText(doc: PDFDocumentProxy, pageNumber: number) {
 }
 
 interface PdfReaderProps {
+  groupId: string;
   url: string;
   initialScroll: () => number;
   onScroll?: (top: number) => void;
@@ -74,6 +139,7 @@ interface PdfReaderProps {
 }
 
 export function PdfReader({
+  groupId,
   url,
   initialScroll,
   onScroll,
@@ -87,6 +153,7 @@ export function PdfReader({
   const host = useRef<HTMLDivElement>(null);
   const pages = useRef<HTMLDivElement>(null);
   const viewer = useRef<PDFViewer | null>(null);
+  const find = useRef<PdfFind | null>(null);
   const position = useRef(initialScroll());
   const reportScroll = useEffectEvent((top: number) => onScroll?.(top));
   const [error, setError] = useState('');
@@ -201,11 +268,13 @@ export function PdfReader({
       externalLinkRel: 'noopener noreferrer',
     });
     links.current = linkService;
+    find.current = new PdfFind({ eventBus, linkService });
     const options = {
       container: element,
       viewer: pages.current!,
       eventBus,
       linkService,
+      findController: find.current,
       removePageBorders: true,
       annotationMode: AnnotationMode.ENABLE,
       enableAutoLinking: false,
@@ -388,6 +457,7 @@ export function PdfReader({
       instance.setDocument(null!);
       setDocumentId('');
       viewer.current = null;
+      find.current = null;
       links.current = null;
       void task?.destroy();
     };
@@ -523,21 +593,24 @@ export function PdfReader({
       </div>
     </>
   );
+  const findTool = pageCount > 0 && <DocumentFind groupId={groupId} root={host} pdf={find} />;
   return (
     <div className="@container relative flex min-h-0 min-w-0 flex-1 flex-col">
       {toolbar ? (
-        toolbar({ items: outline, actions, tools: highlightList })
+        toolbar({ items: outline, actions, tools: highlightList, find: findTool })
       ) : (
         <DocumentToolbar
           items={outline}
           actions={actions}
           tools={highlightList}
+          find={findTool}
           onReload={() => setAttempt((value) => value + 1)}
         />
       )}
       <div className="relative min-h-0 flex-1">
         <div
           ref={host}
+          tabIndex={-1}
           className="absolute inset-0 overflow-auto overscroll-contain bg-inset [overflow-anchor:none] [scrollbar-gutter:stable]"
         >
           <div ref={pages} className="pdfViewer" />

@@ -195,14 +195,15 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
   };
 
   const loader: ContentLoader = {
-    matchesModeShortcut: (event, groupId) =>
-      useWorkbenchLayout.getState().focus === groupId &&
-      matchShortcut(
-        bindings,
-        event,
-        'document',
-        window.dela?.platform === 'darwin' ? 'mac' : 'other',
-      ) === 'toggle-document-mode',
+    documentShortcut: (event, groupId) =>
+      useWorkbenchLayout.getState().focus === groupId
+        ? matchShortcut(
+            bindings,
+            event,
+            'document',
+            window.dela?.platform === 'darwin' ? 'mac' : 'other',
+          )
+        : null,
     onEdit: (key) => useWorkbenchLayout.getState().keepTab(`document:${key}`),
     saveAsNewFile: (entryId, text) =>
       openDialog(
