@@ -74,18 +74,6 @@ function DocumentToolbar({
               {source ? <Eye /> : <Code />}
             </Button>
           )}
-          {onOpenInFolder && (
-            <Button
-              size="icon-xs"
-              variant="ghost"
-              className="@max-[360px]:hidden"
-              title="在文件夹中显示"
-              aria-label="在文件夹中显示"
-              onClick={onOpenInFolder}
-            >
-              <FolderOpen />
-            </Button>
-          )}
           {find}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
