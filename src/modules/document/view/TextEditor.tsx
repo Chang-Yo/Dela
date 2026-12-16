@@ -125,8 +125,6 @@ const editorTheme = EditorView.theme({
     minWidth: '3ch',
     padding: '0 0.5rem 0 0.25rem',
   },
-  '&.cm-top-inset .cm-scroller': { padding: '3.5rem 1.5rem 1.5rem' },
-  '&.cm-top-inset.cm-source-file .cm-scroller': { padding: '3.5rem 0 1.5rem' },
 });
 
 type ResolvedLanguage =
@@ -252,7 +250,6 @@ export function TextEditor({
   focusOnEdit = false,
   extensions: extraExtensions = [],
   alwaysWrap = false,
-  topInset = false,
   onView,
 }: {
   value: string;
@@ -273,7 +270,6 @@ export function TextEditor({
   focusOnEdit?: boolean;
   extensions?: Extension[];
   alwaysWrap?: boolean;
-  topInset?: boolean;
   onView?: (view: EditorView | null) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -366,7 +362,6 @@ export function TextEditor({
         indentWithTab,
       ]),
       editorTheme,
-      ...(topInset ? [EditorView.editorAttributes.of({ class: 'cm-top-inset' })] : []),
       syntaxHighlighting(codeHighlightStyle),
       contentAttributesConf.of(
         EditorView.contentAttributes.of({

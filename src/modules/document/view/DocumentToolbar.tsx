@@ -8,6 +8,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../../../ui/dropdown-menu';
+import { cn } from '../../../ui/lib/cn';
+import { PanelHeader } from '../../../ui/panel-header';
 
 type DocumentMode = 'preview' | 'source';
 
@@ -18,10 +20,7 @@ type DocumentToolbarSlots = {
   find?: ReactNode;
 };
 
-const pillClass =
-  'pointer-events-auto flex max-w-full items-center gap-1 rounded-control border border-line bg-surface/80 p-0.5 shadow-raised transition-colors duration-base hover:bg-surface focus-within:bg-surface has-[[data-state=open]]:bg-surface';
-
-function DocumentToolbar({
+export function DocumentToolbar({
   mode = 'preview',
   onModeChange,
   onOpenInFolder,
@@ -43,63 +42,72 @@ function DocumentToolbar({
   const source = mode === 'source';
   const toggleLabel = source ? '切换到预览' : '切换到代码';
   return (
-    <div
-      data-slot="document-toolbar"
-      className="pointer-events-none absolute inset-x-0 top-0 z-10 grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 py-3 @max-[360px]:gap-1 @max-[360px]:px-2"
-    >
-      {items && (
-        <div role="toolbar" aria-label="文件导航" className={`justify-self-start ${pillClass}`}>
-          {items}
-        </div>
-      )}
-      {actions && (
-        <div role="toolbar" aria-label="画布调整" className={`col-start-2 ${pillClass}`}>
-          {actions}
-        </div>
-      )}
-      <div className="col-start-3 flex items-center justify-end gap-3 @max-[360px]:gap-1">
-        {status}
-        <div role="toolbar" aria-label="文件操作" className={pillClass}>
-          {tools}
-          {onModeChange && (
-            <Button
-              size="icon-xs"
-              variant="ghost"
-              className="aria-pressed:bg-transparent"
-              title={toggleLabel}
-              aria-label={toggleLabel}
-              aria-pressed={source}
-              onClick={() => onModeChange(source ? 'preview' : 'source')}
-            >
-              {source ? <Eye /> : <Code />}
-            </Button>
+    <PanelHeader data-slot="document-toolbar" size="sm" className="relative @container">
+      <div
+        className={cn(
+          'min-w-0 flex-1 items-center gap-1',
+          actions ? 'grid grid-cols-[1fr_auto_1fr]' : 'flex',
+        )}
+      >
+        {items && (
+          <div role="toolbar" aria-label="文件导航" className="flex items-center gap-1">
+            {items}
+          </div>
+        )}
+        {actions && (
+          <div role="toolbar" aria-label="画布调整" className="col-start-2 flex items-center gap-1">
+            {actions}
+          </div>
+        )}
+        <div
+          className={cn(
+            'col-start-3 ml-auto flex items-center justify-end gap-1',
+            !actions && 'min-w-0',
           )}
-          {find}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button size="icon-xs" variant="ghost" title="更多" aria-label="更多文件操作">
-                <MoreHorizontal />
+        >
+          {status}
+          <div role="toolbar" aria-label="文件操作" className="flex shrink-0 items-center gap-1">
+            {tools}
+            {onModeChange && (
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                className="aria-pressed:bg-transparent"
+                title={toggleLabel}
+                aria-label={toggleLabel}
+                aria-pressed={source}
+                onClick={() => onModeChange(source ? 'preview' : 'source')}
+              >
+                {source ? <Eye /> : <Code />}
               </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {onOpenInFolder && (
-                <DropdownMenuItem onSelect={onOpenInFolder}>
-                  <FolderOpen />
-                  在文件夹中显示
+            )}
+            {find}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="icon-sm" variant="ghost" title="更多" aria-label="更多文件操作">
+                  <MoreHorizontal />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {onOpenInFolder && (
+                  <DropdownMenuItem onSelect={onOpenInFolder}>
+                    <FolderOpen />
+                    在文件夹中显示
+                  </DropdownMenuItem>
+                )}
+                {children}
+                {children && <DropdownMenuSeparator />}
+                <DropdownMenuItem onSelect={onReload}>
+                  <RefreshCw />
+                  重新载入
                 </DropdownMenuItem>
-              )}
-              {children}
-              {children && <DropdownMenuSeparator />}
-              <DropdownMenuItem onSelect={onReload}>
-                <RefreshCw />
-                重新载入
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         </div>
       </div>
-    </div>
+    </PanelHeader>
   );
 }
 
-export { DocumentToolbar, type DocumentMode, type DocumentToolbarSlots };
+export type { DocumentMode, DocumentToolbarSlots };
