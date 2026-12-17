@@ -6,10 +6,7 @@ import type { ComponentType } from 'react';
 import type { AgentToolResult } from '../core/protocol/agent';
 import type { DocumentContent, TabId } from '../core/protocol/workbench';
 
-/**
- * 可跳转的页面及其参数。页面所属的模块用接口合并登记自己的一项，例如
- * `declare module '../../app/module' { interface NavTargets { mail: { messageId: number } } }`。
- */
+/** 页面所属的模块用接口合并登记自己的跳转参数。 */
 export interface NavTargets {}
 
 export type NavTarget = {
@@ -29,6 +26,8 @@ export interface ModuleDefinition {
   start?(): (() => void) | void;
   /** 主窗口要打开外部链接时依次询问；返回 true 表示模块已在应用内处理。 */
   openLink?(url: string): boolean;
+  /** 页面阻止关闭时，返回 true 表示模块已接手保存或放弃的确认。 */
+  handlePreventUnload?(quitting: boolean): boolean;
 }
 
 export function defineModule(definition: ModuleDefinition): ModuleDefinition {
@@ -86,6 +85,8 @@ export interface ViewDefinition {
   notices?: Record<string, NoticeKind>;
   /** 渲染端启动时调用一次，承载常驻的订阅，例如系统通知被点击后的跳转。 */
   start?(navigate: Navigate): void;
+  /** 安装更新前保存本模块未提交的内容，抛错会中止安装。 */
+  beforeInstall?(): Promise<void>;
   /** 设置页各分区里属于本模块的行，按清单顺序汇总。 */
   settings?: {
     credentials?: ComponentType<{ navigate: Navigate }>;

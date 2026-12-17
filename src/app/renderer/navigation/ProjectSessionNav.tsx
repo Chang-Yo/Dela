@@ -67,7 +67,7 @@ export type { NavSessionSummary, SessionRunBadge };
 
 export type BusinessNavId = keyof NavTargets;
 
-const RECENT_SESSIONS = 3;
+const RECENT_SESSIONS = 10;
 
 const labelFade = 'transition-opacity duration-slow ease-out';
 

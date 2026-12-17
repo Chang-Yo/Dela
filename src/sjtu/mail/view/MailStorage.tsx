@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage } from '../../../core/protocol/contract';
-import { SettingRow } from '../../settings/view';
+import { SettingRow } from '../../../modules/settings/view';
 import { showToast } from '../../../ui/toast';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select';
 import type { MailTrashRetention } from '../contract';

@@ -14,7 +14,7 @@ import { provideHostPorts } from '../src/core/ports';
 import { electronPorts } from '../src/app/main/host-electron';
 import { closeDatabase, openDatabase } from '../src/app/main/database';
 import { modules } from '../src/app/modules';
-import { prepareEmail } from '../src/modules/mail';
+import { prepareEmail } from '../src/sjtu/mail';
 import {
   canvasNextPage,
   cachedCourseFiles,

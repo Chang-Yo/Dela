@@ -4,7 +4,7 @@ import { DesktopOnlyNotice } from '../../../ui/desktop-only-notice';
 import { MailAccountForm } from './MailAccountForm';
 import { errorMessage } from '../../../core/protocol/contract';
 import { mailClient } from './use-mail';
-import { StepButton, type StepButtonState } from '../../onboarding/view';
+import { StepButton, type StepButtonState } from '../../../modules/onboarding/view';
 
 export function MailOnboardingStep({ onDone }: { onDone: () => void }) {
   const [state, setState] = useState<StepButtonState>('idle');
