@@ -57,10 +57,13 @@ export function ChatHistory({
         return;
       }
       const line = viewport.scrollTop + parseFloat(getComputedStyle(content).paddingTop) + 1;
-      let position = Math.max(
-        0,
-        anchors.findLastIndex((el) => el.offsetTop <= line),
-      );
+      let position = 0;
+      let end = anchors.length;
+      while (position + 1 < end) {
+        const middle = Math.floor((position + end) / 2);
+        if (anchors[middle]!.offsetTop <= line) position = middle;
+        else end = middle;
+      }
       if (maxScroll - viewport.scrollTop <= 1) {
         // 末尾几轮可能同时可见，滚到底时保留用户点选的那一轮。
         const focused = Array.from(nav.children).findIndex(
@@ -86,7 +89,8 @@ export function ChatHistory({
 
   if (count < 2) return null;
   const jump = (position: number, dragging = false) => {
-    const anchor = contentRef.current?.querySelectorAll('[data-chat-question]')[position];
+    const anchor =
+      contentRef.current?.querySelectorAll<HTMLElement>('[data-chat-question]')[position];
     if (!anchor) return;
     onJump();
     const viewport = scrollRef.current;
@@ -94,7 +98,11 @@ export function ChatHistory({
       setCurrent(position);
     }
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    anchor.scrollIntoView({ block: 'start', behavior: reduced || dragging ? 'instant' : 'smooth' });
+    const far = viewport && Math.abs(viewport.scrollTop - anchor.offsetTop) > viewport.clientHeight;
+    anchor.scrollIntoView({
+      block: 'start',
+      behavior: reduced || dragging || far ? 'instant' : 'smooth',
+    });
   };
   const selected = preview === null ? undefined : turns[preview];
 
@@ -125,7 +133,16 @@ export function ChatHistory({
               onPointerMove={(event) => {
                 if (event.pointerType === 'touch' || position === preview) return;
                 setPreview(position);
-                if (event.buttons === 1 && rail.current?.matches(':active')) jump(position, true);
+              }}
+              onPointerUp={(event) => {
+                if (
+                  event.button !== 0 ||
+                  document.activeElement === event.currentTarget ||
+                  !rail.current?.contains(document.activeElement)
+                )
+                  return;
+                event.currentTarget.focus({ preventScroll: true });
+                jump(position, true);
               }}
               onFocus={() => setPreview(position)}
               onClick={() => {

@@ -91,6 +91,46 @@ it('历史按提问定位，跳过压缩提示和扩展消息，只有附件的�
   expect(jump).toHaveBeenCalledOnce();
 });
 
+it('长对话能从刻度跳到尚未显示的提问，移出阅读区后仍可再次定位', async () => {
+  type Entry = Pick<IntersectionObserverEntry, 'target' | 'isIntersecting' | 'boundingClientRect'>;
+  let notify: (entries: Entry[]) => void;
+  const observed = new Set<Element>();
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(callback: typeof notify) {
+        notify = callback;
+      }
+      observe(row: Element) {
+        observed.add(row);
+      }
+      disconnect() {
+        observed.clear();
+      }
+    },
+  );
+  const messages = Array.from({ length: 80 }, (_, i) => [
+    { role: 'user' as const, content: `提问${i}` },
+    { role: 'assistant' as const, content: `回复${i}`, startedAt: i },
+  ]).flat();
+  await act(async () => root.render(<ChatThread chat={{ ...chat, running: false, messages }} />));
+  const first = host.querySelector<HTMLElement>('[data-chat-question]')!;
+  const ticks = host.querySelectorAll<HTMLButtonElement>('nav button');
+  expect(ticks).toHaveLength(80);
+  expect(observed.has(first)).toBe(true);
+  expect(first.textContent).toBe('');
+  expect(host.textContent).toContain('提问79');
+  const show = (isIntersecting: boolean) =>
+    notify([{ target: first, isIntersecting, boundingClientRect: first.getBoundingClientRect() }]);
+  first.scrollIntoView = () => show(true);
+  await act(async () => ticks[0]!.click());
+  expect(first.textContent).toContain('提问0');
+  await act(async () => show(false));
+  expect(first.textContent).toBe('');
+  await act(async () => ticks[0]!.click());
+  expect(first.textContent).toContain('提问0');
+});
+
 it('网页搜索默认折叠，展开后只列出全部来源链接，保留同站不同页面', async () => {
   const query = 'Dela';
   const results = ['example.com/a', 'example.com/b', 'example.org/c', 'example.net/d'].map(

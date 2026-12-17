@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 import { useMessageScroll } from './use-message-scroll';
 import { defaultRehypePlugins } from 'streamdown';
 import { inlineMessageReferences } from './message-references';
@@ -295,6 +295,68 @@ function AssistantMessage({
   );
 }
 
+/** 远处的消息只保留高度，提问节点始终在原位，刻度可以直接定位。 */
+function useHistoryRows(
+  scrollRef: RefObject<HTMLDivElement | null>,
+  contentRef: RefObject<HTMLDivElement | null>,
+  count: number,
+) {
+  // null 表示显示原文，数字记录上次量得的高度，未读过的消息先估算高度。
+  const [heights, setHeights] = useState(() => new Map<number, number | null>());
+  useEffect(() => {
+    const viewport = scrollRef.current;
+    const content = contentRef.current;
+    if (!viewport || !content || count <= 0) return;
+    const rows = content.querySelectorAll<HTMLElement>('[data-history-row]');
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const changes = new Map<number, number | null>();
+        const selection = window.getSelection();
+        const range = selection && !selection.isCollapsed ? selection.getRangeAt(0) : null;
+        for (const entry of entries) {
+          const row = entry.target as HTMLElement;
+          const index = Number(row.dataset.historyRow);
+          if (entry.isIntersecting) {
+            changes.set(index, null);
+          } else if (
+            row.firstElementChild &&
+            !row.matches(':focus-within') &&
+            !row.querySelector('[aria-expanded="true"], [data-slot="user-message-editor"]') &&
+            !range?.intersectsNode(row)
+          ) {
+            changes.set(index, entry.boundingClientRect.height);
+          }
+        }
+        if (changes.size) setHeights((previous) => new Map([...previous, ...changes]));
+      },
+      { root: viewport, rootMargin: '75% 0px' },
+    );
+    // 上方占位换成实际高度后，保持正在读的那一行不动。
+    const sizes = new Map<Element, number>();
+    const resize = new ResizeObserver((entries) => {
+      const line = viewport.scrollTop + parseFloat(getComputedStyle(content).paddingTop) + 1;
+      let shift = 0;
+      for (const entry of entries) {
+        const row = entry.target as HTMLElement;
+        const before = sizes.get(row);
+        const after = entry.borderBoxSize[0]!.blockSize;
+        if (before !== undefined && row.offsetTop + before <= line + shift) shift += after - before;
+        sizes.set(row, after);
+      }
+      if (shift) viewport.scrollTop += shift;
+    });
+    for (const row of rows) {
+      observer.observe(row);
+      resize.observe(row);
+    }
+    return () => {
+      observer.disconnect();
+      resize.disconnect();
+    };
+  }, [count, scrollRef, contentRef]);
+  return heights;
+}
+
 export function ChatThread({
   chat,
   onOpenSource,
@@ -342,8 +404,11 @@ export function ChatThread({
   const replyStartedAt = messages[lastUserIndex + 1]?.startedAt;
   const { scrollRef, contentRef, atBottom, pauseFollowing, scrollToBottom } = useMessageScroll(
     `${chat.sessionId}:${lastUserIndex}:${replyStartedAt ?? ''}`,
-    streaming,
   );
+
+  // 最近约六轮直接显示，打开对话时首屏和生成中的消息无需等待观察器。
+  const historyCount = Math.max(0, messages.length - 12);
+  const heights = useHistoryRows(scrollRef, contentRef, historyCount);
 
   // 重试＝以最后一条用户消息原文重发（编辑重发同一路径，Pi 会话树保留失败分支）。
   const lastUser = lastUserIndex >= 0 ? messages[lastUserIndex] : undefined;
@@ -399,65 +464,66 @@ export function ChatThread({
           <div>
             <BackgroundTaskContext value={backgroundTasks}>
               {/* 消息按会话和位置复用，只在末尾追加或截断。 */}
-              {messages.map((message, index) =>
-                message.compacted ? (
-                  <CompactionDivider key={`${chat.sessionId}:${index}`} />
-                ) : message.task ? (
-                  <TaskNoticeStep
-                    content={message.content}
-                    key={`${chat.sessionId}:${index}`}
-                    task={message.task}
-                  />
-                ) : message.extension ? (
-                  <SystemMessage
-                    icon={<Package />}
-                    label={`扩展 · ${message.extension.customType}`}
-                    key={`${chat.sessionId}:${index}`}
-                  >
-                    <ChatMarkdown className="text-sm" mode="static">
-                      {message.content}
-                    </ChatMarkdown>
-                  </SystemMessage>
-                ) : message.role === 'user' && chat.subagent ? (
-                  // 子会话里的「用户消息」是主 Agent 写的任务说明，不该像用户本人发的。
-                  <SystemMessage
-                    icon={<Bot />}
-                    key={`${chat.sessionId}:${index}`}
-                    label="主 Agent 交给它的任务"
-                  >
-                    <ChatMarkdown className="text-sm" mode="static">
-                      {message.content}
-                    </ChatMarkdown>
-                  </SystemMessage>
-                ) : message.role === 'user' ? (
+              {messages.map((message, index) => {
+                const question = message.role === 'user' && !chat.subagent;
+                const height = index < historyCount ? heights.get(index) : null;
+                return (
                   <div
                     key={`${chat.sessionId}:${index}`}
-                    data-chat-question=""
-                    className="scroll-mt-4"
+                    data-chat-question={question ? '' : undefined}
+                    data-history-row={index < historyCount ? index : undefined}
+                    className={cn(
+                      'flow-root scroll-mt-4',
+                      height === undefined && (question ? 'h-24' : 'h-40'),
+                    )}
+                    style={{ height: height ?? undefined }}
                   >
-                    <UserMessage
-                      message={message}
-                      onOpenSource={onOpenSource}
-                      onEdit={onEditLast}
-                      editable={index === lastUserIndex && !streaming && onEditLast !== undefined}
-                    />
+                    {height !== null ? null : message.compacted ? (
+                      <CompactionDivider />
+                    ) : message.task ? (
+                      <TaskNoticeStep content={message.content} task={message.task} />
+                    ) : message.extension ? (
+                      <SystemMessage
+                        icon={<Package />}
+                        label={`扩展 · ${message.extension.customType}`}
+                      >
+                        <ChatMarkdown className="text-sm" mode="static">
+                          {message.content}
+                        </ChatMarkdown>
+                      </SystemMessage>
+                    ) : message.role === 'user' && chat.subagent ? (
+                      // 子会话里的「用户消息」是主 Agent 写的任务说明，不该像用户本人发的。
+                      <SystemMessage icon={<Bot />} label="主 Agent 交给它的任务">
+                        <ChatMarkdown className="text-sm" mode="static">
+                          {message.content}
+                        </ChatMarkdown>
+                      </SystemMessage>
+                    ) : message.role === 'user' ? (
+                      <UserMessage
+                        message={message}
+                        onOpenSource={onOpenSource}
+                        onEdit={onEditLast}
+                        editable={index === lastUserIndex && !streaming && onEditLast !== undefined}
+                      />
+                    ) : (
+                      <AssistantMessage
+                        sessionId={chat.sessionId}
+                        reviewEnabled={chat.projectId != null}
+                        onRetry={index === messages.length - 1 && !streaming ? retry : undefined}
+                        live={streaming && index === messages.length - 1}
+                        turnEnd={
+                          message.turnId !== undefined && turnEnds.get(message.turnId) === index
+                        }
+                        animate={message.startedAt !== resumedReplyAt}
+                        message={message}
+                        activeTool={chat.activeTool}
+                        onSaveNote={onSaveNote}
+                        onFork={streaming ? undefined : onFork}
+                      />
+                    )}
                   </div>
-                ) : (
-                  <AssistantMessage
-                    key={`${chat.sessionId}:${index}`}
-                    sessionId={chat.sessionId}
-                    reviewEnabled={chat.projectId != null}
-                    onRetry={index === messages.length - 1 && !streaming ? retry : undefined}
-                    live={streaming && index === messages.length - 1}
-                    turnEnd={message.turnId !== undefined && turnEnds.get(message.turnId) === index}
-                    animate={message.startedAt !== resumedReplyAt}
-                    message={message}
-                    activeTool={chat.activeTool}
-                    onSaveNote={onSaveNote}
-                    onFork={streaming ? undefined : onFork}
-                  />
-                ),
-              )}
+                );
+              })}
             </BackgroundTaskContext>
             {chat.compacting && <CompactionDivider pending />}
           </div>
