@@ -15,6 +15,7 @@ type DocumentToolbarSlots = {
   items?: ReactNode;
   actions?: ReactNode;
   tools?: ReactNode;
+  find?: ReactNode;
 };
 
 const pillClass =
@@ -29,6 +30,7 @@ function DocumentToolbar({
   items,
   actions,
   tools,
+  find,
   children,
 }: {
   mode?: DocumentMode;
@@ -46,11 +48,7 @@ function DocumentToolbar({
       className="pointer-events-none absolute inset-x-0 top-0 z-10 grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 py-3 @max-[360px]:gap-1 @max-[360px]:px-2"
     >
       {items && (
-        <div
-          role="toolbar"
-          aria-label="文件导航"
-          className={`min-w-0 justify-self-start ${pillClass}`}
-        >
+        <div role="toolbar" aria-label="文件导航" className={`justify-self-start ${pillClass}`}>
           {items}
         </div>
       )}
@@ -59,7 +57,7 @@ function DocumentToolbar({
           {actions}
         </div>
       )}
-      <div className="col-start-3 flex min-w-0 items-center justify-end gap-3">
+      <div className="col-start-3 flex items-center justify-end gap-3 @max-[360px]:gap-1">
         {status}
         <div role="toolbar" aria-label="文件操作" className={pillClass}>
           {tools}
@@ -88,6 +86,7 @@ function DocumentToolbar({
               <FolderOpen />
             </Button>
           )}
+          {find}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button size="icon-xs" variant="ghost" title="更多" aria-label="更多文件操作">

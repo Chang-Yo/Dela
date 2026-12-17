@@ -1,6 +1,7 @@
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
 import type { Navigate, SourceDocumentProps } from '../../../app/module';
 import type { DocumentContent, TabId } from '../../../core/protocol/workbench';
+import type { ShortcutActionId } from '../../settings/contract';
 
 export interface LoadedDocument {
   content: DocumentContent;
@@ -16,7 +17,7 @@ export interface ContentLoader {
   /** 打开文件并返回所在分栏，供文档定位到指定章节。 */
   openDocument?(entryId: string): string | undefined;
   navigate: Navigate;
-  matchesModeShortcut?(event: KeyboardEvent, groupId: string): boolean;
+  documentShortcut?(event: KeyboardEvent, groupId: string): ShortcutActionId | null;
   onEdit?(entryId: string): void;
   saveAsNewFile?(entryId: string, text: string): void;
 }

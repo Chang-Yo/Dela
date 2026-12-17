@@ -70,6 +70,16 @@ function call(tool: ToolDefinition, args: Record<string, unknown> = {}, signal?:
   return tool.execute('test', args, signal, undefined, undefined as never);
 }
 
+// 快服务场景保留真实握手，暂停计时以免子进程启动耗时占满发现窗口。
+async function withFastDiscovery<T>(run: () => Promise<T>) {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    return await run();
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
 describe('MCP 连接与工具发现', () => {
   it('冷启动的首个模型请求就能调用已有工具，同一会话停用后不再声明它', async () => {
     updateConfigFile('mcp.json', (file) => {
@@ -77,18 +87,20 @@ describe('MCP 连接与工具发现', () => {
     });
     const { server, provider, db } = await startMockModel();
     const pi = await loadPi();
-    const { session } = await openPiSession({
-      cwd: state.root,
-      inMemory: pi.SessionManager.inMemory(state.root),
-      selection: { provider, model: 'mock-model', effort: null },
-      appendSystemPrompt: [],
-      customTools: [],
-      shellPath: 'bash',
-      skillPaths: [],
-      globalSkillDirs: [],
-      disabledSkills: new Set(),
-      disabledTools: [],
-    });
+    const { session } = await withFastDiscovery(() =>
+      openPiSession({
+        cwd: state.root,
+        inMemory: pi.SessionManager.inMemory(state.root),
+        selection: { provider, model: 'mock-model', effort: null },
+        appendSystemPrompt: [],
+        customTools: [],
+        shellPath: 'bash',
+        skillPaths: [],
+        globalSkillDirs: [],
+        disabledSkills: new Set(),
+        disabledTools: [],
+      }),
+    );
     try {
       const name = 'mcp__cold__echo';
       expect(session.getActiveToolNames()).toContain(name);
@@ -249,7 +261,7 @@ describe('MCP 连接与工具发现', () => {
         a_b: { command, args, env: { DELA_TOOL_NAME: 'say_hi' } },
       };
     });
-    const [tools, other] = await Promise.all([mcpTools(), mcpTools()]);
+    const [tools, other] = await withFastDiscovery(() => Promise.all([mcpTools(), mcpTools()]));
     expect(other[0]).toBe(tools[0]);
     expect(new Set(tools.map(({ name }) => name)).size).toBe(6);
     const echoes = tools.filter(({ name }) => name.startsWith('mcp__a_b__say_hi'));
@@ -268,7 +280,8 @@ describe('MCP 连接与工具发现', () => {
       file.mcpServers = { a_b: { command, args, env: { DELA_TOOL_NAME: 'changed' } } };
     });
     await expect(call(echoes[1]!)).rejects.toThrow('a_b');
-    expect((await mcpTools()).map(({ name }) => name)).toContain('mcp__a_b__changed');
+    const updated = await withFastDiscovery(mcpTools);
+    expect(updated.map(({ name }) => name)).toContain('mcp__a_b__changed');
   }, 30000);
 });
 

@@ -45,6 +45,7 @@ import { codeHighlightStyle, markdownHighlightStyle } from './syntax-highlight';
 import { useEditorSettings } from './editor-settings';
 import { rememberDocumentView, scrollFractionOf, useDocumentViews } from './view-memory';
 import { formatByName } from '../../../core/protocol/files';
+import { documentSearch } from './editor-find';
 
 const editorTheme = EditorView.theme({
   '&': {
@@ -250,6 +251,7 @@ export function TextEditor({
   extensions: extraExtensions = [],
   alwaysWrap = false,
   topInset = false,
+  onView,
 }: {
   value: string;
   filename?: string;
@@ -270,6 +272,7 @@ export function TextEditor({
   extensions?: Extension[];
   alwaysWrap?: boolean;
   topInset?: boolean;
+  onView?: (view: EditorView | null) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -338,7 +341,7 @@ export function TextEditor({
         }),
       ),
       placeholderConf.of(placeholder(placeholderText)),
-      search({ top: true }),
+      onView ? documentSearch.of([]) : search({ top: true }),
       keymap.of([
         ...markdownKeymap,
         {
@@ -355,7 +358,7 @@ export function TextEditor({
             return true;
           },
         },
-        ...searchKeymap,
+        ...searchKeymap.filter((binding) => !onView || !binding.scope),
         ...defaultKeymap,
         ...historyKeymap,
         indentWithTab,
@@ -417,6 +420,7 @@ export function TextEditor({
     };
     current.scrollDOM.addEventListener('scroll', handleScroll);
     view.current = current;
+    onView?.(current);
     updateCursor();
     current.dispatch({
       effects: languageConf.reconfigure(
@@ -427,13 +431,15 @@ export function TextEditor({
     });
     if (initial.kind === 'code') loadLanguage(current, initial.language, filename);
     return () => {
+      onView?.(null);
       closeCompletion(current);
+      if (onView) current.dispatch({ effects: documentSearch.reconfigure([]) });
       session.state = current.state;
       current.scrollDOM.removeEventListener('scroll', handleScroll);
       current.destroy();
       view.current = null;
     };
-  }, [editorStateKey]);
+  }, [editorStateKey, onView]);
   useEffect(() => {
     view.current?.dispatch({
       effects: wrappingConf.reconfigure(wordWrap ? EditorView.lineWrapping : []),

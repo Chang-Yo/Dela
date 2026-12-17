@@ -5,6 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { noteAssetUrl } from '../../../workspace/contract';
 import { openLightbox } from '../../../../ui/lightbox';
 import { MarkdownPreview } from '../MarkdownPreview';
+import { SearchQuery } from '@codemirror/search';
+import { markdownRanges } from '../markdown-find';
 
 vi.mock('../../../../ui/lightbox', () => ({ openLightbox: vi.fn() }));
 
@@ -121,6 +123,25 @@ it('图片可重试和放大，含图片的链接仍按原目标跳转，锚点�
   await act(async () => links[2]!.click());
   expect(container.querySelector('details')?.open).toBe(true);
   expect(container.querySelector('mark')?.textContent).toBe('答案');
+});
+
+it('查找按预览正文跨加粗和链接匹配，包含折叠区，不把网址算作正文', async () => {
+  await render(
+    [
+      '访问 **Dela** [官网](https://example.com/dela)',
+      '',
+      '访问 [Dela 官网](docs/guide.md)',
+      '',
+      '<details><summary>折叠</summary>访问 Dela 官网</details>',
+    ].join('\n'),
+  );
+  const query = new SearchQuery({ search: '访问 dela 官网' });
+  expect(markdownRanges(container, query).map((range) => range.toString())).toEqual([
+    '访问 Dela 官网',
+    '访问 Dela 官网',
+    '访问 Dela 官网',
+  ]);
+  expect(markdownRanges(container, new SearchQuery({ search: 'example.com' }))).toHaveLength(0);
 });
 
 it('拖选链接中的几个字不会打开文件，仍可通过键盘激活链接', async () => {

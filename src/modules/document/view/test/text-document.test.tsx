@@ -182,11 +182,11 @@ it('预览勾选嵌套任务时只改对应标记，另一栏同步显示原文'
 it('快捷键只切换当前分栏，长按不重复切换，切回预览后仍可再次编辑', async () => {
   useDocumentViews.setState({ views: {} });
   const bindings = defaultKeybindings();
-  const matchesModeShortcut = (event: KeyboardEvent, group: string) =>
-    group === 'right' && matchShortcut(bindings, event, 'document') === 'toggle-document-mode';
+  const documentShortcut = (event: KeyboardEvent, group: string) =>
+    group === 'right' ? matchShortcut(bindings, event, 'document') : null;
   await act(async () =>
     root.render(
-      <ContentLoaderProvider loader={{ ...loader, matchesModeShortcut }}>
+      <ContentLoaderProvider loader={{ ...loader, documentShortcut }}>
         <TextDocument entryId="note" groupId="left" />
         <TextDocument entryId="note" groupId="right" />
       </ContentLoaderProvider>,
@@ -206,6 +206,40 @@ it('快捷键只切换当前分栏，长按不重复切换，切回预览后仍�
   expect(container.querySelectorAll('article')).toHaveLength(2);
   await toggle();
   expect(container.querySelector('textarea')?.value).toBe('正文');
+});
+
+it('在当前分栏复用同一个查找框，展开替换才进入源码，另一栏继续预览', async () => {
+  useDocumentViews.setState({ views: {} });
+  const bindings = defaultKeybindings();
+  const documentShortcut = (event: KeyboardEvent, group: string) =>
+    group === 'right' ? matchShortcut(bindings, event, 'document') : null;
+  await act(async () =>
+    root.render(
+      <ContentLoaderProvider loader={{ ...loader, documentShortcut }}>
+        <TextDocument entryId="note" groupId="left" />
+        <TextDocument entryId="note" groupId="right" />
+      </ContentLoaderProvider>,
+    ),
+  );
+  const press = (key: string, ctrlKey = true) =>
+    act(async () => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key, ctrlKey, bubbles: true, cancelable: true }),
+      );
+    });
+  await press('f');
+  const input = container.querySelector('[role="search"] input');
+  expect(document.activeElement).toBe(input);
+  expect(container.querySelectorAll('article')).toHaveLength(2);
+  await press('h');
+  expect(container.querySelectorAll('[role="search"]')).toHaveLength(1);
+  expect(container.querySelector('[role="search"] input')).toBe(input);
+  expect(container.querySelectorAll('[role="search"] input')).toHaveLength(2);
+  expect(container.querySelectorAll('article')).toHaveLength(1);
+  expect(useDocumentViews.getState().views['document:note:right']?.mode).toBe('source');
+  expect(container.querySelector('textarea')!.value).toBe('正文');
+  await press('Escape', false);
+  expect(container.querySelectorAll('[role="search"]')).toHaveLength(0);
 });
 
 it('预览与编辑共享滚动比例，模式切换按对方容器换算位置', async () => {
