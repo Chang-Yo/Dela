@@ -1,6 +1,9 @@
 import type { ComponentProps, ReactNode } from 'react';
 import type { ControlsConfig, LinkSafetyConfig } from 'streamdown';
 import { ReferenceIcon } from './ReferenceIcon';
+import { errorMessage } from '../../../core/protocol/contract';
+import { InlineButton } from '../../../ui/inline-button';
+import { showToast } from '../../../ui/toast';
 import { cn } from '../../../ui/lib/cn';
 import { Markdown, codeBlockStyles } from '../../document/view';
 import { useChatTabSource } from './chat-source';
@@ -28,14 +31,42 @@ function ChatTable({
 }
 
 function InlineReference(props: Record<string, unknown>) {
-  return (
-    <span title={String(props.title)} className="font-medium">
+  const { referenceSource } = useChatTabSource();
+  const title = String(props.title);
+  const session = props['data-session'];
+  const line = Number(props['data-line']);
+  const openFile = referenceSource?.openFile;
+  const content = (
+    <>
       <ReferenceIcon
-        title={String(props.title)}
+        title={title}
         session={props['data-kind'] === 'session'}
         className="me-1 inline size-3.5 align-text-bottom"
       />
       {props.children as ReactNode}
+    </>
+  );
+  if (typeof session === 'string' && line && openFile)
+    return (
+      <InlineButton
+        className="max-w-full text-left break-all text-accent"
+        title={`${title}:${line}`}
+        onClick={() =>
+          void openFile(session, title, line).catch((cause) =>
+            showToast({
+              variant: 'error',
+              title: '打开文件失败',
+              description: errorMessage(cause),
+            }),
+          )
+        }
+      >
+        {content}
+      </InlineButton>
+    );
+  return (
+    <span title={title} className="font-medium">
+      {content}
     </span>
   );
 }

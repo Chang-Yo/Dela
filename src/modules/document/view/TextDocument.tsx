@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { MarkdownOutline } from './DocumentOutline';
 import { Copy, WrapText } from 'lucide-react';
-import type { EditorView } from '@codemirror/view';
+import { EditorView } from '@codemirror/view';
 import { DocumentFind } from './DocumentFind';
 
 import { Button } from '../../../ui/button';
@@ -61,6 +61,19 @@ export function TextDocument({
   const [confirmReload, setConfirmReload] = useState(false);
   const [focusOnEdit, setFocusOnEdit] = useState(false);
   const mode = useDocumentViews((state) => state.views[scrollKey]?.mode ?? 'preview');
+  const pendingLine = useDocumentViews((state) => state.views[scrollKey]?.pendingLine);
+  useEffect(() => {
+    if (!editor || !pendingLine) return;
+    const { doc } = editor.state;
+    const line = doc.line(Math.min(doc.lines, pendingLine));
+    editor.dispatch({
+      selection: { anchor: line.from, head: editor.state.readOnly ? line.to : line.from },
+      effects: EditorView.scrollIntoView(line.from, { y: 'center' }),
+    });
+    editor.focus();
+    rememberDocumentView(scrollKey, { pendingLine: undefined });
+  }, [editor, pendingLine, scrollKey]);
+
   const changeMode = (next: typeof mode, focusEditor = true) => {
     setFocusOnEdit(focusEditor && next === 'source');
     rememberDocumentView(scrollKey, { mode: next });
