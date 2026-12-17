@@ -576,7 +576,7 @@ export function WorkbenchExplorer({
               </div>
             )}
             <div
-              className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden md:mr-1"
+              className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
               // 点空白处回到项目根：之后的新建落在二级，而不是沿用上次选中的子文件夹。
               onClick={(event) => {
                 if (event.target === event.currentTarget) {

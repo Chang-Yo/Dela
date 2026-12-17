@@ -25,7 +25,7 @@ export function ProjectHoverCard({
       <HoverCardContent
         align="start"
         side={side}
-        sideOffset={8}
+        sideOffset={side === 'right' ? 28 : 8}
         className="max-h-(--radix-hover-card-content-available-height) w-72 max-w-(--radix-hover-card-content-available-width) min-w-0 p-2.5 wrap-anywhere"
       >
         <div className="flex items-start gap-2">

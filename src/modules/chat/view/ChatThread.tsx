@@ -373,7 +373,7 @@ export function ChatThread({
     <div className="relative min-h-0 flex-1">
       <div
         ref={scrollRef}
-        className="size-full overflow-y-auto [overflow-anchor:none]"
+        className="size-full overflow-y-auto scrollbar-gutter-stable [overflow-anchor:none]"
         aria-label="对话消息"
         // 展开过程细节时暂停贴底：内容变高不应把用户正在看的那一行推走。
         onClickCapture={(event) => {

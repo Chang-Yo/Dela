@@ -68,64 +68,39 @@
   /* 在容器上切换颜色，让 Chromium 在鼠标进入内容区时同步重绘滚动条。 */
   * {
     --vertical-scrollbar-thumb: transparent;
-    --vertical-scrollbar-arrow: transparent;
   }
 
   *:hover {
     --vertical-scrollbar-thumb: color-mix(in oklch, var(--ink) 22%, transparent);
-    --vertical-scrollbar-arrow: var(--ink-3);
   }
 
   *::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
+    width: calc(var(--spacing) * 2);
+    height: calc(var(--spacing) * 2);
   }
 
-  *::-webkit-scrollbar-button:vertical:decrement:start:enabled,
-  *::-webkit-scrollbar-button:vertical:increment:end:enabled {
-    display: block;
-    height: 10px;
-    border: 2px solid transparent;
-    border-radius: 50%;
-    color: var(--vertical-scrollbar-arrow);
-    transition: color var(--transition-duration-base) ease-out;
-    background: center / 6px 6px no-repeat padding-box
-      conic-gradient(
-        from var(--arrow-angle) at 50% var(--arrow-tip),
-        transparent,
-        currentColor 7deg 63deg,
-        transparent 70deg
-      );
+  *::-webkit-scrollbar-button {
+    display: none;
   }
 
-  *::-webkit-scrollbar-button:vertical:decrement:start {
-    --arrow-angle: 145deg;
-    --arrow-tip: -0.3px;
-  }
-
-  *::-webkit-scrollbar-button:vertical:increment:end {
-    --arrow-angle: -35deg;
-    --arrow-tip: calc(100% + 0.3px);
-  }
-
-  *::-webkit-scrollbar-button:vertical:decrement:start:enabled:hover,
-  *::-webkit-scrollbar-button:vertical:increment:end:enabled:hover {
-    color: var(--ink-2);
-  }
-
-  *::-webkit-scrollbar-track {
+  *::-webkit-scrollbar-track,
+  *::-webkit-scrollbar-corner {
     background: transparent;
   }
 
   *::-webkit-scrollbar-thumb {
-    border: 3px solid transparent;
-    border-radius: 999px;
+    min-width: calc(var(--spacing) * 6);
+    min-height: calc(var(--spacing) * 6);
+    border: calc(var(--spacing) / 2) solid transparent;
+    border-radius: var(--radius-control);
     background-color: transparent;
     background-clip: padding-box;
     transition: background-color var(--transition-duration-base) ease-out;
   }
 
   *::-webkit-scrollbar-thumb:vertical {
+    border-left-width: calc(var(--spacing) * 0.75);
+    border-right-width: 1px;
     background-color: var(--vertical-scrollbar-thumb);
   }
 
@@ -134,24 +109,16 @@
     background-color: color-mix(in oklch, var(--ink) 22%, transparent);
   }
 
-  *::-webkit-scrollbar-thumb:hover {
+  *::-webkit-scrollbar-thumb:hover,
+  *::-webkit-scrollbar-thumb:active {
     background-color: color-mix(in oklch, var(--ink) 38%, transparent);
   }
 
   @media (prefers-reduced-motion: reduce) {
-    *::-webkit-scrollbar-thumb,
-    *::-webkit-scrollbar-button:vertical:decrement:start:enabled,
-    *::-webkit-scrollbar-button:vertical:increment:end:enabled {
+    *::-webkit-scrollbar-thumb {
       transition: none;
     }
   }
-}
-
-/* 预留竖向滚动条槽位，避免内容增长时挤占内容宽度。
-   例外：Radix 浮层内容容器（data-slot 以 -content 结尾）尺寸紧贴内容，排除之。 */
-.overflow-y-auto:not([data-slot$='-content']),
-.overflow-auto:not([data-slot$='-content']) {
-  overflow-y: scroll;
 }
 
 .sidebar-title {

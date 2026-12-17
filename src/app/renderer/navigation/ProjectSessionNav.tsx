@@ -475,7 +475,7 @@ export function ProjectSessionNav({
         })}
         <NavEntriesCustomizer collapsed={collapsed} />
       </nav>
-      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden md:-mr-0.5 md:scrollbar-gutter-stable">
         {(projects.some((project) => preferences[project.id]?.pinned) ||
           projects.some((project) =>
             sessionsByProject[project.id]?.some((session) => session.pinned),
