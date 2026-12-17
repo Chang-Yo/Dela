@@ -42,6 +42,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(async () => root.unmount());
+  Reflect.deleteProperty(document, 'fullscreenElement');
   vi.unstubAllGlobals();
 });
 
@@ -68,6 +69,33 @@ async function renderPlayer() {
 async function fire(element: HTMLVideoElement, type: string) {
   await act(async () => element.dispatchEvent(new Event(type)));
 }
+
+it.each([
+  ['menu', 'pointerdown'],
+  ['dialog', 'click'],
+])('keeps the %s in the fullscreen player until fullscreen ends', async (role, action) => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  await renderPlayer();
+  const player = container.firstElementChild!;
+  Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: player });
+  await act(async () => document.dispatchEvent(new Event('fullscreenchange')));
+  const trigger = player.querySelector(`button[aria-haspopup="${role}"]`)!;
+  await act(async () => trigger.dispatchEvent(new PointerEvent(action, { bubbles: true })));
+  await settle();
+  expect(player.querySelector(`[role="${role}"]`)).not.toBeNull();
+
+  Reflect.deleteProperty(document, 'fullscreenElement');
+  await act(async () => document.dispatchEvent(new Event('fullscreenchange')));
+  await settle();
+  expect(document.body.querySelector(`[role="${role}"]`)).not.toBeNull();
+});
 
 it('restores a saved position when metadata is ready', async () => {
   savePlaybackProgress(video.id, 120);
