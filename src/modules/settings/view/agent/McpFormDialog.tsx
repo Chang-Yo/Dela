@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button } from '../../../../ui/button';
+import { Checkbox } from '../../../../ui/checkbox';
 import { Input } from '../../../../ui/input';
 import { Textarea } from '../../../../ui/textarea';
 import { SegmentedControl } from '../../../../ui/segmented-control';
@@ -28,6 +29,7 @@ export function McpFormDialog({
   onSaved: (views: McpServerView[]) => void;
 }) {
   const isEdit = editing.mode === 'edit';
+  const hasHeaders = isEdit && editing.server.hasHeaders;
   const [transport, setTransport] = useState<McpTransportConfig['transport']>(
     isEdit ? editing.server.transport : 'stdio',
   );
@@ -37,13 +39,22 @@ export function McpFormDialog({
   const [envText, setEnvText] = useState('');
   const [url, setUrl] = useState('');
   const [headersText, setHeadersText] = useState('');
+  const [clearHeaders, setClearHeaders] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const submit = async () => {
     if (!window.dela || busy) return;
     const parsed = parseMcpForm(
-      { transport, name, command, argsText, envText, url, headersText },
+      {
+        transport,
+        name,
+        command,
+        argsText,
+        envText,
+        url,
+        headersText: clearHeaders ? '' : headersText,
+      },
       { isEdit },
     );
     if (!parsed.ok) {
@@ -56,7 +67,7 @@ export function McpFormDialog({
       const views = isEdit
         ? await capabilitiesClient.updateMcpServer({
             id: editing.server.id,
-            patch: mcpUpdatePatch(parsed.value),
+            patch: mcpUpdatePatch(parsed.value, clearHeaders),
           })
         : await capabilitiesClient.addMcpServer(parsed.value);
       onSaved(views);
@@ -77,8 +88,10 @@ export function McpFormDialog({
         <DialogDescription>
           {isEdit
             ? editing.server.hasLogin
-              ? '留空保留原值。改名、更换地址或填写 Authorization 请求头会清除当前登录。'
-              : '修改名称或连接配置；留空的连接字段保持原值不变（保存后会重连）。'
+              ? '改名、更换地址或填写 Authorization 请求头会退出当前登录。'
+              : hasHeaders
+                ? '换地址会清除原请求头。如有需要，请重新填写。'
+                : '留空的连接字段保持原值。已启用的服务器保存后会重连。'
             : transport === 'stdio'
               ? '以 stdio 方式启动本地命令进程，为 Agent 提供外部工具；保存后自动连接。'
               : '通过 Streamable HTTP 连接。使用 OAuth 时无需填写授权请求头，保存后在服务器旁点击登录。'}
@@ -145,7 +158,10 @@ export function McpFormDialog({
             </>
           ) : (
             <>
-              <Field label="地址">
+              <Field
+                label="地址"
+                hint={hasHeaders && editing.server.hasLogin && '更换地址也会清除旧请求头。'}
+              >
                 <Input
                   autoComplete="off"
                   onChange={(event) => setUrl(event.target.value)}
@@ -158,13 +174,29 @@ export function McpFormDialog({
               <Field label="请求头（每行 Name: value）" hint={secretHint}>
                 <Textarea
                   className={codeAreaClass}
+                  disabled={clearHeaders}
                   onChange={(event) => setHeadersText(event.target.value)}
-                  placeholder={'Authorization: Bearer …'}
+                  placeholder={
+                    clearHeaders
+                      ? '保存后清除'
+                      : hasHeaders
+                        ? '地址不变时，留空保留原值，填写则全部替换'
+                        : 'Authorization: Bearer …'
+                  }
                   rows={3}
                   spellCheck={false}
-                  value={headersText}
+                  value={clearHeaders ? '' : headersText}
                 />
               </Field>
+              {hasHeaders && (
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={clearHeaders}
+                    onCheckedChange={(next) => setClearHeaders(next === true)}
+                  />
+                  清除已保存的请求头
+                </label>
+              )}
             </>
           )}
           {error && <ErrorText>{error}</ErrorText>}

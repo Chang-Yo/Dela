@@ -152,8 +152,17 @@ async function createTransport(
   if (config.transport === 'http') {
     const url = new URL(expandEnv(config.url));
     const headers = expandValues(config.headers);
+    // 自定义请求头也可能放密钥，和登录令牌一样只发往指定地址。
+    const hasHeaders = Object.keys(headers).length > 0;
+    const send: typeof fetch = (input, init) =>
+      fetch(
+        input,
+        hasHeaders || new Headers(init?.headers).has('authorization')
+          ? { ...init, redirect: 'error' }
+          : init,
+      );
     if (manualAuth(headers) || !isOAuthUrl(url))
-      return new sdk.StreamableHttpTransport({ url, headers });
+      return new sdk.StreamableHttpTransport({ url, headers, fetch: send });
     const { createMcpAuthProvider } = await import('@earendil-works/pi-mcp/oauth');
     const authProvider = createMcpAuthProvider({
       serverUrl: url.href,
@@ -164,17 +173,7 @@ async function createTransport(
         if (entry.client === client) entry.login = { url: url.href, challenge };
       },
     });
-    return new sdk.StreamableHttpTransport({
-      url,
-      headers,
-      authProvider,
-      // 未登录时允许沿用原有重定向，带令牌的请求只发往授权地址。
-      fetch: (input, init) =>
-        fetch(
-          input,
-          new Headers(init?.headers).has('authorization') ? { ...init, redirect: 'error' } : init,
-        ),
-    });
+    return new sdk.StreamableHttpTransport({ url, headers, authProvider, fetch: send });
   }
   return new sdk.StdioTransport({
     command: expandEnv(config.command),
@@ -381,6 +380,7 @@ function serverView(entry: ManagedServer): McpServerView {
     enabled: entry.config.enabled,
     status: entry.config.enabled ? entry.status : 'disconnected',
     hasLogin: entry.config.transport === 'http' && hasMcpLogin(entry.config.id),
+    hasHeaders: entry.config.transport === 'http' && Object.keys(entry.config.headers).length > 0,
     toolCount: entry.config.enabled && entry.status === 'connected' ? entry.tools.length : null,
     error: entry.config.enabled ? entry.error : null,
   };
@@ -468,6 +468,8 @@ export async function updateMcpServer(id: string, patch: McpServerPatch): Promis
   if (name !== previous.name && configs.some((config) => config.name === name))
     throw new Error(`已有同名服务器：${name}`);
   const enabled = patch.enabled ?? previous.enabled;
+  const urlChanged =
+    previous.transport === 'http' && patch.url !== undefined && patch.url !== previous.url;
   // 只取同一传输方式的字段，传输方式本身不可改
   const next: McpServerConfig =
     previous.transport === 'stdio'
@@ -486,14 +488,12 @@ export async function updateMcpServer(id: string, patch: McpServerPatch): Promis
           name,
           enabled,
           url: patch.url ?? previous.url,
-          headers: patch.headers ?? previous.headers,
+          headers: patch.headers ?? (urlChanged ? {} : previous.headers),
         };
   writeMcpServer(next, previous.name);
   if (
     previous.transport === 'http' &&
-    (previous.name !== name ||
-      (patch.url !== undefined && patch.url !== previous.url) ||
-      (patch.headers && manualAuth(patch.headers)))
+    (previous.name !== name || urlChanged || (patch.headers && manualAuth(patch.headers)))
   )
     forgetMcpLogin(id);
   syncFromConfigs();

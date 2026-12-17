@@ -35,7 +35,7 @@ export type McpServerConfig = { id: string; name: string; enabled: boolean } & M
 
 export type McpServerInput = { name: string } & McpTransportConfig;
 
-/** 传输方式创建后不变；连接字段留空即保持原值。 */
+/** 传输方式不变。未提供的字段沿用原值，换地址时不沿用旧请求头。 */
 export interface McpServerPatch {
   name?: string;
   enabled?: boolean;
@@ -54,6 +54,7 @@ export interface McpServerView {
   enabled: boolean;
   status: McpConnectionStatus;
   hasLogin: boolean;
+  hasHeaders: boolean;
   toolCount: number | null;
   error: string | null;
 }

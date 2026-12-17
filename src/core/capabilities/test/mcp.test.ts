@@ -392,6 +392,10 @@ describe('Streamable HTTP', () => {
       return;
     }
     sentTokens.push(request.headers.authorization);
+    if (request.url === '/redirect') {
+      response.writeHead(307, { location: '/mcp' }).end();
+      return;
+    }
     if (
       rejectCalls ||
       !['Bearer t', 'Bearer fresh-token'].includes(request.headers.authorization ?? '')
@@ -534,6 +538,51 @@ describe('Streamable HTTP', () => {
       await authorize(address);
     });
     expect(next).toMatchObject({ status: 'disconnected', hasLogin: false });
+  });
+
+  it('同地址编辑保留请求头，换地址不转交旧密钥，明确填写时只保存新值', async () => {
+    const headers = { Authorization: 'Bearer t', 'X-API-Key': 'fixture' };
+    const [view] = await addMcpServer({ name: 'remote', transport: 'http', url, headers });
+    expect(view?.hasHeaders).toBe(true);
+    expect(JSON.stringify(view)).not.toContain('fixture');
+    await updateMcpServer('remote', { url, enabled: false });
+    expect(storedConfigs().remote?.headers).toEqual(headers);
+    sentTokens.length = 0;
+    const [other] = await updateMcpServer('remote', { url: origin + '/other', enabled: true });
+    expect(other).toMatchObject({ status: 'needs-auth', hasHeaders: false });
+    expect(storedConfigs().remote?.headers).toEqual({});
+    expect(sentTokens).toEqual([undefined]);
+    const replacement = { authorization: 'Bearer t' };
+    await updateMcpServer('remote', { url, headers: replacement });
+    expect(storedConfigs().remote?.headers).toEqual(replacement);
+    const [cleared] = await updateMcpServer('remote', mcpServerPatchSchema.parse({ headers: {} }));
+    expect(cleared).toMatchObject({ status: 'needs-auth', hasHeaders: false });
+    expect((await signInMcpServer('remote', authorize))[0]?.status).toBe('connected');
+  });
+
+  it('手填密钥的请求不跟随重定向，无凭据的连接仍可重定向', async () => {
+    const redirect = origin + '/redirect';
+    for (const name of ['Authorization', 'X-API-Key']) {
+      sentTokens.length = 0;
+      const [view] = await addMcpServer({
+        name: 'remote',
+        transport: 'http',
+        url: redirect,
+        headers: { [name]: 'Bearer t' },
+      });
+      expect(view?.status).toBe('error');
+      expect(sentTokens).toHaveLength(1);
+      await removeMcpServer('remote');
+    }
+    sentTokens.length = 0;
+    const [view] = await addMcpServer({
+      name: 'remote',
+      transport: 'http',
+      url: redirect,
+      headers: {},
+    });
+    expect(view?.status).toBe('needs-auth');
+    expect(sentTokens).toEqual([undefined, undefined]);
   });
 
   it('带请求头连接、发现并调用工具；请求头不进视图', async () => {

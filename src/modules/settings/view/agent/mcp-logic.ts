@@ -1,5 +1,5 @@
 // MCP 页签的可测纯逻辑：参数与键值文本解析、表单校验、编辑补丁与状态徽标映射。
-// 视图不携带命令、地址与密钥，编辑表单因此采用"留空保持原值"的部分补丁。
+// 表单只传变动的字段，是否换了地址由持有原配置的主进程判断。
 import type {
   McpConnectionStatus,
   McpServerInput,
@@ -74,11 +74,12 @@ export function parseMcpForm(input: McpFormInput, options: { isEdit: boolean }):
   };
 }
 
-export function mcpUpdatePatch(value: McpServerInput): McpServerPatch {
+export function mcpUpdatePatch(value: McpServerInput, clearHeaders = false): McpServerPatch {
   const patch: McpServerPatch = { name: value.name };
   if (value.transport === 'http') {
     if (value.url) patch.url = value.url;
-    if (Object.keys(value.headers).length > 0) patch.headers = value.headers;
+    if (clearHeaders) patch.headers = {};
+    else if (Object.keys(value.headers).length > 0) patch.headers = value.headers;
     return patch;
   }
   if (value.command) patch.command = value.command;
