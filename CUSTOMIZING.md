@@ -244,7 +244,10 @@ export const noticeView = defineView({
 
 **只摘掉交大。** 从两份清单删除指向 `src/sjtu` 的行。CI 用 `scripts/strip-sjtu.ts` 做同样的事，再跑类型检查、构建与冒烟。`src/sjtu/` 可以保留；删除前需处理 `scripts/workspace-smoke.ts`、`scripts/skills-smoke.ts`、`pnpm smoke:shuiyuan` 的两个脚本、`.github/workflows/desktop-macos.yml`，以及 `globals.css` 中指向它的 `@source`。
 
-**沿用旧目录。** 精简版不会为新用户安装邮箱 Skill。若沿用完整版的 `~/.dela/skills`，列表仍会把已有的 `mail/SKILL.md` 当作本机 Skill。切换前可在设置中禁用它。恢复邮箱模块后沿用原来的 `mail` 标识和禁用设置，账户、草稿、附件和迁移记录都保留。
+> [!WARNING]
+> **沿用完整版目录时，邮箱界面消失后，旧脚本仍可能读取邮件摘要。** 全新目录的精简版不会安装邮箱 Skill。若保留了 `~/.dela/skills/mail/SKILL.md`，它会作为本机 Skill 出现在列表中。旧账号仍有凭据时，脚本可能读到缓存中的邮件标题和摘要，也能创建精简版里无法打开的待确认草稿。
+>
+> 切换前在「设置 → Skills」中关闭 `mail`。切换后，先检查「本机」分组，确认它已关闭再开始对话。开关控制助手加载哪些技能，磁盘上的脚本和邮箱数据会保留。禁用记录跟随数据库，换库时要再检查一次。恢复邮箱模块并沿用原数据库时，账号、草稿、附件、迁移记录和开关状态都能继续使用。
 
 **接入自己的学校。** 新建与 `src/sjtu` 平级的目录，结构照抄。`sjtu` 这个名字在以下位置写死，新目录需一并加入；不加不会报错，但会失去对应检查：
 
