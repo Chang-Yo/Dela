@@ -76,10 +76,12 @@ export function McpFormDialog({
         <DialogTitle>{isEdit ? `编辑 ${editing.server.name}` : '添加 MCP 服务器'}</DialogTitle>
         <DialogDescription>
           {isEdit
-            ? '修改名称或连接配置；留空的连接字段保持原值不变（保存后会重连）。'
+            ? editing.server.hasLogin
+              ? '留空保留原值。改名、更换地址或填写 Authorization 请求头会清除当前登录。'
+              : '修改名称或连接配置；留空的连接字段保持原值不变（保存后会重连）。'
             : transport === 'stdio'
               ? '以 stdio 方式启动本地命令进程，为 Agent 提供外部工具；保存后自动连接。'
-              : '通过 Streamable HTTP 连接远程服务器；暂不支持 OAuth 登录与旧版 SSE。'}
+              : '通过 Streamable HTTP 连接。使用 OAuth 时无需填写授权请求头，保存后在服务器旁点击登录。'}
         </DialogDescription>
         <form
           className="mt-4 grid gap-4"

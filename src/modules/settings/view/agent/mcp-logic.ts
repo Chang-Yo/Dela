@@ -98,6 +98,10 @@ export function mcpStatusBadge(
   toolCount: number | null,
 ): McpStatusBadge {
   switch (status) {
+    case 'needs-auth':
+      return { label: '需要登录', dotClass: 'bg-warning', spin: false };
+    case 'authorizing':
+      return { label: '等待浏览器授权', dotClass: 'text-ink-3', spin: true };
     case 'connecting':
       return { label: '连接中', dotClass: 'text-ink-3', spin: true };
     case 'connected':

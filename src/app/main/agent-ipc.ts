@@ -1,5 +1,5 @@
 // agent 域入口：注册 Agent 协议与桌面私有的 llm、capabilities 契约；会话的桌面操作在 modules/chat。
-import { ipcMain } from 'electron';
+import { ipcMain, shell } from 'electron';
 import { dirname } from 'node:path';
 import { z } from 'zod';
 import { checkWorkspaceSender } from './window';
@@ -43,11 +43,14 @@ import { uploadSkillToRemote } from '../../core/remote/context';
 import { remoteProjectOf } from '../../modules/workspace';
 import {
   addMcpServer,
+  cancelMcpSignIn,
   listMcpServers,
   mcpServerInputSchema,
   mcpServerPatchSchema,
   refreshMcpServer,
   removeMcpServer,
+  signInMcpServer,
+  signOutMcpServer,
   updateMcpServer,
 } from '../../core/capabilities/mcp';
 import {
@@ -146,6 +149,10 @@ const capabilities = implement(capabilitiesContract, {
     invalidating(() => updateMcpServer(id, mcpServerPatchSchema.parse(patch))),
   removeMcpServer: (id) => invalidating(() => removeMcpServer(id)),
   refreshMcpServer: (id) => invalidating(() => refreshMcpServer(id)),
+  signInMcpServer: (id) =>
+    invalidating(() => signInMcpServer(id, (url) => shell.openExternal(url))),
+  cancelMcpSignIn,
+  signOutMcpServer: (id) => invalidating(() => signOutMcpServer(id)),
   listBuiltinCapabilities,
   setBuiltinCapability: ({ name, enabled }) =>
     changingWebSearch(() => setBuiltinCapabilities([name], enabled)),

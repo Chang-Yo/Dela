@@ -1,21 +1,32 @@
 // 用本地 echo 服务器（stdio JSON-RPC）与环回 HTTP 服务器走真实的 ~/.dela/mcp.json。
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const state = vi.hoisted(() => ({ root: '' }));
+vi.mock('@napi-rs/keyring', () => ({
+  Entry: class {
+    getPassword() {
+      return Buffer.alloc(32, 1).toString('base64');
+    }
+  },
+}));
 import {
   addMcpServer,
+  cancelMcpSignIn,
   listMcpServers,
   mcpExtension,
   mcpServerPatchSchema,
   mcpTools,
   refreshMcpServer,
   removeMcpServer,
+  signInMcpServer,
+  signOutMcpServer,
   updateMcpServer,
 } from '../mcp';
 import { configFilePath, updateConfigFile } from '../../config-files';
@@ -331,9 +342,65 @@ describe('MCP 配置管理与持久化', () => {
 });
 
 describe('Streamable HTTP', () => {
+  let origin = '';
+  let challenge = '';
+  const grants: string[] = [];
+  const sentTokens: (string | undefined)[] = [];
+  let rejectCalls = false;
   const server = createServer((request, response) => {
-    if (request.headers.authorization !== 'Bearer t') {
-      response.writeHead(401, { 'www-authenticate': 'Bearer' }).end();
+    const json = (data: object) =>
+      response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(data));
+    if (request.url === '/.well-known/oauth-protected-resource/mcp') {
+      json({ resource: url, authorization_servers: [origin] });
+      return;
+    }
+    if (request.url === '/.well-known/oauth-authorization-server') {
+      json({
+        issuer: origin,
+        authorization_endpoint: origin + '/authorize',
+        token_endpoint: origin + '/token',
+        registration_endpoint: origin + '/register',
+        response_types_supported: ['code'],
+        code_challenge_methods_supported: ['S256'],
+        token_endpoint_auth_methods_supported: ['none'],
+      });
+      return;
+    }
+    if (request.url === '/register' || request.url === '/token') {
+      let body = '';
+      request.on('data', (chunk) => (body += chunk));
+      request.on('end', () => {
+        if (request.url === '/register') {
+          json({ ...JSON.parse(body), client_id: 'dela-test' });
+          return;
+        }
+        const params = new URLSearchParams(body);
+        const grant = params.get('grant_type')!;
+        grants.push(grant);
+        if (
+          grant === 'authorization_code' &&
+          params.get('code') === 'test-code' &&
+          createHash('sha256')
+            .update(params.get('code_verifier') ?? '')
+            .digest('base64url') === challenge
+        ) {
+          json({ access_token: 'old-token', refresh_token: 'test-refresh', token_type: 'Bearer' });
+        } else if (grant === 'refresh_token' && params.get('refresh_token') === 'test-refresh') {
+          json({ access_token: 'fresh-token', token_type: 'Bearer' });
+        } else json({ error: 'invalid_grant' });
+      });
+      return;
+    }
+    sentTokens.push(request.headers.authorization);
+    if (
+      rejectCalls ||
+      !['Bearer t', 'Bearer fresh-token'].includes(request.headers.authorization ?? '')
+    ) {
+      response
+        .writeHead(401, {
+          'www-authenticate': `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp", scope="data:read_write"`,
+        })
+        .end();
       return;
     }
     if (request.method !== 'POST') {
@@ -375,11 +442,98 @@ describe('Streamable HTTP', () => {
 
   beforeAll(async () => {
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp`;
+    origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    url = origin + '/mcp';
   });
   afterAll(() => {
     server.closeAllConnections();
     server.close();
+  });
+
+  async function authorize(address: string) {
+    const auth = new URL(address);
+    expect(auth.origin).toBe(origin);
+    expect(auth.searchParams.get('scope')).toBe('data:read_write');
+    expect(auth.searchParams.get('code_challenge_method')).toBe('S256');
+    challenge = auth.searchParams.get('code_challenge')!;
+    const redirect = new URL(auth.searchParams.get('redirect_uri')!);
+    expect(redirect.hostname).toBe('127.0.0.1');
+    redirect.searchParams.set('code', 'test-code');
+    redirect.searchParams.set('state', 'unrelated');
+    expect((await fetch(redirect)).status).toBe(400);
+    redirect.searchParams.set('state', auth.searchParams.get('state')!);
+    expect((await fetch(redirect)).ok).toBe(true);
+  }
+
+  it('手动授权、续期、重连和退出；令牌不进配置、界面和明文文件', async () => {
+    grants.length = 0;
+    const [first] = await addMcpServer({ name: 'remote', transport: 'http', url, headers: {} });
+    expect(first).toMatchObject({ status: 'needs-auth', hasLogin: false });
+    const [view] = await signInMcpServer('remote', authorize);
+    expect(view).toMatchObject({ status: 'connected', hasLogin: true, toolCount: 1 });
+    expect(grants).toEqual(['authorization_code', 'refresh_token']);
+    const secret = readdirSync(state.root).find((name) => name.endsWith('.secret'))!;
+    expect(readFileSync(join(state.root, secret)).includes('fresh-token')).toBe(false);
+    expect(JSON.stringify([storedConfigs(), view])).not.toContain('fresh-token');
+    expect((await refreshMcpServer('remote'))[0]?.status).toBe('connected');
+    const [tool] = await mcpTools();
+    expect((await signOutMcpServer('remote'))[0]).toMatchObject({
+      status: 'needs-auth',
+      hasLogin: false,
+    });
+    await expect(call(tool!)).rejects.toThrow('remote');
+    expect(readdirSync(state.root)).not.toContain(secret);
+  });
+
+  it('取消后关闭回调并允许重试；同名服务器换地址不沿用授权', async () => {
+    await addMcpServer({ name: 'remote', transport: 'http', url, headers: {} });
+    let callback = '';
+    const cancelled = await signInMcpServer('remote', async (address) => {
+      callback = new URL(address).searchParams.get('redirect_uri')!;
+      expect(listMcpServers()[0]?.status).toBe('authorizing');
+      cancelMcpSignIn('remote');
+    });
+    expect(callback).toMatch(/^http:\/\/127\.0\.0\.1:/);
+    await expect(fetch(callback)).rejects.toThrow();
+    expect(cancelled[0]).toMatchObject({ status: 'needs-auth', hasLogin: false });
+    expect((await signInMcpServer('remote', authorize))[0]?.status).toBe('connected');
+    sentTokens.length = 0;
+    updateConfigFile('mcp.json', (file) => {
+      file.mcpServers = { remote: { url: origin + '/other' } };
+    });
+    expect((await refreshMcpServer('remote'))[0]?.status).toBe('needs-auth');
+    expect(sentTokens).toEqual([undefined]);
+    const manual = await updateMcpServer('remote', {
+      headers: { authorization: 'Bearer invalid' },
+    });
+    expect(manual[0]).toMatchObject({ status: 'error', hasLogin: false });
+  });
+
+  it('在服务端撤销后停止提供工具，重新登录时若配置已被替换则丢弃结果', async () => {
+    await addMcpServer({ name: 'remote', transport: 'http', url, headers: {} });
+    await signInMcpServer('remote', authorize);
+    const [tool] = await mcpTools();
+    try {
+      rejectCalls = true;
+      await expect(call(tool!)).rejects.toThrow();
+      expect(listMcpServers()[0]?.status).toBe('needs-auth');
+      expect(await mcpTools()).toEqual([]);
+    } finally {
+      rejectCalls = false;
+    }
+    expect((await signInMcpServer('remote', authorize))[0]).toMatchObject({
+      status: 'connected',
+      toolCount: 1,
+    });
+    await expect(call(tool!)).rejects.toThrow('remote');
+    await signOutMcpServer('remote');
+    const [next] = await signInMcpServer('remote', async (address) => {
+      updateConfigFile('mcp.json', (file) => {
+        file.mcpServers = { remote: { url: origin + '/other' } };
+      });
+      await authorize(address);
+    });
+    expect(next).toMatchObject({ status: 'disconnected', hasLogin: false });
   });
 
   it('带请求头连接、发现并调用工具；请求头不进视图', async () => {

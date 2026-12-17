@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { JsonValue } from '@earendil-works/pi-ai';
 import type { ExtensionAPI, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { McpClient, McpTransport, Tool } from '@earendil-works/pi-mcp';
+import type { OAuthChallenge } from '@earendil-works/pi-mcp/oauth';
 import { z } from 'zod';
 import type {
   McpServerConfig,
@@ -11,6 +12,14 @@ import type {
   McpServerView,
 } from '../protocol/capabilities';
 import { isJsonObject, readConfigFile, sectionOf, updateConfigFile } from '../config-files';
+import {
+  forgetMcpLogin,
+  hasMcpLogin,
+  isOAuthUrl,
+  loginWithBrowser,
+  oauthStore,
+  saveMcpLogin,
+} from './mcp-oauth';
 
 type McpSdk = typeof import('@earendil-works/pi-mcp');
 
@@ -63,6 +72,8 @@ interface ManagedServer {
   error: string | null;
   tools: ToolDefinition[];
   connecting: Promise<void> | null;
+  login?: { url: string; challenge: OAuthChallenge };
+  authorizing?: AbortController;
 }
 
 /** 内存态（id → 运行视图事实）；配置事实始终以 mcp.json 为准，读前先同步。 */
@@ -128,12 +139,43 @@ function expandEnv(text: string): string {
 const expandValues = (record: Record<string, string>) =>
   Object.fromEntries(Object.entries(record).map(([key, value]) => [key, expandEnv(value)]));
 
-function createTransport(sdk: McpSdk, config: McpServerConfig): McpTransport {
-  if (config.transport === 'http')
-    return new sdk.StreamableHttpTransport({
-      url: expandEnv(config.url),
-      headers: expandValues(config.headers),
+function manualAuth(headers: Record<string, string>) {
+  return Object.keys(headers).some((key) => key.toLowerCase() === 'authorization');
+}
+
+async function createTransport(
+  sdk: McpSdk,
+  entry: ManagedServer,
+  client: McpClient,
+): Promise<McpTransport> {
+  const { config } = entry;
+  if (config.transport === 'http') {
+    const url = new URL(expandEnv(config.url));
+    const headers = expandValues(config.headers);
+    if (manualAuth(headers) || !isOAuthUrl(url))
+      return new sdk.StreamableHttpTransport({ url, headers });
+    const { createMcpAuthProvider } = await import('@earendil-works/pi-mcp/oauth');
+    const authProvider = createMcpAuthProvider({
+      serverUrl: url.href,
+      clientName: 'Dela',
+      settings: () => ({}),
+      store: oauthStore(config.id, url.href, () => entry.client === client),
+      onChallenge: (challenge) => {
+        if (entry.client === client) entry.login = { url: url.href, challenge };
+      },
     });
+    return new sdk.StreamableHttpTransport({
+      url,
+      headers,
+      authProvider,
+      // 未登录时允许沿用原有重定向，带令牌的请求只发往授权地址。
+      fetch: (input, init) =>
+        fetch(
+          input,
+          new Headers(init?.headers).has('authorization') ? { ...init, redirect: 'error' } : init,
+        ),
+    });
+  }
   return new sdk.StdioTransport({
     command: expandEnv(config.command),
     args: config.args.map(expandEnv),
@@ -141,11 +183,39 @@ function createTransport(sdk: McpSdk, config: McpServerConfig): McpTransport {
   });
 }
 
-// OAuth 授权尚未接入：要求授权的服务器只能用请求头里的访问令牌连接
+// Pi 会先静默续期并重试一次。只有最终失败才撤下工具并提示登录。
+async function handleLoginFailure(
+  sdk: McpSdk,
+  entry: ManagedServer,
+  client: McpClient,
+  error: unknown,
+) {
+  if (!entry.login) return false;
+  const oauth = await import('@earendil-works/pi-mcp/oauth');
+  if (entry.client !== client) return false;
+  if (error instanceof sdk.McpAuthRequiredError) {
+    // 新令牌也被拒绝，下一次手动登录不能继续用同一凭据静默续期。
+    forgetMcpLogin(entry.config.id);
+    entry.login.challenge = oauth.parseWwwAuthenticate(error.wwwAuthenticate);
+  } else if (
+    !(error instanceof oauth.McpOAuthAuthorizationRequiredError) &&
+    !(error instanceof oauth.OAuthError)
+  ) {
+    return false;
+  }
+  entry.client = null;
+  entry.status = 'needs-auth';
+  entry.tools = [];
+  entry.error = null;
+  await client.close().catch(() => {});
+  return true;
+}
+
 function connectError(sdk: McpSdk, error: unknown): string {
   if (error instanceof sdk.McpTimeoutError) return `连接超时（${CONNECT_TIMEOUT_MS / 1000}s）`;
   if (error instanceof sdk.McpAuthRequiredError)
-    return '服务器要求授权（HTTP 401），Dela 暂不支持 OAuth 登录；如服务支持访问令牌，可在请求头中填写 Authorization';
+    return '服务器拒绝了请求，请检查授权请求头。使用 OAuth 时请用 HTTPS 或本机地址。';
+  if (error instanceof sdk.McpHttpError) return `服务器请求失败（HTTP ${error.status}）`;
   // fetch 的网络错误只说 fetch failed，真正原因（DNS、拒绝连接）在 cause 里
   if (error instanceof TypeError && error.cause instanceof Error)
     return `${error.message}（${error.cause.message}）`;
@@ -175,6 +245,9 @@ function syncFromConfigs(): void {
 
 /** 主动关闭（禁用/删除/重连前）：先摘引用再 close，onClose 回调据此跳过「断连标 error」。 */
 async function closeConnection(entry: ManagedServer): Promise<void> {
+  entry.authorizing?.abort();
+  entry.authorizing = undefined;
+  entry.login = undefined;
   const client = entry.client;
   entry.client = null;
   entry.tools = [];
@@ -228,14 +301,20 @@ function defineTools(
         if (entry.client !== client || entry.status !== 'connected')
           throw new Error(`MCP server ${server} is unavailable. Check MCP Settings.`);
         if (!isJsonObject(params)) throw new Error('Tool arguments must be an object.');
-        const result = await client.callTool(tool.name, params, {
-          signal,
-          onProgress: ({ message, progress, total }) => {
-            const text =
-              message ?? (total === undefined ? String(progress) : `${progress}/${total}`);
-            onUpdate?.({ content: [{ type: 'text', text }], details: undefined });
-          },
-        });
+        const result = await client
+          .callTool(tool.name, params, {
+            signal,
+            onProgress: ({ message, progress, total }) => {
+              const text =
+                message ?? (total === undefined ? String(progress) : `${progress}/${total}`);
+              onUpdate?.({ content: [{ type: 'text', text }], details: undefined });
+            },
+          })
+          .catch(async (error: unknown) => {
+            if (await handleLoginFailure(sdk, entry, client, error))
+              throw new Error('MCP 需要登录，请前往设置授权。');
+            throw error;
+          });
         const blocks = await sdk.toMcpModelContent(server, result);
         if (result.isError && !blocks.some((block) => block.type === 'text' && block.text))
           blocks.push({ type: 'text', text: `MCP tool ${server}/${tool.name} failed.` });
@@ -266,7 +345,8 @@ function connectServer(entry: ManagedServer): Promise<void> {
     entry.client = client;
     let transport: McpTransport | null = null;
     try {
-      transport = createTransport(sdk, entry.config);
+      transport = await createTransport(sdk, entry, client);
+      if (entry.client !== client) return;
       await client.connect(transport);
       client.onClose(() => {
         if (entry.client !== client) return;
@@ -280,6 +360,7 @@ function connectServer(entry: ManagedServer): Promise<void> {
       entry.tools = defineTools(sdk, entry, client, tools);
       entry.status = 'connected';
     } catch (error) {
+      if (await handleLoginFailure(sdk, entry, client, error)) return;
       if (entry.client !== client) return;
       entry.client = null;
       entry.status = 'error';
@@ -299,6 +380,7 @@ function serverView(entry: ManagedServer): McpServerView {
     transport: entry.config.transport,
     enabled: entry.config.enabled,
     status: entry.config.enabled ? entry.status : 'disconnected',
+    hasLogin: entry.config.transport === 'http' && hasMcpLogin(entry.config.id),
     toolCount: entry.config.enabled && entry.status === 'connected' ? entry.tools.length : null,
     error: entry.config.enabled ? entry.error : null,
   };
@@ -407,6 +489,13 @@ export async function updateMcpServer(id: string, patch: McpServerPatch): Promis
           headers: patch.headers ?? previous.headers,
         };
   writeMcpServer(next, previous.name);
+  if (
+    previous.transport === 'http' &&
+    (previous.name !== name ||
+      (patch.url !== undefined && patch.url !== previous.url) ||
+      (patch.headers && manualAuth(patch.headers)))
+  )
+    forgetMcpLogin(id);
   syncFromConfigs();
   const entry = findServer(next.id);
   if (entry.config.enabled && (entry.status === 'disconnected' || patch.enabled === true))
@@ -419,6 +508,7 @@ export async function removeMcpServer(id: string): Promise<McpServerView[]> {
   updateConfigFile('mcp.json', (file) => {
     delete sectionOf(file, SERVERS_KEY)[id];
   });
+  forgetMcpLogin(id);
   syncFromConfigs();
   return listMcpServers();
 }
@@ -429,4 +519,58 @@ export async function refreshMcpServer(id: string): Promise<McpServerView[]> {
   if (!entry.config.enabled) return listMcpServers();
   await connectServer(entry);
   return listMcpServers();
+}
+
+export async function signInMcpServer(id: string, openBrowser: (url: string) => Promise<void>) {
+  syncFromConfigs();
+  const entry = findServer(id);
+  const login = entry.login;
+  if (!login || entry.status !== 'needs-auth') throw new Error('请先重连服务器并确认需要登录。');
+  const controller = new AbortController();
+  entry.authorizing = controller;
+  entry.status = 'authorizing';
+  entry.error = null;
+  let failure = '未完成登录，请重试并确认该服务支持 OAuth 动态客户端注册。';
+  try {
+    const state = await loginWithBrowser(
+      id,
+      login.url,
+      login.challenge,
+      controller.signal,
+      openBrowser,
+    );
+    syncFromConfigs();
+    if (entry.authorizing !== controller) return listMcpServers();
+    failure = '无法在本机加密保存登录凭据，请检查系统钥匙串后重试。';
+    saveMcpLogin(id, state);
+  } catch {
+    if (entry.authorizing === controller) {
+      entry.authorizing = undefined;
+      entry.status = 'needs-auth';
+      entry.error = failure;
+    }
+    return listMcpServers();
+  }
+  entry.authorizing = undefined;
+  return refreshMcpServer(id);
+}
+
+export function cancelMcpSignIn(id: string) {
+  syncFromConfigs();
+  const entry = findServer(id);
+  if (entry.authorizing) {
+    entry.authorizing.abort();
+    entry.authorizing = undefined;
+    entry.status = 'needs-auth';
+  }
+  return listMcpServers();
+}
+
+export async function signOutMcpServer(id: string) {
+  syncFromConfigs();
+  const entry = findServer(id);
+  forgetMcpLogin(id);
+  servers.delete(id);
+  await closeConnection(entry);
+  return refreshMcpServer(id);
 }
