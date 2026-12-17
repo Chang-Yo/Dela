@@ -2,6 +2,7 @@
 import { create } from 'zustand';
 import type { EditorState } from '@codemirror/state';
 import type { DocumentMode } from './DocumentToolbar';
+import { formatByName } from '../../../core/protocol/files';
 import { relocateWorkspacePath } from '../../workspace/contract';
 
 type DocumentView = {
@@ -9,6 +10,7 @@ type DocumentView = {
   scroll?: { top: number; fraction?: number; mode?: DocumentMode };
   editor?: { state: EditorState };
   pendingHeading?: string;
+  pendingLine?: number;
 };
 
 // 只编码分栏名，最后一个冒号之前保留完整的盘符、远程项目编号和文件名。
@@ -23,6 +25,14 @@ export const rememberDocumentView = (key: string, changes: DocumentView) =>
   useDocumentViews.setState((state) => ({
     views: { ...state.views, [key]: { ...state.views[key], ...changes } },
   }));
+
+export function revealDocumentLine(entryId: string, groupId: string, line: number) {
+  const key = documentViewKey(`document:${entryId}`, groupId);
+  rememberDocumentView(key, {
+    pendingLine: line,
+    ...(formatByName(entryId) === 'markdown' ? { mode: 'source', pendingHeading: undefined } : {}),
+  });
+}
 
 export function documentScrollOf(key: string, scroller?: HTMLElement, mode?: DocumentMode) {
   const scroll = useDocumentViews.getState().views[key]?.scroll;

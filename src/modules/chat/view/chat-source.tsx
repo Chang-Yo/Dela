@@ -2,8 +2,7 @@ import { createContext, useContext, type ComponentType, type ReactNode } from 'r
 import type { LucideIcon } from 'lucide-react';
 import type { ChatReplyActions, Navigate, Workbench } from '../../../app/module';
 
-// ChatTab 的容器注入面（与 note 的 draft-source、preview 的 loader 同一模式）：workbench 只传 tabId/groupId，
-// 引用数据源与各模块登记的回复操作经 Provider 注入；chat 域不 import workspace store。
+// 引用候选、文件跳转和回复操作由工作台提供，聊天模块不直接访问工作区状态。
 
 /** @ 引用候选：key 为绝对路径，title 为相对会话 cwd 的路径。 */
 export type ReferenceEntry = { key: string; title: string };
@@ -22,6 +21,7 @@ export interface ReferenceSource {
   /** 发送前冲盘引用文档的未保存草稿（笔记正文先落盘，模型才能读到最新内容）；
    *  仍无法保存时抛错阻止发送。`source:` 前缀的引用不经此方法（只读资料）。 */
   flushReference?(key: string): Promise<void>;
+  openFile?(sessionId: string, path: string, line: number): Promise<void>;
 }
 
 export interface ChatTabSource {
