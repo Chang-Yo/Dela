@@ -42,8 +42,9 @@ export function inlineMessageReferences(options: ChatReference[]) {
 }
 
 // 回答只识别“路径:行号”。反引号可包住含空格的路径，现有链接和整段代码保持原样。
+// Streamdown 按插件名和参数缓存解析器，显式传入会话 ID 才能按所属会话打开文件。
 export function inlineFileLinks(sessionId: string) {
-  return () => (root: { type: 'root'; children: Children }) => {
+  return (root: { type: 'root'; children: Children }) => {
     visit(root, (node, index, parent) => {
       if (node.type === 'element' && ['pre', 'a'].includes(node.tagName)) return SKIP;
       if (index === undefined || !parent || node.type !== 'text' || !node.value.includes(':'))
@@ -70,7 +71,7 @@ export function inlineFileLinks(sessionId: string) {
           type: 'element',
           tagName: 'dela-inline-reference',
           properties: { title: path, 'data-session': sessionId, 'data-line': Number(match[2]) },
-          children: [{ type: 'text', value: text }],
+          children: [{ type: 'text', value: text.split(/[\\/]/).at(-1) || text }],
         });
         offset = token.index + text.length;
       }

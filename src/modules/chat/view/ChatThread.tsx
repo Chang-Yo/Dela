@@ -247,7 +247,7 @@ function AssistantMessage({
           <ChatMarkdown
             rehypePlugins={
               sessionId && text.includes(':')
-                ? [...Object.values(defaultRehypePlugins), inlineFileLinks(sessionId)]
+                ? [...Object.values(defaultRehypePlugins), [inlineFileLinks, sessionId]]
                 : undefined
             }
             mode={live ? 'streaming' : 'static'}
