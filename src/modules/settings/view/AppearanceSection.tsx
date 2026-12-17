@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check } from 'lucide-react';
 import {
@@ -19,7 +19,7 @@ import whiteLogo from '../../../../assets/Dela_white_bg.svg';
 import { SectionHeader } from './SectionHeader';
 import { SettingRow } from './SettingRow';
 import { SettingsGroup } from './SettingsGroup';
-import { settingsClient, useCodeAppearance } from './client';
+import { settingsClient, useFontPreferences } from './client';
 import { showToast } from '../../../ui/toast';
 import { errorMessage } from '../../../core/protocol/contract';
 
@@ -80,6 +80,40 @@ function useOptionSave() {
   return { busy, save };
 }
 
+function useFontInput(name: 'contentFont' | 'codeFont', family: string) {
+  const queryClient = useQueryClient();
+  const { busy, save } = useOptionSave();
+  const [draft, setDraft] = useState<string | null>(null);
+  const setFamily =
+    name === 'contentFont' ? settingsClient.setContentFont : settingsClient.setCodeFont;
+  return {
+    autoComplete: 'off',
+    className: 'w-48',
+    disabled: busy,
+    maxLength: 128,
+    onBlur: () => {
+      const next = draft?.trim();
+      setDraft(null);
+      if (next === undefined || next === family) return;
+      void save(async () => {
+        queryClient.setQueryData(['settings', name], window.dela ? await setFamily(next) : next);
+      });
+    },
+    onChange: (event) => setDraft(event.target.value),
+    onKeyDown: (event) => {
+      if (event.nativeEvent.isComposing) return;
+      if (event.key === 'Enter') event.currentTarget.blur();
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setDraft(null);
+      }
+    },
+    placeholder: '系统默认',
+    spellCheck: false,
+    value: draft ?? family,
+  } satisfies ComponentProps<typeof Input>;
+}
+
 export function AppearanceSection({
   fontSize,
   onFontSizeChange,
@@ -106,10 +140,10 @@ export function AppearanceSection({
   const iconSave = useOptionSave();
   const zoomSave = useOptionSave();
   const fontSave = useOptionSave();
-  const codeFontSave = useOptionSave();
   const editorSizeSave = useOptionSave();
-  const { codeFont, editorFontSize } = useCodeAppearance();
-  const [fontDraft, setFontDraft] = useState<string | null>(null);
+  const { contentFont, codeFont, editorFontSize } = useFontPreferences();
+  const contentInput = useFontInput('contentFont', contentFont);
+  const codeInput = useFontInput('codeFont', codeFont);
 
   const selectTheme = (next: ThemePreference) => {
     if (next === theme || themeSave.busy) return;
@@ -135,18 +169,6 @@ export function AppearanceSection({
   const selectFontSize = (next: number) => {
     if (next === fontSize || fontSave.busy) return;
     void fontSave.save(() => onFontSizeChange(next));
-  };
-
-  const saveCodeFont = () => {
-    const next = fontDraft?.trim();
-    setFontDraft(null);
-    if (next === undefined || next === codeFont) return;
-    void codeFontSave.save(async () => {
-      queryClient.setQueryData(
-        ['settings', 'codeFont'],
-        window.dela ? await settingsClient.setCodeFont(next) : next,
-      );
-    });
   };
 
   const selectEditorSize = (next: number) => {
@@ -251,32 +273,12 @@ export function AppearanceSection({
           </div>
         </SettingRow>
       </SettingsGroup>
-      <SettingsGroup title="代码与编辑器">
-        <SettingRow
-          description="编辑器、代码块和终端共用。输入本机字体名，留空恢复默认。"
-          settingId="code-font"
-          title="代码字体"
-        >
-          <Input
-            aria-label="代码字体"
-            autoComplete="off"
-            className="w-48"
-            disabled={codeFontSave.busy}
-            maxLength={128}
-            onBlur={saveCodeFont}
-            onChange={(event) => setFontDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) return;
-              if (event.key === 'Enter') event.currentTarget.blur();
-              if (event.key === 'Escape') {
-                event.preventDefault();
-                setFontDraft(null);
-              }
-            }}
-            placeholder="系统默认"
-            spellCheck={false}
-            value={fontDraft ?? codeFont}
-          />
+      <SettingsGroup title="字体与编辑器" description="输入本机字体名，留空恢复默认。">
+        <SettingRow description="用于模型回复的正文。" settingId="content-font" title="回复字体">
+          <Input aria-label="回复字体" {...contentInput} />
+        </SettingRow>
+        <SettingRow description="编辑器、代码块和终端共用。" settingId="code-font" title="代码字体">
+          <Input aria-label="代码字体" {...codeInput} />
         </SettingRow>
         <SettingRow settingId="editor-font-size" title="编辑器字号">
           <Stepper
@@ -294,13 +296,24 @@ export function AppearanceSection({
             onStep={(delta) => selectEditorSize(editorFontSize + delta)}
           />
         </SettingRow>
-        <div className="min-w-0 py-3.5">
+        <div className="my-3.5 grid min-w-0 gap-2 rounded-control bg-surface px-3 py-2 text-ink">
+          <p
+            aria-label="回复预览"
+            className="text-sm leading-7"
+            style={{
+              fontFamily: contentInput.value.trim()
+                ? `${JSON.stringify(contentInput.value.trim())}, var(--font-sans)`
+                : 'var(--font-sans)',
+            }}
+          >
+            变量 score 的值是 100。
+          </p>
           <code
             aria-label="编辑器预览"
-            className="block overflow-x-auto rounded-control bg-surface px-3 py-2 font-mono whitespace-nowrap text-ink"
+            className="block overflow-x-auto font-mono whitespace-nowrap"
             style={{
-              fontFamily: fontDraft?.trim()
-                ? `${JSON.stringify(fontDraft.trim())}, var(--font-mono)`
+              fontFamily: codeInput.value.trim()
+                ? `${JSON.stringify(codeInput.value.trim())}, var(--font-mono)`
                 : undefined,
               fontSize: editorFontSize,
             }}

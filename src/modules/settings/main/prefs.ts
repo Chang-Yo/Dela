@@ -3,9 +3,9 @@ import { z } from 'zod';
 import { hostPorts } from '../../../core/ports';
 import { isAccelerator, isShortcutActionId, type KeybindingOverrides } from '../keybindings';
 import {
-  codeFontSchema,
   editorFontSizeDefault,
   editorFontSizeSchema,
+  fontFamilySchema,
   fontSizeDefault,
   fontSizeMax,
   fontSizeMin,
@@ -61,8 +61,8 @@ export function savedFontSize(): number {
   return normalizeFontSize(readSetting('font-size') ?? fontSizeDefault);
 }
 
-export function savedCodeFont() {
-  return codeFontSchema.catch('').parse(readSetting('code-font'));
+export function savedFontFamily(key: 'code-font' | 'content-font') {
+  return fontFamilySchema.catch('').parse(readSetting(key));
 }
 
 export function savedEditorFontSize() {

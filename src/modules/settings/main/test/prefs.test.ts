@@ -11,8 +11,8 @@ import {
   getKeybindingOverrides,
   getTaskNotificationPrefs,
   normalizeFontSize,
-  savedCodeFont,
   savedEditorFontSize,
+  savedFontFamily,
   savedFontSize,
 } from '../prefs';
 
@@ -30,15 +30,23 @@ beforeEach(() => {
 afterEach(() => database.close());
 
 describe('font size', () => {
-  it('代码字体与编辑器字号独立保存，非法配置回退，不跟随界面字号', () => {
+  it('回复字体、代码字体与编辑器字号独立保存，非法配置回退', () => {
     insert("INSERT INTO workspace_settings VALUES ('font-size', '19')");
-    expect(savedCodeFont()).toBe('');
+    expect(savedFontFamily('content-font')).toBe('');
+    expect(savedFontFamily('code-font')).toBe('');
     expect(savedEditorFontSize()).toBe(14);
     insert("INSERT INTO workspace_settings VALUES ('code-font', '  JetBrains Mono  ')");
+    insert("INSERT INTO workspace_settings VALUES ('content-font', '  思源宋体  ')");
     insert("INSERT INTO workspace_settings VALUES ('editor-font-size', '22')");
-    expect(savedCodeFont()).toBe('JetBrains Mono');
+    expect(savedFontFamily('content-font')).toBe('思源宋体');
+    expect(savedFontFamily('code-font')).toBe('JetBrains Mono');
     expect(savedEditorFontSize()).toBe(22);
     expect(savedFontSize()).toBe(19);
+    insert("UPDATE workspace_settings SET value=? WHERE key='content-font'", 'x'.repeat(129));
+    expect(savedFontFamily('content-font')).toBe('');
+    expect(
+      settingsContract.procedures.setContentFont.input.safeParse('x'.repeat(129)).success,
+    ).toBe(false);
     insert("UPDATE workspace_settings SET value='broken' WHERE key='editor-font-size'");
     expect(savedEditorFontSize()).toBe(14);
     expect(settingsContract.procedures.setEditorFontSize.input.safeParse(0).success).toBe(false);

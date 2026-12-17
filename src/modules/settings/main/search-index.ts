@@ -95,6 +95,12 @@ const settingsSearchItems: SettingsSearchItem[] = [
     keywords: ['外观', '字号', '文字大小', '字体', 'font'],
   },
   {
+    id: 'content-font',
+    section: 'appearance',
+    title: '回复字体',
+    keywords: ['外观', '聊天字体', '内容字体', '模型回复', '正文字体', 'content font'],
+  },
+  {
     id: 'code-font',
     section: 'appearance',
     title: '代码字体',
@@ -206,7 +212,7 @@ export function registerSettingsSearch(item: SettingsSearchItem): void {
 
 export const settingsSectionSummaries: Record<SettingsSectionId, string> = {
   general: '开机自启动、使用统计、导航入口与软件更新',
-  appearance: '主题、缩放、字号与图标',
+  appearance: '主题、缩放、字体、字号与图标',
   shortcuts: '查看与修改快捷键',
   notifications: '系统通知、新消息与任务提醒',
   storage: '缓存与本机数据',

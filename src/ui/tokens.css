@@ -277,6 +277,8 @@
 }
 
 @theme {
+  --font-content: var(--font-sans);
+
   /* 全局层级：非模态侧栏用 drawer；模态的遮罩用 scrim、内容用 overlay。
      组件内部的局部叠放用 z-10/z-20，并在父元素加 isolate。 */
   --z-index-drawer: 30;

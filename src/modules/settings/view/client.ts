@@ -7,8 +7,14 @@ const bridge = typeof window === 'undefined' ? undefined : window.dela?.bridge;
 
 export const settingsClient = createClient(settingsContract, bridge);
 
-export function useCodeAppearance() {
+export function useFontPreferences() {
   const enabled = Boolean(bridge);
+  const contentFont =
+    useQuery({
+      queryKey: ['settings', 'contentFont'],
+      queryFn: () => settingsClient.contentFont(),
+      enabled,
+    }).data ?? '';
   const codeFont =
     useQuery({
       queryKey: ['settings', 'codeFont'],
@@ -21,5 +27,5 @@ export function useCodeAppearance() {
       queryFn: () => settingsClient.editorFontSize(),
       enabled,
     }).data ?? editorFontSizeDefault;
-  return { codeFont, editorFontSize };
+  return { contentFont, codeFont, editorFontSize };
 }
