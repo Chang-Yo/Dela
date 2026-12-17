@@ -69,7 +69,12 @@ export function DocumentToolbar({
   const source = mode === 'source';
   const toggleLabel = source ? '切换到预览' : '切换到代码';
   return (
-    <PanelHeader data-slot="document-toolbar" size="sm" className="relative @container">
+    <PanelHeader
+      data-slot="document-toolbar"
+      size="sm"
+      variant="faded"
+      className={cn('@container', source && 'after:hidden')}
+    >
       <div
         inert={open}
         className={cn(

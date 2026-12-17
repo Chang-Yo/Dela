@@ -6,11 +6,13 @@ const panelHeaderVariants = cva('flex shrink-0 items-center', {
   variants: {
     variant: {
       bordered: 'gap-2 border-b border-line px-3',
+      faded:
+        'relative z-10 gap-2 px-3 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-4 after:bg-linear-to-b after:from-surface after:to-transparent',
       plain: 'gap-1 px-2',
     },
     size: { sm: 'h-9', md: 'h-10', lg: 'h-11' },
   },
-  compoundVariants: [{ variant: 'bordered', size: 'sm', className: 'px-1.5' }],
+  compoundVariants: [{ variant: ['bordered', 'faded'], size: 'sm', className: 'px-1.5' }],
   defaultVariants: { variant: 'bordered', size: 'md' },
 });
 
