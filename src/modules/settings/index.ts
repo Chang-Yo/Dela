@@ -21,6 +21,8 @@ import {
   getTaskNotificationPrefs,
   normalizeFontSize,
   resetKeybindingOverrides,
+  savedCodeFont,
+  savedEditorFontSize,
   savedFontSize,
   savedIcon,
   savedTheme,
@@ -59,6 +61,16 @@ export const settingsModule = defineModule({
     setFontSize: (value) => {
       const size = normalizeFontSize(value);
       writeSetting('font-size', String(size));
+      return size;
+    },
+    codeFont: savedCodeFont,
+    setCodeFont: (family) => {
+      writeSetting('code-font', family);
+      return family;
+    },
+    editorFontSize: savedEditorFontSize,
+    setEditorFontSize: (size) => {
+      writeSetting('editor-font-size', String(size));
       return size;
     },
     openAtLogin,

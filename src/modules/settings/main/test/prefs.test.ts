@@ -11,6 +11,8 @@ import {
   getKeybindingOverrides,
   getTaskNotificationPrefs,
   normalizeFontSize,
+  savedCodeFont,
+  savedEditorFontSize,
   savedFontSize,
 } from '../prefs';
 
@@ -28,6 +30,20 @@ beforeEach(() => {
 afterEach(() => database.close());
 
 describe('font size', () => {
+  it('代码字体与编辑器字号独立保存，非法配置回退，不跟随界面字号', () => {
+    insert("INSERT INTO workspace_settings VALUES ('font-size', '19')");
+    expect(savedCodeFont()).toBe('');
+    expect(savedEditorFontSize()).toBe(14);
+    insert("INSERT INTO workspace_settings VALUES ('code-font', '  JetBrains Mono  ')");
+    insert("INSERT INTO workspace_settings VALUES ('editor-font-size', '22')");
+    expect(savedCodeFont()).toBe('JetBrains Mono');
+    expect(savedEditorFontSize()).toBe(22);
+    expect(savedFontSize()).toBe(19);
+    insert("UPDATE workspace_settings SET value='broken' WHERE key='editor-font-size'");
+    expect(savedEditorFontSize()).toBe(14);
+    expect(settingsContract.procedures.setEditorFontSize.input.safeParse(0).success).toBe(false);
+  });
+
   it('rounds and clamps any value into 12–20', () => {
     insert("INSERT INTO workspace_settings VALUES ('font-size', '17')");
     expect(savedFontSize()).toBe(17);

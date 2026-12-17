@@ -1,4 +1,4 @@
-export { settingsClient } from './client';
+export { settingsClient, useCodeAppearance } from './client';
 export { FeedbackDialog, useFeedbackUpdates } from './FeedbackDialog';
 export { CredentialDialog } from './CredentialDialog';
 export { CredentialRow, DisconnectButton } from './CredentialRow';

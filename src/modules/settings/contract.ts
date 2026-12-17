@@ -15,6 +15,11 @@ export type ZoomPreference = (typeof zoomLevels)[number];
 export const fontSizeMin = 12;
 export const fontSizeMax = 20;
 export const fontSizeDefault = 16;
+export const editorFontSizeMin = 10;
+export const editorFontSizeMax = 32;
+export const editorFontSizeDefault = 14;
+export const codeFontSchema = z.string().trim().max(128);
+export const editorFontSizeSchema = z.int().min(editorFontSizeMin).max(editorFontSizeMax);
 
 /** Agent 任务（Run 终态）的系统提醒偏好；failed 默认开、completed 默认关（低干扰）。 */
 export interface TaskNotificationPrefs {
@@ -126,6 +131,10 @@ export const settingsContract = defineContract('settings', {
   /** 字号由渲染端设到根元素 font-size 生效，主进程只取整、夹到范围内并持久化。 */
   fontSize: { input: z.undefined(), output: z.number() },
   setFontSize: { input: z.number(), output: z.number() },
+  codeFont: { input: z.undefined(), output: codeFontSchema },
+  setCodeFont: { input: codeFontSchema, output: codeFontSchema },
+  editorFontSize: { input: z.undefined(), output: editorFontSizeSchema },
+  setEditorFontSize: { input: editorFontSizeSchema, output: editorFontSizeSchema },
   openAtLogin: { input: z.undefined(), output: z.boolean() },
   setOpenAtLogin: { input: z.boolean(), output: z.boolean() },
   usageStatistics: { input: z.undefined(), output: usageStatisticsSchema },

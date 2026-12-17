@@ -177,6 +177,7 @@ export function TerminalTab({ tabId }: { tabId: string }) {
         selectionInactiveBackground: withAlpha(foreground, 0.16),
       };
       terminal.options.fontSize = parseFloat(style.fontSize);
+      terminal.options.fontFamily = style.fontFamily;
       resize();
     });
     themeObserver.observe(document.documentElement, {

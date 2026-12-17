@@ -91,8 +91,20 @@ const settingsSearchItems: SettingsSearchItem[] = [
   {
     id: 'font-size',
     section: 'appearance',
-    title: '字号',
+    title: '界面字号',
     keywords: ['外观', '字号', '文字大小', '字体', 'font'],
+  },
+  {
+    id: 'code-font',
+    section: 'appearance',
+    title: '代码字体',
+    keywords: ['外观', '编辑器', '等宽字体', 'code font', 'monospace'],
+  },
+  {
+    id: 'editor-font-size',
+    section: 'appearance',
+    title: '编辑器字号',
+    keywords: ['外观', '代码', '字体大小', 'editor font size'],
   },
   {
     id: 'icon',

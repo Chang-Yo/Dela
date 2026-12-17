@@ -7,7 +7,7 @@ import {
   type ThemePreference,
   type ZoomPreference,
 } from '../../../modules/settings/contract';
-import { settingsClient } from '../../../modules/settings/view';
+import { settingsClient, useCodeAppearance } from '../../../modules/settings/view';
 
 const themeStorageKey = 'dela.theme';
 const fontSizeStorageKey = 'dela.font-size';
@@ -38,6 +38,7 @@ if (typeof window !== 'undefined') applyThemeClass(initialTheme());
 
 export function useAppearance() {
   const queryClient = useQueryClient();
+  const { codeFont, editorFontSize } = useCodeAppearance();
   const enabled = Boolean(window.dela);
   const theme =
     useQuery({ queryKey: ['settings', 'theme'], queryFn: () => settingsClient.theme(), enabled })
@@ -66,9 +67,14 @@ export function useAppearance() {
   // 浏览器预览没有主进程缩放，用 CSS zoom 降级；桌面端由主进程 setZoomFactor 生效。
   useEffect(() => {
     document.documentElement.style.fontSize = `${fontSize}px`;
+    document.documentElement.style.setProperty(
+      '--code-font',
+      codeFont ? JSON.stringify(codeFont) : '',
+    );
+    document.documentElement.style.setProperty('--editor-font-size', `${editorFontSize}px`);
     localStorage.setItem(fontSizeStorageKey, String(fontSize));
     if (!window.dela) document.documentElement.style.zoom = String(zoom);
-  }, [fontSize, zoom]);
+  }, [fontSize, zoom, codeFont, editorFontSize]);
 
   // 浏览器预览没有主进程，直接写缓存；桌面端以主进程回写的规范值为准。
   const changeTheme = async (next: ThemePreference) => {
