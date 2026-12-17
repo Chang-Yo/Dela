@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Mail } from 'lucide-react';
-import { CredentialDialog, CredentialRow, DisconnectButton } from '../../settings/view';
+import { CredentialDialog, CredentialRow, DisconnectButton } from '../../../modules/settings/view';
 import { Button } from '../../../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../ui/dialog';
 import { MailAccountForm } from './MailAccountForm';

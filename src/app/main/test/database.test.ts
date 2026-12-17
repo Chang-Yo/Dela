@@ -9,6 +9,7 @@ vi.mock('electron', () => ({}));
 
 import { closeDatabase, getDatabase, openDatabase, SCHEMA_VERSION } from '../database';
 import { modules } from '../../modules';
+import { v17ToBaseline } from '../migrations/v17tobaseline';
 import { coreSchema } from '../../../core/data/schema';
 import { provideTestHostPorts } from '../../../core/test/host-mock';
 
@@ -124,6 +125,51 @@ describe('module schemas', () => {
       openDatabase([{ ...notes, schema: { ...notes.schema!, migrations: {} } }]),
     ).toThrow('更新版本');
     expect(openDatabase([notes])).toBeTruthy();
+  });
+
+  it('暂时移除邮箱再启用时沿用原表，旧版待确认邮件只升级一次', () => {
+    const old = new Database(join(freshRoot(), 'dela.db'));
+    try {
+      v17ToBaseline(old);
+      old.exec(`
+        INSERT INTO mail_accounts (id, address, imap_host, imap_port, created_at)
+          VALUES (21, 'me@example.com', 'imap.example.com', 993, '2026-11-02');
+        INSERT INTO mail_folders (id, account_id, path, name) VALUES (32, 21, 'INBOX', '收件箱');
+        INSERT INTO mail_messages (folder_id, uid, subject, body_text) VALUES (32, 43, '通知', '正文');
+        INSERT INTO workspace_settings VALUES ('mail-draft:1', '本地草稿'), ('email-draft:2', '待确认');
+      `);
+    } finally {
+      old.close();
+    }
+    const disabled = openDatabase(modules.filter((module) => module.id !== 'mail'));
+    expect(
+      disabled.prepare("SELECT value FROM workspace_settings WHERE key = 'email-draft:2'").get(),
+    ).toEqual({ value: '待确认' });
+    const restored = openDatabase(modules);
+    const history =
+      "SELECT name, applied_at FROM schema_migrations WHERE module = 'mail' ORDER BY name";
+    const records = restored.prepare(history).all();
+    expect(applied()).toContain('mail/20261121-rename-prepared-setting');
+    const reopened = openDatabase(modules);
+    expect(reopened.prepare(history).all()).toEqual(records);
+    expect(
+      reopened
+        .prepare(`SELECT a.address, f.path, m.uid, m.body_text FROM mail_accounts a
+      JOIN mail_folders f ON f.account_id = a.id JOIN mail_messages m ON m.folder_id = f.id`)
+        .all(),
+    ).toEqual([{ address: 'me@example.com', path: 'INBOX', uid: 43, body_text: '正文' }]);
+    expect(
+      reopened
+        .prepare(
+          "SELECT key, value FROM workspace_settings WHERE key LIKE '%draft:%' OR key LIKE 'mail-prepared:%' ORDER BY key",
+        )
+        .all(),
+    ).toEqual([
+      { key: 'mail-draft:1', value: '本地草稿' },
+      { key: 'mail-prepared:2', value: '待确认' },
+    ]);
+    expect(reopened.pragma('foreign_key_check')).toEqual([]);
+    expect(reopened.pragma('integrity_check', { simple: true })).toBe('ok');
   });
 
   it('清单里的模块都能建表，迁移名以日期开头', () => {

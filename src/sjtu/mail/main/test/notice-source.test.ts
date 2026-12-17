@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideTestHostPorts } from '../../../../core/test/host-mock';
 
-vi.mock('../../../todo', () => ({
+vi.mock('../../../../modules/todo', () => ({
   getTodoState: () => ({ items: [], sources: [], syncing: false }),
   todoSyncedAt: () => null,
   todoSyncError: () => null,
@@ -17,12 +17,12 @@ vi.mock('../api', () => ({
   markAllMailSeen: vi.fn(),
   onMailCacheChanged: vi.fn(),
 }));
-vi.mock('../../../notifications', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../notifications')>()),
+vi.mock('../../../../modules/notifications', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../modules/notifications')>()),
   systemNotifyItem: vi.fn(),
 }));
 
-import { notificationsModule, systemNotifyItem } from '../../../notifications';
+import { notificationsModule, systemNotifyItem } from '../../../../modules/notifications';
 import { mailSchema } from '../../data/schema';
 import { onMailCacheChanged } from '../api';
 import { registerMailNotices } from '../notice-source';

@@ -65,7 +65,7 @@ preload 是渲染进程与主进程之间的桥接层，通道名单由主进程
 
 **推送。** 主进程 `emit(contract, '事件名', payload)` 发到所有登记过的窗口；界面在视图 `start()` 里 `subscribe(...)` 一次。事件与过程同名时，推送直接写入该过程的查询缓存。
 
-**清单。** `src/app/modules.ts` 列主进程侧，`src/app/views.ts` 列界面侧，各一行 import 加一个数组项。只有一侧的模块只进一份清单：`src/modules/search` 不进 `views.ts`，`src/sjtu/mail` 不进 `modules.ts`。
+**清单。** `src/app/modules.ts` 列主进程侧，`src/app/views.ts` 列界面侧，各一行 import 加一个数组项。只有一侧的模块只进一份清单，例如 `src/modules/search` 不进 `views.ts`。`src/sjtu/mail` 在两份清单里都要登记，去掉这两处引用后邮箱不再加载，原有的账户、邮件和草稿留在本机。
 
 **页面参数。** 模块在自己的 `contract.ts` 里用 `declare module` 把页面参数追加到共享的 `NavTargets`，TypeScript 会把各模块的声明合并成一份：
 
@@ -124,9 +124,8 @@ declare module '../../app/module' {
 | 预览协议的内容             | `registerPreviewHost(hostname, host)`                      | `src/modules/workspace`              |
 | 设置页统计与清理的缓存目录 | `registerCacheDirectory(pattern)`                          | `src/modules/settings`               |
 | 不随备份导出的数据         | `excludeFromBackup(name)`                                  | `src/modules/settings`               |
-| 邮箱服务器预设             | `registerMailPreset(preset)`                               | `src/modules/mail/view`（界面侧）    |
 
-除 `registerMailPreset` 在视图 `start()` 中调用外，其余都在主进程 `register()` 中调用。用到多数注册口的例子见 `src/sjtu/canvas/index.ts` 与 `src/sjtu/shuiyuan/index.ts`。
+这些注册口都在主进程 `register()` 中调用。用到多数注册口的例子见 `src/sjtu/canvas/index.ts` 与 `src/sjtu/shuiyuan/index.ts`。
 
 表中没有需要的接入点时，直接调用通用模块 `index.ts` 导出的函数，或照现有写法在通用模块里加注册口（一个 Map 加一个函数）。不要引用其他模块的 `main/`、`view/` 内部文件，也不要写 SQL 读写别人的表。
 
@@ -243,7 +242,12 @@ export const noticeView = defineView({
 
 ## 替换校园层
 
-**只摘掉交大。** 从两份清单删除指向 `src/sjtu` 的行。CI 用 `scripts/strip-sjtu.ts` 做同样的事，再跑类型检查、构建与冒烟。`src/sjtu/` 可以保留；删除前需处理 `scripts/workspace-smoke.ts`、`pnpm smoke:shuiyuan` 的两个脚本、`.github/workflows/desktop-macos.yml`，以及 `globals.css` 中指向它的 `@source`。
+**只摘掉交大。** 从两份清单删除指向 `src/sjtu` 的行。CI 用 `scripts/strip-sjtu.ts` 做同样的事，再跑类型检查、构建与冒烟。`src/sjtu/` 可以保留；删除前需处理 `scripts/workspace-smoke.ts`、`scripts/skills-smoke.ts`、`pnpm smoke:shuiyuan` 的两个脚本、`.github/workflows/desktop-macos.yml`，以及 `globals.css` 中指向它的 `@source`。
+
+> [!WARNING]
+> **沿用完整版目录时，邮箱界面消失后，旧脚本仍可能读取邮件摘要。** 全新目录的精简版不会安装邮箱 Skill。若保留了 `~/.dela/skills/mail/SKILL.md`，它会作为本机 Skill 出现在列表中。旧账号仍有凭据时，脚本可能读到缓存中的邮件标题和摘要，也能创建精简版里无法打开的待确认草稿。
+>
+> 切换前在「设置 → Skills」中关闭 `mail`。切换后，先检查「本机」分组，确认它已关闭再开始对话。开关控制助手加载哪些技能，磁盘上的脚本和邮箱数据会保留。禁用记录跟随数据库，换库时要再检查一次。恢复邮箱模块并沿用原数据库时，账号、草稿、附件、迁移记录和开关状态都能继续使用。
 
 **接入自己的学校。** 新建与 `src/sjtu` 平级的目录，结构照抄。`sjtu` 这个名字在以下位置写死，新目录需一并加入；不加不会报错，但会失去对应检查：
 
@@ -261,7 +265,7 @@ export const noticeView = defineView({
 
 登录态参考 `src/sjtu/campus`：课表、课堂视频、水源共用一个持久会话分区，浏览器登录后把 Cookie 加密保存，独立脚本通过普通 Node 函数读取；旧 `campus-session.bin` 在首次启动时迁移并保留备份。模块管理自己的凭据，公共加密读写位于 `core/data/credentials.ts`。校园模块的桌面入口可以使用 Electron；脚本依赖的 `runtime.ts` 入口保持为普通 Node 代码。
 
-通用模块不能两行删除：宿主直接引用 workspace、terminal、remotes、search、mail、settings，工作台标签引用 chat、note、preview、terminal 的视图。`docs/privacy.md` 列出数据发往交大的服务器，替换后需按自己的学校重写。
+通用模块不能两行删除：宿主直接引用 workspace、terminal、remotes、search、settings，工作台标签引用 chat、note、preview、terminal 的视图。`docs/privacy.md` 列出数据发往交大的服务器，替换后需按自己的学校重写。
 
 上游暂不建高校兼容层，出现第二所学校后再提炼共性（见贡献指南设计原则「不提前抽象校园」）。要把自己学校的支持合回上游，先提 issue 对齐目录结构。
 

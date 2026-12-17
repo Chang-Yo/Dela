@@ -8,6 +8,7 @@ import { ErrorText } from '../../../ui/error-text';
 import { mailPresets } from './presets';
 
 const OTHER = '其他邮箱';
+const modes = [...mailPresets.map((preset) => preset.label), OTHER];
 
 export function MailAccountForm({
   error,
@@ -20,8 +21,6 @@ export function MailAccountForm({
   submit: ReactNode;
   variant?: 'app' | 'wizard';
 }) {
-  const presets = mailPresets();
-  const modes = [...presets.map((preset) => preset.label), OTHER];
   const [mode, setMode] = useState(modes[0]!);
   const [address, setAddress] = useState('');
   const [password, setPassword] = useState('');
@@ -30,7 +29,7 @@ export function MailAccountForm({
   const [smtpHost, setSmtpHost] = useState('');
   const [smtpPort, setSmtpPort] = useState('465');
   const [addressError, setAddressError] = useState<string | null>(null);
-  const preset = presets.find((candidate) => candidate.label === mode);
+  const preset = mailPresets.find((candidate) => candidate.label === mode);
   const wizard = variant === 'wizard';
   const field = wizard ? 'h-10 rounded-card' : '';
   const label = wizard ? 'text-sm font-medium text-ink-2' : 'text-xs font-medium text-ink-3';
@@ -59,7 +58,7 @@ export function MailAccountForm({
         });
       }}
     >
-      {presets.length > 0 && (
+      {mailPresets.length > 0 && (
         <SegmentedControl className="w-full" onValueChange={setMode} options={modes} value={mode} />
       )}
       <label className="grid gap-2">

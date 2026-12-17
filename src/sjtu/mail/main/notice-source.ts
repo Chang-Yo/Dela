@@ -10,7 +10,7 @@ import {
   systemNotifyItem,
   upsertNotification,
   type NoticeSource,
-} from '../../notifications';
+} from '../../../modules/notifications';
 import { hostPorts } from '../../../core/ports';
 import { getMailState, markAllMailSeen, markMailSeen, onMailCacheChanged } from './api';
 
