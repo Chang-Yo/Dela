@@ -1,4 +1,10 @@
 import changelog from '../../../../CHANGELOG.md?raw';
+import chatHistory from '../../../../assets/release-notes/chat-history.webm';
+import chatHistoryPoster from '../../../../assets/release-notes/chat-history.webp';
+import documentFind from '../../../../assets/release-notes/document-find.webm';
+import documentFindPoster from '../../../../assets/release-notes/document-find.webp';
+import openLocalFile from '../../../../assets/release-notes/open-local-file.webm';
+import openLocalFilePoster from '../../../../assets/release-notes/open-local-file.webp';
 import feedback from '../../../../assets/release-notes/feedback.webm';
 import feedbackPoster from '../../../../assets/release-notes/feedback.webp';
 import codeCompletion from '../../../../assets/release-notes/code-completion.webm';
@@ -30,6 +36,29 @@ export interface Highlight {
 
 // 新介绍放在最前。afterVersion 填上一个已发布的版本，发版时无需提前猜测新版本号。
 export const highlights: readonly Highlight[] = [
+  {
+    afterVersion: '3.4.7',
+    video: chatHistory,
+    image: chatHistoryPoster,
+    title: '跳回之前的提问',
+    description: '悬停在主对话左侧的刻度上预览问答，点击即可跳转。看不到刻度时，试着拉宽分栏。',
+  },
+  {
+    afterVersion: '3.4.7',
+    video: documentFind,
+    image: documentFindPoster,
+    title: '在文件中查找',
+    description:
+      '点击文件右上角的放大镜，输入关键词。按 Enter 跳到下一处，按 Shift + Enter 回到上一处。',
+  },
+  {
+    afterVersion: '3.4.7',
+    video: openLocalFile,
+    image: openLocalFilePoster,
+    title: '拖入本地文件编辑',
+    description:
+      '把桌面上的 Markdown 文件拖到工作台标签栏，看到「打开原件」后松手。点击「切换到代码」即可编辑，改动会自动保存到原文件。',
+  },
   {
     afterVersion: '3.4.4',
     video: feedback,
