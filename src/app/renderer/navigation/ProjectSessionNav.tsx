@@ -37,7 +37,7 @@ import { automationClient } from '../../../modules/automation/view';
 import { cn } from '../../../ui/lib/cn';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { remoteAccent } from '../../../modules/remotes/view';
-import { useVisibleNavEntries, toggleableNavEntries, type NavEntryId } from './entries';
+import { sourcesEntry, useVisibleNavEntries } from './entries';
 import { showToast } from '../../../ui/toast';
 import { SessionRow, type NavSessionSummary, type SessionRunBadge } from './SessionRow';
 import { usePreferences } from '../shell/preferences';
@@ -58,13 +58,14 @@ import {
   DialogTitle,
 } from '../../../ui/dialog';
 import { errorMessage } from '../../../core/protocol/contract';
-import { projectHeaders, projectMenus } from '../../views';
+import type { NavTargets } from '../../module';
+import { pages, projectHeaders, projectMenus } from '../../views';
 
 const fileManagerName = window.dela?.platform === 'darwin' ? 'Finder' : '资源管理器';
 
 export type { NavSessionSummary, SessionRunBadge };
 
-export type BusinessNavId = Exclude<NavEntryId, 'sources'>;
+export type BusinessNavId = keyof NavTargets;
 
 const RECENT_SESSIONS = 3;
 
@@ -82,8 +83,8 @@ function NavEntriesCustomizer({ collapsed = false }: { collapsed?: boolean }) {
           <span className={cn('truncate', labelFade, collapsed && 'opacity-0')}>自定义导航</span>
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-56" side="right">
-        {toggleableNavEntries.map((entry) => {
+      <PopoverContent align="start" className="w-56" hideWhenDetached side="right">
+        {pages.nav.map((entry) => {
           const Icon = entry.icon;
           return (
             <div
@@ -167,7 +168,7 @@ export function ProjectSessionNav({
   sourcesActive?: boolean;
   activeProjectId?: string | null;
   onNavigateBusiness?: (id: BusinessNavId) => void;
-  activeBusinessId?: NavEntryId | null;
+  activeBusinessId?: BusinessNavId | null;
   collapsed?: boolean;
 }) {
   const entries = useWorkspaceStore((s) => s.workspace.entries);
@@ -445,7 +446,7 @@ export function ProjectSessionNav({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <nav aria-label="功能入口" className="grid shrink-0 gap-px">
+      <nav aria-label="常用入口" className="grid shrink-0 gap-px border-b border-line pb-1">
         <button
           aria-current={generalChatActive ? 'page' : undefined}
           className={navRow(generalChatActive)}
@@ -455,27 +456,36 @@ export function ProjectSessionNav({
           <MessageCirclePlus className={navIcon(generalChatActive)} strokeWidth={1.8} />
           <span className={hidden}>新对话</span>
         </button>
-        {visibleEntries.map((item) => {
-          const Icon = item.icon;
-          const active = item.id === 'sources' ? sourcesActive : item.id === activeBusinessId;
-          return (
-            <button
-              aria-current={active ? 'page' : undefined}
-              className={navRow(active)}
-              key={item.id}
-              onClick={() =>
-                item.id === 'sources' ? onOpenSources?.() : onNavigateBusiness?.(item.id)
-              }
-              type="button"
-            >
-              <Icon className={navIcon(active)} strokeWidth={1.8} />
-              <span className={hidden}>{item.label}</span>
-            </button>
-          );
-        })}
-        <NavEntriesCustomizer collapsed={collapsed} />
+        <button
+          aria-current={sourcesActive ? 'page' : undefined}
+          className={navRow(sourcesActive)}
+          onClick={onOpenSources}
+          type="button"
+        >
+          <sourcesEntry.icon className={navIcon(sourcesActive)} strokeWidth={1.8} />
+          <span className={hidden}>{sourcesEntry.label}</span>
+        </button>
       </nav>
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden md:-mr-0.5 md:scrollbar-gutter-stable">
+        <nav aria-label="功能入口" className="grid gap-px pt-1">
+          {visibleEntries.map((item) => {
+            const Icon = item.icon;
+            const active = item.id === activeBusinessId;
+            return (
+              <button
+                aria-current={active ? 'page' : undefined}
+                className={navRow(active)}
+                key={item.id}
+                onClick={() => onNavigateBusiness?.(item.id)}
+                type="button"
+              >
+                <Icon className={navIcon(active)} strokeWidth={1.8} />
+                <span className={hidden}>{item.label}</span>
+              </button>
+            );
+          })}
+          <NavEntriesCustomizer collapsed={collapsed} />
+        </nav>
         {(projects.some((project) => preferences[project.id]?.pinned) ||
           projects.some((project) =>
             sessionsByProject[project.id]?.some((session) => session.pinned),

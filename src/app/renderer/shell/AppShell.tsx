@@ -66,7 +66,7 @@ import { SplitButton, SplitButtonAction, SplitButtonMenu } from '../../../ui/spl
 import { drawerFromLeft, fadeIn, overlayFade } from '../../../ui/lib/motion';
 import { navIcon, navRow } from '../navigation/nav-styles';
 import { runUpdateAction, UpdateBadge } from '../../../modules/update/view';
-import { navEntries, useVisibleNavEntries } from '../navigation/entries';
+import { sourcesEntry, useVisibleNavEntries } from '../navigation/entries';
 import { pages } from '../../views';
 import { Button } from '../../../ui/button';
 import { Kbd } from '../../../ui/kbd';
@@ -414,7 +414,7 @@ export function AppShell({
               >
                 <MessageCirclePlus strokeWidth={1.8} />
               </Button>
-              {visibleEntries.map((item) => {
+              {[sourcesEntry, ...visibleEntries].map((item) => {
                 const Icon = item.icon;
                 const active = item.id === 'sources' ? sourcesActive : view === item.id;
                 return (
@@ -685,7 +685,7 @@ export function AppShell({
             </Button>
           </div>
           <ProjectSessionNav
-            activeBusinessId={navEntries.find((entry) => entry.id === view)?.id ?? null}
+            activeBusinessId={visibleEntries.find((entry) => entry.id === view)?.id ?? null}
             activeProjectId={view === 'workbench' ? projectId : null}
             activeSessionId={activeSessionId}
             collapsed={!narrow && sidebarCollapsed}
