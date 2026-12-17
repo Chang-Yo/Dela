@@ -4,7 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { defaultRehypePlugins } from 'streamdown';
 import { ChatTabSourceProvider } from '../chat-source';
-import { inlineFileLinks, inlineMessageReferences } from '../message-references';
+import { inlineFileLinks, messageMarkdown } from '../message-references';
+import { matchReferenceTokens } from '../reference-tokens';
 import { ChatMarkdown } from '../markdown';
 
 let host: HTMLDivElement;
@@ -21,6 +22,15 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
+});
+
+it('原位置替换引用后更新显示，不沿用上一条标题', async () => {
+  for (const title of ['阅读 <iostream>', '使用 `vector`']) {
+    const question = `参考“#${title}”`;
+    const tokens = matchReferenceTokens(question, [{ key: title, title, session: true }]);
+    await act(async () => root.render(<ChatMarkdown {...messageMarkdown(question, tokens)} />));
+    expect(host.querySelector('span[title]')?.textContent).toBe(title);
+  }
 });
 
 it('static 模式保留未闭合尖括号之后的正文', async () => {
@@ -42,6 +52,10 @@ it.each(['static', 'streaming'] as const)(
   '%s 回答在含 @ 引用的历史消息后仍显示短文件名，点击按各自会话定位',
   async (mode) => {
     const openFile = vi.fn().mockResolvedValue(undefined);
+    const question = '阅读 @src/main.ts';
+    const tokens = matchReferenceTokens(question, [
+      { key: '/docs/src/main.ts', title: 'src/main.ts' },
+    ]);
     const answer = [
       '位置：src/main.ts:42，`知识库/图解网络/复习 笔记.md:3` 和 `C:\\课程\\main.cpp:8`。',
       '见src/main.ts:24 和 test.org:443 保持原文。见`src/main.ts:24` 和 missing.txt:3。',
@@ -59,14 +73,7 @@ it.each(['static', 'streaming'] as const)(
             referenceSource: { Entries: () => null, openFile },
           }}
         >
-          <ChatMarkdown
-            rehypePlugins={[
-              ...Object.values(defaultRehypePlugins),
-              inlineMessageReferences([{ key: '/docs/src/main.ts', title: 'src/main.ts' }]),
-            ]}
-          >
-            {'阅读 @src/main.ts'}
-          </ChatMarkdown>
+          <ChatMarkdown {...messageMarkdown(question, tokens)} />
           <ChatMarkdown
             rehypePlugins={[...Object.values(defaultRehypePlugins), [inlineFileLinks, 'history']]}
           >
