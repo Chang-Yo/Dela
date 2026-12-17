@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, Sparkles, X, type LucideIcon } from 'lucide-react';
+import { CircleAlert, CircleCheck, Info, X, type LucideIcon } from 'lucide-react';
 import { Toast as ToastPrimitive } from 'radix-ui';
 import type { ReactNode } from 'react';
 import { create } from 'zustand';
@@ -10,7 +10,7 @@ type ToastVariant = 'error' | 'success';
 const tone = {
   error: { icon: CircleAlert, badge: 'bg-danger-tint text-danger', role: 'alert' },
   success: { icon: CircleCheck, badge: 'bg-success-tint text-success', role: 'status' },
-  neutral: { icon: Sparkles, badge: 'bg-inset text-ink-2', role: 'group' },
+  neutral: { icon: Info, badge: 'bg-inset text-ink-2', role: 'group' },
 } as const;
 
 function Toast({
