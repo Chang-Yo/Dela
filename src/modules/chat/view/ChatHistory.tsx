@@ -107,6 +107,7 @@ export function ChatHistory({
       )}
       style={{ anchorScope: '--chat-tick' }}
       onPointerLeave={() => setPreview(null)}
+      onWheel={() => setPreview(null)}
       onBlur={() => setPreview(null)}
     >
       <div ref={rail} className="pointer-events-auto flex flex-col overflow-y-auto scrollbar-none">
