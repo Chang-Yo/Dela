@@ -93,6 +93,8 @@ export function Player({
   const [volume, setVolume] = useState(() => Math.min(1, Math.max(0, readNumber(VOLUME_KEY, 1))));
   const [rate, setRate] = useState(() => readNumber(RATE_KEY, 1));
   const [fullscreen, setFullscreen] = useState(false);
+  // 全屏时面板要挂进全屏元素，否则挂在外层的面板在全屏下不可见。
+  const [overlayContainer, setOverlayContainer] = useState<HTMLElement | null>(null);
   const [resumeNotice, setResumeNotice] = useState<number | null>(null);
   // 续播提示每场只出现一次；切换画面会再次触发 loadedmetadata。
   const [resumeOffered, setResumeOffered] = useState(false);
@@ -144,7 +146,11 @@ export function Player({
   }, [progress]);
 
   useEffect(() => {
-    const onChange = () => setFullscreen(document.fullscreenElement === rootRef.current);
+    const onChange = () => {
+      const element = document.fullscreenElement === rootRef.current ? rootRef.current : null;
+      setFullscreen(element !== null);
+      setOverlayContainer(element);
+    };
     document.addEventListener('fullscreenchange', onChange);
     return () => document.removeEventListener('fullscreenchange', onChange);
   }, []);
@@ -392,8 +398,8 @@ export function Player({
           onSeek={seek}
         />
         <span className="shrink-0 text-xs tabular-nums text-ink-3">{formatTime(duration)}</span>
-        <VolumeControl onChange={applyVolume} value={volume} />
-        <RateMenu onSelect={applyRate} rate={rate} />
+        <VolumeControl container={overlayContainer} onChange={applyVolume} value={volume} />
+        <RateMenu container={overlayContainer} onSelect={applyRate} rate={rate} />
         <Button
           variant="ghost"
           size="icon-sm"
@@ -411,7 +417,15 @@ export function Player({
   );
 }
 
-function VolumeControl({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+function VolumeControl({
+  value,
+  onChange,
+  container,
+}: {
+  value: number;
+  onChange: (v: number) => void;
+  container?: HTMLElement | null;
+}) {
   const [open, setOpen] = useState(false);
   const Icon = value === 0 ? VolumeX : value < 0.5 ? Volume1 : Volume2;
   return (
@@ -426,7 +440,7 @@ function VolumeControl({ value, onChange }: { value: number; onChange: (v: numbe
           <Icon />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-44 px-3 py-2.5">
+      <PopoverContent align="end" className="w-44 px-3 py-2.5" container={container}>
         <div className="mb-1.5 flex items-center justify-between text-xs text-ink-3">
           <span>音量</span>
           <span className="tabular-nums">{Math.round(value * 100)}%</span>
@@ -443,7 +457,15 @@ function VolumeControl({ value, onChange }: { value: number; onChange: (v: numbe
   );
 }
 
-function RateMenu({ rate, onSelect }: { rate: number; onSelect: (rate: number) => void }) {
+function RateMenu({
+  rate,
+  onSelect,
+  container,
+}: {
+  rate: number;
+  onSelect: (rate: number) => void;
+  container?: HTMLElement | null;
+}) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -457,7 +479,7 @@ function RateMenu({ rate, onSelect }: { rate: number; onSelect: (rate: number) =
           {rate}x
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="end" container={container}>
         {RATE_OPTIONS.map((option) => (
           <DropdownMenuItem key={option} onSelect={() => onSelect(option)}>
             <span className="flex size-4 items-center justify-center">
