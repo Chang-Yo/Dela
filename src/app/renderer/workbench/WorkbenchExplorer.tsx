@@ -632,7 +632,11 @@ export function WorkbenchExplorer({
         </aside>
       </div>
       <Resizable
-        className={narrow || !visible ? 'hidden' : undefined}
+        className={
+          narrow || !visible
+            ? 'hidden'
+            : 'before:block before:h-10 before:border-b before:border-line'
+        }
         label="调整目录宽度"
         max={maxWidth}
         min={minWidth}

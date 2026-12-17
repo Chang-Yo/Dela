@@ -238,7 +238,8 @@ export function AppShell({
   const setPreference = usePreferences((state) => state.setPreference);
   const [sidebarResizing, setSidebarResizing] = useState(false);
   const narrow = useMediaQuery('(max-width: 767px)');
-  const canShowQuickSettings = !narrow && !sidebarCollapsed && !settingsOpen;
+  const sidebarDocked = !narrow && !sidebarCollapsed;
+  const canShowQuickSettings = sidebarDocked && !settingsOpen;
   const drawer = mobileDrawer ?? null;
   const navDrawerOpen = drawer === 'nav' || drawer === 'page';
   const [helpOpen, setHelpOpen] = useState(false);
@@ -337,7 +338,7 @@ export function AppShell({
       )}
       style={
         {
-          '--sidebar-width': narrow || sidebarCollapsed ? '0px' : `${effectiveSidebarWidth}px`,
+          '--sidebar-width': sidebarDocked ? `${effectiveSidebarWidth}px` : '0px',
         } as CSSProperties
       }
     >
@@ -871,8 +872,8 @@ export function AppShell({
       </aside>
       <Resizable
         className={cn(
-          'col-start-3 row-start-2 z-10 mt-1 bg-transparent hover:bg-line-strong',
-          (sidebarCollapsed || narrow) && 'hidden',
+          'col-start-3 row-start-2 z-10 mt-4 border-transparent',
+          !sidebarDocked && 'hidden',
         )}
         label="调整侧边栏宽度"
         max={360}
@@ -883,7 +884,8 @@ export function AppShell({
       />
       <main
         className={cn(
-          'relative col-start-4 row-start-2 mt-1 flex min-w-0 flex-col overflow-hidden rounded-tl-window bg-surface shadow-hairline',
+          'relative col-start-3 col-end-5 row-start-2 mt-1 flex min-w-0 flex-col overflow-hidden rounded-tl-window border-l border-t border-line bg-surface',
+          sidebarDocked && 'pl-1',
           'max-md:mt-0 max-md:rounded-none max-md:border-0',
         )}
         id="app-main"
