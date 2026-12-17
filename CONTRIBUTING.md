@@ -148,7 +148,7 @@ Dela/
 │  │  └─ ports.ts             宿主端口（HostPorts）
 │  ├─ ui/                     Design System（fork 自 beautiful-ui），零业务依赖
 │  │  └─ agent/               Agent 对话外观组件（消息、工具卡片、输入框）
-│  ├─ modules/                通用模块，没有交大也成立（chat、document、mail、notifications、
+│  ├─ modules/                通用模块，没有交大也成立（chat、document、notifications、
 │  │                          onboarding、remotes、search、settings、terminal、
 │  │                          todo、update、workspace）
 │  ├─ sjtu/                   交大模块，离开交大就没有意义，经 register() 向通用模块登记
@@ -156,7 +156,7 @@ Dela/
 │  │  ├─ canvas/              Canvas 课程资料、作业与公告
 │  │  ├─ classroom/           课堂视频回看（v.sjtu.edu.cn）
 │  │  ├─ jwc/                 教务处通知
-│  │  ├─ mail/                交大邮箱的服务器预设，登记给通用邮件模块
+│  │  ├─ mail/                邮件收发、草稿与附件，支持交大邮箱和手动配置其他邮箱
 │  │  ├─ shuiyuan/            水源社区
 │  │  └─ timetable/           课表（只读）
 │  └─ app/                    宿主与外壳

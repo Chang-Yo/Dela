@@ -1,4 +1,4 @@
-import { mailModule, openEmailDraft } from '../src/modules/mail';
+import { openEmailDraft } from '../src/sjtu/mail';
 import {
   getTodoState,
   publishTodoState,
@@ -65,6 +65,8 @@ async function main() {
   });
   for (const skill of [canvasSkill, classroomSkill, jcourseSkill, shuiyuanSkill])
     registerBuiltinSkill(skill);
+  const mailModule = modules.find((item) => item.id === 'mail');
+  assert.ok(mailModule?.migrateFiles);
   const timetable = modules.find((item) => item.id === 'timetable');
   const database = openDatabase([
     workspaceModule,
@@ -279,7 +281,9 @@ async function main() {
     'mail-credentials',
     JSON.stringify({ address: 'test@example.com', password: 'fake-mail-password' }),
   );
-  migrateCredential('mail-credentials');
+  assert.deepEqual(await mailModule.migrateFiles(), []);
+  assert.equal(electronPorts.secrets.read('mail-credentials'), null);
+  assert.ok(readCredential('mail-credentials'));
   database
     .prepare(
       'INSERT INTO mail_accounts (id, address, imap_host, imap_port, created_at) VALUES (1, ?, ?, 993, ?)',

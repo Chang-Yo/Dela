@@ -18,6 +18,8 @@ const api = vi.hoisted(() => {
 });
 vi.mock('../../../ui/toast', () => ({ showToast: vi.fn() }));
 import { MailComposer } from './MailComposer';
+import { mailView } from './index';
+import { registerComposeSave } from './compose-close';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -131,4 +133,22 @@ it('内联图片恢复为预览，发送数据仍用 CID 并保留周围格式',
   expect(saved.html).toContain('<i>图片前</i>');
   expect(saved.html).toContain('<b>图片后</b>');
   expect(saved.inlineImageIds).toEqual(['image']);
+});
+
+it('安装前依次保存所有邮件草稿，任意一封保存失败都会中止安装', async () => {
+  const first = vi.fn(async () => true);
+  const second = vi.fn(async () => false);
+  const releaseFirst = registerComposeSave(first);
+  const releaseSecond = registerComposeSave(second);
+  try {
+    await expect(mailView.beforeInstall!()).rejects.toThrow('邮件草稿未能保存');
+    expect(first).toHaveBeenCalledBefore(second);
+    second.mockResolvedValue(true);
+    await expect(mailView.beforeInstall!()).resolves.toBeUndefined();
+    expect(first).toHaveBeenCalledTimes(2);
+    expect(second).toHaveBeenCalledTimes(2);
+  } finally {
+    releaseFirst();
+    releaseSecond();
+  }
 });

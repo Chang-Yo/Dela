@@ -1,7 +1,6 @@
 import type { ModuleDefinition } from './module';
 import { automationModule } from '../modules/automation';
 import { chatModule } from '../modules/chat';
-import { mailModule } from '../modules/mail';
 import { notificationsModule } from '../modules/notifications';
 import { onboardingModule } from '../modules/onboarding';
 import { documentModule } from '../modules/document';
@@ -18,6 +17,7 @@ import { canvasModule } from '../sjtu/canvas';
 import { classroomModule } from '../sjtu/classroom';
 import { jcourseModule } from '../sjtu/jcourse';
 import { jwcModule } from '../sjtu/jwc';
+import { mailModule } from '../sjtu/mail';
 import { shuiyuanModule } from '../sjtu/shuiyuan';
 import { timetableModule } from '../sjtu/timetable';
 import { panModule } from '../sjtu/pan';
