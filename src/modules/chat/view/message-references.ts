@@ -1,21 +1,63 @@
 import { SKIP, visit } from 'unist-util-visit';
-import type { AllowElement } from 'streamdown';
+import { defaultRehypePlugins, type AllowElement, type StreamdownProps } from 'streamdown';
 import { fileIconUrl } from '../../workspace/view';
 import type { ChatReference } from './drafts';
-import { matchReferenceTokens } from './reference-tokens';
+import { referenceLabel, type ReferenceToken } from './reference-tokens';
 
 type Children = Parameters<AllowElement>[0]['children'];
 
-export function inlineMessageReferences(options: ChatReference[]) {
-  function replace(children: Children): Children {
+// Markdown 只解析正文，避免把标题里的 <iostream>、反引号或图片当成标记。
+// 用正文中不存在的对象替换符标出位置，排版后再以纯文本放回引用。
+export function messageMarkdown(
+  text: string,
+  tokens: ReferenceToken[],
+): Pick<StreamdownProps, 'children' | 'rehypePlugins'> {
+  if (!tokens.length) return { children: text };
+  let marker = '\uFFFC';
+  while (text.includes(marker)) marker += marker;
+  let children = '';
+  let offset = 0;
+  const refs = tokens.map(({ start, end, ref }, i) => {
+    children += text.slice(offset, start) + marker + i + marker;
+    offset = end;
+    return { ref, raw: text.slice(start, end) };
+  });
+  return {
+    children: children + text.slice(offset),
+    rehypePlugins: [
+      ...Object.values(defaultRehypePlugins),
+      [inlineMessageReferences, { marker, refs }],
+    ],
+  };
+}
+
+function inlineMessageReferences({
+  marker,
+  refs,
+}: {
+  marker: string;
+  refs: { ref: ChatReference; raw: string }[];
+}) {
+  const pattern = new RegExp(`${marker}(\\d+)${marker}`, 'g');
+  function replace(children: Children, literal = false): Children {
     return children.flatMap((child): Children => {
-      if (child.type === 'element' && !['pre', 'code', 'a'].includes(child.tagName))
-        return [{ ...child, children: replace(child.children) }];
-      if (child.type !== 'text') return [child];
+      if (child.type === 'element') {
+        const keep = literal || ['pre', 'code', 'a'].includes(child.tagName);
+        return [{ ...child, children: replace(child.children, keep) }];
+      }
+      if (child.type !== 'text' || !child.value.includes(marker)) return [child];
       const result: Children = [];
       let offset = 0;
-      for (const { start, end, ref } of matchReferenceTokens(child.value, options)) {
-        result.push({ type: 'text', value: child.value.slice(offset, start) });
+      for (const match of child.value.matchAll(pattern)) {
+        const item = refs[Number(match[1])];
+        if (!item) continue;
+        result.push({ type: 'text', value: child.value.slice(offset, match.index) });
+        offset = match.index + match[0].length;
+        if (literal) {
+          result.push({ type: 'text', value: item.raw });
+          continue;
+        }
+        const { ref } = item;
         result.push({
           type: 'element',
           tagName: 'dela-inline-reference',
@@ -23,20 +65,14 @@ export function inlineMessageReferences(options: ChatReference[]) {
             title: ref.key,
             'data-kind': ref.session ? 'session' : 'file',
           },
-          children: [
-            {
-              type: 'text',
-              value: ref.session ? ref.title : ref.title.split(/[\\/]/).at(-1) || ref.title,
-            },
-          ],
+          children: [{ type: 'text', value: referenceLabel(ref) }],
         });
-        offset = end;
       }
       result.push({ type: 'text', value: child.value.slice(offset) });
       return result;
     });
   }
-  return () => (root: { children: Children }) => {
+  return (root: { children: Children }) => {
     root.children = replace(root.children);
   };
 }

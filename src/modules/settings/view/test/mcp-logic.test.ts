@@ -98,6 +98,11 @@ describe('mcpUpdatePatch', () => {
     });
   });
 
+  it('只在明确清除时发送空请求头，不回填暂存的输入', () => {
+    const value = { transport: 'http' as const, name: 's', url: '', headers: { A: '1' } };
+    expect(mcpUpdatePatch(value, true)).toEqual({ name: 's', headers: {} });
+  });
+
   it('填写过的字段进入补丁', () => {
     expect(
       mcpUpdatePatch({

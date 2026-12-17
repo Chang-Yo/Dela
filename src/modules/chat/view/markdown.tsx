@@ -41,7 +41,7 @@ function InlineReference(props: Record<string, unknown>) {
       <ReferenceIcon
         title={title}
         session={props['data-kind'] === 'session'}
-        className="me-1 inline size-3.5 align-text-bottom"
+        className="me-0.5 inline size-3.5 align-text-bottom text-ink-2"
       />
       {props.children as ReactNode}
     </>
@@ -65,7 +65,7 @@ function InlineReference(props: Record<string, unknown>) {
       </InlineButton>
     );
   return (
-    <span title={title} className="font-medium">
+    <span title={title} className="font-semibold text-accent-ink">
       {content}
     </span>
   );
