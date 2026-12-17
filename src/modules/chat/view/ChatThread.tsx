@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { useMessageScroll } from './use-message-scroll';
 import { defaultRehypePlugins } from 'streamdown';
-import { inlineFileLinks, inlineMessageReferences } from './message-references';
+import { inlineFileLinks, messageMarkdown } from './message-references';
 import { matchReferenceTokens, referenceLabel, savedReferenceOptions } from './reference-tokens';
 import { ArrowDown, Bot, FileText, GitBranch, NotebookPen, Package, Pencil } from 'lucide-react';
 import { AssistantMessage as AssistantMessageFrame } from '../../../ui/agent/assistant-message';
@@ -52,8 +52,8 @@ function UserMessage({
     setEditing(false);
     onEdit?.(text.trim());
   };
-  const options = savedReferenceOptions(message);
-  const matched = new Set(matchReferenceTokens(message.content, options).map(({ ref }) => ref.key));
+  const tokens = matchReferenceTokens(message.content, savedReferenceOptions(message));
+  const matched = new Set(tokens.map(({ ref }) => ref.key));
   const extra = [
     ...(message.sources ?? []).filter(({ key }) => !matched.has(key)),
     ...(message.sessions ?? [])
@@ -106,18 +106,9 @@ function UserMessage({
         <UserMessageBubble>
           <ChatMarkdown
             className="[&_code]:bg-transparent [&_code]:px-0 [&_pre]:bg-transparent [&_[data-streamdown=code-block]]:bg-transparent [&_[data-streamdown=code-block-header]]:bg-transparent"
-            {...(options.length
-              ? {
-                  rehypePlugins: [
-                    ...Object.values(defaultRehypePlugins),
-                    [inlineMessageReferences, options],
-                  ],
-                }
-              : {})}
+            {...messageMarkdown(message.content, tokens)}
             mode="static"
-          >
-            {message.content}
-          </ChatMarkdown>
+          />
           {extra.map((item, index) => {
             const session = 'session' in item;
             return (
