@@ -1,4 +1,8 @@
 import changelog from '../../../../CHANGELOG.md?raw';
+import customFonts from '../../../../assets/release-notes/custom-fonts.webm';
+import customFontsPoster from '../../../../assets/release-notes/custom-fonts.webp';
+import chatFileLinks from '../../../../assets/release-notes/chat-file-links.webm';
+import chatFileLinksPoster from '../../../../assets/release-notes/chat-file-links.webp';
 import chatHistory from '../../../../assets/release-notes/chat-history.webm';
 import chatHistoryPoster from '../../../../assets/release-notes/chat-history.webp';
 import documentFind from '../../../../assets/release-notes/document-find.webm';
@@ -36,6 +40,22 @@ export interface Highlight {
 
 // 新介绍放在最前。afterVersion 填上一个已发布的版本，发版时无需提前猜测新版本号。
 export const highlights: readonly Highlight[] = [
+  {
+    afterVersion: '3.5.0',
+    video: customFonts,
+    image: customFontsPoster,
+    title: '自定义回复和代码字体',
+    description:
+      '在「设置 → 外观 → 字体与编辑器」中，分别输入本机已安装的字体名，预览回复和代码的效果。编辑器字号可单独调整，清空字体名即可恢复默认。',
+  },
+  {
+    afterVersion: '3.5.0',
+    video: chatFileLinks,
+    image: chatFileLinksPoster,
+    title: '从对话跳到文件中的指定行',
+    description:
+      '点击回复里的 search.cpp:37，即可打开 search.cpp 并跳到第 37 行。把鼠标停在文件链接上可以查看路径。',
+  },
   {
     afterVersion: '3.4.7',
     video: chatHistory,
