@@ -158,6 +158,16 @@ async function settleSearch() {
   await act(async () => {});
 }
 
+it('命令候选只显示一个斜杠，点选后保留命令前缀和参数空格', async () => {
+  await act(async () => root.render(<Harness contextUsage={usage()} />));
+  typeText('/comp');
+  const option = host.querySelector<HTMLElement>('[role="option"]')!;
+  expect(option.textContent).toMatch(/^\/compact/);
+  await act(async () => option.click());
+  expect(host.querySelector('textarea')?.value).toBe('/compact ');
+  expect(host.querySelector('[role="listbox"]')).toBeNull();
+});
+
 it('已选引用随正文发送，切换搜索和删除后恢复正文不会丢失路径', async () => {
   const first = { key: '/project/deep/first.md', title: 'deep/first.md' };
   const second = { key: '/project/second.md', title: 'second.md' };
