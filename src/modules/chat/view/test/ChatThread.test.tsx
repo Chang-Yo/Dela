@@ -59,6 +59,110 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+it('历史按提问定位，跳过压缩提示和扩展消息，只有附件的提问也能跳转', async () => {
+  await act(async () =>
+    root.render(
+      <ChatThread
+        chat={{
+          ...chat,
+          running: false,
+          messages: [
+            ...chat.messages,
+            { role: 'assistant', content: '', compacted: true },
+            { role: 'assistant', content: '提示', extension: { customType: 'note' } },
+            { role: 'user', content: '', attachments: [{ name: '讲义.pdf' }] },
+          ],
+        }}
+      />,
+    ),
+  );
+  const ticks = host.querySelectorAll<HTMLButtonElement>('nav button');
+  expect(ticks).toHaveLength(2);
+  const target = host.querySelectorAll<HTMLElement>('[data-chat-question]')[1]!;
+  const jump = vi.fn();
+  target.scrollIntoView = jump;
+  await act(async () => {
+    ticks[0]!.focus();
+    ticks[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+  });
+  expect(document.activeElement).toBe(ticks[1]);
+  expect(jump).not.toHaveBeenCalled();
+  await act(async () => ticks[1]!.click());
+  expect(jump).toHaveBeenCalledOnce();
+});
+
+const longChat: WorkspaceChat = {
+  ...chat,
+  running: false,
+  messages: Array.from({ length: 80 }, (_, i) => [
+    { role: 'user' as const, content: `提问${i}` },
+    { role: 'assistant' as const, content: `回复${i}`, startedAt: i },
+  ]).flat(),
+};
+
+it('长对话能从刻度跳到尚未显示的提问，移出阅读区后仍可再次定位', async () => {
+  type Entry = Pick<IntersectionObserverEntry, 'target' | 'isIntersecting' | 'boundingClientRect'>;
+  let notify: (entries: Entry[]) => void;
+  const observed = new Set<Element>();
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(callback: typeof notify) {
+        notify = callback;
+      }
+      observe(row: Element) {
+        observed.add(row);
+      }
+      disconnect() {
+        observed.clear();
+      }
+    },
+  );
+  await act(async () => root.render(<ChatThread chat={longChat} />));
+  const first = host.querySelector<HTMLElement>('[data-chat-question]')!;
+  const ticks = host.querySelectorAll<HTMLButtonElement>('nav button');
+  expect(ticks).toHaveLength(80);
+  expect(observed.has(first)).toBe(true);
+  expect(first.textContent).toBe('');
+  expect(host.textContent).toContain('提问79');
+  const show = (isIntersecting: boolean) =>
+    notify([{ target: first, isIntersecting, boundingClientRect: first.getBoundingClientRect() }]);
+  first.scrollIntoView = () => show(true);
+  await act(async () => ticks[0]!.click());
+  expect(first.textContent).toContain('提问0');
+  await act(async () => show(false));
+  expect(first.textContent).toBe('');
+  await act(async () => ticks[0]!.click());
+  expect(first.textContent).toContain('提问0');
+});
+
+it('跨屏选中后立即复制会包含中途未显示的消息，取消选择后恢复占位', async () => {
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  await act(async () => root.render(<ChatThread chat={longChat} />));
+  const questions = host.querySelectorAll<HTMLElement>('[data-chat-question]');
+  const selection = window.getSelection()!;
+  const range = document.createRange();
+  range.setStartBefore(questions[0]!);
+  range.setEndAfter(questions[79]!);
+  selection.removeAllRanges();
+  selection.addRange(range);
+  await act(async () => {
+    questions[0]!.dispatchEvent(new Event('copy', { bubbles: true }));
+    expect(selection.toString()).toContain('提问42');
+  });
+  await act(async () => {
+    selection.removeAllRanges();
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+  expect(questions[42]!.textContent).toBe('');
+});
+
 it('网页搜索默认折叠，展开后只列出全部来源链接，保留同站不同页面', async () => {
   const query = 'Dela';
   const results = ['example.com/a', 'example.com/b', 'example.org/c', 'example.net/d'].map(
