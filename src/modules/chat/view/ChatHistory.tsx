@@ -122,8 +122,8 @@ export function ChatHistory({
               className="flex h-3.5 min-h-2 items-center rounded-chip ps-1 focus-visible:-outline-offset-2"
               style={{ anchorName: distance === 0 ? '--chat-tick' : undefined }}
               tabIndex={position === (preview ?? current) ? 0 : -1}
-              onPointerEnter={(event) => {
-                if (event.pointerType === 'touch') return;
+              onPointerMove={(event) => {
+                if (event.pointerType === 'touch' || position === preview) return;
                 setPreview(position);
                 if (event.buttons === 1 && rail.current?.matches(':active')) jump(position, true);
               }}
@@ -164,7 +164,7 @@ export function ChatHistory({
           variant="surface"
           aria-hidden
           style={{ positionAnchor: '--chat-tick', top: 'anchor(center)' }}
-          className="absolute left-full z-10 ml-2 grid w-72 -translate-y-1/2 gap-1.5 border-0 p-3 text-sm text-ink shadow-raised wrap-anywhere"
+          className="absolute left-full z-20 ml-2 grid w-72 -translate-y-1/2 gap-1.5 border-0 p-3 text-sm text-ink shadow-raised wrap-anywhere"
         >
           <p className="line-clamp-2 font-medium">{selected.title}</p>
           {selected.reply && (
