@@ -21,12 +21,15 @@ function PopoverClose({ ...props }: React.ComponentProps<typeof PopoverPrimitive
 
 function PopoverContent({
   className,
-  sideOffset = 6,
   collisionPadding = 8,
+  container,
+  sideOffset = 6,
   ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Content>) {
+}: React.ComponentProps<typeof PopoverPrimitive.Content> & {
+  container?: React.ComponentProps<typeof PopoverPrimitive.Portal>['container'];
+}) {
   return (
-    <PopoverPrimitive.Portal>
+    <PopoverPrimitive.Portal container={container}>
       <PopoverPrimitive.Content
         className={cn(
           menuPanel,
