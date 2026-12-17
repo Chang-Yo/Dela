@@ -2,7 +2,6 @@
 import { create } from 'zustand';
 import type { EditorState } from '@codemirror/state';
 import type { DocumentMode } from './DocumentToolbar';
-import { formatByName } from '../../../core/protocol/files';
 import { relocateWorkspacePath } from '../../workspace/contract';
 
 type DocumentView = {
@@ -28,11 +27,10 @@ export const rememberDocumentView = (key: string, changes: DocumentView) =>
 
 export function revealDocumentLine(entryId: string, groupId: string, line: number) {
   const key = documentViewKey(`document:${entryId}`, groupId);
-  const editing = useDocumentViews.getState().views[key]?.mode === 'source';
   rememberDocumentView(key, {
+    mode: 'source',
     pendingLine: line,
     pendingHeading: undefined,
-    ...(!editing && formatByName(entryId) === 'markdown' ? { mode: 'source-preview' } : {}),
   });
 }
 

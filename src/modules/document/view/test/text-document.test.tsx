@@ -116,7 +116,7 @@ it('外壳操作变化不重新读取，隐藏页面保留草稿，窗口聚焦�
   expect(container.querySelector('textarea')?.value).toBe('尚未保存的修改');
 });
 
-it('从回答跳到 Markdown 先只读，主动编辑后再次定位不覆盖草稿', async () => {
+it('从回答跳到 Markdown 直接进入源码，再次定位不覆盖草稿', async () => {
   const id = '课程/笔记.md';
   const note = useDocumentDrafts.getState().drafts.note!;
   useDocumentDrafts.setState({ drafts: { [id]: { ...note, text: '未保存的内容' } } });
@@ -129,17 +129,14 @@ it('从回答跳到 Markdown 先只读，主动编辑后再次定位不覆盖草
     );
   });
   const editor = container.querySelector('textarea')!;
-  expect(editor.readOnly).toBe(true);
+  expect(editor.readOnly).toBe(false);
+  expect(editor.value).toBe('未保存的内容');
   await act(async () => {
     container.querySelector<HTMLButtonElement>('[aria-label="切换到预览"]')!.click();
   });
   expect(container.querySelector('textarea')).toBeNull();
   await act(async () => revealDocumentLine(id, 'right', 1));
   const again = container.querySelector('textarea')!;
-  expect(again.readOnly).toBe(true);
-  await act(async () => {
-    container.querySelector<HTMLButtonElement>('[aria-label="编辑源码"]')!.click();
-  });
   expect(again.readOnly).toBe(false);
   await act(async () => revealDocumentLine(id, 'right', 1));
   expect(container.querySelector('textarea')).toBe(again);
@@ -177,6 +174,9 @@ it.each([false, true])('文本默认只读，切换复用同一编辑器（文�
   });
   expect(editor.readOnly).toBe(true);
   expect(editor.value).toBe('正文');
+  await act(async () => revealDocumentLine('note', 'right', 1));
+  expect(container.querySelector('textarea')).toBe(editor);
+  expect(editor.readOnly).toBe(readOnly);
 });
 
 it('预览勾选嵌套任务时只改对应标记，另一栏同步显示原文', async () => {
