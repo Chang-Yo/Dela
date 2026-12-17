@@ -17,7 +17,7 @@ type ToolStepProps = Omit<ComponentProps<'div'>, 'children'> & {
   icon: ReactNode;
   /** 动词短语，已按状态选好进行时或完成时。 */
   label: string;
-  target?: { text: string; title?: string; mono?: boolean };
+  target?: { text: string; title?: string; mono?: boolean; icon?: ReactNode };
   /** 行尾的一句结果：数量、行号、退出码、增删行数、用时等，由调用方按工具给出。 */
   meta?: ReactNode;
   /** 突出可展开的标题，常显箭头，展开内容与标题行左对齐。 */
@@ -42,6 +42,7 @@ function ToolStep({ status, label, target, ...props }: ToolStepProps) {
               className={cn('min-w-0 truncate', target.mono && 'font-mono text-xs')}
               title={target.title}
             >
+              {target.icon}
               {target.text}
             </span>
           )}
