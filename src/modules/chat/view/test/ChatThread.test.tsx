@@ -59,6 +59,38 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+it('历史按提问定位，跳过压缩提示和扩展消息，只有附件的提问也能跳转', async () => {
+  await act(async () =>
+    root.render(
+      <ChatThread
+        chat={{
+          ...chat,
+          running: false,
+          messages: [
+            ...chat.messages,
+            { role: 'assistant', content: '', compacted: true },
+            { role: 'assistant', content: '提示', extension: { customType: 'note' } },
+            { role: 'user', content: '', attachments: [{ name: '讲义.pdf' }] },
+          ],
+        }}
+      />,
+    ),
+  );
+  const ticks = host.querySelectorAll<HTMLButtonElement>('nav button');
+  expect(ticks).toHaveLength(2);
+  const target = host.querySelectorAll<HTMLElement>('[data-chat-question]')[1]!;
+  const jump = vi.fn();
+  target.scrollIntoView = jump;
+  await act(async () => {
+    ticks[0]!.focus();
+    ticks[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+  });
+  expect(document.activeElement).toBe(ticks[1]);
+  expect(jump).not.toHaveBeenCalled();
+  await act(async () => ticks[1]!.click());
+  expect(jump).toHaveBeenCalledOnce();
+});
+
 it('网页搜索默认折叠，展开后只列出全部来源链接，保留同站不同页面', async () => {
   const query = 'Dela';
   const results = ['example.com/a', 'example.com/b', 'example.org/c', 'example.net/d'].map(

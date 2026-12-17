@@ -29,6 +29,7 @@ import { ChatMarkdown } from './markdown';
 import { useSessions, poolKey } from './sessions';
 import { ReplyCommentLayer } from './reply-comment';
 import { TurnChangesCard } from './TurnChangesCard';
+import { ChatHistory } from './ChatHistory';
 
 const textAnimation = { animation: 'fadeIn', sep: 'char' } as const;
 
@@ -371,6 +372,14 @@ export function ChatThread({
 
   return (
     <div className="relative min-h-0 flex-1">
+      {chat.sessionId && !chat.subagent && (
+        <ChatHistory
+          messages={messages}
+          scrollRef={scrollRef}
+          contentRef={contentRef}
+          onJump={pauseFollowing}
+        />
+      )}
       <div
         ref={scrollRef}
         className="size-full overflow-y-auto scrollbar-gutter-stable [overflow-anchor:none]"
@@ -389,7 +398,7 @@ export function ChatThread({
         >
           <div>
             <BackgroundTaskContext value={backgroundTasks}>
-              {/* 消息无稳定 id，key 用 sessionId:index：依赖列表 append-only（editLast 截断重发按同索引整表替换），勿在中间插入/删除。 */}
+              {/* 消息按会话和位置复用，只在末尾追加或截断。 */}
               {messages.map((message, index) =>
                 message.compacted ? (
                   <CompactionDivider key={`${chat.sessionId}:${index}`} />
@@ -421,13 +430,18 @@ export function ChatThread({
                     </ChatMarkdown>
                   </SystemMessage>
                 ) : message.role === 'user' ? (
-                  <UserMessage
+                  <div
                     key={`${chat.sessionId}:${index}`}
-                    message={message}
-                    onOpenSource={onOpenSource}
-                    onEdit={onEditLast}
-                    editable={index === lastUserIndex && !streaming && onEditLast !== undefined}
-                  />
+                    data-chat-question=""
+                    className="scroll-mt-4"
+                  >
+                    <UserMessage
+                      message={message}
+                      onOpenSource={onOpenSource}
+                      onEdit={onEditLast}
+                      editable={index === lastUserIndex && !streaming && onEditLast !== undefined}
+                    />
+                  </div>
                 ) : (
                   <AssistantMessage
                     key={`${chat.sessionId}:${index}`}
