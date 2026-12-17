@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { useMessageScroll } from './use-message-scroll';
 import { defaultRehypePlugins } from 'streamdown';
 import { inlineMessageReferences } from './message-references';
@@ -303,16 +304,40 @@ function useHistoryRows(
 ) {
   // null 表示显示原文，数字记录上次量得的高度，未读过的消息先估算高度。
   const [heights, setHeights] = useState(() => new Map<number, number | null>());
+  const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
   useEffect(() => {
     const viewport = scrollRef.current;
     const content = contentRef.current;
     if (!viewport || !content || count <= 0) return;
-    const rows = content.querySelectorAll<HTMLElement>('[data-history-row]');
+    const rows = Array.from(content.querySelectorAll<HTMLElement>('[data-history-row]'));
+    // Shift 点击可直接越过屏幕外的占位，复制前要让整个选区都有正文。
+    const select = (event: Event) => {
+      const selected = window.getSelection();
+      const range = selected && !selected.isCollapsed ? selected.getRangeAt(0) : null;
+      if (!range || !range.intersectsNode(content)) {
+        setSelection(null);
+        return;
+      }
+      const start = rows.findIndex((row) => range.intersectsNode(row));
+      if (start < 0) {
+        setSelection(null);
+        return;
+      }
+      const end = rows.findLastIndex((row) => range.intersectsNode(row));
+      // 连按全选与复制时，浏览器可能在 selectionchange 渲染前读取正文。
+      if (event.type === 'copy') {
+        if (rows.slice(start, end + 1).some((row) => !row.firstElementChild)) {
+          flushSync(() => setSelection({ start, end }));
+        }
+        return;
+      }
+      setSelection((prev) => (prev?.start === start && prev.end === end ? prev : { start, end }));
+    };
+    document.addEventListener('selectionchange', select);
+    document.addEventListener('copy', select, true);
     const observer = new IntersectionObserver(
       (entries) => {
         const changes = new Map<number, number | null>();
-        const selection = window.getSelection();
-        const range = selection && !selection.isCollapsed ? selection.getRangeAt(0) : null;
         for (const entry of entries) {
           const row = entry.target as HTMLElement;
           const index = Number(row.dataset.historyRow);
@@ -321,8 +346,7 @@ function useHistoryRows(
           } else if (
             row.firstElementChild &&
             !row.matches(':focus-within') &&
-            !row.querySelector('[aria-expanded="true"], [data-slot="user-message-editor"]') &&
-            !range?.intersectsNode(row)
+            !row.querySelector('[aria-expanded="true"], [data-slot="user-message-editor"]')
           ) {
             changes.set(index, entry.boundingClientRect.height);
           }
@@ -350,11 +374,16 @@ function useHistoryRows(
       resize.observe(row);
     }
     return () => {
+      document.removeEventListener('selectionchange', select);
+      document.removeEventListener('copy', select, true);
       observer.disconnect();
       resize.disconnect();
     };
   }, [count, scrollRef, contentRef]);
-  return heights;
+  return (index: number) =>
+    index >= count || (selection && index >= selection.start && index <= selection.end)
+      ? null
+      : heights.get(index);
 }
 
 export function ChatThread({
@@ -408,7 +437,7 @@ export function ChatThread({
 
   // 最近约六轮直接显示，打开对话时首屏和生成中的消息无需等待观察器。
   const historyCount = Math.max(0, messages.length - 12);
-  const heights = useHistoryRows(scrollRef, contentRef, historyCount);
+  const rowHeight = useHistoryRows(scrollRef, contentRef, historyCount);
 
   // 重试＝以最后一条用户消息原文重发（编辑重发同一路径，Pi 会话树保留失败分支）。
   const lastUser = lastUserIndex >= 0 ? messages[lastUserIndex] : undefined;
@@ -466,7 +495,7 @@ export function ChatThread({
               {/* 消息按会话和位置复用，只在末尾追加或截断。 */}
               {messages.map((message, index) => {
                 const question = message.role === 'user' && !chat.subagent;
-                const height = index < historyCount ? heights.get(index) : null;
+                const height = rowHeight(index);
                 return (
                   <div
                     key={`${chat.sessionId}:${index}`}

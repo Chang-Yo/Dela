@@ -91,6 +91,15 @@ it('历史按提问定位，跳过压缩提示和扩展消息，只有附件的�
   expect(jump).toHaveBeenCalledOnce();
 });
 
+const longChat: WorkspaceChat = {
+  ...chat,
+  running: false,
+  messages: Array.from({ length: 80 }, (_, i) => [
+    { role: 'user' as const, content: `提问${i}` },
+    { role: 'assistant' as const, content: `回复${i}`, startedAt: i },
+  ]).flat(),
+};
+
 it('长对话能从刻度跳到尚未显示的提问，移出阅读区后仍可再次定位', async () => {
   type Entry = Pick<IntersectionObserverEntry, 'target' | 'isIntersecting' | 'boundingClientRect'>;
   let notify: (entries: Entry[]) => void;
@@ -109,11 +118,7 @@ it('长对话能从刻度跳到尚未显示的提问，移出阅读区后仍可�
       }
     },
   );
-  const messages = Array.from({ length: 80 }, (_, i) => [
-    { role: 'user' as const, content: `提问${i}` },
-    { role: 'assistant' as const, content: `回复${i}`, startedAt: i },
-  ]).flat();
-  await act(async () => root.render(<ChatThread chat={{ ...chat, running: false, messages }} />));
+  await act(async () => root.render(<ChatThread chat={longChat} />));
   const first = host.querySelector<HTMLElement>('[data-chat-question]')!;
   const ticks = host.querySelectorAll<HTMLButtonElement>('nav button');
   expect(ticks).toHaveLength(80);
@@ -129,6 +134,33 @@ it('长对话能从刻度跳到尚未显示的提问，移出阅读区后仍可�
   expect(first.textContent).toBe('');
   await act(async () => ticks[0]!.click());
   expect(first.textContent).toContain('提问0');
+});
+
+it('跨屏选中后立即复制会包含中途未显示的消息，取消选择后恢复占位', async () => {
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  await act(async () => root.render(<ChatThread chat={longChat} />));
+  const questions = host.querySelectorAll<HTMLElement>('[data-chat-question]');
+  const selection = window.getSelection()!;
+  const range = document.createRange();
+  range.setStartBefore(questions[0]!);
+  range.setEndAfter(questions[79]!);
+  selection.removeAllRanges();
+  selection.addRange(range);
+  await act(async () => {
+    questions[0]!.dispatchEvent(new Event('copy', { bubbles: true }));
+    expect(selection.toString()).toContain('提问42');
+  });
+  await act(async () => {
+    selection.removeAllRanges();
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+  expect(questions[42]!.textContent).toBe('');
 });
 
 it('网页搜索默认折叠，展开后只列出全部来源链接，保留同站不同页面', async () => {
