@@ -27,14 +27,8 @@ function reply(id: string, groupId: number): NotificationItem {
   return { ...like(id, groupId, null), category: 'reply' };
 }
 
-function mail(id: string): NotificationItem {
-  return {
-    ...like(id, 0, null),
-    source: 'mail',
-    category: null,
-    target: { page: 'mail', messageId: 5 },
-    group: null,
-  };
+function ungrouped(id: string): NotificationItem {
+  return { ...like(id, 0, null), category: null, group: null };
 }
 
 const READ = '2026-09-16T00:00:00.000Z';
@@ -42,7 +36,7 @@ const READ = '2026-09-16T00:00:00.000Z';
 describe('groupNotifications', () => {
   it('merges unread likes in one group into a group placed at its newest member', () => {
     const entries = groupNotifications([
-      mail('m'),
+      ungrouped('m'),
       like('a', 22, null, 'alice'),
       like('b', 22, null, 'bob'),
       like('c', 23, null, 'carol'),
@@ -72,9 +66,14 @@ describe('groupNotifications', () => {
     expect(entries.map((entry) => entry.kind)).toEqual(['group', 'item']);
   });
 
-  it('does not group replies, mentions, or mail even when they share a group', () => {
-    const entries = groupNotifications([reply('a', 22), reply('b', 22), mail('m')]);
+  it('keeps replies, mentions and ungrouped notices as individual items', () => {
+    const entries = groupNotifications([
+      reply('a', 22),
+      reply('b', 22),
+      { ...reply('c', 22), category: 'mention' },
+      ungrouped('m'),
+    ]);
     expect(entries.every((entry) => entry.kind === 'item')).toBe(true);
-    expect(entries).toHaveLength(3);
+    expect(entries).toHaveLength(4);
   });
 });

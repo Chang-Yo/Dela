@@ -1,20 +1,25 @@
-// 交大邮箱：学生与教工同一套服务器，用 jAccount 账号密码登录；作为预设登记给通用邮件模块。
+import { Mail } from 'lucide-react';
 import { defineView } from '../../../app/module';
-import { registerMailPreset } from '../../../modules/mail/view';
+import { MailCredential } from './MailCredential';
+import { MailOnboardingStep } from './MailOnboardingStep';
+import { MailStorage } from './MailStorage';
+import { MailReplyActions } from './MailReplyActions';
+import { MailPage } from './MailView';
+import { leaveComposer, saveComposers } from './compose-close';
 
-export const sjtuMailView = defineView({
-  pages: {},
-  start() {
-    registerMailPreset({
-      label: '交大邮箱',
-      domain: 'sjtu.edu.cn',
-      server: {
-        imapHost: 'mail.sjtu.edu.cn',
-        imapPort: 993,
-        smtpHost: 'mail.sjtu.edu.cn',
-        smtpPort: 465,
-      },
-      passwordHint: 'jAccount 密码',
-    });
+export const mailChatSuggestion = { icon: Mail, prompt: '最近邮箱收到什么来信' };
+
+export const mailView = defineView({
+  pages: {
+    mail: { component: MailPage, nav: { label: '邮箱', icon: Mail }, drawer: true },
   },
+  notices: { mail: { label: '邮件', icon: Mail } },
+  settings: { credentials: MailCredential, storage: MailStorage },
+  onboarding: { component: MailOnboardingStep },
+  leaveGuard: leaveComposer,
+  async beforeInstall() {
+    if (!(await saveComposers()))
+      throw new Error('邮件草稿未能保存或正在发送，请处理后再安装更新。');
+  },
+  chatReplyActions: MailReplyActions,
 });

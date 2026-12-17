@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { freshness, toolError } from '../../../core/capabilities/domain-tools';
 import type { ResourceResolver } from '../../../core/capabilities/resources';
 import { hostPorts } from '../../../core/ports';
-import { diskName, documentHint } from '../../workspace';
+import { diskName, documentHint } from '../../../modules/workspace';
 import { mailAttachment, readMailMessage, saveMailAttachment } from './api';
 
 const messageId = z.number().int().positive().safe();

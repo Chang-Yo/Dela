@@ -1,17 +1,17 @@
 import { migrateMailCredentials } from './main/credentials';
-// 邮件：IMAP/SMTP 通用收发，常用邮箱的服务器预设由其他模块登记；收件箱未读注册为通知来源。
 import { defineModule } from '../../app/module';
 import { registerBuiltinSkill } from '../../core/capabilities/skills';
 import { registerResourceResolver } from '../../core/capabilities/resources';
-import { registerSecretLabel } from '../../core/ports';
+import { emit, registerSecretLabel } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
-import { registerSearchProvider } from '../search';
-import { registerSettingsSearch } from '../settings';
+import { registerSearchProvider } from '../../modules/search';
+import { registerSettingsSearch } from '../../modules/settings';
 import { mailContract } from './contract';
 import { mailSchema } from './data/schema';
 import {
   confirmDraftClose,
   downloadAttachment,
+  hasMailComposer,
   pickComposeAttachments,
   setComposeActive,
 } from './main/actions';
@@ -48,10 +48,8 @@ import { mailSearch } from './main/search';
 import { addComposeImage, releaseComposeFiles } from './main/send';
 import { updateMailPassword } from './main/sync';
 
-export { hasMailComposer } from './main/actions';
 export { mailAttachment, readMailMessage, saveMailAttachment } from './main/api';
 export { openEmailDraft, prepareEmail } from './main/drafts';
-export { mailSearch } from './main/search';
 
 const REFRESH_MS = 5 * 60_000;
 
@@ -124,6 +122,11 @@ export const mailModule = defineModule({
     registerResourceResolver('attachment', attachmentResourceResolver);
     registerSearchProvider(mailSearch);
     registerMailNotices();
+  },
+  handlePreventUnload(quitting) {
+    if (!hasMailComposer()) return false;
+    emit(mailContract, 'requestClose', quitting);
+    return true;
   },
   start() {
     syncInBackground();

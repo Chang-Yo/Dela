@@ -2,6 +2,8 @@ import { tmpdir } from 'node:os';
 import Database from 'better-sqlite3';
 import { expect, it, vi } from 'vitest';
 import { provideTestHostPorts } from '../../../../core/test/host-mock';
+import { mailModule } from '../../index';
+import { setComposeActive } from '../actions';
 import { mailSchema } from '../../data/schema';
 import { isPreparedSent, markPreparedSent, openEmailDraft, prepareEmail } from '../drafts';
 
@@ -34,4 +36,22 @@ it('preserves the draft id and contents when upgrading an old prepared email', (
     db.prepare('SELECT value FROM workspace_settings WHERE key=?').get('email-draft:d1'),
   ).toBeUndefined();
   db.close();
+});
+
+it('写信时接管退出确认，其他情况下交回窗口处理', () => {
+  const send = vi.fn();
+  provideTestHostPorts({ broadcaster: { send, subscribe: vi.fn() } });
+  expect(mailModule.handlePreventUnload!(true)).toBe(false);
+  expect(send).not.toHaveBeenCalled();
+  setComposeActive(true);
+  try {
+    expect(mailModule.handlePreventUnload!(false)).toBe(true);
+    expect(mailModule.handlePreventUnload!(true)).toBe(true);
+    expect(send.mock.calls).toEqual([
+      ['mail:requestClose', false],
+      ['mail:requestClose', true],
+    ]);
+  } finally {
+    setComposeActive(false);
+  }
 });
