@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { useMessageScroll } from './use-message-scroll';
 import { defaultRehypePlugins } from 'streamdown';
-import { inlineMessageReferences } from './message-references';
+import { inlineFileLinks, inlineMessageReferences } from './message-references';
 import { matchReferenceTokens, savedReferenceOptions } from './reference-tokens';
 import { ArrowDown, Bot, FileText, GitBranch, NotebookPen, Package, Pencil } from 'lucide-react';
 import { AssistantMessage as AssistantMessageFrame } from '../../../ui/agent/assistant-message';
@@ -245,6 +245,11 @@ function AssistantMessage({
         finishedAt={message.finishedAt}
         renderText={(text) => (
           <ChatMarkdown
+            rehypePlugins={
+              sessionId && text.includes(':')
+                ? [...Object.values(defaultRehypePlugins), [inlineFileLinks, sessionId]]
+                : undefined
+            }
             mode={live ? 'streaming' : 'static'}
             isAnimating={live && !activeTool}
             animated={live && animate && !reduced ? textAnimation : false}
