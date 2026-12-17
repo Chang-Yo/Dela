@@ -55,7 +55,7 @@ import { ComposerEditor, type ComposerEditorHandle } from './ComposerEditor';
 import { releaseChatMedia, stageAttachmentFile } from './media';
 import { MessageImage } from './MessageImage';
 import { useChatDrafts } from './drafts';
-import { referenceContext } from './reference-tokens';
+import { referenceContext, referenceText } from './reference-tokens';
 import {
   agentClient,
   capabilitiesClient,
@@ -278,11 +278,7 @@ export function ChatComposer({
     } else {
       const option = mentionItems[position];
       if (!option) return;
-      editorRef.current?.replaceRange(
-        menu.start,
-        caret,
-        `${option.session ? '#' : '@'}${option.title} `,
-      );
+      editorRef.current?.replaceRange(menu.start, caret, referenceText(option) + ' ');
     }
     setMenu(null);
     setIndex(0);

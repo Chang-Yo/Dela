@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { useMessageScroll } from './use-message-scroll';
 import { defaultRehypePlugins } from 'streamdown';
 import { inlineFileLinks, inlineMessageReferences } from './message-references';
-import { matchReferenceTokens, savedReferenceOptions } from './reference-tokens';
+import { matchReferenceTokens, referenceLabel, savedReferenceOptions } from './reference-tokens';
 import { ArrowDown, Bot, FileText, GitBranch, NotebookPen, Package, Pencil } from 'lucide-react';
 import { AssistantMessage as AssistantMessageFrame } from '../../../ui/agent/assistant-message';
 import { CompactionDivider } from '../../../ui/agent/compaction-divider';
@@ -110,7 +110,7 @@ function UserMessage({
               ? {
                   rehypePlugins: [
                     ...Object.values(defaultRehypePlugins),
-                    inlineMessageReferences(options),
+                    [inlineMessageReferences, options],
                   ],
                 }
               : {})}
@@ -124,14 +124,14 @@ function UserMessage({
               <span
                 key={index}
                 title={item.key ?? item.title}
-                className="me-1 inline-flex max-w-full items-baseline gap-1 align-baseline font-medium"
+                className="me-1 inline-flex max-w-full items-baseline gap-0.5 align-baseline font-semibold text-accent-ink"
               >
                 <ReferenceIcon
                   title={item.title}
                   session={session}
-                  className="size-3.5 shrink-0 self-center"
+                  className="size-3.5 shrink-0 self-center text-ink-2"
                 />
-                {item.title}
+                {referenceLabel(item)}
               </span>
             );
           })}

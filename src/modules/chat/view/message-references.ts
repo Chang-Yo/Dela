@@ -2,7 +2,7 @@ import { SKIP, visit } from 'unist-util-visit';
 import type { AllowElement } from 'streamdown';
 import { fileIconUrl } from '../../workspace/view';
 import type { ChatReference } from './drafts';
-import { matchReferenceTokens } from './reference-tokens';
+import { matchReferenceTokens, referenceLabel } from './reference-tokens';
 
 type Children = Parameters<AllowElement>[0]['children'];
 
@@ -26,7 +26,7 @@ export function inlineMessageReferences(options: ChatReference[]) {
           children: [
             {
               type: 'text',
-              value: ref.session ? ref.title : ref.title.split(/[\\/]/).at(-1) || ref.title,
+              value: referenceLabel(ref),
             },
           ],
         });
@@ -36,7 +36,7 @@ export function inlineMessageReferences(options: ChatReference[]) {
       return result;
     });
   }
-  return () => (root: { children: Children }) => {
+  return (root: { children: Children }) => {
     root.children = replace(root.children);
   };
 }

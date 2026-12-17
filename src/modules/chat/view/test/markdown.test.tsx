@@ -62,7 +62,7 @@ it.each(['static', 'streaming'] as const)(
           <ChatMarkdown
             rehypePlugins={[
               ...Object.values(defaultRehypePlugins),
-              inlineMessageReferences([{ key: '/docs/src/main.ts', title: 'src/main.ts' }]),
+              [inlineMessageReferences, [{ key: '/docs/src/main.ts', title: 'src/main.ts' }]],
             ]}
           >
             {'阅读 @src/main.ts'}
