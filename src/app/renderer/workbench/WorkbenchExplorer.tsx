@@ -392,7 +392,7 @@ export function WorkbenchExplorer({
       <div
         ref={observeWorkbench}
         className={cn(
-          'relative min-h-0 shrink-0 overflow-hidden transition-[width] duration-base ease-out motion-reduce:transition-none max-md:max-w-[85vw]',
+          'relative min-h-0 shrink-0 overflow-clip transition-[width] duration-base ease-out motion-reduce:transition-none max-md:max-w-[85vw]',
           resizing && 'transition-none',
         )}
         style={{ width: narrow ? (mobileOpen ? DRAWER_WIDTH : 0) : visible ? effectiveWidth : 0 }}
