@@ -7,6 +7,7 @@ import { ToolStep, type ToolStepStatus } from '../../../ui/agent/tool-step';
 import { Trace, type TraceFold } from '../../../ui/agent/trace';
 import { formatDuration } from './format-duration';
 import { ChatMarkdown } from './markdown';
+import { ReferenceIcon } from './ReferenceIcon';
 import { BackgroundTaskContext, taskRun } from './task-run';
 import { TaskStep } from './task-step';
 import { toolEntry, toolStepContent } from './tool-views';
@@ -38,7 +39,18 @@ function ChatToolStep({ result, live }: { result: AgentToolResult; live: boolean
       label={status === 'running' ? entry.doing : entry.done}
       meta={meta}
       status={status}
-      target={{ text: target.text, title: target.title, mono: entry.mono }}
+      target={{
+        text: target.text,
+        title: target.title,
+        mono: entry.mono,
+        icon: target.key === 'path' && target.title && result.name !== 'ls' && (
+          <ReferenceIcon
+            title={target.title}
+            session={false}
+            className="me-1 inline size-3.5 align-text-bottom"
+          />
+        ),
+      }}
       variant={variant}
     >
       {body}
@@ -117,7 +129,10 @@ export function ReplyTrace({
     const blockLive = live && index === lastIndex;
     if (part.type === 'text')
       return (
-        <div data-assistant-body className="my-3 min-w-0 text-sm leading-7 text-ink first:mt-0">
+        <div
+          data-assistant-body
+          className="my-3 min-w-0 font-content text-sm leading-7 text-ink first:mt-0"
+        >
           {renderText ? (
             renderText(part.text)
           ) : (

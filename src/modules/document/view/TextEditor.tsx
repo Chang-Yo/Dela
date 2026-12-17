@@ -50,7 +50,7 @@ import { documentSearch } from './editor-find';
 const editorTheme = EditorView.theme({
   '&': {
     height: '100%',
-    fontSize: '0.875rem',
+    fontSize: 'var(--editor-font-size, 0.875rem)',
     backgroundColor: 'transparent',
   },
   '&.cm-focused': { outline: 'none' },
