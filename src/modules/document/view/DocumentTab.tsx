@@ -1,4 +1,6 @@
-import { lazy, Suspense, useEffect, useEffectEvent, useRef } from 'react';
+import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react';
+import type { EditorView } from '@codemirror/view';
+import { DocumentFind } from './DocumentFind';
 import { MarkdownOutline } from './DocumentOutline';
 import { useQuery } from '@tanstack/react-query';
 import { Copy } from 'lucide-react';
@@ -17,7 +19,7 @@ import { parseDocumentTabId } from './tab-id';
 import { Spinner } from '../../../ui/spinner';
 import { errorMessage } from '../../../core/protocol/contract';
 import type { TabId } from '../../../core/protocol/workbench';
-import { DocumentToolbar, type DocumentToolbarSlots } from '../../../ui/document-toolbar';
+import { DocumentToolbar, type DocumentToolbarSlots } from './DocumentToolbar';
 import { parseRemoteNodeId } from '../../workspace/contract';
 import { MarkdownPreview } from './MarkdownPreview';
 
@@ -60,6 +62,7 @@ function previewBranchOf(doc: LoadedDocument): DocumentPreviewBranch {
 export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
   const loader = useContentLoader();
   const markdownRef = useRef<HTMLDivElement | null>(null);
+  const [editor, setEditor] = useState<EditorView | null>(null);
   const target = parseDocumentTabId(tabId);
   const entryId = target && 'entryId' in target ? target.entryId : null;
   const query = useQuery<LoadedDocument>({
@@ -174,10 +177,9 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
         <Copy />
       </Button>
     ) : null;
-  const toolbar = ({ items, actions, tools }: DocumentToolbarSlots = {}) => (
+  const toolbar = ({ tools, ...slots }: DocumentToolbarSlots = {}) => (
     <DocumentToolbar
-      items={items}
-      actions={actions}
+      {...slots}
       tools={
         <>
           {tools}
@@ -199,9 +201,16 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
         branch !== 'docx' &&
         branch !== 'xlsx' &&
         branch !== 'pptx' &&
-        toolbar(
-          branch === 'markdown' ? { items: <MarkdownOutline rootRef={markdownRef} /> } : undefined,
-        )}
+        toolbar({
+          items: branch === 'markdown' && <MarkdownOutline rootRef={markdownRef} />,
+          find: (branch === 'markdown' || branch === 'text') && (
+            <DocumentFind
+              groupId={groupId}
+              editor={editor}
+              root={branch === 'markdown' ? markdownRef : undefined}
+            />
+          ),
+        })}
       {SourceDocument && (
         <SourceDocument
           content={content}
@@ -229,6 +238,7 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
         (content.previewUrl ? (
           <Suspense fallback={<p className="p-4 text-sm text-ink-3">正在加载阅读器…</p>}>
             <PdfReader
+              groupId={groupId}
               key={content.previewUrl}
               url={content.previewUrl}
               title={content.title}
@@ -242,7 +252,7 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
           <p className="p-4 text-sm text-ink-3">正在准备预览…</p>
         ))}
       {branch === 'image' && (
-        <div className="min-h-0 flex-1 overflow-auto p-4 pt-14">
+        <div className="min-h-0 flex-1 overflow-auto p-4">
           {bytes && (
             <img
               alt={content.title}
@@ -284,12 +294,12 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
       )}
       {branch === 'text' && (
         <TextEditor
+          onView={setEditor}
           readOnly
           ariaLabel="文件只读预览"
           onChange={() => {}}
           onSave={() => {}}
           saveOnBlur={false}
-          topInset
           value={content.text ?? ''}
           filename={content.title}
           initialScroll={initialScroll}
@@ -299,7 +309,6 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
       {branch === 'markdown' && (
         <MarkdownPreview
           scrollerRef={markdownRef}
-          className="pt-14"
           text={content.text ?? ''}
           resolveImage={(src) => src}
           initialScroll={initialScroll}

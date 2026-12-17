@@ -121,9 +121,8 @@ export function useRemoteTree(
           if (root) if (!signal.aborted) setPhase(projectId, 'ready');
           return items;
         } catch (cause) {
-          const reason = `读取失败 ${path}：${errorMessage(cause)}`;
-          if (root) if (!signal.aborted) setPhase(projectId, 'failed', reason);
-          throw new Error(reason);
+          if (root && !signal.aborted) setPhase(projectId, 'failed');
+          throw new Error(`读取失败 ${path}：${errorMessage(cause)}`);
         }
       },
     })),
@@ -195,7 +194,6 @@ export function useRemoteTree(
           name: child.name,
           container: child.directory,
           readOnly: false,
-          importable: child.directory,
           accent: child.directory ? undefined : accent,
           title: remoteTitle(destination, child.path),
         });

@@ -45,6 +45,7 @@ import { codeHighlightStyle, markdownHighlightStyle } from './syntax-highlight';
 import { useEditorSettings } from './editor-settings';
 import { rememberDocumentView, scrollFractionOf, useDocumentViews } from './view-memory';
 import { formatByName } from '../../../core/protocol/files';
+import { documentSearch } from './editor-find';
 
 const editorTheme = EditorView.theme({
   '&': {
@@ -72,6 +73,8 @@ const editorTheme = EditorView.theme({
   },
   '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--syntax-caret)' },
   '.cm-placeholder': { color: 'var(--ink-3)' },
+  // CodeMirror 默认给面板容器加边框，只有隐藏的查找面板时也会挤占编辑区。
+  '.cm-panels:has(> .cm-panel[hidden]:only-child)': { display: 'none' },
   '&.cm-focused .cm-matchingBracket': {
     backgroundColor: 'var(--accent-tint)',
     outline: '1px solid var(--accent)',
@@ -122,8 +125,6 @@ const editorTheme = EditorView.theme({
     minWidth: '3ch',
     padding: '0 0.5rem 0 0.25rem',
   },
-  '&.cm-top-inset .cm-scroller': { padding: '3.5rem 1.5rem 1.5rem' },
-  '&.cm-top-inset.cm-source-file .cm-scroller': { padding: '3.5rem 0 1.5rem' },
 });
 
 type ResolvedLanguage =
@@ -249,7 +250,7 @@ export function TextEditor({
   focusOnEdit = false,
   extensions: extraExtensions = [],
   alwaysWrap = false,
-  topInset = false,
+  onView,
 }: {
   value: string;
   filename?: string;
@@ -269,7 +270,7 @@ export function TextEditor({
   focusOnEdit?: boolean;
   extensions?: Extension[];
   alwaysWrap?: boolean;
-  topInset?: boolean;
+  onView?: (view: EditorView | null) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -338,7 +339,7 @@ export function TextEditor({
         }),
       ),
       placeholderConf.of(placeholder(placeholderText)),
-      search({ top: true }),
+      onView ? documentSearch.of([]) : search({ top: true }),
       keymap.of([
         ...markdownKeymap,
         {
@@ -355,13 +356,12 @@ export function TextEditor({
             return true;
           },
         },
-        ...searchKeymap,
+        ...searchKeymap.filter((binding) => !onView || !binding.scope),
         ...defaultKeymap,
         ...historyKeymap,
         indentWithTab,
       ]),
       editorTheme,
-      ...(topInset ? [EditorView.editorAttributes.of({ class: 'cm-top-inset' })] : []),
       syntaxHighlighting(codeHighlightStyle),
       contentAttributesConf.of(
         EditorView.contentAttributes.of({
@@ -417,6 +417,7 @@ export function TextEditor({
     };
     current.scrollDOM.addEventListener('scroll', handleScroll);
     view.current = current;
+    onView?.(current);
     updateCursor();
     current.dispatch({
       effects: languageConf.reconfigure(
@@ -427,13 +428,15 @@ export function TextEditor({
     });
     if (initial.kind === 'code') loadLanguage(current, initial.language, filename);
     return () => {
+      onView?.(null);
       closeCompletion(current);
+      if (onView) current.dispatch({ effects: documentSearch.reconfigure([]) });
       session.state = current.state;
       current.scrollDOM.removeEventListener('scroll', handleScroll);
       current.destroy();
       view.current = null;
     };
-  }, [editorStateKey]);
+  }, [editorStateKey, onView]);
   useEffect(() => {
     view.current?.dispatch({
       effects: wrappingConf.reconfigure(wordWrap ? EditorView.lineWrapping : []),

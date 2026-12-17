@@ -5,6 +5,7 @@ import type { ChatComment, ChatSessionSummary, WorkspaceChat } from '../../../co
 import { chatClient } from './client';
 import { Button } from '../../../ui/button';
 import { cn } from '../../../ui/lib/cn';
+import { PanelHeader } from '../../../ui/panel-header';
 import { SubagentBanner, type SubagentStatus } from '../../../ui/agent/subagent-banner';
 import { ChatComposer } from './ChatComposer';
 import { composerContext } from './composer-context';
@@ -228,8 +229,6 @@ function ChatSessionView({
       />
     ));
 
-  const floatingPill =
-    'pointer-events-auto flex items-center gap-0.5 rounded-control border border-line bg-surface/85 p-0.5 shadow-card backdrop-blur-md dark:bg-field/90';
   const hasRightActions =
     (conversation && !sidechatOpen && !subagent) || Boolean(chat && chat.messages.length > 0);
 
@@ -238,12 +237,15 @@ function ChatSessionView({
       aria-label="对话"
       className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-surface @container"
     >
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-12 items-center gap-1 bg-gradient-to-b from-surface/90 via-surface/55 to-transparent px-3">
-        <div className={floatingPill}>
+      <PanelHeader
+        variant="faded"
+        size="sm"
+        className={subagent || !chat?.configured ? 'after:hidden' : undefined}
+      >
+        <div className="flex items-center gap-1">
           <Button
             variant="ghost"
             size="icon-sm"
-            className="text-ink-2 hover:text-ink"
             aria-label="新对话"
             onClick={startNewChat}
             title="新对话"
@@ -254,7 +256,6 @@ function ChatSessionView({
             <Button
               variant="ghost"
               size="icon-sm"
-              className="text-ink-2 hover:text-ink"
               aria-label="工作区改动"
               onClick={() =>
                 workbench.open(reviewTabId({ kind: 'uncommitted', sessionId: active }), {
@@ -269,12 +270,11 @@ function ChatSessionView({
         </div>
         <div className="flex-1" />
         {hasRightActions && (
-          <div className={floatingPill}>
+          <div className="flex items-center gap-1">
             {conversation && !sidechatOpen && !subagent && (
               <Button
                 variant="ghost"
                 size="icon-sm"
-                className="text-ink-2 hover:text-ink"
                 aria-label="旁问"
                 onClick={() => void openSidechat(active)}
                 title="旁问：带着当前对话顺便问一句（/btw）"
@@ -286,7 +286,6 @@ function ChatSessionView({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                className="text-ink-2 hover:text-ink"
                 aria-label="导出会话"
                 disabled={busy || chat.running || chat.compacting || exporting}
                 onClick={() => void saveConversation()}
@@ -297,11 +296,11 @@ function ChatSessionView({
             )}
           </div>
         )}
-      </div>
+      </PanelHeader>
       {subagent && (
         <SubagentBanner
           backLabel="父会话"
-          className="mx-auto mt-10 w-full max-w-chat shrink-0 px-4 pb-1"
+          className="mx-auto w-full max-w-chat shrink-0 px-4 pb-1"
           onBack={() => openSession(subagent.parentId)}
           onStop={chatState.stop}
           status={subagentStatus(chat)}
@@ -310,7 +309,7 @@ function ChatSessionView({
       )}
       {/* chat 在 IPC 返回前为 null，需等它就位再判定，否则已配置用户每次进会话都闪现 Key 表单。 */}
       {chat && !chat.configured && (
-        <div className="mt-10 flex items-center gap-2 px-3 text-xs text-ink-3">
+        <div className="flex items-center gap-2 px-3 text-xs text-ink-3">
           <span>配置模型服务后即可开始对话</span>
           <Button
             size="sm"
@@ -324,7 +323,6 @@ function ChatSessionView({
       {conversation ? (
         <ChatThread
           chat={chat}
-          topInset
           footer={
             conversation && !subagent
               ? withReferences((files) => (

@@ -6,7 +6,7 @@ import { useWorkbenchLayout } from '../workbench/layout-store';
 import { useEntryDialog } from '../workspace/entry-dialog-store';
 import { useMobileDrawer } from '../shell/mobile-drawer';
 import type { SettingsSectionId } from '../../../modules/settings/contract';
-import { useWorkspaceStore } from '../../../modules/workspace/view';
+import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import { showToast } from '../../../ui/toast';
 import type { NavTarget, NavTargets } from '../../module';
 import { pages, views } from '../../views';
@@ -76,6 +76,41 @@ function currentProjectLive(): boolean {
 
 export function documentTabId(key: string): TabId {
   return `document:${key}`;
+}
+
+export async function openFiles(paths: string[], groupId?: string): Promise<void> {
+  try {
+    const requested = [...new Set(paths)];
+    if (!requested.length) return;
+    const results = await Promise.allSettled(
+      requested.map((path) => workspaceClient.inspectEntry(path)),
+    );
+    const files = results.flatMap((result) =>
+      result.status === 'fulfilled' && result.value.kind === 'file' ? [result.value.id] : [],
+    );
+    if (files.length !== requested.length) {
+      const failed = results.find((result) => result.status === 'rejected');
+      showToast({
+        variant: 'error',
+        title: `${requested.length - files.length} 项无法打开`,
+        description: failed
+          ? errorMessage(failed.reason)
+          : '请选择文件，文件夹可通过新建项目打开。',
+      });
+    }
+    const nav = useNavigationStore.getState();
+    if (!files.length || !nav.navigate('workbench')) return;
+    for (const id of files) {
+      const layout = useWorkbenchLayout.getState();
+      const tab = documentTabId(id);
+      if (layout.ready && layout.projectId === nav.projectId) {
+        layout.openTab(tab, groupId);
+        layout.keepTab(tab, useWorkbenchLayout.getState().focus);
+      } else layout.reveal(tab, nav.projectId, true);
+    }
+  } catch (cause) {
+    showToast({ variant: 'error', title: '打开文件失败', description: errorMessage(cause) });
+  }
 }
 
 export const useNavigationStore = create<NavigationState>((set, get) => {

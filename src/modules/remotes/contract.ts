@@ -88,25 +88,6 @@ export function withinRemotePath(root: string, path: string): boolean {
   return path === root || path.startsWith(root === '/' ? '/' : `${root}/`);
 }
 
-export function remoteAssetUrl(
-  projectId: string,
-  root: string,
-  fromPath: string,
-  src: string,
-): string {
-  // 带协议的地址、协议相对地址与页内锚点都不是「远端相对文件」，原样交回。
-  if (/^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith('//') || src.startsWith('#')) return src;
-  const segments = fromPath.slice(0, fromPath.lastIndexOf('/')).split('/');
-  for (const part of src.split('/')) {
-    if (part === '' || part === '.') continue;
-    if (part === '..') segments.pop();
-    else segments.push(part);
-  }
-  const target = segments.join('/') || '/';
-  if (!withinRemotePath(root, target)) return src;
-  return `dela-resource://remote-raw/${encodeURIComponent(projectId)}?path=${encodeURIComponent(target)}`;
-}
-
 const remoteNodeIdPattern =
   /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):(\/.+)$/i;
 

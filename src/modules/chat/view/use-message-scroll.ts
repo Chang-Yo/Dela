@@ -1,9 +1,9 @@
 import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 
-export function useMessageScroll(anchorKey: string, streaming: boolean, visible = true) {
+export function useMessageScroll(anchorKey: string, followInitially = true, visible = true) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const [followBottom, setFollowBottom] = useState(streaming);
+  const [followBottom, setFollowBottom] = useState(followInitially);
   const [atBottom, setAtBottom] = useState(true);
   const followContent = useEffectEvent((viewport: HTMLDivElement) => {
     if (followBottom) viewport.scrollTop = viewport.scrollHeight;

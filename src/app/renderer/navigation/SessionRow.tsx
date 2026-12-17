@@ -1,8 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '../../../ui/button';
 import { useDismissOnOutsidePointer } from '../../../ui/hooks/use-dismiss-on-outside-pointer';
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '../../../ui/hover-card';
-import { Archive, Clock, Cloud, Folder, Pin, PinOff } from 'lucide-react';
+import { Archive, Clock, Pin, PinOff } from 'lucide-react';
 import type { RunStatus } from '../../../core/protocol/agent';
 import { cn } from '../../../ui/lib/cn';
 import { useSessionRunStatus, updateSession } from '../../../modules/chat/view';
@@ -28,24 +27,20 @@ const badgeVisual: Record<RunStatus, { className: string; label: string }> = {
 };
 export function SessionRow({
   session,
-  projectName,
-  remoteId = null,
   scheduled = false,
   active = false,
   onOpen,
   onDelete,
 }: {
   session: NavSessionSummary;
-  projectName?: string;
-  remoteId?: string | null;
   scheduled?: boolean;
   badge?: SessionRunBadge;
   active?: boolean;
   onOpen: (id: string) => void;
   onDelete?: (id: string) => void | Promise<void>;
 }) {
-  const ProjectIcon = remoteId ? Cloud : Folder;
   const title = session.title || '新对话';
+  const titleText = useRef<HTMLSpanElement>(null);
   const badge = useSessionRunStatus(session.id);
   const visual = badge === null ? null : badgeVisual[badge];
   const [busy, setBusy] = useState(false);
@@ -83,39 +78,43 @@ export function SessionRow({
       >
         {session.pinned ? <PinOff /> : <Pin />}
       </Button>
-      <HoverCard>
-        <HoverCardTrigger asChild>
-          <button
-            aria-current={active ? 'page' : undefined}
-            className="flex min-w-0 flex-1 items-center gap-2 rounded-control text-left focus-visible:-outline-offset-2 focus-visible:outline-accent"
-            onClick={() => onOpen(session.id)}
-            type="button"
-          >
-            {scheduled && (
-              <Clock className="size-3 shrink-0 text-ink-3" aria-label="定时任务会话" />
-            )}
-            {visual && (
-              <span
-                role="img"
-                aria-label={visual.label}
-                className={cn('size-1.5 shrink-0 rounded-full', visual.className)}
-              />
-            )}
-            <span className={cn('sidebar-title min-w-0 flex-1 text-sm', active && 'font-medium')}>
-              {title}
-            </span>
-            {session.pinned && <Pin className="size-3 shrink-0 text-ink-3" aria-label="已置顶" />}
-          </button>
-        </HoverCardTrigger>
-        <HoverCardContent align="start" className="max-w-80" side="right" sideOffset={8}>
-          <span className="break-words font-medium">{title}</span>
-          <span className="flex items-center gap-1.5 text-ink-3">
-            <ProjectIcon className="size-3.5" aria-hidden="true" />
-            {projectName ?? '随聊'}
-            {visual && ` · ${visual.label}`}
+      <button
+        aria-current={active ? 'page' : undefined}
+        className={cn(
+          'flex h-full min-w-0 flex-1 items-center gap-2 rounded-control text-left focus-visible:-outline-offset-2 focus-visible:outline-accent',
+          onDelete && !confirming && 'group-hover:pr-6 group-focus-within:pr-6 max-md:pr-6',
+        )}
+        onClick={() => onOpen(session.id)}
+        onPointerEnter={(event) => {
+          const text = titleText.current;
+          if (event.pointerType !== 'mouse' || !text?.parentElement) return;
+          const overflow = text.offsetWidth - text.parentElement.clientWidth;
+          if (overflow <= 0 || window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+            return;
+          // 按每秒 50 像素滚动到标题末尾。
+          text.animate(
+            { transform: ['translateX(0)', `translateX(-${overflow}px)`] },
+            { delay: 300, duration: overflow * 20, fill: 'forwards' },
+          );
+        }}
+        onPointerLeave={() => titleText.current?.getAnimations().forEach((a) => a.cancel())}
+        type="button"
+      >
+        {scheduled && <Clock className="size-3 shrink-0 text-ink-3" aria-label="定时任务会话" />}
+        {visual && (
+          <span
+            role="img"
+            aria-label={visual.label}
+            className={cn('size-1.5 shrink-0 rounded-full', visual.className)}
+          />
+        )}
+        <span className={cn('sidebar-title min-w-0 flex-1 text-sm', active && 'font-medium')}>
+          <span key={title} ref={titleText} className="block w-max">
+            {title}
           </span>
-        </HoverCardContent>
-      </HoverCard>
+        </span>
+        {session.pinned && <Pin className="size-3 shrink-0 text-ink-3" aria-label="已置顶" />}
+      </button>
       {confirming ? (
         <Button
           data-archive-confirm=""

@@ -1,5 +1,4 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
-import { create } from 'zustand';
 import { createClient } from '../../../core/protocol/contract';
 import { canvasContract, type CanvasState } from '../contract';
 
@@ -16,8 +15,3 @@ export function useCanvasState(): CanvasState {
 export function cachedCanvasState(client: QueryClient): CanvasState {
   return client.getQueryData<CanvasState>(stateKey) ?? disconnected;
 }
-
-export const useLibraryGrouping = create<{ bySource: boolean; toggle: () => void }>((set) => ({
-  bySource: false,
-  toggle: () => set((state) => ({ bySource: !state.bySource })),
-}));

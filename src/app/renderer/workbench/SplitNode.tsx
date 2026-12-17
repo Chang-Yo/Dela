@@ -1,14 +1,13 @@
 import { useState } from 'react';
 import type { LayoutNode } from '../../../modules/workspace/contract';
 import { Resizable } from '../../../ui/resizable';
+import { useRootFontSize } from '../../../ui/hooks/root-font-size';
 import { cn } from '../../../ui/lib/cn';
 import { useWorkbenchLayout } from './layout-store';
 import { TabGroup } from './TabGroup';
 
 // 单组宽度下限 240，避免正文被挤成窄条。
 const GROUP_MIN_WIDTH = 240;
-// 高 64 ≈ 标签栏 h-10（40px）+ 少量正文；空间不足时下限退化为容器的一半。
-const GROUP_MIN_HEIGHT = 64;
 
 interface SplitNodeProps {
   node: LayoutNode;
@@ -19,6 +18,7 @@ interface SplitNodeProps {
 export function SplitNodeView({ node, path, onNewChat }: SplitNodeProps) {
   const setRatio = useWorkbenchLayout((s) => s.setRatio);
   const [dimension, setDimension] = useState(0);
+  const fontSize = useRootFontSize();
   const vertical = node.type === 'split' && node.orientation === 'vertical';
 
   const observeSize = (element: HTMLDivElement) => {
@@ -33,10 +33,8 @@ export function SplitNodeView({ node, path, onNewChat }: SplitNodeProps) {
   };
 
   if (node.type === 'group') return <TabGroup group={node} onNewChat={onNewChat} />;
-  const minimum = Math.min(
-    vertical ? GROUP_MIN_WIDTH : GROUP_MIN_HEIGHT,
-    Math.max(1, dimension / 2),
-  );
+  // 11rem 为两级工具栏、状态栏、编辑器留白和约两行正文留出空间。
+  const minimum = Math.min(vertical ? GROUP_MIN_WIDTH : 11 * fontSize, Math.max(1, dimension / 2));
   const maximum = Math.max(minimum, dimension - minimum);
   const value = Math.min(maximum, Math.max(minimum, dimension * node.ratio));
   const ratio = dimension > 0 ? value / dimension : node.ratio;
@@ -65,7 +63,7 @@ export function SplitNodeView({ node, path, onNewChat }: SplitNodeProps) {
         onValueChange={(next) => {
           if (dimension > 0) setRatio(path, next / dimension);
         }}
-        className="bg-line/60"
+        className="border-line/60"
       />
       {node.children.slice(1).map((child, index) => (
         <div

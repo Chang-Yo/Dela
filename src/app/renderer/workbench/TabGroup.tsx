@@ -5,6 +5,8 @@ import type { GroupNode } from '../../../modules/workspace/contract';
 import { ErrorBoundary } from '../shell/ErrorBoundary';
 import { cn } from '../../../ui/lib/cn';
 import { GroupEmptyState } from './GroupEmptyState';
+import { openFiles } from '../navigation/view';
+import { explorerFileDragType, localPathsOf } from '../../../modules/workspace/view';
 import { useWorkbenchLayout } from './layout-store';
 import { kindOf, registry, useTabTitles } from './registry';
 import { TabBar } from './TabBar';
@@ -17,6 +19,7 @@ import {
   tabDropZone,
   type EdgeZone,
 } from './tab-dnd';
+import { formatByName } from '../../../core/protocol/files';
 import type { TabId } from '../../../core/protocol/workbench';
 
 function TabSuspenseFallback() {
@@ -45,7 +48,11 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
   const focusGroup = useWorkbenchLayout((s) => s.focusGroup);
   const moveTab = useWorkbenchLayout((s) => s.moveTab);
   const moveTabToEdge = useWorkbenchLayout((s) => s.moveTabToEdge);
-  const [dropPreview, setDropPreview] = useState<{ zone: EdgeZone | 'center'; visible: boolean }>({
+  const [dropPreview, setDropPreview] = useState<{
+    zone: EdgeZone | 'center';
+    visible: boolean;
+    files?: boolean;
+  }>({
     zone: 'center',
     visible: false,
   });
@@ -72,8 +79,34 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
     );
   };
 
+  const opensFiles = (event: DragEvent<HTMLElement>) => {
+    const data = event.dataTransfer;
+    if (data.types.includes(explorerFileDragType)) return true;
+    if (!data.types.includes('Files')) return false;
+    const target = event.target as HTMLElement;
+    if (group.active?.startsWith('chat:') && contentRef.current?.contains(target)) return false;
+    // Markdown 源码编辑器原有的图片拖入会插入图片引用。
+    return !(
+      target.closest('.cm-editor') &&
+      group.active &&
+      formatByName(group.active) === 'markdown' &&
+      data.items?.length &&
+      Array.from(data.items).every((item) => item.type.startsWith('image/'))
+    );
+  };
   const onDragOver = (event: DragEvent<HTMLElement>) => {
-    if (!hasTabDrag(event.dataTransfer)) return;
+    if (opensFiles(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.dataTransfer.dropEffect = 'copy';
+      if (!dropPreview.visible || !dropPreview.files)
+        setDropPreview({ zone: 'center', visible: true, files: true });
+      return;
+    }
+    if (!hasTabDrag(event.dataTransfer)) {
+      clearDropPreview();
+      return;
+    }
     if (!contentRef.current?.contains(event.target as Node)) {
       clearDropPreview();
       return;
@@ -89,7 +122,7 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
     }
     const previewZone = zone ?? 'center';
     setDropPreview((previous) =>
-      previous.visible && previous.zone === previewZone
+      previous.visible && !previous.files && previous.zone === previewZone
         ? previous
         : { zone: previewZone, visible: true },
     );
@@ -100,6 +133,15 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
     }
   };
   const onDrop = (event: DragEvent<HTMLElement>) => {
+    if (opensFiles(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      clearDropPreview();
+      const ids = event.dataTransfer.getData(explorerFileDragType);
+      const paths = ids ? ids.split('\n') : localPathsOf(Array.from(event.dataTransfer.files));
+      void openFiles(paths, group.id);
+      return;
+    }
     if (!hasTabDrag(event.dataTransfer)) return;
     if (!contentRef.current?.contains(event.target as Node)) return;
     event.preventDefault();
@@ -150,7 +192,15 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
             dropPreviewClass[dropPreview.zone],
             dropPreview.visible ? 'opacity-100' : 'opacity-0',
           )}
-        />
+        >
+          {dropPreview.files && (
+            <div className="flex h-full items-center justify-center">
+              <span className="rounded-control bg-surface px-3 py-2 text-sm text-ink shadow-overlay">
+                打开原件
+              </span>
+            </div>
+          )}
+        </div>
       </div>
     </section>
   );

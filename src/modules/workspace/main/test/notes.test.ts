@@ -14,12 +14,14 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const state = vi.hoisted(() => ({ root: '', execFile: vi.fn() }));
 vi.mock('node:child_process', () => ({ execFile: state.execFile }));
 
 import {
   createWorkspaceEntry,
+  copyWorkspaceEntry,
   importWorkspaceFiles,
   linkProjectFolder,
   readWorkspaceEntry,
@@ -237,6 +239,25 @@ describe('磁盘工作区', () => {
     const controller = new AbortController();
     controller.abort();
     expect(await searchLocalWorkspace(project.id, 'needle', controller.signal)).toEqual([]);
+  });
+
+  it('先在项目外原位打开带图笔记，主动导入和粘贴才创建独立副本', async () => {
+    const downloads = join(state.root, '我的下载');
+    mkdirSync(downloads);
+    const note = join(downloads, '课堂.md');
+    const image = join(downloads, '图 1.png');
+    writeFileSync(image, PNG);
+    writeFileSync(note, '![图](图%201.png)');
+    const content = await readWorkspaceEntry(note);
+    expect(resolveWorkspaceAsset(note, '图%201.png').path).toBe(image);
+    saveWorkspaceNote(note, content.text + '\n补充', content.revision!);
+    expect(readFileSync(note, 'utf8')).toContain('补充');
+    expect(getWorkspaceState().entries).toEqual([]);
+    const [imported] = await importWorkspaceFiles(null, [note]);
+    await copyWorkspaceEntry(imported!.id, null);
+    expect(readFileSync(join(workspaceRoot(), '课堂 (2).md'), 'utf8')).toContain('补充');
+    writeFileSync(note, '只改原件');
+    expect(readFileSync(imported!.path!, 'utf8')).not.toContain('只改原件');
   });
 
   it('外部创建的文件可发现、打开与保存，无需数据库条目或笔记身份', async () => {
@@ -559,14 +580,38 @@ describe('saveNoteImage / resolveWorkspaceAsset', () => {
     expect(readFileSync(resolved.path)).toEqual(Buffer.from(PNG));
   });
 
-  it('拒绝越界路径、非图片扩展名与非 Markdown 文件', async () => {
+  it('文档可以通过相对路径、绝对路径和 file URL 引用项目外图片，文件名只解码一次', () => {
+    const project = join(state.root, '项目');
+    mkdirSync(project);
+    linkProjectFolder(project);
+    const note = join(project, '笔记.md');
+    const name = '图 #1 (a)%20.png';
+    const path = join(state.root, name);
+    writeFileSync(note, '');
+    writeFileSync(path, PNG);
+    for (const ref of [
+      '../' + encodeURIComponent(name) + '?raw=true#preview',
+      '..%5C' + encodeURIComponent(name),
+      join(state.root, encodeURIComponent(name)),
+      pathToFileURL(path).href,
+    ]) {
+      expect(resolveWorkspaceAsset(note, ref)).toEqual({ path, mime: 'image/png', remoteId: null });
+    }
+  });
+
+  it('拒绝文件共享地址、非图片扩展名与非 Markdown 文件', async () => {
     const note = await createWorkspaceEntry({
       parentId: null,
       name: '笔记.md',
       kind: 'file',
       text: '',
     });
-    expect(() => resolveWorkspaceAsset(note.id, '../逃逸.png')).toThrow('资源路径超出文档目录');
+    expect(() => resolveWorkspaceAsset(note.id, 'file://server/share/a.png')).toThrow(
+      '不支持文件共享地址',
+    );
+    expect(() => resolveWorkspaceAsset(note.id, '%5C%5Cserver/share/a.png')).toThrow(
+      '文件路径无效',
+    );
     expect(() => resolveWorkspaceAsset(note.id, 'assets/notes.txt')).toThrow('不支持的图片格式');
     expect(() => saveNoteImage(note.id, 'a.exe', PNG)).toThrow('不支持的图片格式');
 
@@ -575,10 +620,9 @@ describe('saveNoteImage / resolveWorkspaceAsset', () => {
     writeFileSync(join(sourceDir, '外部.png'), PNG);
     const importedId = insertFileEntry(db, join(sourceDir, '外部.png'), 'file');
     expect(() => saveNoteImage(importedId, 'a.png', PNG)).toThrow('只有 Markdown 文件可以插入图片');
-    // 导入文件以自身目录为基准解析相对图片；向上跳出该目录的引用被拒绝。
-    expect(resolveWorkspaceAsset(importedId, '外部.png').mime).toBe('image/png');
-    writeFileSync(join(state.root, '逃逸.png'), PNG);
-    expect(() => resolveWorkspaceAsset(importedId, '../逃逸.png')).toThrow('资源路径超出文档目录');
+    expect(() => resolveWorkspaceAsset(importedId, '外部.png')).toThrow(
+      '只有 Markdown 文件可以引用图片',
+    );
   });
 });
 
@@ -705,6 +749,8 @@ describe('folder↔project 转换', () => {
       db.prepare(
         'INSERT INTO sessions (id, project_id, file, archived, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
       ).run(crypto.randomUUID(), project.id, '', archived, iso, iso);
+    await expect(removeWorkspaceEntry(directory)).rejects.toThrow('单独移除项目');
+    expect(db.prepare('SELECT count(*) AS n FROM sessions').get()).toEqual({ n: 2 });
     await removeWorkspaceEntry(project.id);
     expect(db.prepare('SELECT count(*) AS n FROM sessions').get()).toEqual({
       n: 0,

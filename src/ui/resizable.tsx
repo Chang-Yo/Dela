@@ -25,14 +25,12 @@ function Resizable({
   ...props
 }: ResizableProps) {
   const start = useRef<{ pointerId: number; position: number; size: number } | null>(null);
-  const [dragging, setDragging] = useState(false);
   const horizontal = orientation === 'horizontal';
 
   const clamp = (size: number) => Math.min(max, Math.max(min, size));
   const finishPointer = () => {
     if (!start.current) return;
     start.current = null;
-    setDragging(false);
     onResizingChange?.(false);
   };
 
@@ -44,10 +42,8 @@ function Resizable({
       aria-valuemin={min}
       aria-valuenow={value}
       className={cn(
-        'shrink-0 touch-none bg-line transition-colors outline-none focus-visible:bg-accent',
-        horizontal ? 'h-1 cursor-ns-resize' : 'w-1 cursor-ew-resize',
-        'hover:bg-ink-3',
-        dragging && 'bg-ink-3',
+        'shrink-0 touch-none border-line outline-none transition-colors duration-base hover:border-ink-3/60 focus-visible:border-accent active:border-accent',
+        horizontal ? 'h-1 cursor-ns-resize border-t' : 'w-1 cursor-ew-resize border-l',
         className,
       )}
       data-slot="resizable"
@@ -80,7 +76,6 @@ function Resizable({
           position: horizontal ? event.clientY : event.clientX,
           size: value,
         };
-        setDragging(true);
         onResizingChange?.(true);
         event.currentTarget.setPointerCapture(event.pointerId);
       }}
