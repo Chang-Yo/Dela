@@ -18,14 +18,17 @@ import { errorMessage } from '../../../../core/protocol/contract';
 
 export function McpTab() {
   const queryClient = useQueryClient();
-  // 未读到列表（data 为 undefined）时不渲染空态，避免闪烁；connecting 是中间态，
-  // 期间每 500ms 重读，让“添加/重连 → 连接中 → 已连接/失败”落定，其余时候不轮询。
+  // 仅在连接或等待浏览器授权期间轮询，切回设置页后仍能看到进度。
   const list = useQuery({
     queryKey: ['capabilities', 'listMcpServers'],
     queryFn: () => capabilitiesClient.listMcpServers(),
     enabled: Boolean(window.dela),
     refetchInterval: (query) =>
-      query.state.data?.some((view) => view.status === 'connecting') ? 500 : false,
+      query.state.data?.some(
+        (view) => view.status === 'connecting' || view.status === 'authorizing',
+      )
+        ? 500
+        : false,
   });
   const servers = list.data;
   const setServers = (views: McpServerView[] | undefined) =>
@@ -52,15 +55,25 @@ export function McpTab() {
     setBusy(false);
   };
 
-  const reconnect = async (id: string) => {
+  const run = async (
+    id: string,
+    action: 'refreshMcpServer' | 'signInMcpServer' | 'cancelMcpSignIn' | 'signOutMcpServer',
+  ) => {
     if (!window.dela || busy) return;
-    setBusy(true);
+    if (action === 'signInMcpServer') {
+      setServers(
+        servers?.map((view) =>
+          view.id === id ? { ...view, status: 'authorizing', error: null } : view,
+        ),
+      );
+    } else setBusy(true);
     try {
-      setServers(await capabilitiesClient.refreshMcpServer(id));
+      setServers(await capabilitiesClient[action](id));
     } catch (cause) {
-      showToast({ variant: 'error', title: '重连失败', description: errorMessage(cause) });
+      void list.refetch();
+      showToast({ variant: 'error', title: 'MCP 操作失败', description: errorMessage(cause) });
     }
-    setBusy(false);
+    if (action !== 'signInMcpServer') setBusy(false);
   };
 
   const remove = async (id: string) => {
@@ -113,6 +126,7 @@ export function McpTab() {
           <ul className="grid">
             {servers.map((server) => {
               const badge = mcpStatusBadge(server.status, server.toolCount);
+              const pending = server.status === 'authorizing';
               return (
                 <li
                   className="flex items-center justify-between gap-4 border-b py-3 last:border-0"
@@ -133,23 +147,57 @@ export function McpTab() {
                         {badge.label}
                       </span>
                     </div>
-                    {server.status === 'error' && server.error ? (
-                      <p className="truncate text-xs text-danger" title={server.error}>
+                    {(server.status === 'error' || server.status === 'needs-auth') &&
+                    server.error ? (
+                      <p className="text-xs text-danger" title={server.error}>
                         {server.error}
                       </p>
                     ) : null}
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
+                    {pending ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={busy}
+                        onClick={() => void run(server.id, 'cancelMcpSignIn')}
+                      >
+                        取消登录
+                      </Button>
+                    ) : (
+                      <>
+                        {server.status === 'needs-auth' && (
+                          <Button
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => void run(server.id, 'signInMcpServer')}
+                          >
+                            登录
+                          </Button>
+                        )}
+                        {server.hasLogin && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={busy}
+                            title="清除此设备的登录凭据，服务商处的授权需另行撤销"
+                            onClick={() => void run(server.id, 'signOutMcpServer')}
+                          >
+                            退出登录
+                          </Button>
+                        )}
+                      </>
+                    )}
                     <Switch
                       checked={server.enabled}
-                      disabled={busy}
+                      disabled={busy || pending}
                       aria-label={`启用 ${server.name}`}
                       onCheckedChange={(next) => void toggle(server, next)}
                     />
                     <Button
                       aria-label={`重连 ${server.name}`}
-                      disabled={busy || !server.enabled}
-                      onClick={() => void reconnect(server.id)}
+                      disabled={busy || pending || !server.enabled}
+                      onClick={() => void run(server.id, 'refreshMcpServer')}
                       size="icon-sm"
                       variant="ghost"
                     >
@@ -157,7 +205,7 @@ export function McpTab() {
                     </Button>
                     <Button
                       aria-label={`编辑 ${server.name}`}
-                      disabled={busy}
+                      disabled={busy || pending}
                       onClick={() => setDialog({ mode: 'edit', server })}
                       size="icon-sm"
                       variant="ghost"
@@ -166,7 +214,7 @@ export function McpTab() {
                     </Button>
                     <Button
                       aria-label={`删除 ${server.name}`}
-                      disabled={busy}
+                      disabled={busy || pending}
                       onClick={() => setConfirmId(server.id)}
                       size="icon-sm"
                       variant="ghost"
