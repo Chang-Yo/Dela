@@ -1,4 +1,4 @@
-import { Columns2, Ellipsis, Lock, LockOpen, Rows2, X } from 'lucide-react';
+import { Ellipsis, GapHorizontal, Lock, LockOpen, Rows2, X } from 'lucide-react';
 import type { GroupNode } from '../../../modules/workspace/contract';
 import { Button } from '../../../ui/button';
 import {
@@ -36,7 +36,7 @@ export function GroupToolbar({ group }: { group: GroupNode }) {
           title="向右分屏"
           onClick={() => splitGroup(group.id, 'vertical')}
         >
-          <Columns2 />
+          <GapHorizontal />
         </Button>
       )}
       <DropdownMenu>

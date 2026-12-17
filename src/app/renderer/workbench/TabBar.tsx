@@ -8,6 +8,8 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import { Pin, X } from 'lucide-react';
+import { parseRemoteNodeId } from '../../../modules/remotes/contract';
+import { walkGroups } from './layout-schema';
 import type { GroupNode } from '../../../modules/workspace/contract';
 import {
   ContextMenu,
@@ -29,11 +31,23 @@ import {
   tabMoveIndex,
 } from './tab-dnd';
 import { GroupToolbar } from './GroupToolbar';
+import { useExplorerHidden } from './explorer-state';
 import { Button } from '../../../ui/button';
 import type { TabId } from '../../../core/protocol/workbench';
 
 export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: boolean }) {
   const titleOf = useTabTitles();
+  const root = useWorkbenchLayout((s) => s.root);
+  const explorerHidden = useExplorerHidden();
+  const groups = walkGroups(root);
+  const files = new Map<TabId, string>();
+  for (const node of groups)
+    for (const tab of node.tabs) {
+      if (!tab.startsWith('document:') || tab.startsWith('document:source:')) continue;
+      const id = tab.slice('document:'.length);
+      const path = parseRemoteNodeId(id)?.path ?? id;
+      if (/[\\/]/.test(path)) files.set(tab, path);
+    }
   const openTab = useWorkbenchLayout((s) => s.openTab);
   const closeTab = useWorkbenchLayout((s) => s.closeTab);
   const closeTabs = useWorkbenchLayout((s) => s.closeTabs);
@@ -120,10 +134,15 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
   };
 
   useEffect(() => {
-    if (!group.active) return;
-    listRef.current
-      ?.querySelector('[data-active="true"]')
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const list = listRef.current;
+    if (!list || !group.active) return;
+    const reveal = () =>
+      list
+        .querySelector('[data-active="true"]')
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    return () => observer.disconnect();
   }, [group.active]);
 
   const setTabRef = (tab: TabId) => (element: HTMLDivElement | null) => {
@@ -203,19 +222,20 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
   const activeTab = group.active;
   if (!group.tabs.length)
     return (
-      <div className="flex h-10 shrink-0 items-center justify-end px-2">
+      <div className="flex h-10 shrink-0 items-center justify-end border-b border-line px-2">
         <GroupToolbar group={group} />
       </div>
     );
 
   return (
-    <div className="@container flex h-10 min-w-0 shrink-0 items-center bg-surface px-2">
+    <div className="@container flex h-10 min-w-0 shrink-0 items-center border-b border-line bg-surface px-2">
       <div
         ref={listRef}
         role="tablist"
         aria-label={activeTab ? `标签页：${titleOf(activeTab)}` : '工作组标签页'}
         className={cn(
-          'ml-7 flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto rounded-card bg-inset p-1 [scrollbar-width:none]',
+          'flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]',
+          explorerHidden && groups[0]?.id === group.id && 'ml-7',
           preview && '[&_[role=tab]]:pointer-events-none',
         )}
         onDragOver={onDragOver}
@@ -230,6 +250,27 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
           const isPreview = group.preview === tab;
           const Icon = iconOf(tab);
           const title = titleOf(tab);
+          const path = files.get(tab);
+          const duplicates = path
+            ? [...files].filter(([key]) => key !== tab && titleOf(key) === title)
+            : [];
+          let suffix = '';
+          if (path && duplicates.length) {
+            const parts = path.split(/[\\/]/).slice(0, -1);
+            for (let count = 1; count <= parts.length; count++) {
+              suffix = parts.slice(-count).join('/');
+              if (
+                !duplicates.some(
+                  ([, other]) =>
+                    other
+                      .split(/[\\/]/)
+                      .slice(-count - 1, -1)
+                      .join('/') === suffix,
+                )
+              )
+                break;
+            }
+          }
           return (
             <ContextMenu key={tab}>
               <ContextMenuTrigger asChild>
@@ -246,10 +287,10 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
                   tabIndex={active ? 0 : -1}
                   style={{ order: preview ? previewTabs.indexOf(tab) : undefined }}
                   className={cn(
-                    'group/tab relative flex h-7 min-w-32 max-w-56 shrink-0 select-none items-center gap-1.5 px-2 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
+                    'group/tab relative flex h-7 min-w-32 max-w-56 shrink-0 select-none items-center gap-1.5 px-2 focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent @max-xs:min-w-0 @max-xs:max-w-full',
                     preview?.tabId === tab && 'opacity-30',
                     active
-                      ? 'rounded-control bg-surface text-ink shadow-hairline'
+                      ? 'rounded-control bg-surface text-ink inset-ring-1 inset-ring-line'
                       : 'rounded-control text-ink-3 hover:bg-hover hover:text-ink',
                   )}
                   onClick={() => openTab(tab, group.id)}
@@ -274,13 +315,16 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
                   <Icon className="size-3.5 shrink-0 opacity-70" tabId={tab} />
                   <span
                     className={cn(
-                      'min-w-0 flex-1 truncate px-0.5 text-left text-xs',
+                      'flex min-w-0 flex-1 items-baseline gap-1.5 px-0.5 text-left text-xs',
                       isPreview && 'italic',
                       unfocused && 'opacity-55',
                     )}
-                    title={isPreview ? `${title}（预览，双击保留）` : title}
+                    title={isPreview ? `${path ?? title}（预览，双击保留）` : (path ?? title)}
                   >
-                    {title}
+                    <span className="truncate">{title}</span>
+                    {suffix && (
+                      <span className="max-w-1/2 shrink-0 truncate text-ink-3">{suffix}</span>
+                    )}
                   </span>
                   {isPinned ? (
                     <Button

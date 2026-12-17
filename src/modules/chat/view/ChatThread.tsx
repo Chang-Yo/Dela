@@ -302,7 +302,6 @@ export function ChatThread({
   onFork,
   onSidechat,
   draftKey,
-  topInset = false,
   footer,
 }: {
   chat: WorkspaceChat;
@@ -313,7 +312,6 @@ export function ChatThread({
   onEditLast?: (text: string, comments?: ChatComment[]) => void;
   onFork?: (entryId: string) => void;
   onSidechat?: (quote: string) => void;
-  topInset?: boolean;
   footer?: ReactNode;
 }) {
   const title = useSessions(
@@ -375,7 +373,7 @@ export function ChatThread({
     <div className="relative min-h-0 flex-1">
       <div
         ref={scrollRef}
-        className="size-full overflow-y-auto [overflow-anchor:none]"
+        className="size-full overflow-y-auto scrollbar-gutter-stable [overflow-anchor:none]"
         aria-label="对话消息"
         // 展开过程细节时暂停贴底：内容变高不应把用户正在看的那一行推走。
         onClickCapture={(event) => {
@@ -387,7 +385,6 @@ export function ChatThread({
           className={cn(
             'relative mx-auto w-full max-w-chat px-4 py-4',
             footer && 'flex min-h-full flex-col justify-between pb-0',
-            topInset && 'pt-14',
           )}
         >
           <div>

@@ -4,7 +4,6 @@ import { useQuery } from '@tanstack/react-query';
 import { Button } from '../../../ui/button';
 import { useDismissOnOutsidePointer } from '../../../ui/hooks/use-dismiss-on-outside-pointer';
 import { CollapsibleChevron } from '../../../ui/collapsible';
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip';
 import {
   MessageCirclePlus,
   Server,
@@ -27,7 +26,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
@@ -49,8 +47,7 @@ import { closeTabEverywhere } from '../workbench/layout-store';
 import { Input } from '../../../ui/input';
 import { purgeRemovedEntries } from '../workbench/removed-cleanup';
 import { navIcon, navRow, navSectionTitle, rowActions } from './nav-styles';
-import { useRemoteActivity } from './remote-activity';
-import { RemoteConnectionTip } from './remote-connection-tip';
+import { ProjectHoverCard } from './ProjectHoverCard';
 import { useRemoteConnections } from './remote-connections';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import {
@@ -190,15 +187,13 @@ export function ProjectSessionNav({
   const generalVisible = generalFull ? generalUnpinned : generalUnpinned.slice(0, RECENT_SESSIONS);
   const preferences = usePreferences((state) => state.projectNav);
   const setProjectPreference = usePreferences((state) => state.patchProjectNav);
+  const connections = useRemoteConnections();
   const projects = entries
     .filter((entry) => entry.kind === 'project')
     .sort(
       (a, b) =>
         Number(Boolean(preferences[b.id]?.pinned)) - Number(Boolean(preferences[a.id]?.pinned)),
     );
-  // 连接取自共享缓存，取数状态由目录树写、这里读，两处说法因此一致。
-  const connections = useRemoteConnections();
-  const activity = useRemoteActivity((state) => state.byProject);
   // 自动化状态快照由主进程推入同一查询键（见 query-events），runs 即定时任务的全部会话。
   const automationState = useQuery({
     queryKey: ['automation', 'state'],
@@ -238,9 +233,9 @@ export function ProjectSessionNav({
   ) => {
     const key = project.id;
     const label = project.name;
-    const Icon = project.remoteId ? Server : Folder;
-    const accent = project.remoteId ? { color: remoteAccent(project.remoteId, 'text') } : undefined;
     const expanded = openProjects.includes(key);
+    const Icon = project.remoteId ? Server : expanded ? FolderOpen : Folder;
+    const accent = project.remoteId ? { color: remoteAccent(project.remoteId, 'text') } : undefined;
     const full = fullSessionLists.includes(key);
     const unpinned = sessions.filter((session) => !session.pinned);
     const visible = full ? unpinned : unpinned.slice(0, RECENT_SESSIONS);
@@ -251,39 +246,33 @@ export function ProjectSessionNav({
       groupActive &&
       !shownActiveSession &&
       !sessions.some((session) => session.pinned && session.id === activeSessionId);
-    // 远端项目行挂连接提示；挂在名称按钮上而非整行，键盘聚焦时也能看到。
-    const labelButton = (
-      <button
-        aria-current={rowActive ? 'page' : undefined}
-        aria-expanded={expanded}
-        className="flex min-w-0 flex-1 items-center gap-2 rounded-control text-left focus-visible:-outline-offset-2 focus-visible:outline-accent"
-        onClick={() => toggleProject(key)}
-        title={project.remoteId ? undefined : label}
-        type="button"
-      >
-        <Icon className={navIcon(rowActive)} strokeWidth={1.8} style={accent} />
-        <span className={cn('sidebar-title min-w-0 flex-1', labelFade, collapsed && 'opacity-0')}>
-          {label}
-        </span>
-      </button>
-    );
     return (
       <div key={key} className="min-w-0">
-        <div className={cn(navRow(rowActive), 'group group/nav relative pl-2')}>
-          {project.remoteId ? (
-            <Tooltip>
-              <TooltipTrigger asChild>{labelButton}</TooltipTrigger>
-              <TooltipContent side="right" className="px-2.5 py-2">
-                <RemoteConnectionTip
-                  activity={activity[project.id]}
-                  connection={connections[project.remoteId]}
-                  project={project}
-                />
-              </TooltipContent>
-            </Tooltip>
-          ) : (
-            labelButton
+        <div
+          className={cn(
+            navRow(rowActive),
+            'group group/nav relative pl-2 -outline-offset-2 outline-accent has-[>button:focus-visible]:outline-2',
           )}
+        >
+          <ProjectHoverCard
+            project={project}
+            connection={project.remoteId ? connections[project.remoteId] : undefined}
+          >
+            <button
+              aria-current={rowActive ? 'page' : undefined}
+              aria-expanded={expanded}
+              className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-control text-left focus-visible:outline-none"
+              onClick={() => toggleProject(key)}
+              type="button"
+            >
+              <Icon className={navIcon(rowActive)} strokeWidth={1.8} style={accent} />
+              <span
+                className={cn('sidebar-title min-w-0 flex-1', labelFade, collapsed && 'opacity-0')}
+              >
+                {label}
+              </span>
+            </button>
+          </ProjectHoverCard>
           {!collapsed && (
             <div
               className={cn(rowActions, rowActive ? 'bg-selected' : 'bg-page group-hover:bg-hover')}
@@ -299,12 +288,7 @@ export function ProjectSessionNav({
                     <MoreHorizontal />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" side="right" className="w-56">
-                  <DropdownMenuLabel className="break-words text-sm text-ink">
-                    {label}
-                  </DropdownMenuLabel>
-                  <DropdownMenuLabel>{sessions.length} 个对话</DropdownMenuLabel>
-                  <DropdownMenuSeparator />
+                <DropdownMenuContent align="start" side="right" className="w-48">
                   <DropdownMenuItem onSelect={() => onOpenProject(key)}>
                     <FolderOpen />
                     打开项目
@@ -321,20 +305,13 @@ export function ProjectSessionNav({
                     <Pencil />
                     编辑项目
                   </DropdownMenuItem>
-                  {!project.remoteId && projectMenus.length > 0 && (
-                    <>
-                      <DropdownMenuSeparator />
-                      {projectMenus.map((Menu, index) => (
-                        <Menu key={index} projectId={key} />
-                      ))}
-                    </>
-                  )}
+                  <DropdownMenuSeparator />
                   <DropdownMenuSub>
                     <DropdownMenuSubTrigger>
                       <List />
-                      分组
+                      移动到分组
                     </DropdownMenuSubTrigger>
-                    <DropdownMenuSubContent className="min-w-40">
+                    <DropdownMenuSubContent className="w-40 min-w-0">
                       <DropdownMenuItem onSelect={() => setProjectPreference(key, { section: '' })}>
                         默认分组
                       </DropdownMenuItem>
@@ -343,7 +320,9 @@ export function ProjectSessionNav({
                           key={name}
                           onSelect={() => setProjectPreference(key, { section: name })}
                         >
-                          {name}
+                          <span className="truncate" title={name}>
+                            {name}
+                          </span>
                         </DropdownMenuItem>
                       ))}
                       <DropdownMenuSeparator />
@@ -358,18 +337,29 @@ export function ProjectSessionNav({
                       </DropdownMenuItem>
                     </DropdownMenuSubContent>
                   </DropdownMenuSub>
-                  <DropdownMenuItem
-                    onSelect={() =>
-                      void runAction('打开目录失败', async () => workspaceClient.openLocal(key))
-                    }
-                  >
-                    <FolderOpen />在 {fileManagerName} 中显示
-                  </DropdownMenuItem>
+                  {!project.remoteId && (
+                    <DropdownMenuItem
+                      onSelect={() =>
+                        void runAction('打开目录失败', async () => workspaceClient.openLocal(key))
+                      }
+                    >
+                      <FolderOpen />在{fileManagerName}中显示
+                    </DropdownMenuItem>
+                  )}
+                  {!project.remoteId && projectMenus.length > 0 && (
+                    <>
+                      <DropdownMenuSeparator />
+                      {projectMenus.map((Menu, index) => (
+                        <Menu key={index} projectId={key} />
+                      ))}
+                    </>
+                  )}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem disabled={archiving} onSelect={() => setConfirmArchive(key)}>
                     <Archive />
                     归档项目对话
                   </DropdownMenuItem>
+                  <DropdownMenuSeparator />
                   <DropdownMenuItem
                     variant="destructive"
                     onSelect={() => setEntryRequest({ action: 'remove', id: key })}
@@ -424,20 +414,11 @@ export function ProjectSessionNav({
         )}
         {expanded && (
           <div className="grid grid-cols-1 gap-px pb-1">
-            {sessions.length === 0 && onNewChat && (
-              <button
-                className="flex h-7 items-center gap-2 rounded-control pl-8 pr-2 text-left text-sm text-ink-3 transition-colors duration-base hover:bg-hover hover:text-ink-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
-                onClick={() => onNewChat(key)}
-                type="button"
-              >
-                <SquarePen className="size-3.5 shrink-0" />
-                新建第一个对话
-              </button>
+            {sessions.length === 0 && (
+              <p className="flex h-7 items-center pl-8 pr-2 text-sm text-ink-3">无对话记录</p>
             )}
             {visible.map((session) => (
               <SessionRow
-                projectName={label}
-                remoteId={project.remoteId}
                 active={session.id === activeSessionId}
                 badge={runBadge(session.id)}
                 key={session.id}
@@ -494,7 +475,7 @@ export function ProjectSessionNav({
         })}
         <NavEntriesCustomizer collapsed={collapsed} />
       </nav>
-      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden md:-mr-0.5 md:scrollbar-gutter-stable">
         {(projects.some((project) => preferences[project.id]?.pinned) ||
           projects.some((project) =>
             sessionsByProject[project.id]?.some((session) => session.pinned),
@@ -525,8 +506,6 @@ export function ProjectSessionNav({
                       <SessionRow
                         key={session.id}
                         session={session}
-                        projectName={project.name}
-                        remoteId={project.remoteId}
                         active={session.id === activeSessionId}
                         onOpen={onOpenSession}
                         onDelete={onDeleteSession}
@@ -540,7 +519,6 @@ export function ProjectSessionNav({
                     <SessionRow
                       key={session.id}
                       session={session}
-                      projectName="随聊"
                       active={session.id === activeSessionId}
                       onOpen={onOpenSession}
                       onDelete={onDeleteSession}
@@ -621,7 +599,6 @@ export function ProjectSessionNav({
                     key={session.id}
                     onDelete={onDeleteSession}
                     onOpen={onOpenSession}
-                    projectName="随聊"
                     scheduled={automationSessionIds.has(session.id)}
                     session={session}
                   />

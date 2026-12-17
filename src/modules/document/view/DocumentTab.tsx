@@ -19,7 +19,7 @@ import { parseDocumentTabId } from './tab-id';
 import { Spinner } from '../../../ui/spinner';
 import { errorMessage } from '../../../core/protocol/contract';
 import type { TabId } from '../../../core/protocol/workbench';
-import { DocumentToolbar, type DocumentToolbarSlots } from '../../../ui/document-toolbar';
+import { DocumentToolbar, type DocumentToolbarSlots } from './DocumentToolbar';
 import { parseRemoteNodeId } from '../../workspace/contract';
 import { MarkdownPreview } from './MarkdownPreview';
 
@@ -252,7 +252,7 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
           <p className="p-4 text-sm text-ink-3">正在准备预览…</p>
         ))}
       {branch === 'image' && (
-        <div className="min-h-0 flex-1 overflow-auto p-4 pt-14">
+        <div className="min-h-0 flex-1 overflow-auto p-4">
           {bytes && (
             <img
               alt={content.title}
@@ -300,7 +300,6 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
           onChange={() => {}}
           onSave={() => {}}
           saveOnBlur={false}
-          topInset
           value={content.text ?? ''}
           filename={content.title}
           initialScroll={initialScroll}
@@ -310,7 +309,6 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
       {branch === 'markdown' && (
         <MarkdownPreview
           scrollerRef={markdownRef}
-          className="pt-14"
           text={content.text ?? ''}
           resolveImage={(src) => src}
           initialScroll={initialScroll}

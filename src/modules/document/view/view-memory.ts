@@ -1,7 +1,7 @@
 // 文档的显示模式、阅读位置与 CodeMirror 快照仅在本次运行内保留，关闭文档时释放。
 import { create } from 'zustand';
 import type { EditorState } from '@codemirror/state';
-import type { DocumentMode } from '../../../ui/document-toolbar';
+import type { DocumentMode } from './DocumentToolbar';
 import { relocateWorkspacePath } from '../../workspace/contract';
 
 type DocumentView = {

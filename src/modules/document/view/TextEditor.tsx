@@ -73,6 +73,8 @@ const editorTheme = EditorView.theme({
   },
   '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--syntax-caret)' },
   '.cm-placeholder': { color: 'var(--ink-3)' },
+  // CodeMirror 默认给面板容器加边框，只有隐藏的查找面板时也会挤占编辑区。
+  '.cm-panels:has(> .cm-panel[hidden]:only-child)': { display: 'none' },
   '&.cm-focused .cm-matchingBracket': {
     backgroundColor: 'var(--accent-tint)',
     outline: '1px solid var(--accent)',
@@ -123,8 +125,6 @@ const editorTheme = EditorView.theme({
     minWidth: '3ch',
     padding: '0 0.5rem 0 0.25rem',
   },
-  '&.cm-top-inset .cm-scroller': { padding: '3.5rem 1.5rem 1.5rem' },
-  '&.cm-top-inset.cm-source-file .cm-scroller': { padding: '3.5rem 0 1.5rem' },
 });
 
 type ResolvedLanguage =
@@ -250,7 +250,6 @@ export function TextEditor({
   focusOnEdit = false,
   extensions: extraExtensions = [],
   alwaysWrap = false,
-  topInset = false,
   onView,
 }: {
   value: string;
@@ -271,7 +270,6 @@ export function TextEditor({
   focusOnEdit?: boolean;
   extensions?: Extension[];
   alwaysWrap?: boolean;
-  topInset?: boolean;
   onView?: (view: EditorView | null) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -364,7 +362,6 @@ export function TextEditor({
         indentWithTab,
       ]),
       editorTheme,
-      ...(topInset ? [EditorView.editorAttributes.of({ class: 'cm-top-inset' })] : []),
       syntaxHighlighting(codeHighlightStyle),
       contentAttributesConf.of(
         EditorView.contentAttributes.of({

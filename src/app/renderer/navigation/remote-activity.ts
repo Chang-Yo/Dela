@@ -1,26 +1,22 @@
-// 远端项目的取数状态（连接中/就绪/读失败），由目录树独占写入；左侧项目行与资源管理器
-// 标题的悬浮提示读同一份状态，避免树里在转圈、提示里却说「已连接」。
+// 目录树按项目记录远端根目录的加载状态，错误详情由目录查询直接显示。
 import { create } from 'zustand';
 
 export type RemotePhase = 'connecting' | 'ready' | 'failed';
 
 export interface RemoteActivity {
   phase: RemotePhase;
-  reason?: string;
 }
 
 type Store = {
   byProject: Record<string, RemoteActivity>;
-  setPhase: (projectId: string, phase: RemotePhase, reason?: string) => void;
+  setPhase: (projectId: string, phase: RemotePhase) => void;
 };
 
 export const useRemoteActivity = create<Store>((set) => ({
   byProject: {},
-  // 同值不换对象：树与提示都订阅它，重复写同一状态不该带来额外渲染。
-  setPhase: (projectId, phase, reason) =>
+  setPhase: (projectId, phase) =>
     set((state) => {
-      const prev = state.byProject[projectId];
-      if (prev?.phase === phase && prev.reason === reason) return state;
-      return { byProject: { ...state.byProject, [projectId]: { phase, reason } } };
+      if (state.byProject[projectId]?.phase === phase) return state;
+      return { byProject: { ...state.byProject, [projectId]: { phase } } };
     }),
 }));

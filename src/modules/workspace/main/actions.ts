@@ -6,8 +6,10 @@ import {
   targetOf,
   withinRemoteRoot,
 } from '../../remotes';
+import { parseRemoteNodeId } from '../../remotes/contract';
 import { listRemoteDirectory } from '../../../core/remote/operations';
 import { watchRemoteProject } from '../../../core/remote/watch';
+import type { RemoteTarget } from '../../../core/remote/transport';
 import { helperSession } from '../../../core/remote/helper';
 import { getLocalWorkspaceState, searchLocalWorkspace } from './local-tree';
 import { workspaceContract, type WorkspaceState } from '../contract';
@@ -110,11 +112,24 @@ export async function searchLocal(rootId: string | null, query: string) {
   }
 }
 
-export async function pickImportFiles(kind: 'file' | 'folder'): Promise<string[]> {
+function remoteAddress({ host, port }: RemoteTarget, path: string) {
+  return `${host}${port ? ':' + port : ''}:${path}`;
+}
+
+export async function pickImportFiles(
+  kind: 'file' | 'folder',
+  parentId: string | null,
+): Promise<string[]> {
+  const remote = parentId && remoteProjectOf(parentId);
+  const destination =
+    parentId &&
+    remote &&
+    remoteAddress(remoteById(remote.remoteId), parseRemoteNodeId(parentId)?.path ?? remote.path);
   const item = kind === 'file' ? '文件' : '文件夹';
   const picked = await dialog.showOpenDialog({
     properties: [kind === 'file' ? 'openFile' : 'openDirectory', 'multiSelections'],
-    title: `导入本地${item}`,
+    title: destination ? `上传${item}至 ${destination}` : `导入本地${item}副本`,
+    buttonLabel: destination ? '上传' : '导入副本',
   });
   return picked.canceled ? [] : picked.filePaths;
 }
@@ -161,11 +176,12 @@ export async function listRemote(projectId: string, path: string) {
 export async function downloadRemote(projectId: string, path: string) {
   const { target, root } = remoteTargetOf(projectId);
   const wanted = remotePathIn(root, path);
+  const title = `从 ${remoteAddress(target, wanted)} 下载到本地`;
   const [info] = await helperSession(target).stat([wanted]);
   if (!info?.exists) throw new Error('远端路径不存在');
   if (info.directory) {
     const result = await dialog.showOpenDialog({
-      title: '选择文件夹下载位置',
+      title,
       properties: ['openDirectory', 'createDirectory'],
     });
     if (result.canceled || !result.filePaths[0]) return null;
@@ -175,7 +191,7 @@ export async function downloadRemote(projectId: string, path: string) {
     return destination;
   }
   const result = await dialog.showSaveDialog({
-    title: '下载到本地',
+    title,
     defaultPath: basename(wanted),
   });
   if (result.canceled || !result.filePath) return null;

@@ -22,7 +22,7 @@ import {
   Monitor,
   Moon,
   PanelLeft,
-  PanelLeftClose,
+  SquarePaddingLeft,
   Plus,
   RefreshCw,
   Search,
@@ -238,7 +238,8 @@ export function AppShell({
   const setPreference = usePreferences((state) => state.setPreference);
   const [sidebarResizing, setSidebarResizing] = useState(false);
   const narrow = useMediaQuery('(max-width: 767px)');
-  const canShowQuickSettings = !narrow && !sidebarCollapsed && !settingsOpen;
+  const sidebarDocked = !narrow && !sidebarCollapsed;
+  const canShowQuickSettings = sidebarDocked && !settingsOpen;
   const drawer = mobileDrawer ?? null;
   const navDrawerOpen = drawer === 'nav' || drawer === 'page';
   const [helpOpen, setHelpOpen] = useState(false);
@@ -250,8 +251,7 @@ export function AppShell({
   const effectiveOpenTarget: 'vscode' | 'explorer' = projectIsRemote ? 'vscode' : projectOpenTarget;
   const vscodeOpenLabel = projectIsRemote ? '在 VS Code 中打开（SSH）' : '在 VS Code 打开项目';
 
-  // 视口钳制：壳侧栏渲染宽度不超过视口约 28%（下限 200），给内容区保留可用宽度；
-  // 用户拖拽偏好保留原值，仅渲染时钳制（与目录侧栏的钳制合计 ≤ 约 56% 视口）。
+  // 主导航按视口限制显示宽度，保留用户拖拽偏好。文件树按剩余工作区宽度单独计算。
   const effectiveSidebarWidth = Math.min(
     sidebarWidth,
     Math.max(200, Math.round(viewportWidth * 0.28)),
@@ -338,7 +338,7 @@ export function AppShell({
       )}
       style={
         {
-          '--sidebar-width': narrow || sidebarCollapsed ? '0px' : `${effectiveSidebarWidth}px`,
+          '--sidebar-width': sidebarDocked ? `${effectiveSidebarWidth}px` : '0px',
         } as CSSProperties
       }
     >
@@ -373,10 +373,10 @@ export function AppShell({
               narrow ? (
                 <Menu strokeWidth={1.8} />
               ) : (
-                <PanelLeft strokeWidth={1.8} />
+                <SquarePaddingLeft strokeWidth={1.8} />
               )
             ) : (
-              <PanelLeftClose strokeWidth={1.8} />
+              <PanelLeft strokeWidth={1.8} />
             )}
           </Button>
           <Button
@@ -872,8 +872,8 @@ export function AppShell({
       </aside>
       <Resizable
         className={cn(
-          'col-start-3 row-start-2 z-10 mt-1 bg-transparent hover:bg-line-strong',
-          (sidebarCollapsed || narrow) && 'hidden',
+          'col-start-3 row-start-2 z-10 mt-4 border-transparent',
+          !sidebarDocked && 'hidden',
         )}
         label="调整侧边栏宽度"
         max={360}
@@ -884,7 +884,8 @@ export function AppShell({
       />
       <main
         className={cn(
-          'relative col-start-4 row-start-2 mt-1 flex min-w-0 flex-col overflow-hidden rounded-tl-window bg-surface shadow-hairline',
+          'relative col-start-3 col-end-5 row-start-2 mt-1 flex min-w-0 flex-col overflow-hidden rounded-tl-window border-l border-t border-line bg-surface',
+          sidebarDocked && 'pl-1',
           'max-md:mt-0 max-md:rounded-none max-md:border-0',
         )}
         id="app-main"

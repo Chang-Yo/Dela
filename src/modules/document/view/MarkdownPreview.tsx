@@ -489,7 +489,7 @@ export function MarkdownPreview({
     <div
       key={viewKey}
       tabIndex={-1}
-      className={cn('min-h-0 flex-1 overflow-auto', className)}
+      className={cn('min-h-0 flex-1 overflow-auto scrollbar-gutter-stable', className)}
       style={{ overflowAnchor: 'none' }}
       ref={(element) => {
         if (scrollerRef) scrollerRef.current = element;

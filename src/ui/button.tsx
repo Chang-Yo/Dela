@@ -4,7 +4,7 @@ import type * as React from 'react';
 import { cn } from './lib/cn';
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-control text-sm font-medium transition-[background-color,color,box-shadow,transform,opacity] duration-base ease-out active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-control text-sm font-medium transition-[background-color,color,box-shadow,transform,opacity] duration-base ease-out active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -27,6 +27,10 @@ const buttonVariants = cva(
       },
     },
     compoundVariants: [
+      {
+        size: ['icon-2xs', 'icon-xs', 'icon-sm'],
+        className: 'focus-visible:-outline-offset-2',
+      },
       {
         variant: 'ghost',
         size: ['icon-2xs', 'icon-xs', 'icon-sm', 'icon-md'],

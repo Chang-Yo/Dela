@@ -131,6 +131,25 @@ describe('远程项目主进程链路（真机）', () => {
     expect(files.every((file) => !file.startsWith('/'))).toBe(true);
   }, 90_000);
 
+  it('同一台远端主机上复制文件夹与重名文件，不覆盖原件', async () => {
+    const project = await importRemoteProject(connectionId, testRoot);
+    const dir = `${testRoot}/copy-${crypto.randomUUID()}`;
+    const target = targetOf({ host, keyPath });
+    const node = (path: string) => remoteNodeId(project.id, `${dir}/${path}`);
+    const ipc = workspaceModule.ipc!;
+    try {
+      await writeRemoteFile(target, `${dir}/a b/it's.md`, Buffer.from('原件'));
+      await ipc.call('copyEntry', { id: node('a b'), parentId: remoteNodeId(project.id, dir) });
+      await ipc.call('copyEntry', { id: node("a b/it's.md"), parentId: node('a b (2)') });
+      for (const file of ["a b/it's.md", "a b (2)/it's.md", "a b (2)/it's (2).md"])
+        await expect(ipc.call('read', node(file))).resolves.toMatchObject({ text: '原件' });
+      await ipc.call('remove', node('a b (2)'));
+      await expect(ipc.call('read', node("a b/it's.md"))).resolves.toMatchObject({ text: '原件' });
+    } finally {
+      await helperSession(target).remove(testRoot, dir);
+    }
+  }, 90_000);
+
   it('同一目录重复登记返回同一个项目', async () => {
     const again = await importRemoteProject(connectionId, testRoot);
     expect(again.path).toBe(testRoot);

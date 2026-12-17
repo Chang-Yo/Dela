@@ -32,6 +32,7 @@ import {
 } from '../contract';
 import { parseRemoteNodeId, remoteNodeId, withinRemotePath } from '../../remotes/contract';
 import { helperSession } from '../../../core/remote/helper';
+import { shellQuote } from '../../../core/remote/transport';
 import {
   workspaceFileSystem,
   createFilePath,
@@ -790,6 +791,30 @@ export async function updateWorkspaceEntry(
   return { id: nextId, ...(from !== to ? { fromPath: from, toPath: to } : {}) };
 }
 
+export async function copyWorkspaceEntry(id: string, parentId: string | null): Promise<void> {
+  const source = await inspectWorkspaceEntry(id);
+  const target = parentId ? remoteLocation(parentId) : null;
+  const remote = remoteLocation(id);
+  if (remote?.project.id !== target?.project.id) throw new Error('跨本地与远端请使用上传或下载');
+  if (!remote || !target) {
+    await importWorkspaceFiles(parentId, [entryLocalPath(source)]);
+    return;
+  }
+  await target.fs.directory(target.path);
+  const to = await importFilePath(target.fs, target.path, source.name, source.kind !== 'file');
+  await validateFileMove(target.fs, remote.path, to);
+  const session = helperSession(targetOf(remoteById(remote.project.remoteId)));
+  try {
+    const result = await session.exec(`cp -RnT -- ${shellQuote(remote.path)} ${shellQuote(to)}`, {
+      cwd: remote.project.path,
+    });
+    if (result.code !== 0 || result.state !== 'exited')
+      throw new Error(`远端复制失败，请检查 ${to}`);
+  } finally {
+    target.fs.changed(target.path);
+  }
+}
+
 export async function importWorkspaceFiles(
   parentId: string | null,
   paths: string[],
@@ -998,6 +1023,7 @@ export async function removeWorkspaceEntry(value: unknown): Promise<void> {
     return;
   }
   if (item.kind === 'project') {
+    if (id !== item.id) throw new Error('此目录已经是项目，请单独移除项目');
     assertNoChildProjects(item.id);
     // 「移除项目」＝项目终结：名下会话（含归档）一并删除，目录与文件保留。
     // 动态导入避开 agent/session → workspace/api 的环。

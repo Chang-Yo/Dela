@@ -11,7 +11,9 @@ import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { parseRemoteNodeId } from '../../../modules/remotes/contract';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import { useDocumentDrafts } from '../../../modules/document/view';
-import { updateEntry, removeFileEntry, canMoveEntry, type EntryAction } from './entry-actions';
+import { updateEntry, changeEntries, canMoveEntry, type EntryAction } from './entry-actions';
+import { remoteDestination, useRemoteConnections } from '../navigation/remote-connections';
+import { showToast } from '../../../ui/toast';
 import { NewRemoteProjectDialog } from './remote/NewRemoteProjectDialog';
 import { ErrorText } from '../../../ui/error-text';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../../../ui/dialog';
@@ -24,6 +26,7 @@ const ROOT_SELECT_VALUE = '__root__';
 export interface EntryDialogRequest {
   action: EntryAction | 'link';
   id: string | null;
+  ids?: string[];
   text?: string;
   initialTarget?: string;
 }
@@ -97,6 +100,13 @@ export function EntryDialogs({
     queryFn: () => workspaceClient.inspectEntry(request!.id!),
     enabled: needsEntry,
   });
+  const ids = request?.ids ?? (request?.id ? [request.id] : []);
+  const connections = useRemoteConnections();
+  const remoteId = details.data?.remoteId;
+  const host = remoteId
+    ? (remoteDestination(connections[remoteId]) ??
+      workspace.entries.find((e) => e.remoteId === remoteId)?.name)
+    : undefined;
   const entryName = name ?? details.data?.name ?? '';
   const moveTarget = target === ROOT_SELECT_VALUE ? null : target || details.data?.parentId || null;
   const moving = request?.action === 'move' && Boolean(details.data);
@@ -158,13 +168,20 @@ export function EntryDialogs({
     const save = async () => {
       let created: WorkspaceEntry | undefined;
       if (request.action === 'rename') await updateEntry(request.id!, { name: entryName });
-      else if (request.action === 'move') await updateEntry(request.id!, { parentId: moveTarget });
-      else if (request.action === 'remove') {
+      else if (request.action === 'move') {
+        await changeEntries(ids, 'move', moveTarget);
+        onClose();
+        return;
+      } else if (request.action === 'remove') {
         if (details.data!.kind === 'project') {
           await workspaceClient.remove(request.id!);
           const remaining = (await workspaceClient.state()).entries;
           onRemoved?.(new Set(remaining.map((e) => e.id)));
-        } else await removeFileEntry(details.data!);
+        } else {
+          await changeEntries(ids, 'remove');
+          onClose();
+          return;
+        }
       } else if (request.action === 'link') {
         const sourceId = request.id!.startsWith('source:') ? request.id!.slice(7) : undefined;
         if (!sourceId) throw new Error('请选择来源资料');
@@ -196,7 +213,10 @@ export function EntryDialogs({
     try {
       await save();
     } catch (error) {
-      setModalError(errorMessage(error));
+      if (ids.length > 1) {
+        onClose();
+        showToast({ variant: 'error', title: '批量操作未完成', description: errorMessage(error) });
+      } else setModalError(errorMessage(error));
     }
     setBusy(false);
   };
@@ -211,6 +231,7 @@ export function EntryDialogs({
       <DialogContent>
         <DialogTitle>
           {permanent ? '永久删除' : request ? (titles[request.action] ?? '') : ''}
+          {ids.length > 1 && `（${ids.length} 项）`}
         </DialogTitle>
         <DialogDescription>
           {request?.action === 'remove'
@@ -232,14 +253,24 @@ export function EntryDialogs({
                   : '按自己的主题组织内容。'}
         </DialogDescription>
         {request?.action === 'remove' && (
-          <p className="break-all text-sm">
-            {details.data?.path ?? details.data?.name ?? '正在读取条目…'}
-          </p>
+          <div className="max-h-48 overflow-y-auto break-all text-sm">
+            {host && <p className="font-medium">{host}</p>}
+            {ids.map((id) => (
+              <p key={id}>
+                {parseRemoteNodeId(id)?.path ??
+                  workspace.entries.find((item) => item.id === id)?.path ??
+                  (id === request.id ? (details.data?.path ?? id) : id)}
+              </p>
+            ))}
+          </div>
         )}
         <form onSubmit={(event) => void submit(event)} className="mt-4 grid gap-4">
           {request?.action === 'move' && (
             <div className="grid gap-2 text-sm">
-              <p className="break-all">{destination.data?.path ?? '我的内容'}</p>
+              <p className="break-all">
+                {host && `${host}:`}
+                {destination.data?.path ?? '我的文件'}
+              </p>
               {destination.data &&
                 (!destination.data.remoteId || destination.data.kind !== 'project') && (
                   <Button
@@ -256,7 +287,7 @@ export function EntryDialogs({
                   ?.filter(
                     (entry) =>
                       entry.kind !== 'file' &&
-                      canMoveEntry(workspace.entries, request.id!, entry.id),
+                      ids.every((id) => canMoveEntry(workspace.entries, id, entry.id)),
                   )
                   .map((entry) => (
                     <Button
@@ -346,7 +377,11 @@ export function EntryDialogs({
               disabled={
                 busy ||
                 (needsEntry && !details.data) ||
-                (moving && (folders.isPending || Boolean(folders.error || destination.error))) ||
+                (moving &&
+                  (folders.isPending ||
+                    Boolean(folders.error || destination.error) ||
+                    !ids.every((id) => canMoveEntry(workspace.entries, id, moveTarget)))) ||
+                (ids.length > 1 && details.data?.kind === 'project') ||
                 (request?.action === 'link' && !linkTarget)
               }
               variant={request?.action === 'remove' ? 'destructive' : undefined}

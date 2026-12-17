@@ -20,7 +20,8 @@ import {
 } from '../../../modules/document/view';
 import { closeTabEverywhere, useWorkbenchLayout } from './layout-store';
 import { useShortcuts } from '../shell/shortcuts';
-import { matchShortcut } from '../../../modules/settings/contract';
+import { parseRemoteNodeId } from '../../../modules/remotes/contract';
+import { matchShortcut, acceleratorKeys } from '../../../modules/settings/contract';
 import { walkGroups } from './layout-schema';
 import { purgeRemovedEntries } from './removed-cleanup';
 import { Workbench } from './Workbench';
@@ -31,7 +32,6 @@ import { ancestorChainOf, useTreeState } from '../navigation/store';
 import { useLocalReferences } from '../navigation/remote-references';
 import { documentTabId, useNavigationStore } from '../navigation/view';
 import { currentContainerOf, WorkbenchExplorer } from './WorkbenchExplorer';
-import { ExplorerToggleButton } from './explorer-state';
 import { openTarget } from './open-target';
 import { ErrorText } from '../../../ui/error-text';
 import { chatReplyActions, chatSuggestions, opensInApp, sources } from '../../views';
@@ -204,6 +204,8 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
             window.dela?.platform === 'darwin' ? 'mac' : 'other',
           )
         : null,
+    documentShortcutKeys: (id) =>
+      acceleratorKeys(bindings[id], window.dela?.platform === 'darwin' ? 'mac' : 'other'),
     onEdit: (key) => useWorkbenchLayout.getState().keepTab(`document:${key}`),
     saveAsNewFile: (entryId, text) =>
       openDialog(
@@ -221,12 +223,9 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
         const document = sources.of(sourceId)?.document;
         return { content, source: document ? { id: sourceId, document } : undefined };
       }
-      const entry = useWorkspaceStore
-        .getState()
-        .workspace.entries.find((item) => item.id === target.entryId);
       return {
         content: await workspaceClient.read(target.entryId),
-        watchesDisk: entry?.kind === 'file' && !entry.remoteId,
+        watchesDisk: !parseRemoteNodeId(target.entryId),
       };
     },
     openDocument: (entryId) => {
@@ -261,7 +260,6 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
               <ChatHome request={generalChat} />
             ) : (
               <>
-                <ExplorerToggleButton className="absolute left-2 top-1.5 z-overlay" />
                 <WorkbenchExplorer
                   activeDocKey={activeDocKey}
                   onAction={openDialog}

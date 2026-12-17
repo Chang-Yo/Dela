@@ -18,6 +18,8 @@ export interface ContentLoader {
   openDocument?(entryId: string): string | undefined;
   navigate: Navigate;
   documentShortcut?(event: KeyboardEvent, groupId: string): ShortcutActionId | null;
+  /** 提示文案展示真实键位：用户改过绑定后文案不必跟着改。 */
+  documentShortcutKeys?(id: ShortcutActionId): string[];
   onEdit?(entryId: string): void;
   saveAsNewFile?(entryId: string, text: string): void;
 }

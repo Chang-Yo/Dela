@@ -8,9 +8,8 @@ import { Button } from '../../../ui/button';
 import { showToast } from '../../../ui/toast';
 import { parseRemoteNodeId, noteAssetUrl } from '../../workspace/contract';
 import { workspaceClient } from '../../workspace/view';
-import { DocumentToolbar } from '../../../ui/document-toolbar';
+import { DocumentToolbar } from './DocumentToolbar';
 import { DropdownMenuItem } from '../../../ui/dropdown-menu';
-import { cn } from '../../../ui/lib/cn';
 import { MarkdownPreview } from './MarkdownPreview';
 import { useEditorSettings } from './editor-settings';
 import { useContentLoader } from './loader';
@@ -62,21 +61,23 @@ export function TextDocument({
   const [confirmReload, setConfirmReload] = useState(false);
   const [focusOnEdit, setFocusOnEdit] = useState(false);
   const mode = useDocumentViews((state) => state.views[scrollKey]?.mode ?? 'preview');
-  const changeMode = (next: typeof mode, focus = true) => {
-    setFocusOnEdit(focus && next === 'source');
+  const changeMode = (next: typeof mode, focusEditor = true) => {
+    setFocusOnEdit(focusEditor && next === 'source');
     rememberDocumentView(scrollKey, { mode: next });
   };
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || documentShortcut?.(event, groupId) !== 'toggle-document-mode')
       return;
     if (draft?.content.format !== 'text' && draft?.content.format !== 'markdown') return;
-    if (
-      event.target instanceof Element &&
-      event.target.closest('input, textarea, [role="dialog"], [role="alertdialog"], [role="menu"]')
-    )
-      return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
+    const find = target?.closest('[data-slot="document-find"]');
+    if (!find && target?.closest('input, textarea')) return;
     event.preventDefault();
-    if (!event.repeat) changeMode(mode === 'preview' ? 'source' : 'preview');
+    if (event.repeat) return;
+    // 切换模式会重建替换框，提前把焦点交还查找框。
+    find?.querySelector('input')?.focus();
+    changeMode(mode === 'preview' ? 'source' : 'preview', !find);
   });
   const wordWrap = useEditorSettings((state) => state.wordWrap);
   const reload = (mode: 'refresh' | 'discard') => {
@@ -178,13 +179,17 @@ export function TextDocument({
             root={markdown && preview ? previewRef : undefined}
             editor={markdown && preview ? null : editor}
             canReplace={!readOnly}
-            onEdit={preview ? () => changeMode('source', false) : undefined}
+            replaceBlocked={preview}
           />
         }
         mode={mode}
         onModeChange={changeMode}
         status={
-          <span role="status" aria-live="polite" className="shrink-0 text-xs text-ink-3">
+          <span
+            role="status"
+            aria-live="polite"
+            className="truncate text-xs text-ink-3 empty:hidden"
+          >
             {draft.saving ? '保存中…' : dirty ? '未保存' : readOnly ? '只读' : null}
           </span>
         }
@@ -233,10 +238,7 @@ export function TextDocument({
         )}
       </DocumentToolbar>
       {(error || draft.error) && (
-        <div
-          role="alert"
-          className="mt-14 shrink-0 break-words border-b px-4 py-2 text-xs text-danger"
-        >
+        <div role="alert" className="shrink-0 break-words border-b px-4 py-2 text-xs text-danger">
           {error ?? draft.error}
           {error && (
             <InlineButton className="ml-3" onClick={requestReload}>
@@ -258,19 +260,13 @@ export function TextDocument({
         </div>
       )}
       {draft.content.truncated && (
-        <p
-          className={cn(
-            'shrink-0 border-b px-4 py-2 text-xs text-ink-3',
-            !error && !draft.error && 'mt-14',
-          )}
-        >
+        <p className="shrink-0 border-b px-4 py-2 text-xs text-ink-3">
           文件超过 1 MB，这里只读显示开头部分。要编辑完整内容请用外部编辑器打开。
         </p>
       )}
       {preview && markdown ? (
         <MarkdownPreview
           scrollerRef={previewRef}
-          className="pt-14"
           text={draft.text}
           onChange={readOnly ? undefined : changeText}
           viewKey={scrollKey}
@@ -295,7 +291,6 @@ export function TextDocument({
           initialScroll={initialScroll}
           readOnly={readOnly || preview}
           focusOnEdit={focusOnEdit}
-          topInset
           ariaLabel={preview ? '文件只读预览' : '文件编辑器'}
           extensions={markdown && !readOnly ? [imageInsert(entryId)] : []}
           onChange={changeText}

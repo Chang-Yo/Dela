@@ -19,7 +19,7 @@ import type { SearchQuery } from '@codemirror/search';
 import { DocumentFind, type FindCount } from './DocumentFind';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { BookMarked, Minus, MoveHorizontal, Plus, X } from 'lucide-react';
-import { DocumentToolbar, type DocumentToolbarSlots } from '../../../ui/document-toolbar';
+import { DocumentToolbar, type DocumentToolbarSlots } from './DocumentToolbar';
 import { Button } from '../../../ui/button';
 import { Input } from '../../../ui/input';
 import 'pdfjs-dist/web/pdf_viewer.css';
@@ -488,7 +488,7 @@ export function PdfReader({
   const highlightList = (
     <Popover>
       <PopoverTrigger asChild>
-        <Button size="icon-xs" variant="ghost" aria-label="高亮清单" title="高亮清单">
+        <Button size="icon-sm" variant="ghost" aria-label="高亮清单" title="高亮清单">
           <BookMarked />
         </Button>
       </PopoverTrigger>
@@ -535,7 +535,7 @@ export function PdfReader({
   const actions = (
     <>
       <Button
-        size="icon-xs"
+        size="icon-sm"
         variant="ghost"
         aria-label="缩小 PDF"
         title="缩小 PDF"
@@ -544,11 +544,11 @@ export function PdfReader({
       >
         <Minus />
       </Button>
-      <span className="min-w-10 text-center text-xs tabular-nums text-ink-2 @max-[360px]:hidden">
+      <span className="min-w-10 text-center text-xs tabular-nums text-ink-2">
         {Math.round(zoom * 100)}%
       </span>
       <Button
-        size="icon-xs"
+        size="icon-sm"
         variant="ghost"
         aria-label="放大 PDF"
         title="放大 PDF"
@@ -558,7 +558,7 @@ export function PdfReader({
         <Plus />
       </Button>
       <Button
-        size="icon-xs"
+        size="icon-sm"
         variant="ghost"
         aria-label="适合宽度"
         title="适合宽度"
@@ -569,12 +569,12 @@ export function PdfReader({
       >
         <MoveHorizontal />
       </Button>
-      <div className="ml-1.5 flex items-center gap-1 border-l pl-2 pr-1.5 text-xs tabular-nums text-ink-2 @max-[480px]:hidden">
+      <div className="ml-1.5 flex items-center gap-1 border-l pl-2 pr-1.5 text-xs tabular-nums text-ink-2 @max-lg:hidden">
         <Input
           key={currentPage}
           aria-label="PDF 页码"
           variant="ghost"
-          className="h-6 w-10 rounded-control px-1.5 text-center text-xs hover:bg-hover focus-visible:bg-hover"
+          className="h-7 w-10 rounded-control px-1.5 text-center text-xs hover:bg-hover focus-visible:bg-hover focus-visible:shadow-focus"
           inputMode="numeric"
           defaultValue={currentPage}
           disabled={!pageCount}
@@ -640,7 +640,7 @@ export function PdfReader({
           }}
         />
         {error && (
-          <ErrorText size="sm" className="absolute inset-x-0 top-14 bg-surface p-3">
+          <ErrorText size="sm" className="absolute inset-x-0 top-0 bg-surface p-3">
             PDF 打开失败：{error}
             <InlineButton
               className="ml-2"
@@ -655,7 +655,7 @@ export function PdfReader({
           </ErrorText>
         )}
         {!pageCount && !error && (
-          <p role="status" className="absolute inset-x-0 top-14 p-3 text-sm text-ink-3">
+          <p role="status" className="absolute inset-x-0 top-0 p-3 text-sm text-ink-3">
             正在加载 PDF…
           </p>
         )}

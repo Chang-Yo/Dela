@@ -2,7 +2,7 @@ import { Select as SelectPrimitive } from 'radix-ui';
 import { CheckIcon, ChevronDownIcon } from 'lucide-react';
 import type * as React from 'react';
 import { cn } from './lib/cn';
-import { fieldTrigger, menuItem, menuPanel } from './lib/menu-styles';
+import { fieldTrigger, menuPanel, selectItem } from './lib/menu-styles';
 
 function Select({ ...props }: React.ComponentProps<typeof SelectPrimitive.Root>) {
   return <SelectPrimitive.Root data-slot="select" {...props} />;
@@ -74,7 +74,7 @@ function SelectItem({
     <SelectPrimitive.Item
       className={cn(
         // Radix 会丢弃 ItemText 上的 className，截断与指示器避让只能挂在条目上选中末位的 ItemText span。
-        menuItem,
+        selectItem,
         'w-full [&>*:last-child]:truncate [&>*:last-child]:pe-6',
         className,
       )}

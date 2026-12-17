@@ -55,6 +55,22 @@ afterEach(() => {
 });
 
 describe('init', () => {
+  it('启动时成批打开的原件保留在独立标签中，不覆盖已有预览', async () => {
+    installLayoutApi(() => null);
+    state().reveal('document:/a.md', null, true);
+    state().reveal('document:/b.md', null, true);
+    await state().init(null);
+    state().reveal('document:/preview.md', null);
+    state().openTab('document:/c.md');
+    state().reveal('document:/other.md', null);
+    expect(groups()[0]?.tabs).toEqual([
+      'document:/a.md',
+      'document:/b.md',
+      'document:/other.md',
+      'document:/c.md',
+    ]);
+  });
+
   it.each(['note', 'preview'])('含旧 %s 标签的布局整体重置，仍可重新打开文件', async (kind) => {
     installLayoutApi(
       () =>

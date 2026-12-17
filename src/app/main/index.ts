@@ -11,7 +11,8 @@ import {
   shell,
   Tray,
 } from 'electron';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
+import { workspaceContract } from '../../modules/workspace/contract';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { closeDatabase, openDatabase } from './database';
@@ -114,8 +115,26 @@ electronAutoUpdater.on('before-quit-for-update', () => {
   quitting = true;
 });
 
-app.on('second-instance', () => {
+// Finder 可能在 ready 以前送达文件，Windows 则通过启动参数传入。
+const launchFiles = (argv: string[]) =>
+  argv.slice(process.defaultApp ? 2 : 1).filter((arg) => isAbsolute(arg));
+const pendingFiles = launchFiles(process.argv);
+function flushOpenFiles() {
+  if (pendingFiles.length) emit(workspaceContract, 'openFiles', pendingFiles.splice(0));
+}
+function openFiles(paths: string[]) {
+  pendingFiles.push(...paths);
+  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isLoadingMainFrame())
+    flushOpenFiles();
+}
+app.on('open-file', (event, path) => {
+  event.preventDefault();
   if (mainWindow && !mainWindow.isDestroyed()) showMainWindow(mainWindow);
+  openFiles([path]);
+});
+app.on('second-instance', (_event, argv) => {
+  if (mainWindow && !mainWindow.isDestroyed()) showMainWindow(mainWindow);
+  openFiles(launchFiles(argv));
 });
 if (smokeTest) {
   setTimeout(
@@ -323,6 +342,8 @@ async function createWindow(): Promise<void> {
   window.on('maximize', sendWindowState);
   window.on('unmaximize', sendWindowState);
 
+  // did-finish-load 回调里 isLoadingMainFrame() 仍可能为 true，此时页面已订阅事件。
+  window.webContents.on('did-finish-load', flushOpenFiles);
   const devUrl = !app.isPackaged ? process.env.DELA_DEV_URL : undefined;
   if (devUrl) {
     if (new URL(devUrl).origin !== 'http://127.0.0.1:5173') {
