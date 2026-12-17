@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { hostPorts } from '../ports';
+import { REMOTE_CONNECT_TIMEOUT_MS } from './timeouts';
 
 export interface RemoteTarget {
   host: string;
@@ -37,7 +38,7 @@ export interface RemoteDirEntry {
 }
 
 const DEFAULT_TIMEOUT_MS = 120_000;
-const CONNECT_TIMEOUT_SECONDS = 10;
+const CONNECT_TIMEOUT_SECONDS = REMOTE_CONNECT_TIMEOUT_MS / 1000;
 /** 静默超过这么久就发一个加密保活包：中间的 NAT/防火墙会把长时间没流量的连接丢掉，
  *  实测一次 10 分钟无输出的远端命令会让会话被对端 reset，加上它就没再复现。 */
 const KEEPALIVE_SECONDS = 15;
