@@ -691,7 +691,7 @@ export function AppShell({
             collapsed={!narrow && sidebarCollapsed}
             generalChatActive={view === 'home' && activeSessionId === null}
             onDeleteSession={onDeleteSession}
-            onNewChat={(id) => void useNavigationStore.getState().newChat(id)}
+            onNewChat={(projectId) => navigate({ page: 'chat', projectId })}
             onNavigateBusiness={onNavigateBusiness}
             onNewProject={() => {
               onNewProject();

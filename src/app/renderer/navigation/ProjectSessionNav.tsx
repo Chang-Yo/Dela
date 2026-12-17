@@ -1,5 +1,5 @@
 // 顶部功能入口与按项目分组的会话历史；会话数据与运行徽标由接入方注入。
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '../../../ui/button';
 import { useDismissOnOutsidePointer } from '../../../ui/hooks/use-dismiss-on-outside-pointer';
@@ -105,33 +105,37 @@ function NavEntriesCustomizer({ collapsed = false }: { collapsed?: boolean }) {
   );
 }
 
-function SectionToggle({
+function SectionHeader({
   sectionId,
   label,
   open,
   collapsed = false,
+  children,
 }: {
   sectionId: string;
   label: string;
   open: boolean;
   collapsed?: boolean;
+  children?: ReactNode;
 }) {
   const toggleSection = useTreeState((state) => state.toggleSection);
   return (
-    <button
-      aria-expanded={open}
-      className={cn(
-        navSectionTitle,
-        'sticky top-0 z-10 flex items-center gap-1 rounded-chip bg-page transition-colors duration-base hover:text-ink-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
-        labelFade,
-        collapsed && 'opacity-0',
-      )}
-      onClick={() => toggleSection(sectionId)}
-      type="button"
-    >
-      {label}
-      <CollapsibleChevron open={open} />
-    </button>
+    <div className={cn(navSectionTitle, 'sticky top-0 z-10 flex items-center gap-1 bg-page pr-1')}>
+      <button
+        aria-expanded={open}
+        className={cn(
+          'flex flex-1 items-center gap-1 self-stretch rounded-chip transition-colors duration-base hover:text-ink-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
+          labelFade,
+          collapsed && 'opacity-0',
+        )}
+        onClick={() => toggleSection(sectionId)}
+        type="button"
+      >
+        {label}
+        <CollapsibleChevron open={open} />
+      </button>
+      {children}
+    </div>
   );
 }
 
@@ -160,7 +164,7 @@ export function ProjectSessionNav({
   activeSessionId?: string | null;
   onOpenProject: (projectId: string) => void;
   onNewProject: () => void;
-  onNewChat?: (projectId: string | null) => void;
+  onNewChat: (projectId: string | null) => void;
   onOpenGeneralChat: () => void;
   generalChatActive?: boolean;
   onOpenSources?: () => void;
@@ -177,7 +181,6 @@ export function ProjectSessionNav({
   const fullSessionLists = useTreeState((s) => s.fullSessionLists);
   const toggleFullSessionList = useTreeState((s) => s.toggleFullSessionList);
   const collapsedSections = useTreeState((s) => s.collapsedSections);
-  const toggleSection = useTreeState((s) => s.toggleSection);
   const pinnedOpen = !collapsedSections.includes('pinned');
   const projectsOpen = !collapsedSections.includes('projects');
   const chatsOpen = !collapsedSections.includes('chats');
@@ -369,18 +372,15 @@ export function ProjectSessionNav({
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-              {onNewChat && (
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={`在 ${label} 中新建对话`}
-                  title="新对话"
-
-                  onClick={() => onNewChat(key)}
-                >
-                  <SquarePen />
-                </Button>
-              )}
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={`在 ${label} 中新建对话`}
+                title="新对话"
+                onClick={() => onNewChat(key)}
+              >
+                <SquarePen />
+              </Button>
             </div>
           )}
         </div>
@@ -482,7 +482,7 @@ export function ProjectSessionNav({
           ) ||
           generalSessions.some((session) => session.pinned)) && (
           <section aria-label="置顶" className="mt-5 grid content-start gap-px">
-            <SectionToggle
+            <SectionHeader
               collapsed={collapsed}
               label="置顶"
               open={pinnedOpen}
@@ -529,40 +529,26 @@ export function ProjectSessionNav({
             )}
           </section>
         )}
-        <section
-          aria-labelledby="project-session-nav-title"
-          className="mt-5 grid content-start gap-px"
-        >
-          <div className="sticky top-0 z-10 flex items-center justify-between bg-page pb-1 pl-2 pr-1">
-            <button
-              aria-expanded={projectsOpen}
-              className={cn(
-                'flex items-center gap-1 rounded-chip text-xs font-medium text-ink-3 transition-colors duration-base hover:text-ink-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
-                labelFade,
-                collapsed && 'opacity-0',
-              )}
-              id="project-session-nav-title"
-              onClick={() => toggleSection('projects')}
-              type="button"
+        <section aria-label="项目" className="mt-5 grid content-start gap-px">
+          <SectionHeader
+            collapsed={collapsed}
+            label="项目"
+            open={projectsOpen}
+            sectionId="projects"
+          >
+            {projectHeaders.map((Header, index) => (
+              <Header key={index} />
+            ))}
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="新建项目"
+              onClick={onNewProject}
+              title="新建项目"
             >
-              项目
-              <CollapsibleChevron open={projectsOpen} />
-            </button>
-            <div className="flex items-center gap-1">
-              {projectHeaders.map((Header, index) => (
-                <Header key={index} />
-              ))}
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label="新建项目"
-                onClick={onNewProject}
-                title="新建项目"
-              >
-                <Plus strokeWidth={1.8} />
-              </Button>
-            </div>
-          </div>
+              <Plus strokeWidth={1.8} />
+            </Button>
+          </SectionHeader>
           {projectsOpen &&
             ['', ...sectionNames].map((section) => (
               <div key={section} className="min-w-0">
@@ -588,36 +574,42 @@ export function ProjectSessionNav({
               </div>
             ))}
         </section>
-        {generalUnpinned.length > 0 && (
-          <section aria-label="对话" className="mt-5 grid content-start gap-px">
-            <SectionToggle collapsed={collapsed} label="对话" open={chatsOpen} sectionId="chats" />
-            {chatsOpen && (
-              <div className="grid grid-cols-1 gap-px pb-1">
-                {generalVisible.map((session) => (
-                  <SessionRow
-                    active={session.id === activeSessionId}
-                    key={session.id}
-                    onDelete={onDeleteSession}
-                    onOpen={onOpenSession}
-                    scheduled={automationSessionIds.has(session.id)}
-                    session={session}
-                  />
-                ))}
-                {generalUnpinned.length > RECENT_SESSIONS && (
-                  <button
-                    className="flex h-7 items-center rounded-control pl-8 pr-2 text-left text-xs text-ink-3 transition-colors duration-base hover:bg-hover hover:text-ink-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
-                    onClick={() => toggleFullSessionList('general')}
-                    type="button"
-                  >
-                    {generalFull
-                      ? '收起'
-                      : `显示更多（${generalUnpinned.length - RECENT_SESSIONS}）`}
-                  </button>
-                )}
-              </div>
-            )}
-          </section>
-        )}
+        <section aria-label="对话" className="mt-5 grid content-start gap-px">
+          <SectionHeader collapsed={collapsed} label="对话" open={chatsOpen} sectionId="chats">
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="新建对话"
+              onClick={() => onNewChat(null)}
+              title="新建对话"
+            >
+              <Plus strokeWidth={1.8} />
+            </Button>
+          </SectionHeader>
+          {chatsOpen && generalUnpinned.length > 0 && (
+            <div className="grid grid-cols-1 gap-px pb-1">
+              {generalVisible.map((session) => (
+                <SessionRow
+                  active={session.id === activeSessionId}
+                  key={session.id}
+                  onDelete={onDeleteSession}
+                  onOpen={onOpenSession}
+                  scheduled={automationSessionIds.has(session.id)}
+                  session={session}
+                />
+              ))}
+              {generalUnpinned.length > RECENT_SESSIONS && (
+                <button
+                  className="flex h-7 items-center rounded-control pl-8 pr-2 text-left text-xs text-ink-3 transition-colors duration-base hover:bg-hover hover:text-ink-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+                  onClick={() => toggleFullSessionList('general')}
+                  type="button"
+                >
+                  {generalFull ? '收起' : `显示更多（${generalUnpinned.length - RECENT_SESSIONS}）`}
+                </button>
+              )}
+            </div>
+          )}
+        </section>
       </div>
       <EntryDialogs
         request={entryRequest}
