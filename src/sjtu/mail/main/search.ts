@@ -1,4 +1,4 @@
-import { likePattern, type SearchProvider } from '../../search';
+import { likePattern, type SearchProvider } from '../../../modules/search';
 import { hostPorts } from '../../../core/ports';
 
 const matchedColumns = ['subject', 'sender_name', 'sender_address', 'snippet', 'body_text'];

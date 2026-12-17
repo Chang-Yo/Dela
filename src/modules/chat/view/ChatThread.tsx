@@ -2,8 +2,8 @@ import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { useMessageScroll } from './use-message-scroll';
 import { defaultRehypePlugins } from 'streamdown';
-import { inlineMessageReferences } from './message-references';
-import { matchReferenceTokens, savedReferenceOptions } from './reference-tokens';
+import { inlineFileLinks, messageMarkdown } from './message-references';
+import { matchReferenceTokens, referenceLabel, savedReferenceOptions } from './reference-tokens';
 import { ArrowDown, Bot, FileText, GitBranch, NotebookPen, Package, Pencil } from 'lucide-react';
 import { AssistantMessage as AssistantMessageFrame } from '../../../ui/agent/assistant-message';
 import { CompactionDivider } from '../../../ui/agent/compaction-divider';
@@ -52,8 +52,8 @@ function UserMessage({
     setEditing(false);
     onEdit?.(text.trim());
   };
-  const options = savedReferenceOptions(message);
-  const matched = new Set(matchReferenceTokens(message.content, options).map(({ ref }) => ref.key));
+  const tokens = matchReferenceTokens(message.content, savedReferenceOptions(message));
+  const matched = new Set(tokens.map(({ ref }) => ref.key));
   const extra = [
     ...(message.sources ?? []).filter(({ key }) => !matched.has(key)),
     ...(message.sessions ?? [])
@@ -106,32 +106,23 @@ function UserMessage({
         <UserMessageBubble>
           <ChatMarkdown
             className="[&_code]:bg-transparent [&_code]:px-0 [&_pre]:bg-transparent [&_[data-streamdown=code-block]]:bg-transparent [&_[data-streamdown=code-block-header]]:bg-transparent"
-            {...(options.length
-              ? {
-                  rehypePlugins: [
-                    ...Object.values(defaultRehypePlugins),
-                    inlineMessageReferences(options),
-                  ],
-                }
-              : {})}
+            {...messageMarkdown(message.content, tokens)}
             mode="static"
-          >
-            {message.content}
-          </ChatMarkdown>
+          />
           {extra.map((item, index) => {
             const session = 'session' in item;
             return (
               <span
                 key={index}
                 title={item.key ?? item.title}
-                className="me-1 inline-flex max-w-full items-baseline gap-1 align-baseline font-medium"
+                className="me-1 inline-flex max-w-full items-baseline gap-0.5 align-baseline font-semibold text-accent-ink"
               >
                 <ReferenceIcon
                   title={item.title}
                   session={session}
-                  className="size-3.5 shrink-0 self-center"
+                  className="size-3.5 shrink-0 self-center text-ink-2"
                 />
-                {item.title}
+                {referenceLabel(item)}
               </span>
             );
           })}
@@ -245,6 +236,11 @@ function AssistantMessage({
         finishedAt={message.finishedAt}
         renderText={(text) => (
           <ChatMarkdown
+            rehypePlugins={
+              sessionId && text.includes(':')
+                ? [...Object.values(defaultRehypePlugins), [inlineFileLinks, sessionId]]
+                : undefined
+            }
             mode={live ? 'streaming' : 'static'}
             isAnimating={live && !activeTool}
             animated={live && animate && !reduced ? textAnimation : false}

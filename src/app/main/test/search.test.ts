@@ -13,10 +13,10 @@ vi.mock('../todo', () => ({ getTodoState: () => ({ items: [] }) }));
 
 import { closeDatabase, getDatabase, openDatabase } from '../database';
 import type { SearchGroup } from '../../../modules/search/contract';
-import { registerSearchProvider, searchModule } from '../../../modules/search';
+import { searchModule } from '../../../modules/search';
 import { remotesModule } from '../../../modules/remotes';
 import { workspaceModule } from '../../../modules/workspace';
-import { mailModule, mailSearch } from '../../../modules/mail';
+import { modules } from '../../modules';
 import { provideTestHostPorts } from '../../../core/test/host-mock';
 
 const timestamp = '2026-09-16T12:00:00.000Z';
@@ -30,10 +30,11 @@ const hitsOf = (query: string, group: string) =>
 
 beforeAll(() => {
   state.root = mkdtempSync(join(tmpdir(), 'dela-search-'));
-  provideTestHostPorts({ database: getDatabase });
+  provideTestHostPorts({ database: getDatabase, paths: { userData: () => state.root } });
+  const mailModule = modules.find((module) => module.id === 'mail')!;
   openDatabase([remotesModule, workspaceModule, mailModule]);
   workspaceModule.register?.();
-  registerSearchProvider(mailSearch);
+  mailModule.register?.();
   run(
     "INSERT INTO mail_accounts (address, imap_host, imap_port, created_at) VALUES ('a@sjtu.edu.cn', 'imap', 993, ?)",
     timestamp,

@@ -2,9 +2,11 @@ import type { ComponentProps, ReactNode } from 'react';
 import { ArrowUp, Check, CircleAlert, Settings, Square, X } from 'lucide-react';
 import { Button } from '../button';
 import { cn } from '../lib/cn';
+import { menuRow } from '../lib/menu-styles';
 import { Chip } from './chip';
 
-const MENU_ROW_UNITS = 9;
+// 底色与候选行共用高度，移动一项就是自身高度的 100%。
+const compactRow = menuRow({ size: 'sm' });
 const scrollRowIntoView = (node: HTMLLIElement | null) =>
   node?.scrollIntoView({ block: 'nearest' });
 
@@ -173,13 +175,13 @@ function PromptInputMenu({
     >
       <span
         aria-hidden
-        className="pointer-events-none absolute inset-x-1 rounded-chip bg-hover"
+        className={cn(
+          compactRow,
+          'pointer-events-none absolute inset-x-1 top-1 bg-hover transition duration-slow ease-(--ease-out-strong) motion-reduce:transition-none',
+        )}
         style={{
-          top: `calc(var(--spacing) * ${activeIndex * MENU_ROW_UNITS + 1})`,
-          height: `calc(var(--spacing) * ${MENU_ROW_UNITS})`,
+          transform: `translateY(${activeIndex * 100}%)`,
           opacity: activeIndex < itemCount ? 1 : 0,
-          transition:
-            'top 220ms var(--ease-out-strong), height 220ms var(--ease-out-strong), opacity 150ms ease',
         }}
       />
       {children}
@@ -206,10 +208,7 @@ function PromptInputMenuItem({
   return (
     <li
       aria-selected={selected}
-      className={cn(
-        'relative z-10 flex h-9 w-full items-center gap-2.5 rounded-chip px-2 text-left',
-        className,
-      )}
+      className={cn(compactRow, 'relative z-10 w-full text-left', className)}
       data-slot="prompt-input-menu-item"
       id={id}
       onClick={onSelect}

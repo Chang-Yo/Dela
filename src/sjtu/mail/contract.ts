@@ -78,7 +78,7 @@ export type MailResult =
   | { readonly ok: true; readonly warning?: string }
   | { readonly ok: false; readonly error: string };
 
-/** 邮箱服务器参数，SSL/TLS 固定开启；常用邮箱的预设由其他模块在界面端登记。 */
+/** 交大预设和手动填写的服务器都使用 SSL/TLS。 */
 export interface MailServerConfig {
   readonly imapHost: string;
   readonly imapPort: number;

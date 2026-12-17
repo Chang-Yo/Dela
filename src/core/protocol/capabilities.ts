@@ -18,7 +18,13 @@ export interface SkillView {
   group?: { id: string; label: string };
 }
 
-export type McpConnectionStatus = 'connecting' | 'connected' | 'disconnected' | 'error';
+export type McpConnectionStatus =
+  | 'connecting'
+  | 'connected'
+  | 'disconnected'
+  | 'error'
+  | 'needs-auth'
+  | 'authorizing';
 
 export type McpTransportConfig =
   | { transport: 'stdio'; command: string; args: string[]; env: Record<string, string> }
@@ -29,7 +35,7 @@ export type McpServerConfig = { id: string; name: string; enabled: boolean } & M
 
 export type McpServerInput = { name: string } & McpTransportConfig;
 
-/** 传输方式创建后不变；连接字段留空即保持原值。 */
+/** 传输方式不变。未提供的字段沿用原值，换地址时不沿用旧请求头。 */
 export interface McpServerPatch {
   name?: string;
   enabled?: boolean;
@@ -47,6 +53,8 @@ export interface McpServerView {
   transport: McpTransportConfig['transport'];
   enabled: boolean;
   status: McpConnectionStatus;
+  hasLogin: boolean;
+  hasHeaders: boolean;
   toolCount: number | null;
   error: string | null;
 }
@@ -132,6 +140,9 @@ export const capabilitiesContract = defineContract(
     },
     removeMcpServer: { input: mcpServerId, output: mcpServers },
     refreshMcpServer: { input: mcpServerId, output: mcpServers },
+    signInMcpServer: { input: mcpServerId, output: mcpServers },
+    cancelMcpSignIn: { input: mcpServerId, output: mcpServers },
+    signOutMcpServer: { input: mcpServerId, output: mcpServers },
     listBuiltinCapabilities: { input: z.undefined(), output: builtins },
     setBuiltinCapability: { input: z.object({ name, enabled: z.boolean() }), output: builtins },
     setBuiltinDomain: { input: z.object({ domain: name, enabled: z.boolean() }), output: builtins },

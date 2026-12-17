@@ -1,5 +1,4 @@
-// 引用内联 token：文本即引用的唯一事实源。「@ + 已知相对路径」或「# + 会话标题」的连续文本是一个 token，
-// 发送时解析回绝对路径或 sessionId；手打错误或已删除的只是普通文本，不高亮也不进上下文。
+// 输入、发送和历史消息用同一套引用边界。只认候选中存在的路径或会话标题。
 import type { ChatSessionSummary, WorkspaceChat } from '../../../core/protocol/agent';
 import type { WorkspaceEntry } from '../../workspace/contract';
 import type { ChatReference } from './drafts';
@@ -8,6 +7,14 @@ export interface ReferenceToken {
   start: number;
   end: number;
   ref: ChatReference;
+}
+
+export function referenceText(ref: ChatReference) {
+  return `“${ref.session ? '#' : '@'}${ref.title.replaceAll('”', '””')}”`;
+}
+
+export function referenceLabel(ref: ChatReference) {
+  return ref.session ? ref.title : ref.title.split(/[\\/]/).at(-1) || ref.title;
 }
 
 // token 尾部这些标点视为句子成分而非路径的一部分（如「@a.md。」末尾的句号）。
@@ -50,8 +57,7 @@ function knownTitle(value: string, titles: Map<string, ChatReference>): string {
   return value.slice(0, end);
 }
 
-/** 扫描 text 中的全部引用 token（含重复）。@ 与 # 需位于行首或空白后，
- * user@host.com、C# 这类前置非空白的不参与；「# 」后紧跟空格是 Markdown 标题，也不参与。 */
+// 引号内整段精确匹配，标题自带的右引号写两次。旧消息和手动输入仍支持裸 @ 和 #。
 export function matchReferenceTokens(text: string, options: ChatReference[]): ReferenceToken[] {
   const bySigil = { '@': new Map<string, ChatReference>(), '#': new Map<string, ChatReference>() };
   // 同名时先到先得：会话候选按最近更新排在前面。
@@ -61,11 +67,19 @@ export function matchReferenceTokens(text: string, options: ChatReference[]): Re
   }
   if (bySigil['@'].size + bySigil['#'].size === 0) return [];
   const tokens: ReferenceToken[] = [];
-  const run = /(?:^|\s)([@#])([^\s]+)/g;
+  const run = /“([@#])((?:[^”\r\n]|””)*)”|(?:^|\s)([@#])(\S+)/g;
   for (const match of text.matchAll(run)) {
-    const byTitle = bySigil[match[1] as '@' | '#'];
-    const at = (match.index ?? 0) + match[0].length - match[2]!.length - 1;
-    let segEnd = at + 1 + match[2]!.length;
+    // 旧格式跨空格匹配后，标题里的 @ 或 # 仍属同一条引用。
+    if (match.index < (tokens.at(-1)?.end ?? 0)) continue;
+    const byTitle = bySigil[(match[1] ?? match[3]) as '@' | '#'];
+    const end = match.index + match[0].length;
+    if (match[1]) {
+      const ref = byTitle.get(match[2]!.replaceAll('””', '”'));
+      if (ref) tokens.push({ start: match.index, end, ref });
+      continue;
+    }
+    const at = end - match[4]!.length - 1;
+    let segEnd = end;
     for (let extend = 0; ; extend += 1) {
       const candidate = knownTitle(text.slice(at + 1, segEnd), byTitle);
       const ref = byTitle.get(candidate);

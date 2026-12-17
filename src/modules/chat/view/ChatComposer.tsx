@@ -9,9 +9,9 @@ import {
   ChevronDown,
   FileText,
   Globe,
-  MessageSquare,
   Paperclip,
   Sparkles,
+  SquareTerminal,
 } from 'lucide-react';
 import { cn } from '../../../ui/lib/cn';
 import type { ComposerContext } from './composer-context';
@@ -55,7 +55,7 @@ import { ComposerEditor, type ComposerEditorHandle } from './ComposerEditor';
 import { releaseChatMedia, stageAttachmentFile } from './media';
 import { MessageImage } from './MessageImage';
 import { useChatDrafts } from './drafts';
-import { referenceContext } from './reference-tokens';
+import { referenceContext, referenceText } from './reference-tokens';
 import {
   agentClient,
   capabilitiesClient,
@@ -278,11 +278,7 @@ export function ChatComposer({
     } else {
       const option = mentionItems[position];
       if (!option) return;
-      editorRef.current?.replaceRange(
-        menu.start,
-        caret,
-        `${option.session ? '#' : '@'}${option.title} `,
-      );
+      editorRef.current?.replaceRange(menu.start, caret, referenceText(option) + ' ');
     }
     setMenu(null);
     setIndex(0);
@@ -695,7 +691,7 @@ export function ChatComposer({
         {menuOpen && (
           <PromptInputMenu activeIndex={index} id={menuListId} itemCount={items.length}>
             {query !== null && items.length === 0 && (
-              <li className="px-3 py-2 text-xs text-ink-3" role="status">
+              <li className="flex min-h-7 items-center px-2 text-xs text-ink-3" role="status">
                 {remoteReferences.isPending
                   ? '正在查找文件…'
                   : remoteReferences.isError
@@ -706,16 +702,14 @@ export function ChatComposer({
             {items.map((item, position) => (
               <PromptInputMenuItem
                 icon={
-                  menu?.kind === 'mention' ? (
+                  'name' in item ? (
+                    <SquareTerminal aria-hidden className="size-3.5 shrink-0 text-ink-3" />
+                  ) : (
                     <ReferenceIcon
-                      title={'title' in item ? item.title : ''}
-                      session={false}
+                      title={item.title}
+                      session={Boolean(item.session)}
                       className="size-3.5 shrink-0 text-ink-3"
                     />
-                  ) : menu?.kind === 'session' ? (
-                    <MessageSquare className="size-3.5 shrink-0 text-ink-3" />
-                  ) : (
-                    <span className="shrink-0 font-mono text-sm text-ink-3">/</span>
                   )
                 }
                 id={menuOptionId(position)}
@@ -726,13 +720,15 @@ export function ChatComposer({
               >
                 {'name' in item ? (
                   <>
-                    <span className="shrink-0 text-sm font-medium text-ink">/{item.name}</span>
+                    <span className="min-w-0 truncate font-medium text-ink" title={`/${item.name}`}>
+                      /{item.name}
+                    </span>
                     <span className="min-w-0 flex-1 truncate text-xs text-ink-3">{item.hint}</span>
                   </>
                 ) : item.session ? (
                   <span
-                    className="min-w-0 flex-1 truncate text-sm font-semibold"
-                    style={{ color: 'var(--accent-ink)' }}
+                    className="min-w-0 flex-1 truncate font-semibold text-accent-ink"
+                    title={item.title}
                   >
                     {item.title}
                   </span>
@@ -776,11 +772,9 @@ function MentionTitle({ title }: { title: string }) {
   const dir = at < 0 ? '' : title.slice(0, at + 1);
   const name = at < 0 ? title : title.slice(at + 1);
   return (
-    <span className="flex min-w-0 flex-1 items-baseline gap-1.5 text-sm">
-      <span className="shrink-0 font-semibold" style={{ color: 'var(--accent-ink)' }}>
-        {name}
-      </span>
-      {dir && <span className="min-w-0 truncate text-xs text-ink-3">{dir}</span>}
+    <span className="flex min-w-0 flex-1 items-baseline gap-1.5" title={title}>
+      <span className="min-w-0 truncate font-semibold text-accent-ink">{name}</span>
+      {dir && <span className="min-w-0 flex-1 truncate text-xs text-ink-3">{dir}</span>}
     </span>
   );
 }
