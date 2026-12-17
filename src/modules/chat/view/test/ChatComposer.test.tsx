@@ -158,10 +158,11 @@ async function settleSearch() {
   await act(async () => {});
 }
 
-it('命令候选只显示一个斜杠，点选后保留命令前缀和参数空格', async () => {
+it('命令候选显示终端图标和一个斜杠，点选后保留命令前缀和参数空格', async () => {
   await act(async () => root.render(<Harness contextUsage={usage()} />));
   typeText('/comp');
   const option = host.querySelector<HTMLElement>('[role="option"]')!;
+  expect(option.querySelector('svg.lucide-square-terminal')).not.toBeNull();
   expect(option.textContent).toMatch(/^\/compact/);
   await act(async () => option.click());
   expect(host.querySelector('textarea')?.value).toBe('/compact ');
