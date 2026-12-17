@@ -12,7 +12,7 @@ import { cn } from '../../../ui/lib/cn';
 import { PanelHeader } from '../../../ui/panel-header';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
 
-type DocumentMode = 'preview' | 'source';
+type DocumentMode = 'preview' | 'source-preview' | 'source';
 
 type DocumentToolbarSlots = {
   items?: ReactNode;
@@ -66,7 +66,7 @@ export function DocumentToolbar({
     setFocus(target);
     setOpen(true);
   };
-  const source = mode === 'source';
+  const source = mode !== 'preview';
   const toggleLabel = source ? '切换到预览' : '切换到代码';
   return (
     <PanelHeader

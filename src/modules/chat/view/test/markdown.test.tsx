@@ -44,6 +44,7 @@ it.each(['static', 'streaming'] as const)(
     const openFile = vi.fn().mockResolvedValue(undefined);
     const answer = [
       '位置：src/main.ts:42，`复习 笔记.md:3` 和 `C:\\课程\\main.cpp:8`。',
+      '见src/main.ts:24 和 test.org:443 保持原文。见`src/main.ts:24` 和 missing.txt:3。',
       '时间 14:30，错误行号 main.ts:0，网址 [demo.ts:12](https://example.com)，端口 localhost:8000。',
       '```text\n不要打开 src/example.ts:8\n```',
     ].join('\n\n');
@@ -74,6 +75,8 @@ it.each(['static', 'streaming'] as const)(
       ['study', 'src/main.ts', 42],
       ['study', '复习 笔记.md', 3],
       ['study', 'C:\\课程\\main.cpp', 8],
+      ['study', 'src/main.ts', 24],
+      ['study', 'missing.txt', 3],
     ]);
   },
 );

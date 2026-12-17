@@ -7,7 +7,7 @@ import { dismissToast, toasts } from '../../../../ui/toast';
 import { TextDocument } from '../TextDocument';
 import { ContentLoaderProvider, type ContentLoader } from '../loader';
 import { useDocumentDrafts } from '../drafts';
-import { useDocumentViews } from '../view-memory';
+import { revealDocumentLine, useDocumentViews } from '../view-memory';
 
 vi.mock('../TextEditor', () => ({
   markdownImageInsert: () => [],
@@ -114,6 +114,37 @@ it('外壳操作变化不重新读取，隐藏页面保留草稿，窗口聚焦�
   expect(useDocumentDrafts.getState().drafts.note?.text).toBe('尚未保存的修改');
   await render(() => {});
   expect(container.querySelector('textarea')?.value).toBe('尚未保存的修改');
+});
+
+it('从回答跳到 Markdown 先只读，主动编辑后再次定位不覆盖草稿', async () => {
+  const id = '课程/笔记.md';
+  const note = useDocumentDrafts.getState().drafts.note!;
+  useDocumentDrafts.setState({ drafts: { [id]: { ...note, text: '未保存的内容' } } });
+  revealDocumentLine(id, 'right', 1);
+  await act(async () => {
+    root.render(
+      <ContentLoaderProvider loader={loader}>
+        <TextDocument entryId={id} groupId="right" />
+      </ContentLoaderProvider>,
+    );
+  });
+  const editor = container.querySelector('textarea')!;
+  expect(editor.readOnly).toBe(true);
+  await act(async () => {
+    container.querySelector<HTMLButtonElement>('[aria-label="切换到预览"]')!.click();
+  });
+  expect(container.querySelector('textarea')).toBeNull();
+  await act(async () => revealDocumentLine(id, 'right', 1));
+  const again = container.querySelector('textarea')!;
+  expect(again.readOnly).toBe(true);
+  await act(async () => {
+    container.querySelector<HTMLButtonElement>('[aria-label="编辑源码"]')!.click();
+  });
+  expect(again.readOnly).toBe(false);
+  await act(async () => revealDocumentLine(id, 'right', 1));
+  expect(container.querySelector('textarea')).toBe(again);
+  expect(again.readOnly).toBe(false);
+  expect(again.value).toBe('未保存的内容');
 });
 
 it.each([false, true])('文本默认只读，切换复用同一编辑器（文件只读：%s）', async (readOnly) => {

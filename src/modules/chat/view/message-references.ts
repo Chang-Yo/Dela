@@ -1,5 +1,6 @@
 import { SKIP, visit } from 'unist-util-visit';
 import type { AllowElement } from 'streamdown';
+import { fileIconUrl } from '../../workspace/view';
 import type { ChatReference } from './drafts';
 import { matchReferenceTokens } from './reference-tokens';
 
@@ -57,6 +58,12 @@ export function inlineFileLinks(sessionId: string) {
         if (!match) continue;
         const path = match[1]!;
         if (/^[\\/]{2}/.test(path) || !/[\\/]|\.[\p{L}_][\p{L}\d_-]*$/u.test(path)) continue;
+        // 普通正文中不猜中英文交界，裸文件名也只认文件树已知的类型，避免把域名端口当成位置。
+        if (
+          !inline &&
+          (/^\p{Script=Han}+[a-z\d_]/iu.test(path) || (!/[\\/]/.test(path) && !fileIconUrl(path)))
+        )
+          continue;
         if (token.index > offset)
           result.push({ type: 'text', value: node.value.slice(offset, token.index) });
         result.push({

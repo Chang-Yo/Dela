@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { MarkdownOutline } from './DocumentOutline';
-import { Copy, WrapText } from 'lucide-react';
+import { Copy, Pencil, WrapText } from 'lucide-react';
 import { EditorView } from '@codemirror/view';
 import { DocumentFind } from './DocumentFind';
 
@@ -61,6 +61,7 @@ export function TextDocument({
   const [confirmReload, setConfirmReload] = useState(false);
   const [focusOnEdit, setFocusOnEdit] = useState(false);
   const mode = useDocumentViews((state) => state.views[scrollKey]?.mode ?? 'preview');
+  const sourcePreview = mode === 'source-preview';
   const pendingLine = useDocumentViews((state) => state.views[scrollKey]?.pendingLine);
   useEffect(() => {
     if (!editor || !pendingLine) return;
@@ -70,11 +71,14 @@ export function TextDocument({
       selection: { anchor: line.from, head: editor.state.readOnly ? line.to : line.from },
       effects: EditorView.scrollIntoView(line.from, { y: 'center' }),
     });
-    editor.focus();
+    if (editor.state.readOnly) editor.focus();
     rememberDocumentView(scrollKey, { pendingLine: undefined });
   }, [editor, pendingLine, scrollKey]);
 
   const changeMode = (next: typeof mode, focusEditor = true) => {
+    if (sourcePreview && next === 'source' && editor) {
+      editor.dispatch({ selection: { anchor: editor.state.selection.main.from } });
+    }
     setFocusOnEdit(focusEditor && next === 'source');
     rememberDocumentView(scrollKey, { mode: next });
   };
@@ -157,6 +161,7 @@ export function TextDocument({
   const readOnly = draft.content.readOnly === true || draft.content.truncated === true;
   const preview = mode === 'preview';
   const changeText = (text: string) => {
+    if (sourcePreview) return;
     onEdit?.(entryId);
     edit(entryId, text);
   };
@@ -191,7 +196,7 @@ export function TextDocument({
             groupId={groupId}
             root={markdown && preview ? previewRef : undefined}
             editor={markdown && preview ? null : editor}
-            canReplace={!readOnly}
+            canReplace={!readOnly && !sourcePreview}
             replaceBlocked={preview}
           />
         }
@@ -203,7 +208,13 @@ export function TextDocument({
             aria-live="polite"
             className="truncate text-xs text-ink-3 empty:hidden"
           >
-            {draft.saving ? '保存中…' : dirty ? '未保存' : readOnly ? '只读' : null}
+            {draft.saving
+              ? '保存中…'
+              : dirty
+                ? '未保存'
+                : readOnly || sourcePreview
+                  ? '只读'
+                  : null}
           </span>
         }
         onOpenInFolder={
@@ -229,6 +240,17 @@ export function TextDocument({
             >
               <Copy />
             </Button>
+            {sourcePreview && !readOnly && (
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                title="编辑源码"
+                aria-label="编辑源码"
+                onClick={() => changeMode('source')}
+              >
+                <Pencil />
+              </Button>
+            )}
             {(!markdown || !preview) && (
               <Button
                 size="icon-sm"
@@ -302,12 +324,14 @@ export function TextDocument({
           filename={draft.content.title}
           editorStateKey={scrollKey}
           initialScroll={initialScroll}
-          readOnly={readOnly || preview}
+          readOnly={readOnly || mode !== 'source'}
           focusOnEdit={focusOnEdit}
-          ariaLabel={preview ? '文件只读预览' : '文件编辑器'}
+          ariaLabel={mode === 'source' ? '文件编辑器' : '文件只读预览'}
           extensions={markdown && !readOnly ? [imageInsert(entryId)] : []}
           onChange={changeText}
-          onSave={() => void save(entryId)}
+          onSave={() => {
+            if (!sourcePreview) void save(entryId);
+          }}
           onScroll={onScroll}
         />
       )}

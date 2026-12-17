@@ -28,9 +28,11 @@ export const rememberDocumentView = (key: string, changes: DocumentView) =>
 
 export function revealDocumentLine(entryId: string, groupId: string, line: number) {
   const key = documentViewKey(`document:${entryId}`, groupId);
+  const editing = useDocumentViews.getState().views[key]?.mode === 'source';
   rememberDocumentView(key, {
     pendingLine: line,
-    ...(formatByName(entryId) === 'markdown' ? { mode: 'source', pendingHeading: undefined } : {}),
+    pendingHeading: undefined,
+    ...(!editing && formatByName(entryId) === 'markdown' ? { mode: 'source-preview' } : {}),
   });
 }
 
