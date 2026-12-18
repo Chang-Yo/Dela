@@ -4,11 +4,16 @@ import { useWorkbenchLayout } from './layout-store';
 import { walkGroups } from './layout-schema';
 import type { TabId } from '../../../core/protocol/workbench';
 import { parseRemoteNodeId } from '../../../modules/workspace/contract';
+import { parseTerminalTabId } from '../../../modules/terminal/contract';
 
 export function purgeRemovedEntries(liveIds: Set<string>): void {
   const layout = useWorkbenchLayout.getState();
   const keep = (tabId: TabId) => {
     const key = tabId.slice(tabId.indexOf(':') + 1);
+    if (tabId.startsWith('terminal:')) {
+      const terminal = parseTerminalTabId(tabId);
+      return terminal !== null && liveIds.has(terminal.projectId);
+    }
     if (tabId.startsWith('document:')) {
       const remote = parseRemoteNodeId(key);
       if (remote) return liveIds.has(remote.projectId);

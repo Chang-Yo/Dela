@@ -145,10 +145,6 @@ export function closeTerminal(id: string): void {
   closeSession(session(id).snapshot.id);
 }
 
-export function closeProjectTerminals(projectId: string): void {
-  for (const [id, current] of sessions) if (current.projectId === projectId) closeSession(id);
-}
-
 export function closeAllTerminals(): void {
   for (const id of sessions.keys()) closeSession(id);
 }

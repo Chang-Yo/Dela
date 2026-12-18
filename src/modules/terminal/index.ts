@@ -5,7 +5,6 @@ import { implement } from '../../core/protocol/contract';
 import { terminalContract } from './contract';
 import {
   closeAllTerminals,
-  closeProjectTerminals,
   closeTerminal,
   createTerminal,
   listTerminals,
@@ -24,7 +23,6 @@ export const terminalModule = defineModule({
     write: ({ id, data }) => writeTerminal(id, data),
     resize: ({ id, cols, rows }) => resizeTerminal(id, cols, rows),
     close: closeTerminal,
-    closeProject: closeProjectTerminals,
   }),
   register() {
     app.on('will-quit', closeAllTerminals);

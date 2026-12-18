@@ -90,4 +90,19 @@ describe('布局 schema 校验', () => {
       pinned: ['document:a'],
     });
   });
+
+  it('丢弃没有独立终端 id 的旧版 terminal 标签并把活动标签落到剩余项', () => {
+    expect(
+      parseWorkbenchLayout({
+        root: group('a', ['terminal:project', 'document:1'], 'terminal:project'),
+        focus: 'a',
+      })?.root,
+    ).toEqual(group('a', ['document:1'], 'document:1'));
+    expect(
+      parseWorkbenchLayout({
+        root: group('a', ['terminal:project'], 'terminal:project'),
+        focus: 'a',
+      })?.root,
+    ).toEqual(group('a', [], null));
+  });
 });

@@ -26,7 +26,8 @@ import {
 } from './layout-schema';
 import { tabMoveIndex, type EdgeZone } from './tab-dnd';
 import { workspaceClient } from '../../../modules/workspace/view';
-import { terminalClient } from '../../../modules/terminal/view';
+import { useTerminalStore } from '../../../modules/terminal/view';
+import { parseTerminalTabId } from '../../../modules/terminal/contract';
 import { showToast } from '../../../ui/toast';
 import { errorMessage } from '../../../core/protocol/contract';
 import type { TabId } from '../../../core/protocol/workbench';
@@ -319,14 +320,15 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
       nextFocus = neighbor ?? walkGroups(nextRoot)[0]!.id;
     }
     setFocusedLayout(nextRoot, nextFocus);
-    if (
-      tabId.startsWith('terminal:') &&
-      !walkGroups(nextRoot).some((node) => node.tabs.includes(tabId))
-    )
-      void terminalClient.closeProject(tabId.slice('terminal:'.length)).catch((cause) => {
-        console.error(cause);
-        showToast({ variant: 'error', title: '关闭终端失败', description: errorMessage(cause) });
-      });
+    const terminal = parseTerminalTabId(tabId);
+    if (terminal && !walkGroups(nextRoot).some((node) => node.tabs.includes(tabId)))
+      void useTerminalStore
+        .getState()
+        .close(terminal.terminalId)
+        .catch((cause) => {
+          console.error(cause);
+          showToast({ variant: 'error', title: '关闭终端失败', description: errorMessage(cause) });
+        });
   },
 
   closeTabs: (groupId, mode, anchor) => {

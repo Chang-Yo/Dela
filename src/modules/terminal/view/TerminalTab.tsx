@@ -2,15 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
-import { ClipboardPaste, Copy, Plus, SquareTerminal, X } from 'lucide-react';
 import { onTerminalEvent, terminalClient } from './client';
 import { useTerminalStore } from './store';
-import { showToast } from '../../../ui/toast';
-import { Button } from '../../../ui/button';
-import { cn } from '../../../ui/lib/cn';
-import '@xterm/xterm/css/xterm.css';
+import { parseTerminalTabId } from '../contract';
 import { ErrorText } from '../../../ui/error-text';
+import { cn } from '../../../ui/lib/cn';
 import { errorMessage } from '../../../core/protocol/contract';
+import '@xterm/xterm/css/xterm.css';
 
 // xterm 的配色解析器不支持 oklch；借浏览器画布转换现有主题 token。
 function terminalColor(value: string): string {
@@ -26,51 +24,38 @@ function withAlpha(color: string, alpha: number): string {
   return color.replace('rgb(', 'rgba(').replace(')', `, ${alpha})`);
 }
 
-const noTabs: never[] = [];
-
 export function TerminalTab({ tabId }: { tabId: string }) {
   const desktop = Boolean(window.dela);
-  const projectId = tabId.slice('terminal:'.length);
-  const tabs = useTerminalStore((state) => state.tabs[projectId]) ?? noTabs;
-  const remembered = useTerminalStore((state) => state.active[projectId]);
-  const select = useTerminalStore((state) => state.select);
-  const [creating, setCreating] = useState(false);
+  const target = parseTerminalTabId(tabId);
+  const projectId = target?.projectId ?? '';
+  const terminalId = target?.terminalId ?? '';
+  const exited = useTerminalStore((state) => state.sessions[terminalId]?.exitCode ?? null);
+  const buffered = useTerminalStore((state) => Boolean(state.output[terminalId]));
   const [reported, setReported] = useState<string | null>(null);
-  const [hasSelection, setHasSelection] = useState(false);
   const host = useRef<HTMLDivElement>(null);
   const screen = useRef<Terminal | null>(null);
 
-  const active = tabs.find((item) => item.id === remembered) ?? tabs[0];
-  const activeId = active?.id ?? null;
-
-  const create = async () => {
-    if (!desktop) return;
-    setCreating(true);
-    setReported(null);
-    try {
-      await useTerminalStore.getState().create(projectId);
-    } catch (cause) {
-      showToast({ variant: 'error', title: '新建终端失败', description: errorMessage(cause) });
-    }
-    setCreating(false);
-  };
-
-  // 打开标签时读一次清单；没有会话就新建一个。
+  // 标签首次挂载时接回已有 PTY；重启后同一标签按 id 重新拉起一个终端。
   const opened = useQuery({
-    queryKey: ['terminal', 'open', projectId],
+    queryKey: ['terminal', 'open', terminalId],
     queryFn: async () => {
+      if (useTerminalStore.getState().output[terminalId]) return null;
       const items = await useTerminalStore.getState().load(projectId);
-      if (!items.length) await create();
+      if (!items.some((item) => item.id === terminalId)) {
+        await useTerminalStore.getState().create(projectId, terminalId);
+      }
       return null;
     },
-    enabled: desktop,
+    enabled: desktop && Boolean(target),
     gcTime: 0,
     staleTime: Infinity,
   });
-  const busy = desktop && (opened.isPending || creating);
-  const error = desktop
-    ? (reported ?? (opened.error ? errorMessage(opened.error) : null))
-    : '内置终端仅在桌面应用中可用';
+  const busy = desktop && opened.isPending;
+  const error = target
+    ? desktop
+      ? (reported ?? (opened.error ? errorMessage(opened.error) : null))
+      : '内置终端仅在桌面应用中可用'
+    : '终端标签格式无效';
 
   const copy = async () => {
     const text = screen.current?.getSelection();
@@ -78,7 +63,7 @@ export function TerminalTab({ tabId }: { tabId: string }) {
     try {
       await navigator.clipboard.writeText(text);
     } catch (cause) {
-      showToast({ variant: 'error', title: '复制失败', description: errorMessage(cause) });
+      setReported(errorMessage(cause));
     }
   };
   const paste = async () => {
@@ -90,14 +75,14 @@ export function TerminalTab({ tabId }: { tabId: string }) {
       current.paste(text);
       current.focus();
     } catch (cause) {
-      showToast({ variant: 'error', title: '粘贴失败', description: errorMessage(cause) });
+      setReported(errorMessage(cause));
     }
   };
 
   useEffect(() => {
     const element = host.current;
-    const session = useTerminalStore.getState().output[activeId ?? ''];
-    if (!element || !activeId || !session) return;
+    const session = useTerminalStore.getState().output[terminalId];
+    if (!element || !terminalId || !session) return;
     const style = getComputedStyle(element);
     const foreground = terminalColor(style.color);
     const terminal = new Terminal({
@@ -113,9 +98,9 @@ export function TerminalTab({ tabId }: { tabId: string }) {
       },
       // ANSI 默认色板按暗色背景设计；与 VS Code 一致按 WCAG AA 自动调整对比度。
       minimumContrastRatio: 4.5,
-      disableStdin: active?.exitCode !== null,
+      disableStdin: (useTerminalStore.getState().sessions[terminalId]?.exitCode ?? null) !== null,
       altClickMovesCursor: true,
-      cursorStyle: 'block',
+      cursorStyle: 'bar',
       cursorBlink: true,
       allowProposedApi: false,
     });
@@ -128,7 +113,6 @@ export function TerminalTab({ tabId }: { tabId: string }) {
       replaying = false;
     });
     screen.current = terminal;
-    const selection = terminal.onSelectionChange(() => setHasSelection(terminal.hasSelection()));
     terminal.attachCustomKeyEventHandler((event) => {
       const clipboardModifier =
         window.dela?.platform === 'darwin'
@@ -149,16 +133,16 @@ export function TerminalTab({ tabId }: { tabId: string }) {
       if (!element.clientWidth || !element.clientHeight) return;
       fit.fit();
       void terminalClient
-        .resize({ id: activeId, cols: terminal.cols, rows: terminal.rows })
+        .resize({ id: terminalId, cols: terminal.cols, rows: terminal.rows })
         .catch(reportError);
     };
     const input = terminal.onData((data) => {
       if (replaying) return;
-      void terminalClient.write({ id: activeId, data }).catch(reportError);
+      void terminalClient.write({ id: terminalId, data }).catch(reportError);
     });
     let lastSequence = session.sequence;
     const stopEvents = onTerminalEvent('event', (event) => {
-      if (event.id !== activeId || event.sequence <= lastSequence) return;
+      if (event.id !== terminalId || event.sequence <= lastSequence) return;
       lastSequence = event.sequence;
       if (event.type === 'data') terminal.write(event.data);
       else terminal.options.disableStdin = true;
@@ -172,7 +156,6 @@ export function TerminalTab({ tabId }: { tabId: string }) {
         background: terminalColor(style.backgroundColor),
         foreground,
         cursor: foreground,
-        cursorAccent: terminalColor(style.backgroundColor),
         selectionBackground: withAlpha(foreground, 0.28),
         selectionInactiveBackground: withAlpha(foreground, 0.16),
       };
@@ -191,104 +174,26 @@ export function TerminalTab({ tabId }: { tabId: string }) {
       observer.disconnect();
       themeObserver.disconnect();
       input.dispose();
-      selection.dispose();
       screen.current = null;
-      setHasSelection(false);
       terminal.dispose();
     };
-  }, [activeId]);
-
-  const close = async (id: string) => {
-    try {
-      await useTerminalStore.getState().close(projectId, id);
-    } catch (cause) {
-      showToast({ variant: 'error', title: '关闭终端失败', description: errorMessage(cause) });
-    }
-  };
+  }, [terminalId, buffered]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-surface">
-      <div className="flex shrink-0 items-center gap-1 border-b px-2 py-1">
-        <div
-          aria-label="终端会话"
-          className="flex min-w-0 flex-1 gap-1 overflow-x-auto"
-          role="tablist"
-        >
-          {tabs.map((session, index) => (
-            <div
-              key={session.id}
-              className={cn(
-                'flex shrink-0 items-center rounded-control text-sm text-ink-3',
-                session.id === activeId && 'bg-hover text-ink',
-              )}
-            >
-              <button
-                aria-selected={session.id === activeId}
-                className="flex items-center gap-2 rounded-control px-3 py-1.5 focus-visible:-outline-offset-2 focus-visible:outline-accent"
-                role="tab"
-                type="button"
-                onClick={() => select(projectId, session.id)}
-              >
-                <SquareTerminal className="size-4" />
-                {session.title} {index + 1}
-                {session.exitCode !== null && <span className="text-xs text-ink-3">已结束</span>}
-              </button>
-              <Button
-                aria-label={`关闭终端 ${index + 1}`}
-                title="关闭终端"
-                variant="ghost"
-                size="icon-xs"
-                onClick={() => void close(session.id)}
-              >
-                <X />
-              </Button>
-            </div>
-          ))}
-        </div>
-        <Button
-          aria-label="复制终端选区"
-          title={window.dela?.platform === 'darwin' ? '复制选区（⌘C）' : '复制选区（Ctrl+Shift+C）'}
-          disabled={!hasSelection}
-          variant="ghost"
-          size="icon-sm"
-          onClick={() => void copy()}
-        >
-          <Copy />
-        </Button>
-        <Button
-          aria-label="粘贴到终端"
-          title={window.dela?.platform === 'darwin' ? '粘贴（⌘V）' : '粘贴（Ctrl+Shift+V）'}
-          disabled={!active || active.exitCode !== null}
-          variant="ghost"
-          size="icon-sm"
-          onClick={() => void paste()}
-        >
-          <ClipboardPaste />
-        </Button>
-        <Button
-          aria-label="新建终端"
-          title="新建终端"
-          disabled={busy}
-          variant="ghost"
-          size="icon-sm"
-          onClick={() => void create()}
-        >
-          <Plus />
-        </Button>
-      </div>
       {error && (
         <ErrorText size="sm" className="shrink-0 px-3 py-2">
           {error}
         </ErrorText>
       )}
-      {active?.exitCode !== null && active && (
+      {exited !== null && (
         <p className="shrink-0 px-3 py-1 text-xs text-ink-3">
-          进程已结束，退出码 {active.exitCode}。可新建终端继续操作。
+          进程已结束，退出码 {exited}。关闭标签后可新建终端。
         </p>
       )}
-      {!activeId && (
+      {!buffered && (
         <div className="flex flex-1 items-center justify-center text-sm text-ink-3">
-          {busy ? '正在打开终端…' : '点击 + 新建终端'}
+          {busy ? '正在打开终端…' : '等待终端输出…'}
         </div>
       )}
       <div
@@ -301,8 +206,8 @@ export function TerminalTab({ tabId }: { tabId: string }) {
           else void paste();
         }}
         className={cn(
-          'min-h-0 flex-1 overflow-hidden bg-surface p-2 font-mono text-sm text-ink',
-          !activeId && 'hidden',
+          'min-h-0 flex-1 overflow-hidden bg-surface p-2 pb-4 font-mono text-sm text-ink',
+          !buffered && 'hidden',
         )}
       />
     </div>
