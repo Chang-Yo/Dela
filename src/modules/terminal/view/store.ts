@@ -61,6 +61,9 @@ export const useTerminalStore = create<TerminalStore>((set) => {
       const sessions = { ...state.sessions };
       const output = { ...state.output };
       for (const session of merged) {
+        // 清单快照可能落后于已经收到的事件，序号更新的状态不倒退。
+        const current = state.output[session.id];
+        if (current && current.sequence > session.sequence) continue;
         sessions[session.id] = metaOf(session);
         output[session.id] = outputOf(session);
       }

@@ -92,7 +92,6 @@ export function TerminalTab({ tabId }: { tabId: string }) {
         background: terminalColor(style.backgroundColor),
         foreground,
         cursor: foreground,
-        cursorAccent: terminalColor(style.backgroundColor),
         selectionBackground: withAlpha(foreground, 0.28),
         selectionInactiveBackground: withAlpha(foreground, 0.16),
       },
