@@ -45,12 +45,8 @@ export default defineConfig({
       external: [
         'electron',
         'electron-updater',
-        // Pi 运行时依赖：保持外部 require，
-        // 打包时随 node_modules 收进 asar。正则同时覆盖子路径导入
-        // （如 pi-ai/api/openai-completions）；rolldown 的字符串 external 不匹配子路径。
+        // Pi 由安装包提供，子路径导入也要保留为外部依赖。
         /^@earendil-works\//,
-        'openai',
-        'typebox',
         'better-sqlite3',
         '@napi-rs/keyring',
         'node-pty',
