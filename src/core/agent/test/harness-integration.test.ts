@@ -559,7 +559,7 @@ it('加载最新技能正文并记入 SQLite，关闭技能后同一会话拒绝
   const update = (body: string) =>
     writeFileSync(path, `---\nname: sample\ndescription: use sample\n---\n${body}`);
   update('old instructions');
-  await setGlobalSkillEnabled('legacy-folder', false);
+  await setGlobalSkillEnabled('sample', false);
   model.server.enqueue(reply('ready'));
   await askSession(id, askInput('ready'));
   expect(textContent(request(0).messages[0]!)).not.toContain('use sample');
@@ -582,6 +582,34 @@ it('加载最新技能正文并记入 SQLite，关闭技能后同一会话拒绝
   expect(
     model.db.prepare('SELECT use_count FROM skill_usage WHERE skill_key=?').pluck().get('sample'),
   ).toBe(1);
+}, 30_000);
+
+it('同名技能按 Dela、用户、项目排序，禁用声明名不会影响同名目录里的另一项', async () => {
+  const id = insertSession(null);
+  const directory = join(root, '.dela', 'skills');
+  const project = join(row(id).cwd!, '.agents', 'skills');
+  const user = join(root, '.agents', 'skills');
+  const alpha = writeSkill(directory, 'older', '');
+  writeFileSync(alpha, "---\nname: 'alpha'\ndescription: first\n---\ndela-alpha");
+  const beta = writeSkill(directory, 'alpha', '');
+  writeFileSync(beta, '---\nname: beta\ndescription: second\n---\ndela-beta');
+  writeSkill(user, 'alpha', 'user-alpha');
+  writeSkill(user, 'sample', 'user-sample');
+  writeSkill(project, 'sample', 'project-sample');
+  writeSkill(project, 'alpha', 'project-alpha');
+  for (const name of ['alpha', 'sample']) enqueueCall('skill', { name }, name);
+  model.server.enqueue(reply('done'));
+  const first = await askSession(id, askInput('load'));
+  const outputs = first.messages.at(-1)!.toolResults!;
+  expect(outputs[0]?.output?.text).toContain('dela-alpha');
+  expect(outputs[1]?.output?.text).toContain('user-sample');
+  await setSkillEnabled(alpha, false);
+  for (const name of ['alpha', 'beta']) enqueueCall('skill', { name }, name + '-again');
+  model.server.enqueue(reply('done'));
+  const second = await askSession(id, askInput('reload'));
+  const results = second.messages.at(-1)!.toolResults!;
+  expect(results[0]?.output?.details).toMatchObject({ unavailable: true });
+  expect(results[1]?.output?.text).toContain('dela-beta');
 }, 30_000);
 
 it('远端完整正文可直接加载，只收到文件头时按原路径读取并解锁配套工具', async () => {

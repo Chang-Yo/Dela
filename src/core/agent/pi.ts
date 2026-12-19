@@ -18,6 +18,7 @@ import {
   LLM_DEFAULT_OUTPUT_TOKENS,
 } from '../protocol/llm-models';
 import { hostPorts } from '../ports';
+import { discoverSkills } from '../capabilities/discovery';
 import { isGlobalSkillDisabled, isRegisteredBuiltinSkill } from '../capabilities/skills';
 import {
   BUILTIN_TOOL_NAMES,
@@ -497,16 +498,29 @@ export async function openPiSession(input: OpenSessionInput) {
         additionalSkillPaths: input.skillPaths,
       });
       await loader.reload();
+      const additional = loader
+        .getSkills()
+        .skills.filter(
+          (skill) =>
+            !isPiProjectSkill(skill.filePath, input.cwd) &&
+            (skill.sourceInfo.scope === 'project' ||
+              input.skillPaths.some(
+                (dir) => isInside(skill.filePath, dir) || resolve(dir) === resolve(skill.filePath),
+              )),
+        );
+      const skills = await discoverSkills(
+        input.noDefaultSkills ? [] : input.globalSkillDirs,
+        additional,
+      );
       next = {
-        skills: loader.getSkills().skills.flatMap((skill): SkillCatalogItem[] => {
+        skills: skills.map((skill): SkillCatalogItem => {
           const filePath = resolve(skill.filePath);
-          if (isPiProjectSkill(filePath, input.cwd)) return [];
           const origin = isRegisteredBuiltinSkill(skill.name, filePath)
             ? 'builtin'
             : input.globalSkillDirs.some((dir) => isInside(filePath, dir))
               ? 'user'
               : 'project';
-          return [{ ...skill, filePath, key: normalizeSkillKey(skill.name), origin }];
+          return { ...skill, filePath, key: normalizeSkillKey(skill.name), origin };
         }),
         agentsFiles: loader.getAgentsFiles().agentsFiles,
       };

@@ -1,6 +1,22 @@
-// 项目级 Skill 发现：用 Pi 的 DefaultResourceLoader，与会话加载同一套规则。
 import { resolve } from 'node:path';
+import type { Skill } from '@earendil-works/pi-coding-agent';
 import { isPiProjectSkill, loadPi, piAgentDir } from '../agent/pi';
+import { normalizeSkillKey } from '../harness/token-estimate';
+
+export async function discoverSkills(
+  directories: readonly string[],
+  additional: readonly Skill[] = [],
+) {
+  const pi = await loadPi();
+  const skills = new Map<string, Skill>();
+  const add = (skill: Skill) => {
+    const key = normalizeSkillKey(skill.name);
+    if (key && !skills.has(key)) skills.set(key, skill);
+  };
+  for (const dir of directories) pi.loadSkillsFromDir({ dir, source: 'user' }).skills.forEach(add);
+  additional.forEach(add);
+  return [...skills.values()];
+}
 
 export interface DiscoveredSkill {
   name: string;

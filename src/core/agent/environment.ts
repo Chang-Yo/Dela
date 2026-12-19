@@ -8,7 +8,6 @@ import { helperSession } from '../remote/helper';
 import { contextDirectories } from './context-directories';
 import { getAgentInstruction } from './instruction';
 import {
-  builtinSkillsDirectory,
   readDisabledSkills,
   ensureBuiltinSkills,
   globalSkillDirectories,
@@ -101,7 +100,7 @@ export function agentEnvironment() {
         ),
         shellPath: hostPorts().paths.bash(),
         commandPrefix: scriptEnvironment,
-        skillPaths: [builtinSkillsDirectory()],
+        skillPaths: [],
         globalSkillDirs: globalSkillDirectories(),
         disabledTools: [...readDisabledTools()],
         customTools: [

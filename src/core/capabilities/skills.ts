@@ -1,10 +1,11 @@
 // 全局技能按名称开关，项目技能按文件路径开关。
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { z } from 'zod';
 import type { SkillOrigin, SkillView } from '../protocol/capabilities';
-import { loadPi, piAgentDir } from '../agent/pi';
-import { discoverProjectSkills } from './discovery';
+import { piAgentDir } from '../agent/pi';
+import { discoverProjectSkills, discoverSkills } from './discovery';
+import { normalizeSkillKey } from '../harness/token-estimate';
 import { hostPorts } from '../ports';
 export interface BuiltinSkill {
   name: string;
@@ -43,11 +44,8 @@ export function isRegisteredBuiltinSkill(name: string, filePath: string): boolea
   }
 }
 
-export function isGlobalSkillDisabled(
-  disabled: ReadonlySet<string>,
-  skill: { name: string; baseDir: string },
-) {
-  return disabled.has(skill.name) || disabled.has(basename(skill.baseDir));
+export function isGlobalSkillDisabled(disabled: ReadonlySet<string>, skill: { name: string }) {
+  return disabled.has(skill.name);
 }
 
 const installed = new Set<BuiltinSkill>();
@@ -94,28 +92,22 @@ export function readDisabledSkillPaths(): Set<string> {
 }
 
 async function globalSkills(): Promise<SkillView[]> {
-  const pi = await loadPi();
   const disabled = readDisabledSkills();
   const skills: SkillView[] = [];
-  const seen = new Set<string>();
   const builtin = new Map(registeredSkills.map((skill) => [skill.name, skill]));
-  for (const directory of globalSkillDirectories()) {
-    for (const skill of pi.loadSkillsFromDir({ dir: directory, source: 'user' }).skills) {
-      const { name, filePath: path } = skill;
-      if (seen.has(name)) continue;
-      seen.add(name);
-      const origin: SkillOrigin = isRegisteredBuiltinSkill(name, path) ? 'builtin' : 'user';
-      skills.push({
-        id: path,
-        name,
-        description:
-          (origin === 'builtin' ? builtin.get(name)?.settingsDescription : undefined) ??
-          skill.description,
-        enabled: !isGlobalSkillDisabled(disabled, skill),
-        path,
-        origin,
-      });
-    }
+  for (const skill of await discoverSkills(globalSkillDirectories())) {
+    const { name, filePath: path } = skill;
+    const origin: SkillOrigin = isRegisteredBuiltinSkill(name, path) ? 'builtin' : 'user';
+    skills.push({
+      id: path,
+      name,
+      description:
+        (origin === 'builtin' ? builtin.get(name)?.settingsDescription : undefined) ??
+        skill.description,
+      enabled: !isGlobalSkillDisabled(disabled, skill),
+      path,
+      origin,
+    });
   }
   return skills;
 }
@@ -143,19 +135,16 @@ async function projectSkills(disabledPaths: Set<string>): Promise<SkillView[]> {
 
 export async function listSkills(): Promise<SkillView[]> {
   ensureBuiltinSkills();
-  return [...(await globalSkills()), ...(await projectSkills(readDisabledSkillPaths()))];
+  const global = await globalSkills();
+  const names = new Set(global.map((skill) => normalizeSkillKey(skill.name)));
+  const project = await projectSkills(readDisabledSkillPaths());
+  return [...global, ...project.filter((skill) => !names.has(normalizeSkillKey(skill.name)))];
 }
 
-export async function setGlobalSkillEnabled(
-  name: string,
-  enabled: boolean,
-  directoryName = name,
-): Promise<void> {
+export async function setGlobalSkillEnabled(name: string, enabled: boolean): Promise<void> {
   const disabled = readDisabledSkills();
-  if (enabled) {
-    disabled.delete(name);
-    disabled.delete(directoryName);
-  } else disabled.add(name);
+  if (enabled) disabled.delete(name);
+  else disabled.add(name);
   hostPorts()
     .database()
     .prepare("INSERT OR REPLACE INTO workspace_settings VALUES ('skills-disabled', ?)")
@@ -172,7 +161,7 @@ export async function setSkillEnabled(id: string, enabled: boolean): Promise<Ski
       .database()
       .prepare('INSERT OR REPLACE INTO workspace_settings VALUES (?, ?)')
       .run(DISABLED_PATHS_KEY, JSON.stringify([...disabled]));
-  } else await setGlobalSkillEnabled(skill.name, enabled, basename(dirname(skill.path)));
+  } else await setGlobalSkillEnabled(skill.name, enabled);
   return listSkills();
 }
 
