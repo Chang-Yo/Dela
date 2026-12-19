@@ -1,0 +1,207 @@
+import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
+import { z } from 'zod';
+import { isJsonObject } from '../../config-files';
+import { errorMessage } from '../../protocol/contract';
+import type { HarnessToolDescriptor } from '../contracts';
+import { coerceToolArguments, parseArgumentJson } from './coercion';
+import { mcpServerName, type SearchHit, type ToolSearchIndex } from './search-index';
+
+export const TOOL_SEARCH_MAX_RESULT_BYTES = 32 * 1024;
+
+const searchInput = z.object({
+  query: z.string().max(512).optional(),
+  regex: z.string().max(256).optional(),
+  namespace: z.string().max(128).optional(),
+  top_k: z.int().min(1).max(20).optional(),
+  offset: z.int().nonnegative().optional(),
+});
+
+interface LiveState {
+  index: ToolSearchIndex;
+  deferredByName: ReadonlyMap<string, HarnessToolDescriptor>;
+  inlineNames: ReadonlySet<string>;
+  serverNames: readonly string[];
+}
+
+function failure(error: unknown) {
+  return {
+    isError: true,
+    content: [{ type: 'text' as const, text: JSON.stringify({ error: errorMessage(error) }) }],
+    details: undefined,
+  };
+}
+
+function searchTools(state: LiveState, input: z.infer<typeof searchInput>) {
+  const { deferredByName, inlineNames, serverNames, index } = state;
+  const query = input.query?.trim() ?? '';
+  const regex = input.regex?.trim() ? input.regex : undefined;
+  const namespace = input.namespace?.trim();
+  if (!query && !regex && !namespace)
+    throw new Error('Provide a non-empty query, regex or namespace.');
+
+  const available: string[] = [];
+  const missing: string[] = [];
+  const matches: SearchHit[] = [];
+  let notice: string | undefined;
+  let limit = input.top_k ?? 5;
+  if (query.startsWith('select:')) {
+    const names = [
+      ...new Set(
+        query
+          .slice(7)
+          .split(',')
+          .map((name) => name.trim())
+          .filter(Boolean),
+      ),
+    ];
+    if (!names.length || names.length > 64) throw new Error('Select 1 to 64 tool names.');
+    limit = input.top_k ?? 64;
+    for (const name of names) {
+      if (deferredByName.has(name)) matches.push({ name, score: 100 });
+      else if (inlineNames.has(name)) available.push(name);
+      else missing.push(name);
+    }
+  } else if (!regex && !namespace && deferredByName.has(query)) {
+    matches.push({ name: query, score: 100 });
+  } else if (!regex && !namespace && inlineNames.has(query)) {
+    available.push(query);
+  } else if (
+    !regex &&
+    !namespace &&
+    query.startsWith('mcp__') &&
+    (!query.slice(5).includes('__') || serverNames.includes(query.slice(5)))
+  ) {
+    const server = query.slice(5);
+    limit = input.top_k ?? 20;
+    for (const [name, descriptor] of deferredByName) {
+      if (mcpServerName(descriptor) === server) matches.push({ name, score: 0 });
+    }
+    matches.sort((a, b) => a.name.localeCompare(b.name, 'en'));
+    if (!matches.length && !serverNames.includes(server)) {
+      notice = `Unknown MCP server. Available servers: ${JSON.stringify(serverNames.slice(0, 32))}`;
+    }
+  } else {
+    if (!query && !regex) limit = input.top_k ?? 20;
+    const result = index.search({ query, regex, namespace });
+    if (result.error) throw new Error(result.error);
+    for (const hit of result.hits) matches.push(hit);
+  }
+
+  const hits: object[] = [];
+  const oversized: string[] = [];
+  let cursor = input.offset ?? 0;
+  function serialize() {
+    return JSON.stringify({
+      hits,
+      total: matches.length,
+      returned: hits.length,
+      next_offset: cursor < matches.length || oversized.length ? cursor : undefined,
+      already_available: available.length ? available : undefined,
+      already_available_note: available.length
+        ? 'Tool is already declared inline; call it directly.'
+        : undefined,
+      not_found: missing.length ? missing : undefined,
+      oversized: oversized.length ? oversized : undefined,
+      notice,
+    });
+  }
+
+  while (cursor < matches.length && hits.length < limit) {
+    const { name, score } = matches[cursor++]!;
+    const { definition, namespace, requiredSkill } = deferredByName.get(name)!;
+    hits.push({
+      name,
+      description: definition.description,
+      input_schema: definition.parameters,
+      score,
+      namespace,
+      ...(requiredSkill && { skill: requiredSkill.name, skill_required: true }),
+    });
+    if (Buffer.byteLength(serialize()) <= TOOL_SEARCH_MAX_RESULT_BYTES) continue;
+    hits.pop();
+    if (hits.length) cursor--;
+    else oversized.push(name);
+    break;
+  }
+  const text = serialize();
+  if (Buffer.byteLength(text) > TOOL_SEARCH_MAX_RESULT_BYTES)
+    throw new Error('Tool search metadata exceeds 32 KiB.');
+  return { content: [{ type: 'text' as const, text }], details: undefined };
+}
+
+export function createToolSearchTool(provider: {
+  getLiveState(): Promise<LiveState>;
+}): ToolDefinition {
+  return {
+    name: 'tool_search',
+    label: 'Tool search',
+    description:
+      'Find deferred tools by query, regex or namespace. Use select:name1,name2 for exact names or mcp__server to list a server. Follow next_offset with offset. Call inline tools directly.',
+    parameters: z.toJSONSchema(searchInput, { io: 'input' }) as ToolDefinition['parameters'],
+    exposure: 'model-only',
+    executionMode: 'parallel',
+    async execute(_id, params) {
+      try {
+        const input = searchInput.parse(params);
+        return searchTools(await provider.getLiveState(), input);
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  };
+}
+
+export function createMcpInvokeTool(provider: {
+  resolveDeferredTool(
+    name: string,
+  ): Promise<{ descriptor?: HarnessToolDescriptor; unavailableReason?: string }>;
+}): ToolDefinition {
+  return {
+    name: 'mcp_invoke',
+    label: 'Invoke deferred tool',
+    description:
+      'Call a deferred tool found via tool_search. Provide either arguments or arguments_json.',
+    exposure: 'model-only',
+    executionMode: 'sequential',
+    parameters: {
+      type: 'object',
+      properties: {
+        tool_name: { type: 'string', minLength: 1 },
+        arguments: { type: 'object', additionalProperties: true },
+        arguments_json: { type: 'string' },
+      },
+      required: ['tool_name'],
+      additionalProperties: false,
+    } as ToolDefinition['parameters'],
+    async execute(toolCallId, input, signal, onUpdate, ctx) {
+      try {
+        if (!isJsonObject(input) || typeof input.tool_name !== 'string' || !input.tool_name.trim())
+          throw new Error('Provide a tool_name.');
+        const { tool_name, arguments: args, arguments_json } = input;
+        if (args !== undefined && arguments_json !== undefined)
+          throw new Error('Provide either arguments or arguments_json.');
+        if (arguments_json !== undefined && typeof arguments_json !== 'string')
+          throw new Error('Expected arguments_json to be a string.');
+        const raw =
+          arguments_json !== undefined
+            ? parseArgumentJson(arguments_json)
+            : args === undefined
+              ? {}
+              : args;
+        if (!isJsonObject(raw)) throw new Error('Tool arguments must be a JSON object.');
+        const { descriptor, unavailableReason } = await provider.resolveDeferredTool(tool_name);
+        if (!descriptor || unavailableReason)
+          throw new Error(unavailableReason ?? `Tool ${tool_name} is unavailable.`);
+        const { definition } = descriptor;
+        const { value } = coerceToolArguments(definition.parameters, raw);
+        if (ctx?.executeTool) {
+          const { result, isError } = await ctx.executeTool(tool_name, value, { signal, onUpdate });
+          return { ...result, isError };
+        }
+        return await definition.execute(toolCallId, value, signal, onUpdate, ctx);
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  };
+}
