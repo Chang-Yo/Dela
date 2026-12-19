@@ -8,6 +8,39 @@ beforeEach(() => {
 });
 afterEach(() => db.close());
 
+it.each(['fresh', 'upgrade'])(
+  'initializes skill usage and preserves existing counts (%s)',
+  (mode) => {
+    const migrate = coreSchema.migrations!['20261219-skill-usage']!;
+    if (mode === 'fresh') {
+      for (const statement of coreSchema.tables) db.exec(statement);
+    } else {
+      db.exec("CREATE TABLE sessions (id TEXT PRIMARY KEY); INSERT INTO sessions VALUES ('s1')");
+      migrate(db);
+      expect(db.prepare('SELECT id FROM sessions').get()).toEqual({ id: 's1' });
+    }
+
+    db.prepare('INSERT INTO skill_usage (skill_key, first_seen_at_ms) VALUES (?, ?)').run(
+      'mail',
+      100,
+    );
+    const read = db.prepare('SELECT * FROM skill_usage WHERE skill_key = ?');
+    expect(read.get('mail')).toEqual({
+      skill_key: 'mail',
+      use_count: 0,
+      last_used_at_ms: 0,
+      first_seen_at_ms: 100,
+    });
+    db.exec("UPDATE skill_usage SET use_count = 2, last_used_at_ms = 300 WHERE skill_key = 'mail'");
+    migrate(db);
+    expect(read.get('mail')).toMatchObject({
+      use_count: 2,
+      last_used_at_ms: 300,
+      first_seen_at_ms: 100,
+    });
+  },
+);
+
 it('keeps a session and its project id when upgrading away from the old project foreign key', () => {
   db.exec(`
     CREATE TABLE workspace_entries (id TEXT PRIMARY KEY);
