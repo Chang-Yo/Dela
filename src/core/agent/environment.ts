@@ -1,5 +1,4 @@
 /** Dela 对 Pi 会话的全部附加物（系统提示、skills 与工具开关）都在这里组装。 */
-import { join } from 'node:path';
 import { z } from 'zod';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { BUILTIN_TOOL_NAMES } from '../harness';
@@ -15,7 +14,7 @@ import {
   globalSkillDirectories,
   readDisabledSkillPaths,
 } from '../capabilities/skills';
-import { piAgentDir, type OpenSessionInput } from './pi';
+import type { OpenSessionInput } from './pi';
 import { readDisabledTools, builtinToolDefinitions } from '../capabilities/tools';
 import { readWebSearchConfig, webSearch } from '../capabilities/web-search';
 import { fetchWebPage } from '../capabilities/web-fetch';
@@ -103,7 +102,7 @@ export function agentEnvironment() {
         shellPath: hostPorts().paths.bash(),
         commandPrefix: scriptEnvironment,
         skillPaths: [builtinSkillsDirectory()],
-        globalSkillDirs: [...globalSkillDirectories(), join(piAgentDir(), 'skills')],
+        globalSkillDirs: globalSkillDirectories(),
         disabledTools: [...readDisabledTools()],
         customTools: [
           ...moduleTools(),

@@ -13,7 +13,7 @@ const projectPort = { find: () => null, local: () => localProjects, remoteOf: ()
 vi.mock('electron', () => ({ app: { getPath: () => home }, shell: {} }));
 
 import { provideTestHostPorts } from '../../test/host-mock';
-import { registerBuiltinSkill } from '../skills';
+import { isRegisteredBuiltinSkill, registerBuiltinSkill, setGlobalSkillEnabled } from '../skills';
 import { listSkills, readDisabledSkillPaths, readDisabledSkills, setSkillEnabled } from '../skills';
 
 function registerBuiltins(register: typeof registerBuiltinSkill) {
@@ -85,6 +85,20 @@ describe('分组', () => {
     expect(after.map((skill) => skill.enabled)).toEqual([false, true]);
     expect([...readDisabledSkillPaths()]).toEqual([alphaLint]);
     expect(readDisabledSkills().has('lint')).toBe(false);
+  });
+
+  it('内置身份要求注册和实际安装路径，别名兼容旧目录开关', async () => {
+    const directory = join(home, '.dela', 'skills');
+    const file = writeSkill(directory, 'old-name');
+    writeFileSync(file, '---\nname: alias\ndescription: alias skill\n---\n');
+    await setGlobalSkillEnabled('old-name', false);
+    expect(await byName('alias')).toMatchObject([{ enabled: false, origin: 'user' }]);
+    expect(await setSkillEnabled(file, true)).toContainEqual(
+      expect.objectContaining({ name: 'alias', enabled: true }),
+    );
+    expect(isRegisteredBuiltinSkill('canvas', (await byName('canvas'))[0]!.path)).toBe(true);
+    expect(isRegisteredBuiltinSkill('canvas', file)).toBe(false);
+    expect(isRegisteredBuiltinSkill('canvas', writeSkill(projects, 'canvas'))).toBe(false);
   });
 
   it('只认清单里的 id，不接受任意路径', async () => {

@@ -13,7 +13,7 @@ import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import * as mcp from '../../capabilities/mcp';
-import { setSkillEnabled } from '../../capabilities/skills';
+import { setGlobalSkillEnabled, setSkillEnabled } from '../../capabilities/skills';
 import * as capabilities from '../../capabilities/tools';
 import { coreSchema } from '../../data/schema';
 import { sessionArtifactsDir } from '../../harness';
@@ -446,14 +446,21 @@ it.each([true, false])(
 it('加载最新技能正文并记入 SQLite，关闭技能后同一会话拒绝加载', async () => {
   const id = insertSession(null);
   const directory = join(root, '.dela', 'skills');
-  const path = writeSkill(directory, 'sample', 'old instructions');
+  const path = writeSkill(directory, 'legacy-folder', 'old instructions');
+  const update = (body: string) =>
+    writeFileSync(path, `---\nname: sample\ndescription: use sample\n---\n${body}`);
+  update('old instructions');
+  await setGlobalSkillEnabled('legacy-folder', false);
   model.server.enqueue(reply('ready'));
   await askSession(id, askInput('ready'));
-  writeSkill(directory, 'sample', 'fresh instructions');
+  expect(textContent(request(0).messages[0]!)).not.toContain('use sample');
+  await setSkillEnabled(path, true);
+  update('fresh instructions');
   enqueueCall('skill', { name: 'sample' });
   model.server.enqueue(reply('loaded'));
   const chat = await askSession(id, askInput('load'));
   expect(chat.messages.at(-1)?.toolResults?.[0]?.output?.text).toContain('fresh instructions');
+  expect(chat.messages.at(-1)?.toolResults?.[0]?.output?.details).toMatchObject({ origin: 'user' });
   await setSkillEnabled(path, false);
   invalidateEmptySessions();
   enqueueCall('skill', { name: 'sample' }, 'disabled');

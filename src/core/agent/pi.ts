@@ -18,7 +18,7 @@ import {
   LLM_DEFAULT_OUTPUT_TOKENS,
 } from '../protocol/llm-models';
 import { hostPorts } from '../ports';
-import { builtinSkillsDirectory } from '../capabilities/skills';
+import { isGlobalSkillDisabled, isRegisteredBuiltinSkill } from '../capabilities/skills';
 import {
   BUILTIN_TOOL_NAMES,
   SessionHarness,
@@ -321,7 +321,7 @@ export async function openPiSession(input: OpenSessionInput) {
     const names = input.getDisabledSkills?.() ?? input.disabledSkills;
     const paths = input.getDisabledSkillPaths?.() ?? input.disabledSkillPaths;
     return context.skills.filter((item) =>
-      item.origin === 'project' ? !paths?.has(item.filePath) : !names.has(item.name),
+      item.origin === 'project' ? !paths?.has(item.filePath) : !isGlobalSkillDisabled(names, item),
     );
   };
   const harness = new SessionHarness({
@@ -531,7 +531,7 @@ export async function openPiSession(input: OpenSessionInput) {
         skills: loader.getSkills().skills.flatMap((skill): SkillCatalogItem[] => {
           const filePath = resolve(skill.filePath);
           if (isPiProjectSkill(filePath, input.cwd)) return [];
-          const origin = isInside(filePath, builtinSkillsDirectory())
+          const origin = isRegisteredBuiltinSkill(skill.name, filePath)
             ? 'builtin'
             : input.globalSkillDirs.some((dir) => isInside(filePath, dir))
               ? 'user'
