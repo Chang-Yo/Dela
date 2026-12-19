@@ -49,6 +49,8 @@ export default defineConfig({
         // 打包时随 node_modules 收进 asar。正则同时覆盖子路径导入
         // （如 pi-ai/api/openai-completions）；rolldown 的字符串 external 不匹配子路径。
         /^@earendil-works\//,
+        /^@uni-watch\//,
+        'cheerio',
         'openai',
         'typebox',
         'better-sqlite3',

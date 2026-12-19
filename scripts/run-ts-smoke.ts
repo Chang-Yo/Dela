@@ -28,6 +28,7 @@ const smokes: Record<string, SmokeConfig> = {
     // 冒烟失败时要看真实函数名，压缩过的堆栈只有 a/b/e。
     minify: false,
   },
+  'uniwatch-smoke': { external: [], timeout: 45000, minify: false },
 };
 
 const name = process.argv[2] ?? '';
@@ -56,6 +57,8 @@ await build({
         'better-sqlite3',
         '@napi-rs/keyring',
         'turndown',
+        'cheerio',
+        /^@uni-watch\//,
         ...smoke.external,
         ...builtinModules,
         /^node:/,
