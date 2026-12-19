@@ -64,6 +64,19 @@ export function bashExitCode(text: string) {
   return code === undefined ? undefined : Number(code);
 }
 
+const toolSearchSchema = z.object({
+  hits: z.array(z.object({ name: z.string(), description: z.string().optional() })),
+});
+
+export function parseToolHits(text: string) {
+  if (!text) return;
+  try {
+    return toolSearchSchema.safeParse(JSON.parse(text)).data?.hits;
+  } catch {
+    return undefined;
+  }
+}
+
 const webSearchSchema = z.object({
   query: z.string(),
   results: z.array(z.object({ url: z.string(), title: z.string() })),
