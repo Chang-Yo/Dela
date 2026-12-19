@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import type { AssistantMessage } from '@earendil-works/pi-ai';
 import type { AgentSession, AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 import { z } from 'zod';
 import {
@@ -32,6 +33,7 @@ import {
 import { composePrompt } from './prompt';
 import { messageMetadata, readUserMessage } from './message-meta';
 import {
+  countBranchUserMessages,
   isRemoteSession,
   readySelection,
   row,
@@ -219,7 +221,7 @@ function stream(id: string, entry: Live) {
 }
 
 function touch(id: string, entry: Live) {
-  storeActivity(id, entry.session.messages.filter((m) => m.role === 'user').length);
+  storeActivity(id, countBranchUserMessages(entry.session.sessionManager.getBranch()));
 }
 
 function runEvent(
@@ -249,15 +251,13 @@ export async function runSubagent(
     throw new Error('这个子 Agent 还在运行，等它结束再续接');
   if (signal?.aborted) return { status: 'stopped', reply: null };
   const turnId = randomUUID();
-  const priorCount = entry.session.messages.length;
   const stop = () => cancelRun(id);
   signal?.addEventListener('abort', stop, { once: true });
   try {
-    const status = await runTurn(id, entry, turnId, [], () =>
+    const { status, last } = await runTurn(id, entry, turnId, [], () =>
       entry.session.prompt(`${encodeMeta({ turnId, body: prompt })}${prompt}`),
     );
-    const last = entry.session.messages.slice(priorCount).findLast((m) => m.role === 'assistant');
-    if (last?.role !== 'assistant') return { status, reply: null };
+    if (!last) return { status, reply: null };
     const reply = last.content
       .flatMap((block) => (block.type === 'text' ? [block.text] : []))
       .join('\n\n')
@@ -398,7 +398,7 @@ export async function askSession(
     previous?.attachments,
   );
   const firstMessage = !input.replaceLastUser && entry.session.messages.length === 0;
-  const result = await runTurn(
+  const { status } = await runTurn(
     id,
     entry,
     turnId,
@@ -418,14 +418,13 @@ export async function askSession(
     },
     { replaceLastUser: input.replaceLastUser, notify: !onFinish },
   );
-  onFinish?.(result);
+  onFinish?.(status);
   return snapshot(id);
 }
 
 type TurnStatus = 'completed' | 'failed' | 'stopped';
 
-/** 一轮执行的记账（登记 run、快照、冻结改动、推送状态、轮末释放附件）；不经这里开的一轮界面不显示运行中。
- * 子 Agent 的改动落在父会话这一轮的快照里，自己不拍快照、不弹提醒。 */
+/** 子 Agent 的改动落在父会话这一轮的快照里，自己不拍快照、不弹提醒。 */
 async function runTurn(
   id: string,
   entry: Live,
@@ -433,7 +432,7 @@ async function runTurn(
   attachments: string[],
   start: (run: Run) => Promise<void>,
   options: { replaceLastUser?: boolean; notify?: boolean } = {},
-): Promise<TurnStatus> {
+): Promise<{ status: TurnStatus; last?: AssistantMessage }> {
   const meta = row(id);
   const child = meta.parent_id !== null;
   let finishRun!: () => void;
@@ -466,15 +465,23 @@ async function runTurn(
           captureError = error instanceof Error ? error.message : String(error);
         },
       );
-    // 只看本轮新产生的回复：扩展命令可能一条消息都不发，不能拿上一轮的结果来判本轮成败。
     if (options.replaceLastUser) await rewindLastUser(entry.session);
-    const priorCount = entry.session.messages.length;
-    if (run.cancelled) status = 'stopped';
-    else await start(run);
-    const last = entry.session.messages.slice(priorCount).findLast((m) => m.role === 'assistant');
-    if (run.cancelled || (last?.role === 'assistant' && last.stopReason === 'aborted'))
-      status = 'stopped';
-    else if (last?.role === 'assistant' && last.stopReason === 'error') status = 'failed';
+    // 压缩会缩短模型上下文，分支条目的 ID 仍能区分本轮和旧回复。
+    const { sessionManager } = entry.session;
+    const priorBranchIds = new Set(sessionManager.getBranch().map((item) => item.id));
+    if (!run.cancelled) await start(run);
+    let last: AssistantMessage | undefined;
+    for (const item of sessionManager.getBranch()) {
+      if (
+        item.type === 'message' &&
+        item.message.role === 'assistant' &&
+        !priorBranchIds.has(item.id)
+      )
+        last = item.message;
+    }
+    if (run.cancelled || last?.stopReason === 'aborted') status = 'stopped';
+    else if (last?.stopReason === 'error') status = 'failed';
+    return { status, last };
   } catch (error) {
     status = 'failed';
     throw error;
@@ -525,7 +532,6 @@ async function runTurn(
         console.error('后台任务通知投递失败', error),
       );
   }
-  return status;
 }
 
 async function steerRun(id: string, entry: Live, run: Run, input: ChatAskInput) {
