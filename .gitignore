@@ -8,11 +8,10 @@ vendor/dela-helper/
 coverage/
 # 保留对迁移前本地原生构建产物的忽略。
 native/*/build/
-.playwright-cli/
+.playwright*/
 output/playwright/
 *.tsbuildinfo
 *.tgz
-!vendor/xlsx/*.tgz
 
 # Credentials and private reference files
 .env
@@ -38,4 +37,3 @@ Thumbs.db
 .zcode/
 .zcodeignore
 .pi/
-.playwright*/

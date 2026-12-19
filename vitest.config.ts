@@ -1,8 +1,7 @@
 import { delimiter, resolve } from 'node:path';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
-  resolve: { alias: { '@': resolve('src/app/renderer') } },
   define: {
     __FILE_ICONS_DIR__: JSON.stringify(
       resolve('node_modules/material-icon-theme/icons').replaceAll('\\', '/'),
@@ -18,12 +17,12 @@ export default defineConfig({
       ].join(delimiter),
     },
     exclude: [
-      '**/node_modules/**',
+      ...configDefaults.exclude,
       '**/dist/**',
       '**/out/**',
-      '**/.{idea,git,cache,output,temp}/**',
-      '**/{karma,rollup,webpack,vite,vitest,jest,ava,babel,nyc,cypress,tsup,build,eslint,prettier}.config.*',
+      '**/.{idea,cache,output,temp}/**',
       '.tools/**',
+      'output/playwright/**',
       '**/*.remote.test.ts',
     ],
   },
