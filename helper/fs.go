@@ -23,9 +23,9 @@ func (s *server) handleSaveText(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_path", err.Error())
 		return
 	}
-	content, err := io.ReadAll(http.MaxBytesReader(w, r.Body, textEditMaxBytes))
+	content, err := io.ReadAll(http.MaxBytesReader(w, r.Body, textSaveMaxBytes))
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "too_large", "文件超过 1 MB，无法保存")
+		writeError(w, http.StatusBadRequest, "too_large", "文件超过 20 MB，无法保存")
 		return
 	}
 	if !utf8.Valid(content) || bytes.ContainsRune(content, 0) {
@@ -39,13 +39,13 @@ func (s *server) handleSaveText(w http.ResponseWriter, r *http.Request) {
 	}
 	defer file.Close()
 	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() > textEditMaxBytes {
-		writeError(w, http.StatusBadRequest, "not_editable", "只有 1 MB 以内的普通文本文件可以编辑")
+	if err != nil || !info.Mode().IsRegular() || info.Size() > textSaveMaxBytes {
+		writeError(w, http.StatusBadRequest, "not_editable", "只有 20 MB 以内的普通文本文件可以编辑")
 		return
 	}
-	disk, err := io.ReadAll(io.LimitReader(file, textEditMaxBytes+1))
-	if err != nil || len(disk) > textEditMaxBytes {
-		writeError(w, http.StatusBadRequest, "read_failed", "文件读取失败或超过 1 MB")
+	disk, err := io.ReadAll(io.LimitReader(file, textSaveMaxBytes+1))
+	if err != nil || len(disk) > textSaveMaxBytes {
+		writeError(w, http.StatusBadRequest, "read_failed", "文件读取失败或超过 20 MB")
 		return
 	}
 	revision := fmt.Sprintf("%x", sha256.Sum256(content))
@@ -73,6 +73,8 @@ func (s *server) handleSaveText(w http.ResponseWriter, r *http.Request) {
 
 const (
 	textEditMaxBytes = 1 << 20
+	// 与桌面端 TEXT_EDIT_MAX_BYTES 对齐；textEditMaxBytes 仍用于技能文件头等小文本。
+	textSaveMaxBytes = 20 << 20
 	statBatchLimit   = 512
 	bodyLimit        = 1 << 20
 	// access(2) 的 R_OK；syscall 包没有导出这个常量。

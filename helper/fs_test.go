@@ -54,6 +54,31 @@ func TestSaveTextPreservesFileAndRejectsConflict(t *testing.T) {
 	}
 }
 
+func TestSaveTextAcceptsFilesAboveOldLimit(t *testing.T) {
+	_, endpoint := newTestServer(t)
+	path := filepath.Join(t.TempDir(), "big.log")
+	original := strings.Repeat("a", 2<<20)
+	if err := os.WriteFile(path, []byte(original), 0644); err != nil {
+		t.Fatal(err)
+	}
+	revision := fmt.Sprintf("%x", sha256.Sum256([]byte(original)))
+	next := strings.Repeat("b", 2<<20)
+	code, result := call(
+		t,
+		endpoint,
+		http.MethodPut,
+		"/v1/fs/save-text?path="+url.QueryEscape(path)+"&revision="+revision,
+		next,
+	)
+	if code != http.StatusOK || result["revision"] != fmt.Sprintf("%x", sha256.Sum256([]byte(next))) {
+		t.Fatalf("保存 2 MB 文件：%d %v", code, result)
+	}
+	data, _ := os.ReadFile(path)
+	if string(data) != next {
+		t.Fatal("保存结果与提交正文不一致")
+	}
+}
+
 func TestCreateImageDoesNotOverwriteExistingFile(t *testing.T) {
 	_, endpoint := newTestServer(t)
 	path := filepath.Join(t.TempDir(), "image.jpg")
