@@ -1,5 +1,4 @@
-/** 旁问：借主会话当前位置的上下文问一句，会话记录只放内存、不进数据库；每个主会话最多一个，「保留」时才写成文件。
- * 实例走与主会话相同的 openPiSession，缓存前缀因此对得上。 */
+// 旁问借用主会话的历史，独立保存工具输出，保留时才写出会话记录。
 import { existsSync } from 'node:fs';
 import type { AgentSession, AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 import {
@@ -18,10 +17,11 @@ import { composePrompt } from './session/prompt';
 import { messageMetadata, readUserMessage, withUserMetadata } from './session/message-meta';
 import { adoptSessionFile, readySelection, row, sessionCwd } from './session/store';
 import { emit } from '../ports';
-import type { SessionHarness } from '../harness';
+import { cloneSessionArtifacts, deleteSessionArtifacts, type SessionHarness } from '../harness';
 import { runningTasks } from './tasks';
 
 interface Side {
+  sessionId: string;
   cwd: string;
   harness: SessionHarness;
   session: AgentSession;
@@ -129,14 +129,18 @@ async function createSide(parentId: string): Promise<Side> {
     meta.file ? { parentSession: meta.file } : undefined,
     branch,
   );
+  const sideSessionId = `sidechat-${parentId}`;
   const { session, refreshContext, harness } = await openPiSession({
     cwd,
     inMemory,
     selection,
-    ...(await agentEnvironment().sessionOptions(meta.project_id, cwd, parentId)),
+    ...(await agentEnvironment().sessionOptions(meta.project_id, cwd, parentId, sideSessionId)),
+    sessionId: sideSessionId,
     getActiveTasks: () => runningTasks(parentId),
   });
+  cloneSessionArtifacts(parentId, sideSessionId);
   const side: Side = {
+    sessionId: sideSessionId,
     cwd,
     harness,
     session,
@@ -218,6 +222,7 @@ export async function closeSidechat(parentId: string): Promise<void> {
   }
   side.unsubscribe();
   side.session.dispose();
+  deleteSessionArtifacts(side.sessionId);
   emit(agentContract, 'sidechat-closed', { parentId });
 }
 
@@ -229,9 +234,11 @@ export async function keepSidechat(parentId: string): Promise<WorkspaceChat> {
   const header = manager.getHeader();
   if (!header) throw new Error('旁问记录缺少会话头');
   const file = writeSessionFile(header, manager.getEntries());
-  const chat = snapshot(adoptSessionFile(row(parentId), file, '旁问：'));
+  const keptId = adoptSessionFile(row(parentId), file, '旁问：');
+  cloneSessionArtifacts(parentId, keptId);
+  cloneSessionArtifacts(side.sessionId, keptId);
   await closeSidechat(parentId);
-  return chat;
+  return snapshot(keptId);
 }
 
 export function hasSidechats(): boolean {

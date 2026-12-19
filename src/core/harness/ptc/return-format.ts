@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { CodemodeOutputItem } from '@earendil-works/pi-codemode';
 import { isJsonObject } from '../../config-files';
-import type { PtcExecutionDetails } from '../contracts';
+import { externalizeLargeToolOutput } from '../compaction/output-externalizer';
+import type { ExternalizedOutputRef, PtcExecutionDetails } from '../contracts';
 
 export const PTC_MAX_RETURN_BYTES = 64 * 1024;
 export const PTC_MAX_CONSOLE_BYTES = 16 * 1024;
@@ -50,8 +51,8 @@ export async function formatPtcReturn(
   value: unknown,
   output: readonly CodemodeOutputItem[],
   ptc: PtcExecutionDetails['ptc'],
-  spillOutput: (content: string) => Promise<string | undefined> = saveOutput,
-): Promise<string> {
+  session?: { sessionId: string; toolCallId: string; isLocalReadable?: boolean },
+): Promise<{ text: string; ref?: ExternalizedOutputRef }> {
   const logs: string[] = [];
   const printed: string[] = [];
   for (const item of output) {
@@ -71,23 +72,36 @@ export async function formatPtcReturn(
   const returned = typeof value === 'string' ? value : (JSON.stringify(value, null, 2) ?? '');
   const content = [...printed, returned].join('\n');
   const full = prefix + content;
-  if (Buffer.byteLength(full) <= PTC_MAX_RETURN_BYTES) return full || 'undefined';
+  if (Buffer.byteLength(full) <= PTC_MAX_RETURN_BYTES) return { text: full || 'undefined' };
 
-  const path = await spillOutput(content).catch(() => undefined);
-  const notice = path
-    ? `[Full return output saved to ${path}; inspect slices with read]`
-    : '[Return output truncated. Full output could not be saved.]';
-  if (path) ptc.fullOutputPath = path;
+  let ref: ExternalizedOutputRef | undefined;
+  let notice = '[Return output truncated. Full output could not be saved.]';
+  if (session) {
+    const saved = externalizeLargeToolOutput({
+      ...session,
+      toolName: 'run_code',
+      content: [{ type: 'text', text: content }],
+      maxBytes: 0,
+    });
+    ref = saved.ref;
+    if (ref?.complete && saved.recoveryHint) notice = saved.recoveryHint;
+  } else {
+    const path = await saveOutput(content).catch(() => undefined);
+    if (path) {
+      ptc.fullOutputPath = path;
+      notice = `[Full return output saved to ${path}; inspect slices with read]`;
+    }
+  }
   ptc.retainedFacts.push(notice);
   const suffix = '\n' + clip(notice, 4096);
   const budget = PTC_MAX_RETURN_BYTES - Buffer.byteLength(prefix + suffix);
   const printedPreview = printed.length
     ? clip(printed.join('\n'), Math.floor(budget / 2)) + '\n'
     : '';
-  return (
+  const text =
     prefix +
     printedPreview +
     preview(value ?? returned, budget - Buffer.byteLength(printedPreview)) +
-    suffix
-  );
+    suffix;
+  return { text, ref };
 }

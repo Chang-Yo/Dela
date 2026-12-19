@@ -296,7 +296,7 @@ function defineTools(
       parameters: schema as ToolDefinition['parameters'],
       annotations: tool.annotations,
       outputSchema: sdk.createMcpResultSchema(tool.outputSchema),
-      async execute(_id, params, signal, onUpdate) {
+      async execute(_id, params, signal, onUpdate, ctx) {
         // 绑定发现时的连接，避免刷新或重名后旧请求被转交给另一台服务器。
         syncFromConfigs();
         if (entry.client !== client || entry.status !== 'connected')
@@ -319,7 +319,7 @@ function defineTools(
         const blocks = await sdk.toMcpModelContent(server, result);
         if (result.isError && !blocks.some((block) => block.type === 'text' && block.text))
           blocks.push({ type: 'text', text: `MCP tool ${server}/${tool.name} failed.` });
-        const { content } = await sdk.limitMcpContent(blocks);
+        const content = ctx?.sessionManager ? blocks : (await sdk.limitMcpContent(blocks)).content;
         const { _meta: _ignored, ...structured } = result;
         return {
           content,

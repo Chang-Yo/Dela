@@ -37,13 +37,16 @@ interface TurnTool {
   input: string;
   output: string;
   isError?: boolean;
-  externalized?: boolean;
+  contentSha256?: string;
 }
 
 type TurnTools = Map<string, Map<string, TurnTool>>;
 
-const isExternalized = ({ details }: ToolResultMessage) =>
-  isJsonObject(details) && Boolean(details.externalizedOutput);
+function outputDigest({ details }: ToolResultMessage) {
+  if (!isJsonObject(details) || !isJsonObject(details.externalizedOutput)) return undefined;
+  const { contentSha256 } = details.externalizedOutput;
+  return typeof contentSha256 === 'string' ? contentSha256 : '';
+}
 
 export function sessionTurns(branch: SessionEntry[], runningTurn?: string): SessionTurn[] {
   return collectTurns(branch, runningTurn);
@@ -129,7 +132,7 @@ function collectTurns(
         input: calls.get(toolCallId)?.input ?? '',
         output: textOf(message.content),
         isError: message.isError,
-        externalized: isExternalized(message),
+        contentSha256: outputDigest(message),
       });
     }
   }
@@ -217,12 +220,12 @@ function searchTurns(
     if (userIndex >= 0) matchedIn.push('user');
     if (replyIndex >= 0) matchedIn.push('reply');
     const toolMatches = [];
-    for (const { toolCallId, name, input, output, externalized } of tools.get(turnId)?.values() ??
+    for (const { toolCallId, name, input, output, contentSha256 } of tools.get(turnId)?.values() ??
       []) {
       let text = [name, input, output].join('\n');
       let index = text.toLowerCase().indexOf(keyword);
-      if (index < 0 && externalized) {
-        const saved = loadExternalizedOutput(sessionId, toolCallId);
+      if (index < 0 && contentSha256) {
+        const saved = loadExternalizedOutput(sessionId, toolCallId, contentSha256);
         if (saved?.verified) {
           text = saved.text;
           index = text.toLowerCase().indexOf(keyword);
@@ -269,6 +272,7 @@ const schema = (value: object) => value as unknown as ToolDefinition['parameters
 export function sessionTools(
   projectId: string | null,
   currentSessionId?: string,
+  sideSessionId?: string,
 ): ToolDefinition[] {
   return [
     {
@@ -338,6 +342,9 @@ Use query for keyword matches across turns and tools. Use toolCallId with offset
           offset?: number;
           limit?: number;
         },
+        _signal,
+        _onUpdate,
+        ctx,
       ) => {
         const { sessionId, turnId, query, includeTools, toolCallId, offset = 0, limit } = params;
         if (turnId && (params.turns !== undefined || params.before))
@@ -349,20 +356,36 @@ Use query for keyword matches across turns and tools. Use toolCallId with offset
         if (includeTools && !turnId) throw new Error('Use includeTools with turnId.');
         if (toolCallId && (turnId || params.before || params.turns !== undefined))
           throw new Error('Use toolCallId with optional offset and limit only.');
-        const { title } = readableSession(sessionId, projectId, currentSessionId);
+        const inSidechat = sideSessionId !== undefined && sessionId === sideSessionId;
+        const { title } = readableSession(
+          inSidechat ? currentSessionId! : sessionId,
+          projectId,
+          currentSessionId,
+        );
+        const { branch, runningTurn } = inSidechat
+          ? { branch: ctx.sessionManager.getBranch(), runningTurn: undefined }
+          : sessionBranch(sessionId);
         if (toolCallId) {
-          const saved = readExternalizedOutput({ sessionId, toolCallId, offset, limit });
           const info = { sessionId, title, toolCallId, offset };
-          if (saved.found) return json({ ...info, externalized: true, ...saved });
-          const { branch } = sessionBranch(sessionId);
-          for (const entry of branch) {
+          for (const entry of branch.toReversed()) {
             if (
               entry.type !== 'message' ||
               entry.message.role !== 'toolResult' ||
               entry.message.toolCallId !== toolCallId
             )
               continue;
-            const externalized = isExternalized(entry.message);
+            const expectedSha256 = outputDigest(entry.message);
+            const externalized = expectedSha256 !== undefined;
+            if (externalized) {
+              const saved = readExternalizedOutput({
+                sessionId,
+                toolCallId,
+                expectedSha256,
+                offset,
+                limit,
+              });
+              if (saved.verified) return json({ ...info, externalized, ...saved });
+            }
             return json({
               ...info,
               found: true,
@@ -373,7 +396,6 @@ Use query for keyword matches across turns and tools. Use toolCallId with offset
           }
           return json({ ...info, found: false });
         }
-        const { branch, runningTurn } = sessionBranch(sessionId);
         const tools: TurnTools = new Map();
         const turns = collectTurns(branch, runningTurn, query || includeTools ? tools : undefined);
         if (query)
@@ -389,8 +411,9 @@ Use query for keyword matches across turns and tools. Use toolCallId with offset
         if (turnId && includeTools) {
           const previews = Array.from(
             tools.get(turnId)?.values() ?? [],
-            ({ input, output, ...call }) => ({
+            ({ input, output, contentSha256, ...call }) => ({
               ...call,
+              externalized: contentSha256 !== undefined,
               inputPreview: cut(input, 512),
               outputPreview: cut(output, 1_024),
             }),

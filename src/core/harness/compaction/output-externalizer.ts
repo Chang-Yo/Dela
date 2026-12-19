@@ -1,5 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { ImageContent, TextContent } from '@earendil-works/pi-ai';
 import { isJsonObject } from '../../config-files';
@@ -25,6 +35,20 @@ export function sessionArtifactsDir(sessionId: string): string {
     safeSegment(sessionId),
     'tool-outputs',
   );
+}
+
+export function cloneSessionArtifacts(fromSessionId: string, toSessionId: string): void {
+  if (fromSessionId === toSessionId) return;
+  const source = sessionArtifactsDir(fromSessionId);
+  if (!existsSync(source)) return;
+  const destination = sessionArtifactsDir(toSessionId);
+  mkdirSync(destination, { recursive: true, mode: 0o700 });
+  for (const file of readdirSync(source, { withFileTypes: true })) {
+    if (!file.isFile()) continue;
+    const target = join(destination, file.name);
+    copyFileSync(join(source, file.name), target);
+    chmodSync(target, 0o600);
+  }
 }
 
 export function deleteSessionArtifacts(sessionId: string): void {
@@ -89,10 +113,13 @@ export function externalizeLargeToolOutput(input: {
   content: (TextContent | ImageContent)[];
   details: unknown;
   ref?: ExternalizedOutputRef;
+  recoveryHint?: string;
 } {
   const { sessionId, toolCallId, toolName, content, details } = input;
   const unchanged = { externalized: false, content: [...content], details };
   if (input.parentToolCallId !== undefined || toolName === 'session_read') return unchanged;
+  if (toolName === 'run_code' && isJsonObject(details) && details.externalizedOutput)
+    return unchanged;
 
   const text = content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
   const originalBytes = Buffer.byteLength(text);
@@ -133,13 +160,16 @@ export function externalizeLargeToolOutput(input: {
   const status = ref.complete
     ? `Externalized ${originalBytes} bytes (sha256:${contentSha256.slice(0, 16)}) to preserve context window`
     : `WARNING: Could not save the complete tool output (${originalBytes} bytes). Only the preview may be available.`;
+  const recoveryHint = [
+    `Recover exact slices with session_read ({ "sessionId": ${JSON.stringify(sessionId)}, "toolCallId": ${JSON.stringify(toolCallId)}, "offset": 0, "limit": 16000 }).`,
+    ...(ref.complete && input.isLocalReadable !== false ? [`Raw file: ${ref.rawPath}`] : []),
+  ].join('\n');
   const preview = [
     bytes.toString('utf8', 0, head),
     `… [${status}] …`,
     bytes.toString('utf8', tail),
-    `Recover exact slices with session_read ({ "sessionId": ${JSON.stringify(sessionId)}, "toolCallId": ${JSON.stringify(toolCallId)}, "offset": 0, "limit": 16000 }).`,
+    recoveryHint,
   ];
-  if (ref.complete && input.isLocalReadable !== false) preview.push(`Raw file: ${ref.rawPath}`);
   const metadata = isJsonObject(details) ? details : {};
   const ptc = isJsonObject(metadata.ptc) ? metadata.ptc : undefined;
   const retained = oversizedDetails
@@ -156,6 +186,7 @@ export function externalizeLargeToolOutput(input: {
     ],
     details: { ...retained, externalizedOutput: ref },
     ref,
+    recoveryHint,
   };
 }
 
@@ -180,12 +211,22 @@ export function sliceToolOutput(text: string, offset = 0, limit = 16_000) {
   return { text: text.slice(from, to), totalChars, nextOffset: end < totalChars ? end : null };
 }
 
-export function loadExternalizedOutput(sessionId: string, toolCallId: string) {
+export function loadExternalizedOutput(
+  sessionId: string,
+  toolCallId: string,
+  expectedSha256?: string,
+) {
   const directory = sessionArtifactsDir(sessionId);
   const prefix = callDigest(toolCallId) + '-';
   let file: string | undefined;
   try {
-    const files = readdirSync(directory).filter((name) => name.startsWith(prefix));
+    if (expectedSha256 !== undefined && !/^[a-f0-9]{64}$/.test(expectedSha256)) return undefined;
+    const files =
+      expectedSha256 === undefined
+        ? readdirSync(directory).filter((name) => name.startsWith(prefix))
+        : [prefix + expectedSha256 + '.readable.v1.jsonl', prefix + expectedSha256 + '.txt'].filter(
+            (name) => existsSync(join(directory, name)),
+          );
     file =
       files.find((name) => name.endsWith('.readable.v1.jsonl')) ??
       files.find((name) => name.endsWith('.txt'));
@@ -226,6 +267,7 @@ export function loadExternalizedOutput(sessionId: string, toolCallId: string) {
 export function readExternalizedOutput(input: {
   sessionId: string;
   toolCallId: string;
+  expectedSha256?: string;
   offset?: number;
   limit?: number;
 }): {
@@ -236,7 +278,7 @@ export function readExternalizedOutput(input: {
   contentSha256?: string;
   verified?: boolean;
 } {
-  const output = loadExternalizedOutput(input.sessionId, input.toolCallId);
+  const output = loadExternalizedOutput(input.sessionId, input.toolCallId, input.expectedSha256);
   if (!output) return { found: false };
   if (!output.verified) return { found: true, ...output };
   return {

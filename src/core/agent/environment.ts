@@ -35,6 +35,7 @@ export function agentEnvironment() {
       projectId: string | null,
       cwd: string,
       sessionId?: string,
+      sideSessionId?: string,
     ): Promise<Omit<OpenSessionInput, 'cwd' | 'file' | 'selection'>> {
       const instruction = getAgentInstruction();
       const project = projectContext(projectId);
@@ -74,7 +75,7 @@ export function agentEnvironment() {
           customTools: [
             // read_document 依赖本机文件，接通远端资源读取前不在远端会话注册。
             ...webTools.filter((tool) => tool.name !== 'read_document'),
-            ...sessionTools(projectId, sessionId),
+            ...sessionTools(projectId, sessionId, sideSessionId),
             ...(await remoteTools(cwd, backend)),
           ],
         };
@@ -104,7 +105,11 @@ export function agentEnvironment() {
         skillPaths: [builtinSkillsDirectory()],
         globalSkillDirs: [...globalSkillDirectories(), join(piAgentDir(), 'skills')],
         disabledTools: [...readDisabledTools()],
-        customTools: [...moduleTools(), ...webTools, ...sessionTools(projectId, sessionId)],
+        customTools: [
+          ...moduleTools(),
+          ...webTools,
+          ...sessionTools(projectId, sessionId, sideSessionId),
+        ],
       };
     },
   };

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import type { WorkspaceChat, MainSessionCommand } from '../../protocol/agent';
 import { hostPorts } from '../../ports';
-import { deleteSessionArtifacts } from '../../harness';
+import { cloneSessionArtifacts, deleteSessionArtifacts } from '../../harness';
 import * as changes from '../changes';
 import { forkSessionFile, loadPi, resolveModel } from '../pi';
 import { usableLlmProviders } from '../providers';
@@ -37,7 +37,9 @@ export async function forkSession(id: string, entryId: string): Promise<Workspac
   const meta = row(id);
   if (!meta.file || !existsSync(meta.file)) throw new Error('会话还没有可分支的记录');
   const file = await forkSessionFile(meta.file, sessionCwd(meta.project_id, meta.cwd), entryId);
-  return snapshot(adoptSessionFile(meta, file, '分支：'));
+  const forkedId = adoptSessionFile(meta, file, '分支：');
+  cloneSessionArtifacts(id, forkedId);
+  return snapshot(forkedId);
 }
 
 export async function sessionExportBranch(id: string) {

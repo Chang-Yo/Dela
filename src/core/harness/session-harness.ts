@@ -1,6 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 import type { Api, Model } from '@earendil-works/pi-ai';
 import type {
   AgentSession,
@@ -26,7 +24,6 @@ import {
   type HostContext,
   type Summarize,
 } from './compaction/checkpoint';
-import { sessionArtifactsDir } from './compaction/output-externalizer';
 import type { HarnessToolDescriptor } from './contracts';
 import { PrefixWindowManager } from './prefix-freeze/window';
 import { branchStore, createRunCodeTool } from './ptc/run-code-tool';
@@ -51,6 +48,7 @@ interface HarnessOptions extends Pick<
   'getLiveSkills' | 'isSkillDisabled' | 'readSkillContent'
 > {
   sessionId: string;
+  isLocalReadable?: boolean;
   sessionManager: SessionManager;
   model: Model<Api>;
   customTools: SessionTool[];
@@ -192,13 +190,8 @@ export class SessionHarness {
       inlineTools,
       getLiveTools: async () => (await this.liveTools()).tools,
       appendEntry: (type, data) => sessionManager.appendCustomEntry(type, data),
-      async spillOutput(content) {
-        const directory = sessionArtifactsDir(sessionId);
-        await mkdir(directory, { recursive: true, mode: 0o700 });
-        const path = join(directory, `ptc-${randomUUID()}.txt`);
-        await writeFile(path, content, { flag: 'wx', mode: 0o600 });
-        return path;
-      },
+      sessionId,
+      isLocalReadable: this.options.isLocalReadable,
     });
   }
 

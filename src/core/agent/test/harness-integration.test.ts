@@ -19,8 +19,12 @@ import { coreSchema } from '../../data/schema';
 import { sessionArtifactsDir } from '../../harness';
 import { provideTestHostPorts } from '../../test/host-mock';
 import { askInput, reply, startMockModel, stopMockModel } from '../../test/mock-model';
-import { loadPi, openPiSession } from '../pi';
-import { deleteSession } from '../session/commands';
+import * as environment from '../environment';
+import { loadPi, openPiSession, rewindLastUser } from '../pi';
+import { deleteSession, forkSession } from '../session/commands';
+import { textOf } from '../session/message-meta';
+import { sessionTools } from '../session-read';
+import { askSidechat, keepSidechat, openSidechat, shutdownSidechats } from '../sidechat';
 import { askSession, ensureLive, invalidateEmptySessions, shutdownSessions } from '../session/run';
 import { insertSession, preloadPi, row } from '../session/store';
 import { mockFrames } from './mock-openai-server';
@@ -45,6 +49,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.restoreAllMocks();
+  await shutdownSidechats();
   await shutdownSessions(1000);
   for (const server of listMcpServers()) await removeMcpServer(server.id);
   await stopMockModel(model, root);
@@ -79,6 +84,18 @@ function request(index: number) {
     tools: { function: { name: string } }[];
     messages: { role: string; content: string | { type: string; text?: string }[] }[];
   };
+}
+
+async function readSession(sessionId: string, options: object) {
+  const read = sessionTools(null, sessionId).find((tool) => tool.name === 'session_read')!;
+  const result = await read.execute(
+    'read',
+    { sessionId, ...options },
+    undefined,
+    undefined,
+    undefined as never,
+  );
+  return JSON.parse(textOf(result.content));
 }
 
 function textContent(message: ReturnType<typeof request>['messages'][number]) {
@@ -176,12 +193,139 @@ it('首个 MCP 服务在对话中接入，切换编排后仍能调用，脚本�
   await askSession(id, askInput('on'));
   expect(names()).toContain('run_code');
   const dir = sessionArtifactsDir(id);
-  const [saved] = readdirSync(dir);
+  const saved = readdirSync(dir).find((name) => name.endsWith('.txt'));
   expect(readFileSync(join(dir, saved!), 'utf8')).toBe('x'.repeat(70000));
   await deleteSession(insertSession(null));
   expect(existsSync(dir)).toBe(true);
   await deleteSession(id);
   expect(existsSync(dir)).toBe(false);
+}, 30_000);
+
+it('分支和保留的旁问独立持有大输出，删除源会话后仍可验证原文', async () => {
+  const parent = insertSession(null);
+  enqueueCall('run_code', { code: 'return "A".repeat(70000)' }, 'large');
+  model.server.enqueue(reply('parent'));
+  const chat = await askSession(parent, askInput('generate'));
+  const fork = await forkSession(parent, chat.messages.at(-1)!.entryId!);
+  const side = `sidechat-${parent}`;
+  await openSidechat(parent);
+  enqueueCall('run_code', { code: 'return "B".repeat(70000)' }, 'child');
+  enqueueCall('session_read', { sessionId: side, toolCallId: 'child', limit: 3 });
+  enqueueCall('session_read', { sessionId: parent, toolCallId: 'large', limit: 3 }, 'parent-read');
+  model.server.enqueue(reply('side'));
+  await askSidechat(parent, askInput('more'));
+  expect(JSON.parse(textContent(request(-2).messages.at(-1)!))).toMatchObject({
+    verified: true,
+    text: 'BBB',
+  });
+  expect(JSON.parse(textContent(request(-1).messages.at(-1)!))).toMatchObject({
+    verified: true,
+    text: 'AAA',
+  });
+  expect((await readSession(parent, { toolCallId: 'child' })).found).toBe(false);
+  const kept = await keepSidechat(parent);
+  expect(existsSync(sessionArtifactsDir(side))).toBe(false);
+  await deleteSession(parent);
+  for (const id of [fork.sessionId!, kept.sessionId!]) {
+    const first = await readSession(id, { toolCallId: 'large', limit: 64000 });
+    const last = await readSession(id, { toolCallId: 'large', offset: first.nextOffset });
+    expect(first.verified && last.verified).toBe(true);
+    expect(first.text + last.text).toBe('A'.repeat(70000));
+  }
+  expect(await readSession(kept.sessionId!, { toolCallId: 'child', offset: 69997 })).toMatchObject({
+    verified: true,
+    text: 'BBB',
+  });
+}, 30_000);
+
+it('撤回后不读取旧分支文件，同一调用编号只查当前结果', async () => {
+  const id = insertSession(null);
+  const { session } = await ensureLive(id);
+  model.server.enqueue(reply('base'));
+  await askSession(id, askInput('base'));
+  const generate = async (marker: string) => {
+    enqueueCall(
+      'run_code',
+      { code: `return "x".repeat(35000) + "${marker}" + "x".repeat(35000)` },
+      'same',
+    );
+    model.server.enqueue(reply('ok'));
+    await askSession(id, askInput('generate'));
+  };
+  await generate('abandoned');
+  await rewindLastUser(session);
+  expect(await readSession(id, { toolCallId: 'same' })).toMatchObject({ found: false });
+  await generate('current');
+  expect(await readSession(id, { toolCallId: 'same', offset: 35000, limit: 7 })).toMatchObject({
+    verified: true,
+    text: 'current',
+  });
+  expect((await readSession(id, { query: 'abandoned' })).matches).toEqual([]);
+  const chunk = readdirSync(sessionArtifactsDir(id)).find(
+    (file) =>
+      file.endsWith('.jsonl') &&
+      readFileSync(join(sessionArtifactsDir(id), file), 'utf8').includes('current'),
+  )!;
+  writeFileSync(join(sessionArtifactsDir(id), chunk), 'corrupt');
+  const preview = textContent(request(-1).messages.at(-1)!);
+  expect(await readSession(id, { toolCallId: 'same', limit: 40 })).toMatchObject({
+    found: true,
+    externalized: true,
+    verified: false,
+    complete: false,
+    text: preview.slice(0, 40),
+    totalChars: Array.from(preview).length,
+  });
+}, 30_000);
+
+it('远端脚本只提示按会话读取，跨页返回保存的原文', async () => {
+  const env = environment.agentEnvironment();
+  vi.spyOn(environment, 'agentEnvironment').mockReturnValue({
+    sessionOptions: async (...args) => ({
+      ...(await env.sessionOptions(...args)),
+      loadRemoteContext: async () => ({ agentsFiles: [], skills: [] }),
+    }),
+  });
+  const id = insertSession(null);
+  enqueueCall('run_code', { code: 'return "r".repeat(70000)' }, 'remote');
+  enqueueCall('session_read', { sessionId: id, toolCallId: 'remote', offset: 69997 });
+  model.server.enqueue(reply('done'));
+  await askSession(id, askInput('remote'));
+  const preview = textContent(request(-2).messages.at(-1)!);
+  expect(preview).toContain('session_read');
+  expect(preview).not.toContain('Raw file:');
+  expect(JSON.parse(textContent(request(-1).messages.at(-1)!))).toMatchObject({
+    verified: true,
+    text: 'rrr',
+    totalChars: 70000,
+  });
+}, 30_000);
+
+it('MCP 子调用能解析完整的大 JSON，顶层与按需调用能按外层编号取回全文', async () => {
+  await connect('direct');
+  const id = insertSession(null);
+  const target = 'mcp__direct__echo';
+  enqueueCall('run_code', {
+    code: `const message = JSON.stringify({value: "x".repeat(50000)});
+      return JSON.parse((await tools.${target}({message})).output.slice(5)).value.length;`,
+  });
+  const message = 'a'.repeat(40000) + 'recover' + 'z'.repeat(40000);
+  enqueueCall(target, { message }, 'direct-large');
+  model.server.enqueue(reply('direct'));
+  await askSession(id, askInput('read'));
+  expect(await readSession(id, { toolCallId: 'run_code' })).toMatchObject({ text: '50000' });
+  await connect('deferred', 65);
+  capabilities.setBuiltinCapabilities(['run_code'], false);
+  enqueueCall('mcp_invoke', { tool_name: 'mcp__deferred__echo', arguments: { message } }, 'outer');
+  model.server.enqueue(reply('deferred'));
+  await askSession(id, askInput('read more'));
+  for (const toolCallId of ['direct-large', 'outer']) {
+    expect(await readSession(id, { toolCallId, offset: 40005, limit: 7 })).toMatchObject({
+      verified: true,
+      text: 'recover',
+      totalChars: message.length + 5,
+    });
+  }
 }, 30_000);
 
 it.each([true, false])(

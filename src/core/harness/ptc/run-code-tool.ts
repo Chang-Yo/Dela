@@ -38,7 +38,8 @@ interface RunCodeOptions {
   inlineTools: readonly HarnessToolDescriptor[];
   getLiveTools(): Promise<readonly HarnessToolDescriptor[]>;
   appendEntry?(customType: string, data: CodemodeStoreWrites): void;
-  spillOutput?(content: string): Promise<string | undefined>;
+  sessionId?: string;
+  isLocalReadable?: boolean;
   maxJsComputeMs?: number;
 }
 
@@ -298,13 +299,19 @@ ${renderToolSdk(options.inlineTools)}`,
           } else retainedFacts.push('Session store unavailable. Changes were not saved.');
         }
       }
-      const text = await formatPtcReturn(
+      const { text, ref } = await formatPtcReturn(
         result.ok ? result.value : result.error.message,
         result.output,
         ptc,
-        options.spillOutput,
+        options.sessionId
+          ? { sessionId: options.sessionId, toolCallId, isLocalReadable: options.isLocalReadable }
+          : undefined,
       );
-      return { content: [{ type: 'text', text }], isError: !result.ok, details: { ptc } };
+      return {
+        content: [{ type: 'text', text }],
+        isError: !result.ok,
+        details: { ptc, ...(ref && { externalizedOutput: ref }) },
+      };
     },
   };
 }

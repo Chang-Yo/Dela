@@ -424,6 +424,19 @@ describe('session_search / session_read', () => {
   });
 
   it('归档会话可自查，外置文件缺失时明确区分预览和原文', async () => {
+    externalizeLargeToolOutput({
+      sessionId: 's6',
+      toolCallId: 'big',
+      toolName: 'read',
+      content: [{ type: 'text', text: 'unrelated'.repeat(10000) }],
+    });
+    const search = await call(
+      'tools',
+      'session_read',
+      { sessionId: 's6', query: 'unrelated' },
+      's6',
+    );
+    expect(search.matches).toEqual([]);
     const preview = await call(
       'tools',
       'session_read',

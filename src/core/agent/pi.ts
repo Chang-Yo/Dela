@@ -326,6 +326,7 @@ export async function openPiSession(input: OpenSessionInput) {
   };
   const harness = new SessionHarness({
     sessionId,
+    isLocalReadable: !input.loadRemoteContext,
     sessionManager,
     model,
     customTools: input.customTools,
