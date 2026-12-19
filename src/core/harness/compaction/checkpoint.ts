@@ -8,6 +8,12 @@ import {
   withUserMetadata,
 } from '../../agent/session/message-meta';
 import type { CompactionBudgets } from '../contracts';
+import {
+  estimateJsonTextTokens,
+  estimateTextTokens,
+  shortenJsonText,
+  sliceTextTokens,
+} from '../token-estimate';
 import { genuineUserRequest, iterateCompactionCandidates } from './history-reduction';
 
 const appendixStart = '<dela-context-appendix version="1">';
@@ -135,13 +141,33 @@ export async function generateCheckpointSummary(input: {
   const candidates = iterateCompactionCandidates(input.messages, budgets.rebuildBudget);
   const previous = input.messages.findLast((message) => message.role === 'compactionSummary');
   const maxOutputTokens = Math.min(budgets.summaryBudget, budgets.maxOutputTokens);
-  const control = [
-    input.customInstructions?.trim(),
-    'Return only the checkpoint. Do not call tools.',
-  ]
-    .filter(Boolean)
-    .join('\n');
+  const maxRequestInputTokens = Math.max(512, budgets.providerInputLimit - maxOutputTokens);
   const timestamp = Date.now();
+  const control = 'Return only the checkpoint. Do not call tools.';
+  const isolatedRequest = (body: string, instructions: string): CheckpointRequest => ({
+    mode: 'isolated',
+    systemPrompt: compactionPrompt,
+    messages: [
+      {
+        role: 'user',
+        content: `<conversation>\n${body}\n</conversation>\n\n${instructions}${control}`,
+        timestamp,
+      },
+    ],
+    maxOutputTokens,
+  });
+  const requestTokens = (request: CheckpointRequest) => estimateTextTokens(JSON.stringify(request));
+  const available = maxRequestInputTokens - requestTokens(isolatedRequest('', ''));
+  const custom = input.customInstructions?.trim();
+  const instructions = custom
+    ? sliceTextTokens(
+        custom,
+        available - Math.min(budgets.rebuildBudget, Math.floor(available / 2)) - 1,
+        'head',
+        estimateJsonTextTokens,
+      ) + '\n'
+    : '';
+  const availableForBody = maxRequestInputTokens - requestTokens(isolatedRequest('', instructions));
   const incomplete = new Error('Checkpoint incomplete: output limit reached.');
   let lastError: unknown;
   const attempt = async (request: CheckpointRequest) => {
@@ -178,39 +204,43 @@ export async function generateCheckpointSummary(input: {
   let sharePrefix = Boolean(systemPrompt || tools?.length);
   let lastTranscript: string | undefined;
   for (const candidate of candidates) {
-    const messages = convertToLlm(
-      candidate.map((message) => (message.role === 'user' ? cleanUserMessage(message) : message)),
+    const messages = candidate.map((message) =>
+      message.role === 'user' ? cleanUserMessage(message) : message,
     );
     if (sharePrefix) {
-      const shared = await attempt({
+      const shared: CheckpointRequest = {
         mode: 'shared_prefix',
         systemPrompt,
         tools: tools?.slice(),
         messages: [
-          ...(input.sharedMessages ? convertToLlm(input.sharedMessages) : messages),
-          { role: 'user', content: `${compactionPrompt}\n${control}`, timestamp },
+          ...convertToLlm(input.sharedMessages ?? messages),
+          { role: 'user', content: `${compactionPrompt}\n${instructions}${control}`, timestamp },
         ],
         maxOutputTokens,
-      });
-      if (shared) return shared;
+      };
+      if (requestTokens(shared) <= maxRequestInputTokens) {
+        const result = await attempt(shared);
+        if (result) return result;
+      }
       sharePrefix = false;
     }
-    const transcript = serializeConversation(messages);
-    if (transcript === lastTranscript || !transcript) continue;
+    const transcript = serializeConversation(
+      convertToLlm(messages.filter((message) => message !== previous)),
+    );
+    if (transcript === lastTranscript || (!transcript && !previous)) continue;
     lastTranscript = transcript;
-    const prior = previous && !candidate.includes(previous) ? previous.summary + '\n\n' : '';
-    const isolated = await attempt({
-      mode: 'isolated',
-      systemPrompt: compactionPrompt,
-      messages: [
-        {
-          role: 'user',
-          content: `<conversation>\n${prior}${transcript}\n</conversation>\n\n${control}`,
-          timestamp,
-        },
-      ],
-      maxOutputTokens,
-    });
+    let prior = previous ? previous.summary + '\n\n' : '';
+    let recent = transcript;
+    if (estimateJsonTextTokens(prior) + estimateJsonTextTokens(transcript) > availableForBody) {
+      prior = shortenJsonText(prior, Math.floor(availableForBody * 0.4));
+      recent = sliceTextTokens(
+        transcript,
+        availableForBody - estimateJsonTextTokens(prior),
+        'tail',
+        estimateJsonTextTokens,
+      );
+    }
+    const isolated = await attempt(isolatedRequest(prior + recent, instructions));
     if (isolated) return isolated;
   }
   throw lastError ?? new Error('No history to summarize.');

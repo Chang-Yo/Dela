@@ -2,6 +2,7 @@ import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { TextContent, ImageContent, ToolResultMessage } from '@earendil-works/pi-ai';
 import { readUserMessage } from '../../agent/session/message-meta';
 import { isJsonObject } from '../../config-files';
+import { shortenJsonText } from '../token-estimate';
 import { estimateMessageTokens } from './budget';
 
 export function genuineUserRequest(message: AgentMessage) {
@@ -127,16 +128,8 @@ function userOnly(history: readonly AgentMessage[], tokenBudget: number) {
     const cost = estimateMessageTokens(user);
     if (cost > remaining) {
       if (requests.length) break;
-      const chars = Array.from(text.slice(0, Math.max(256, tokenBudget) * 4));
-      let low = 0;
-      let high = chars.length;
-      while (low < high) {
-        const end = Math.ceil((low + high) / 2);
-        user.content = chars.slice(0, end).join('');
-        if (estimateMessageTokens(user) > remaining) high = end - 1;
-        else low = end;
-      }
-      user.content = chars.slice(0, low).join('');
+      const available = remaining - estimateMessageTokens({ ...user, content: '' });
+      user.content = shortenJsonText(text, available);
       requests.push(user);
       break;
     }

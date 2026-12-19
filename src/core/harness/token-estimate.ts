@@ -13,6 +13,45 @@ export function estimateTextTokens(text: string): number {
   return Math.ceil(ascii / 4) + nonAscii;
 }
 
+export const estimateJsonTextTokens = (text: string) =>
+  estimateTextTokens(JSON.stringify(text).slice(1, -1));
+
+export function sliceTextTokens(
+  text: string,
+  budget: number,
+  side: 'head' | 'tail',
+  estimate = estimateTextTokens,
+): string {
+  if (budget <= 0) return '';
+  const limit = budget * 4;
+  if (text.length <= limit && estimate(text) <= budget) return text;
+  const chars = Array.from(side === 'head' ? text.slice(0, limit) : text.slice(-limit));
+  const slice = (count: number) =>
+    (side === 'head' ? chars.slice(0, count) : chars.slice(chars.length - count)).join('');
+  let low = 0;
+  let high = chars.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (estimate(slice(mid)) > budget) high = mid - 1;
+    else low = mid;
+  }
+  return slice(low);
+}
+
+export function shortenJsonText(text: string, budget: number) {
+  if (estimateJsonTextTokens(text) <= budget) return text;
+  const gap = '\n…\n';
+  const available = budget - estimateJsonTextTokens(gap);
+  const head = sliceTextTokens(text, Math.floor(available / 2), 'head', estimateJsonTextTokens);
+  const tail = sliceTextTokens(
+    text,
+    available - estimateJsonTextTokens(head),
+    'tail',
+    estimateJsonTextTokens,
+  );
+  return head + gap + tail;
+}
+
 export function estimateSchemaTokens(tool: {
   name: string;
   description: string;

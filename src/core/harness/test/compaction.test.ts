@@ -593,6 +593,38 @@ describe('摘要历史和附录', () => {
     ]);
   });
 
+  it('换小窗口后每次摘要请求都装得下旧摘要、附录、最新问题和提示', async () => {
+    const summary = appendHostContextAppendix('prior-start' + '旧'.repeat(10000), {
+      sessionId: 'old',
+      recentUserRequests: ['carry-forward'],
+    });
+    const summarize = vi
+      .fn<Summarize>()
+      .mockRejectedValueOnce(new Error('retry'))
+      .mockResolvedValue({ text: 'short' });
+    await generateCheckpointSummary({
+      budgets,
+      systemPrompt: 'too long'.repeat(10000),
+      customInstructions: 'keep this',
+      messages: [
+        { role: 'compactionSummary', summary, tokensBefore: 40000, timestamp: 1 },
+        user('\\"\n文'.repeat(6000) + 'newest-request'),
+      ],
+      signal: new AbortController().signal,
+      summarize,
+    });
+    expect(summarize).toHaveBeenCalledTimes(2);
+    for (const [request] of summarize.mock.calls) {
+      expect(request.mode).toBe('isolated');
+      expect(estimateTextTokens(JSON.stringify(request))).toBeLessThanOrEqual(
+        budgets.providerInputLimit - request.maxOutputTokens,
+      );
+      expect(request.messages[0]!.content).toMatch(
+        /prior-start.*carry-forward.*newest-request.*keep this/s,
+      );
+    }
+  });
+
   it('复用当前提示和工具，遇到工具调用、溢出或空摘要后用独立请求逐档缩短', async () => {
     const messages = [
       user('起点'),
