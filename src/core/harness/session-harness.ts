@@ -68,6 +68,16 @@ interface HarnessOptions extends Pick<
 const signature = ({ description, parameters }: ToolDefinition) =>
   JSON.stringify({ description, parameters });
 
+function withSafeArguments(tool: SessionTool): SessionTool {
+  return {
+    ...tool,
+    prepareArguments(args) {
+      assertSafeJsonNumbers(args);
+      return tool.prepareArguments?.(args) ?? args;
+    },
+  };
+}
+
 function projectContext(files: ReturnType<HarnessOptions['getAgentsFiles']>) {
   if (!files.length) return '';
   const instructions = files.map(
@@ -81,7 +91,6 @@ export class SessionHarness {
   private readonly receipts = new SessionSkillReceipts();
   private readonly window = new PrefixWindowManager();
   private readonly registered = new Map<string, ToolDefinition>();
-  private readonly toolCallChecks: { id: string; name: string; reason?: string }[] = [];
   private turnOutputTokens = 0;
   private pendingToolResults = 0;
   private readonly background: BackgroundCompactor;
@@ -126,7 +135,7 @@ export class SessionHarness {
       sessionId: options.sessionId,
       summarize: this.summarize,
     });
-    this.customTools = options.customTools.map((tool) =>
+    this.customTools = options.customTools.map(withSafeArguments).map((tool) =>
       tool.requiredSkill
         ? {
             ...guardSkillManagedTool(tool, tool.requiredSkill, this.receipts),
@@ -197,12 +206,13 @@ export class SessionHarness {
     const previous = this.registered.get(tool.name);
     if (
       previous?.execute === tool.execute &&
+      previous.prepareArguments === tool.prepareArguments &&
       previous.exposure === tool.exposure &&
       previous.description === tool.description &&
       (previous.parameters === tool.parameters || signature(previous) === signature(tool))
     )
       return;
-    this.api.registerTool(tool);
+    this.api.registerTool(withSafeArguments(tool));
     this.registered.set(tool.name, tool);
   }
 
@@ -446,18 +456,7 @@ export class SessionHarness {
         return;
       }
       if (message.role !== 'assistant') return;
-      this.toolCallChecks.length = 0;
-      for (const block of message.content) {
-        if (block.type !== 'toolCall') continue;
-        this.pendingToolResults++;
-        let reason: string | undefined;
-        try {
-          assertSafeJsonNumbers(block.arguments);
-        } catch (error) {
-          reason = errorMessage(error);
-        }
-        this.toolCallChecks.push({ id: block.id, name: block.name, reason });
-      }
+      this.pendingToolResults = message.content.filter((block) => block.type === 'toolCall').length;
       if (this.pendingToolResults) this.turnOutputTokens += estimatePayloadTokens(message.content);
       if (this.turn)
         this.window.confirmResponse(this.turn.planId, {
@@ -465,18 +464,24 @@ export class SessionHarness {
           contentLength: message.content.length,
         });
     });
-    api.on('tool_call', ({ toolCallId, toolName, input, parentToolCallId }) => {
-      if (!parentToolCallId) {
-        // 服务商可能省略调用编号，按回复顺序匹配同名调用，包括校验通过的调用。
-        let index = this.toolCallChecks.findIndex(
-          (item) => item.id === toolCallId && item.name === toolName,
-        );
-        if (index < 0) index = this.toolCallChecks.findIndex((item) => item.id === toolCallId);
-        if (index >= 0) {
-          const [check] = this.toolCallChecks.splice(index, 1);
-          if (check?.reason) return { block: true, reason: check.reason };
-        }
+    // Pi 逐个准备内置工具。参数校验失败时会跳过 tool_call，直接发出 tool_execution_end。
+    let currentPreCallError: { id: string; reason: string } | undefined;
+    api.on('tool_execution_start', ({ toolCallId, toolName, args }) => {
+      currentPreCallError = undefined;
+      if (!BUILTIN_TOOL_NAMES.includes(toolName)) return;
+      try {
+        assertSafeJsonNumbers(args);
+      } catch (error) {
+        currentPreCallError = { id: toolCallId, reason: errorMessage(error) };
       }
+    });
+    api.on('tool_execution_end', () => {
+      currentPreCallError = undefined;
+    });
+    api.on('tool_call', ({ toolCallId, toolName, input }) => {
+      const check = currentPreCallError;
+      currentPreCallError = undefined;
+      if (check?.id === toolCallId) return { block: true, reason: check.reason };
       try {
         assertSafeJsonNumbers(input);
       } catch (error) {
@@ -551,7 +556,6 @@ export class SessionHarness {
     this.turn = undefined;
     this.lastRequest = undefined;
     this.resetToolBudget();
-    this.toolCallChecks.length = 0;
     this.background.cancel();
     if (reason !== 'model') {
       this.options.clearReadFiles();

@@ -74,12 +74,17 @@ async function connect(name: string, extra = 0) {
   });
 }
 
-function enqueueCalls(name: string, calls: { id?: string; args: object }[]) {
+function enqueueCalls(name: string, calls: { id?: string; args: object | string }[]) {
   model.server.enqueue({
     kind: 'sse',
     frames: [
       ...calls.map(({ id, args }, index) =>
-        mockFrames.toolCallDelta({ index, id, name, arguments: JSON.stringify(args) }),
+        mockFrames.toolCallDelta({
+          index,
+          id,
+          name,
+          arguments: typeof args === 'string' ? args : JSON.stringify(args),
+        }),
       ),
       mockFrames.finishFrame('tool_calls'),
     ],
@@ -761,6 +766,40 @@ it('同一回复省略两个调用编号时只拦截第二次调用的不安全�
     { toolCallId: '', isError: true },
   ]);
   expect(execute.mock.calls.map((call) => call[1])).toEqual([{ id: 'safe-1' }]);
+});
+
+it('两个调用编号都为空时，第一次格式错误不会放过第二次的不安全整数', async () => {
+  const { name, execute } = mockIdLookup();
+  const sessionId = insertSession(null);
+  enqueueCalls(name, [
+    { id: '', args: { id: {} } },
+    { id: '', args: '{"id":9007199254740993}' },
+  ]);
+  model.server.enqueue(reply('done'));
+  await askSession(sessionId, askInput('lookup'));
+  const { session } = await ensureLive(sessionId);
+  expect(session.messages.filter((message) => message.role === 'toolResult')).toMatchObject([
+    { toolCallId: '', isError: true },
+    { toolCallId: '', isError: true },
+  ]);
+  expect(execute).not.toHaveBeenCalled();
+});
+
+it('内置 read 拦截会被转换成路径的不安全整数，保留同编号的有效调用', async () => {
+  const sessionId = insertSession(null);
+  const path = '9007199254740992';
+  writeFileSync(join(row(sessionId).cwd!, path), 'ok');
+  enqueueCalls('read', [
+    { id: '', args: { path: {} } },
+    { id: '', args: '{"path":9007199254740993}' },
+    { id: '', args: { path } },
+  ]);
+  model.server.enqueue(reply('done'));
+  await askSession(sessionId, askInput('read'));
+  const { session } = await ensureLive(sessionId);
+  expect(
+    session.messages.filter((message) => message.role === 'toolResult').map((m) => m.isError),
+  ).toEqual([true, true, false]);
 });
 
 it('Pi 转换参数前后都拦截不安全整数，允许字符串编号和安全整数', async () => {
