@@ -560,7 +560,11 @@ export function writeSessionFile(header: FileEntry & { type: 'session' }, entrie
     writeFileSync(temporary, content, { flag: 'wx', mode: 0o600 });
     linkSync(temporary, file);
   } finally {
-    rmSync(temporary, { force: true });
+    try {
+      rmSync(temporary, { force: true });
+    } catch {
+      // Windows 可能暂时占用临时文件，清理失败不能改变会话写入结果。
+    }
   }
   return file;
 }

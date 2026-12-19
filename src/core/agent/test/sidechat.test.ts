@@ -1,5 +1,5 @@
 // 真实 Pi 会话加本地 mock 模型。
-import fs, { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import fs, { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
@@ -15,7 +15,11 @@ const state = vi.hoisted(() => ({
 vi.mock('electron', () => ({ app: { getPath: () => root }, shell: {} }));
 vi.mock('node:fs', async (importOriginal) => {
   const original = await importOriginal<typeof import('node:fs')>();
-  return { ...original, writeFileSync: vi.fn(original.writeFileSync) };
+  return {
+    ...original,
+    writeFileSync: vi.fn(original.writeFileSync),
+    rmSync: vi.fn(original.rmSync),
+  };
 });
 vi.mock('../providers', () => ({
   llmProviders: () => (state.provider ? [state.provider] : []),
@@ -158,6 +162,19 @@ it('旁问写到一半磁盘满时不留下文件或记录，原旁问可以直�
   expect(() => writeSessionFile(header, [])).toThrow(expect.objectContaining({ code: 'EEXIST' }));
   expect(readFileSync(file, 'utf8')).toBe(saved);
   expect(sessionFiles()).toBe(files + 1);
+});
+
+it('临时文件被占用时照常返回会话文件，重名仍报告 EEXIST', async () => {
+  fs.mkdirSync(join(root, 'pi', 'sessions'), { recursive: true });
+  const header = (await loadPi()).SessionManager.inMemory(root).getHeader()!;
+  const busy = () => {
+    throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+  };
+  vi.mocked(rmSync).mockImplementationOnce(busy).mockImplementationOnce(busy);
+  const file = writeSessionFile(header, []);
+  expect(rmSync).toHaveBeenLastCalledWith(expect.stringMatching(/\.tmp$/), { force: true });
+  expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(header);
+  expect(() => writeSessionFile(header, [])).toThrow(expect.objectContaining({ code: 'EEXIST' }));
 });
 
 it('保留旁问：成为带「旁问：」前缀的新会话，含借来的历史与旁问内容，之后各自继续', async () => {
