@@ -345,7 +345,7 @@ it('递归转换包装数组和对象，联合分支优先保留原值，歧义�
   const raw = { nested: { key: '42' } };
   const unsafe = Number.MAX_SAFE_INTEGER + 1;
   expect(() => coerceToolArguments(schema, { list: [unsafe] })).toThrow('safe integer');
-  expect(coerceToolArguments(schema, { mixed: unsafe }).value.mixed).toBe(unsafe);
+  expect(() => coerceToolArguments(schema, { mixed: unsafe })).toThrow('safe integer');
   expect(coerceToolArguments(schema, raw).value).toBe(raw);
   expect(() => coerceToolArguments(schema, { mixed: '3' })).toThrow();
   expect(coerceToolArguments(schema, { list: { item: '1' } }).value.list).toEqual([1]);
@@ -353,6 +353,28 @@ it('递归转换包装数组和对象，联合分支优先保留原值，歧义�
   let nested: unknown = 0;
   for (let i = 0; i < 129; i++) nested = [nested];
   expect(() => coerceToolArguments({}, { nested })).toThrow();
+});
+
+it('所有参数形状都拒绝失真的数值，允许字符串的联合类型保留原始编号', () => {
+  const integer = { type: 'integer' };
+  const number = { type: 'number' };
+  const either = { anyOf: [{ type: 'string' }, integer] };
+  for (const id of [
+    integer,
+    number,
+    { anyOf: [integer, number] },
+    { oneOf: [integer] },
+    { allOf: [integer] },
+    {},
+    either,
+  ]) {
+    for (const value of [Number.MAX_SAFE_INTEGER + 1, -Infinity, NaN])
+      expect(() => coerceToolArguments({ properties: { id } }, { id: value })).toThrow(
+        'safe integer',
+      );
+  }
+  const raw = { id: '9007199254740993' };
+  expect(coerceToolArguments({ properties: { id: either } }, raw).value).toBe(raw);
 });
 
 it('mcp_invoke 经 Pi 调用，断开连接后拒绝旧名称', async () => {

@@ -51,7 +51,7 @@ function convert(types: unknown[], value: unknown): unknown {
       return value === 'true';
     if (types.includes('number') || types.includes('integer')) {
       const n = parseNumber(value);
-      if (n !== invalid && (types.includes('number') || Number.isSafeInteger(n))) return n;
+      if (n !== invalid && (!Number.isInteger(n) || Number.isSafeInteger(n))) return n;
     }
     if ((types.includes('array') || types.includes('object')) && /^\s*[[{]/.test(value)) {
       try {
@@ -80,8 +80,14 @@ export function coerceToolArguments(
   coerced: boolean;
 } {
   let work = 0;
-  let unsafeInteger = false;
   function visit(node: unknown, input: unknown, depth: number): unknown {
+    if (
+      typeof input === 'number' &&
+      (!Number.isFinite(input) || (Number.isInteger(input) && !Number.isSafeInteger(input)))
+    )
+      throw new Error(
+        'Numeric integer value exceeds IEEE-754 safe integer precision; pass large IDs via arguments_json or as a string.',
+      );
     if (++work > MAX_WORK || depth > MAX_DEPTH)
       throw new Error('Tool argument complexity limit exceeded.');
     if (node === false) return invalid;
@@ -113,16 +119,6 @@ export function coerceToolArguments(
 
     if (rule.type !== undefined) {
       const types = Array.isArray(rule.type) ? rule.type : [rule.type];
-      if (
-        types.includes('integer') &&
-        !types.includes('number') &&
-        typeof value === 'number' &&
-        Number.isInteger(value) &&
-        !Number.isSafeInteger(value)
-      ) {
-        unsafeInteger = true;
-        return invalid;
-      }
       if (!types.some((type) => matchesType(type, value))) {
         value = convert(types, value);
         if (!types.some((type) => matchesType(type, value))) return invalid;
@@ -164,7 +160,6 @@ export function coerceToolArguments(
       value = copy ?? value;
     } else if (typeof value === 'number') {
       if (
-        !Number.isFinite(value) ||
         (typeof rule.minimum === 'number' && value < rule.minimum) ||
         (typeof rule.maximum === 'number' && value > rule.maximum)
       )
@@ -184,10 +179,6 @@ export function coerceToolArguments(
   }
 
   const value = visit(schema, rawArgs, 0);
-  if (value === invalid && unsafeInteger)
-    throw new Error(
-      'Integer value exceeds IEEE-754 safe integer range. Pass exact JSON via arguments_json or a string if supported.',
-    );
   if (!isJsonObject(value))
     throw new Error('Expected an object matching the tool schema without lossy conversions.');
   return { value, coerced: value !== rawArgs };
