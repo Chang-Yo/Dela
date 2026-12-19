@@ -1,4 +1,5 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
+import { isJsonObject } from '../../config-files';
 import type { CompactionBudgets } from '../contracts';
 import { estimateTextTokens } from '../token-estimate';
 
@@ -38,8 +39,30 @@ export function computeCompactionBudgets(
   };
 }
 
-export const estimateMessageTokens = (message: AgentMessage) =>
-  estimateTextTokens(JSON.stringify(message));
+export function estimatePayloadTokens(value: unknown): number {
+  let images = 0;
+  const text = JSON.stringify(value, (_key, item: unknown) => {
+    if (!isJsonObject(item)) return item;
+    if (item.type === 'image' && typeof item.data === 'string') {
+      images++;
+      return { ...item, data: '' };
+    }
+    const image = item.image_url;
+    if (
+      item.type === 'image_url' &&
+      isJsonObject(image) &&
+      typeof image.url === 'string' &&
+      image.url.startsWith('data:')
+    ) {
+      images++;
+      return { ...item, image_url: { ...image, url: '' } };
+    }
+    return item;
+  });
+  return estimateTextTokens(text ?? '') + images * 1_200;
+}
+
+export const estimateMessageTokens = (message: AgentMessage) => estimatePayloadTokens(message);
 
 export function estimateProjectedFootprint(input: {
   systemPrompt?: string;
@@ -52,8 +75,7 @@ export function estimateProjectedFootprint(input: {
   let anchored = false;
   for (let i = input.messages.length - 1; i >= 0; i--) {
     const message = input.messages[i]!;
-    const serialized = JSON.stringify(message);
-    serializedBytes += Buffer.byteLength(serialized);
+    serializedBytes += Buffer.byteLength(JSON.stringify(message));
     if (message.role === 'toolResult') {
       for (const block of message.content) {
         if (block.type === 'text') toolResultTextBytes += Buffer.byteLength(block.text);
@@ -74,7 +96,7 @@ export function estimateProjectedFootprint(input: {
         continue;
       }
     }
-    inputTokens += estimateTextTokens(serialized);
+    inputTokens += estimateMessageTokens(message);
   }
   for (const part of [
     input.systemPrompt,

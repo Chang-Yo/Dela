@@ -2,12 +2,13 @@ import type { AssistantMessage, ToolResultMessage } from '@earendil-works/pi-ai'
 import type { SessionEntry, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { TaskNoticeDetails } from '../protocol/agent';
 import { isJsonObject } from '../config-files';
+import { estimatePayloadTokens } from '../harness/compaction/budget';
 import {
   loadExternalizedOutput,
   readExternalizedOutput,
   sliceToolOutput,
 } from '../harness/compaction/output-externalizer';
-import { estimateJsonTextTokens, sliceTextTokens } from '../harness/token-estimate';
+import { sliceTextTokens } from '../harness/token-estimate';
 import { hostPorts } from '../ports';
 import { sessionBranch, sessionRunning } from './session/live';
 import { textOf, TASK_NOTICE } from './session/projection';
@@ -368,12 +369,11 @@ Use query for keyword matches across turns and tools. Use toolCallId with offset
           ? { branch: ctx.sessionManager.getBranch(), runningTurn: undefined }
           : sessionBranch(sessionId);
         const maxTokens = getMaxOutputTokens?.() ?? Infinity;
-        const pageTokens = (page: object) => estimateJsonTextTokens(JSON.stringify(page));
+        const pageTokens = (page: object) => estimatePayloadTokens(json(page).content);
         const fits = (page: object) => maxTokens === Infinity || pageTokens(page) <= maxTokens;
         const outOfRoom = 'Not enough context for session_read. Retry after compaction.';
         if (toolCallId) {
           const info = { sessionId, title, toolCallId, offset };
-          if (!fits({ ...info, found: false })) throw new Error(outOfRoom);
           for (const entry of branch.toReversed()) {
             if (
               entry.type !== 'message' ||
@@ -394,16 +394,27 @@ Use query for keyword matches across turns and tools. Use toolCallId with offset
                   ...sliceToolOutput(textOf(entry.message.content), offset, limit),
                 };
             const page = { ...info, externalized, ...output };
-            if (!fits(page)) {
-              page.text = sliceTextTokens(page.text ?? '', maxTokens - 1, 'head', (text) =>
+            if (maxTokens > 64) {
+              if (fits(page)) return json(page);
+              const text = sliceTextTokens(page.text ?? '', maxTokens - 1, 'head', (text) =>
                 pageTokens({ ...page, text, nextOffset: page.totalChars }),
               );
-              if (!page.text) throw new Error(outOfRoom);
-              page.nextOffset = offset + Array.from(page.text).length;
+              if (text)
+                return json({ ...page, text, nextOffset: offset + Array.from(text).length });
             }
-            return json(page);
+            const budgetNotice = {
+              found: true,
+              text: '',
+              totalChars: page.totalChars,
+              nextOffset: offset,
+              budgetExhausted: true,
+              notice: 'Turn context budget reached; continue reading in the next turn.',
+            };
+            return { ...json({ ...info, ...budgetNotice }), details: { budgetNotice } };
           }
-          return json({ ...info, found: false });
+          const missing = { ...info, found: false };
+          if (!fits(missing)) throw new Error(outOfRoom);
+          return json(missing);
         }
         const tools: TurnTools = new Map();
         const turns = collectTurns(branch, runningTurn, query || includeTools ? tools : undefined);

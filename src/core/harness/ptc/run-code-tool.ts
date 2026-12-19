@@ -37,10 +37,11 @@ const runInput = z.strictObject({
 
 interface RunCodeOptions {
   inlineTools: readonly HarnessToolDescriptor[];
+  compactDescription?: boolean;
   getLiveTools(): Promise<readonly HarnessToolDescriptor[]>;
   appendEntry?(customType: string, data: CodemodeStoreWrites): void;
   sessionId?: string;
-  getOutputLimits?(): { maxBytes: number; maxTokens: number };
+  getOutputLimits?(): { maxBytes: number; maxTokens: number; maxPreviewTokens?: number };
   isLocalReadable?: boolean;
   maxJsComputeMs?: number;
 }
@@ -124,6 +125,9 @@ function toolResult(
 }
 
 export function createRunCodeTool(options: RunCodeOptions): ToolDefinition {
+  const sdk = options.compactDescription
+    ? 'Use await tools[name](args) with the same arguments as direct calls. Results include output (text), data, isError and truncation.'
+    : renderToolSdk(options.inlineTools);
   return {
     name: 'run_code',
     label: 'Run code',
@@ -132,7 +136,7 @@ export function createRunCodeTool(options: RunCodeOptions): ToolDefinition {
     description: `Run an async JavaScript function body in QuickJS. Use await and return. Inspect result.isError for each call, including in Promise.all. Limit 100 calls, 16 concurrent reads. Writes run alone in order.
 Use tool_search at the top level to discover deferred tools, then call them directly as await tools["mcp__server__tool"](args). Call task, skill, tool_search, mcp_invoke and run_code only at the top level.
 Use store(key, value) and load(key) for JSON values on this session branch. Store changes commit only on success.
-${renderToolSdk(options.inlineTools)}`,
+${sdk}`,
     parameters: z.toJSONSchema(runInput, { io: 'input' }) as ToolDefinition['parameters'],
     async execute(toolCallId, input, signal, _onUpdate, ctx) {
       const { code, description = '', timeout_ms = 120_000 } = runInput.parse(input);

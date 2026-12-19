@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
-import type { Api, Model, Tool } from '@earendil-works/pi-ai';
+import type { Api, Model, Tool, ToolResultMessage } from '@earendil-works/pi-ai';
 import type {
   AgentSession,
   BeforeAgentStartEvent,
@@ -18,6 +18,7 @@ import { BackgroundCompactor } from './compaction/background-compactor';
 import {
   computeCompactionBudgets,
   estimateMessageTokens,
+  estimatePayloadTokens,
   estimateProjectedFootprint,
 } from './compaction/budget';
 import {
@@ -81,6 +82,8 @@ export class SessionHarness {
   private readonly window = new PrefixWindowManager();
   private readonly registered = new Map<string, ToolDefinition>();
   private readonly unsafeToolCalls = new Map<string, string>();
+  private turnOutputTokens = 0;
+  private pendingToolResults = 0;
   private readonly background: BackgroundCompactor;
   private readonly summarize: Summarize = (request, signal) =>
     this.session.modelRuntime.completeSimple(this.model, request, {
@@ -138,15 +141,30 @@ export class SessionHarness {
     return computeCompactionBudgets(this.model.contextWindow, this.model.maxTokens);
   }
 
+  private get smallWindow() {
+    return this.model.contextWindow <= 8_192;
+  }
+
+  private resetToolBudget() {
+    this.turnOutputTokens = 0;
+    this.pendingToolResults = 0;
+  }
+
   get toolOutputLimits() {
     const { hardLine, maxToolOutputTokens } = this.budgets;
     const used = this.lastRequest?.inputTokens;
-    // 请求里还没有这次工具调用和结果的外壳。预览和续读都要给它们留出空间。
-    const maxTokens =
-      used === undefined || this.session.isIdle
-        ? maxToolOutputTokens
-        : Math.max(0, Math.min(maxToolOutputTokens, hardLine - used - 128));
-    return { maxTokens, maxBytes: Math.min(DEFAULT_TOOL_OUTPUT_MAX_BYTES, maxTokens * 4) };
+    let maxTokens = maxToolOutputTokens;
+    if (used !== undefined && !this.session.isIdle) {
+      // Pi 并行执行时先启动全部调用，再交付结果。未完成的调用各留一份额度。
+      const remaining = hardLine - used - this.turnOutputTokens - 128;
+      const share = Math.floor(remaining / Math.max(1, this.pendingToolResults)) - 32;
+      maxTokens = Math.max(0, Math.min(maxToolOutputTokens, share));
+    }
+    return {
+      maxTokens,
+      maxBytes: Math.min(DEFAULT_TOOL_OUTPUT_MAX_BYTES, maxTokens * 4),
+      maxPreviewTokens: this.smallWindow ? Math.floor(hardLine / 20) : undefined,
+    };
   }
 
   get compactionSettings() {
@@ -246,6 +264,7 @@ export class SessionHarness {
     return createRunCodeTool({
       getOutputLimits: () => this.toolOutputLimits,
       inlineTools,
+      compactDescription: this.smallWindow,
       getLiveTools: async () => (await this.liveTools()).tools,
       appendEntry: (type, data) => sessionManager.appendCustomEntry(type, data),
       sessionId,
@@ -344,17 +363,19 @@ export class SessionHarness {
     return turn;
   }
 
+  private projectToolResult(message: ToolResultMessage) {
+    const { sessionId, isLocalReadable } = this.options;
+    return projectOutputHint(message, sessionId, isLocalReadable, this.budgets.maxToolOutputTokens);
+  }
+
   private project(messages: readonly AgentMessage[]) {
     const turn = this.turn ?? this.plan(this.lastMcpDescriptors);
-    const { sessionId, isLocalReadable } = this.options;
-    const { maxToolOutputTokens } = this.budgets;
     return this.window.project(messages, turn).map((message) => {
-      if (message.role === 'toolResult')
-        return projectOutputHint(message, sessionId, isLocalReadable, maxToolOutputTokens);
+      if (message.role === 'toolResult') return this.projectToolResult(message);
       if (message.role !== 'compactionSummary') return message;
       const summary = message.summary.replace(
         /(?<=remain searchable via session_read with sessionId )"[^"\n]+"(?= \(supports query,)/,
-        () => JSON.stringify(sessionId),
+        () => JSON.stringify(this.options.sessionId),
       );
       return {
         role: 'user' as const,
@@ -373,6 +394,7 @@ export class SessionHarness {
     for (const { definition } of initial.inlineTools) this.register(definition);
     this.registerDeferred(initial.deferredTools);
     api.on('before_agent_start', async ({ systemPromptOptions }) => {
+      this.resetToolBudget();
       const current = await this.discoverMcp({ waitForDiscovery: false });
       this.plan(current.descriptors, systemPromptOptions);
     });
@@ -395,26 +417,45 @@ export class SessionHarness {
         if (turn.skillCatalog) sections.available_skills = turn.skillCatalog;
       }
       const tools = this.session.agent.state.tools.map(toToolDeclaration);
+      if (this.smallWindow) {
+        // 内置工具的用法已写在工具说明中，保留 read 的行号起点约定。
+        for (const tool of tools) {
+          if (!BUILTIN_TOOL_NAMES.includes(tool.name) || tool.name === 'read') continue;
+          tool.parameters = JSON.parse(
+            JSON.stringify(tool.parameters, (key, value) =>
+              key === 'description' && typeof value === 'string' ? undefined : value,
+            ),
+          );
+        }
+      }
       system.toolsAdded = tools;
       const systemPrompt = getSystemMessageText(system);
       this.lastRequest = { systemPrompt, basePrompt: basePrompt ?? systemPrompt, tools };
       return { messages: [system, ...messages.filter((message) => message.role !== 'system')] };
     });
     api.on('before_provider_request', ({ payload }) => {
-      if (this.lastRequest && this.budgets.maxToolOutputTokens < 16_000)
-        this.lastRequest.inputTokens = estimateTextTokens(JSON.stringify(payload));
+      this.resetToolBudget();
+      if (this.lastRequest) this.lastRequest.inputTokens = estimatePayloadTokens(payload);
     });
     api.on('message_end', ({ message }) => {
+      if (message.role === 'toolResult') {
+        this.turnOutputTokens +=
+          estimatePayloadTokens(this.projectToolResult(message).content) + 32;
+        this.pendingToolResults--;
+        return;
+      }
       if (message.role !== 'assistant') return;
       this.unsafeToolCalls.clear();
       for (const block of message.content) {
         if (block.type !== 'toolCall') continue;
+        this.pendingToolResults++;
         try {
           assertSafeJsonNumbers(block.arguments);
         } catch (error) {
           this.unsafeToolCalls.set(block.id, errorMessage(error));
         }
       }
+      if (this.pendingToolResults) this.turnOutputTokens += estimatePayloadTokens(message.content);
       if (this.turn)
         this.window.confirmResponse(this.turn.planId, {
           stopReason: message.stopReason,
@@ -500,6 +541,7 @@ export class SessionHarness {
     this.window.resetWindow(reason);
     this.turn = undefined;
     this.lastRequest = undefined;
+    this.resetToolBudget();
     this.unsafeToolCalls.clear();
     this.background.cancel();
     if (reason !== 'model') {

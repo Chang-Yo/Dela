@@ -138,7 +138,13 @@ export function projectOutputHint(
   maxTokens?: number,
 ) {
   const { content, details, toolCallId } = message;
-  if (!isJsonObject(details) || !isJsonObject(details.externalizedOutput)) return message;
+  if (!isJsonObject(details)) return message;
+  if (message.toolName === 'session_read' && isJsonObject(details.budgetNotice))
+    return {
+      ...message,
+      content: [{ type: 'text' as const, text: JSON.stringify(details.budgetNotice) }],
+    };
+  if (!isJsonObject(details.externalizedOutput)) return message;
   const first = content[0];
   if (first?.type !== 'text') return message;
   const start = first.text.lastIndexOf('\n' + recoveryStart);
@@ -187,6 +193,7 @@ export function externalizeLargeToolOutput(input: {
   details?: unknown;
   maxBytes?: number;
   maxTokens?: number;
+  maxPreviewTokens?: number;
   isLocalReadable?: boolean;
 }): {
   externalized: boolean;
@@ -213,10 +220,11 @@ export function externalizeLargeToolOutput(input: {
   const text = content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
   const originalBytes = Buffer.byteLength(text);
   const { maxBytes = DEFAULT_TOOL_OUTPUT_MAX_BYTES, maxTokens } = input;
+  const tokens = estimateTextTokens(text);
   if (
-    originalBytes <= maxBytes &&
     !oversizedDetails &&
-    (maxTokens === undefined || estimateTextTokens(text) <= maxTokens)
+    (tokens <= 64 ||
+      (originalBytes <= maxBytes && (maxTokens === undefined || tokens <= maxTokens)))
   )
     return unchanged;
 
@@ -262,8 +270,10 @@ export function externalizeLargeToolOutput(input: {
   );
   const marker = `\n… [${status}] …\n`;
   const suffix = '\n' + recoveryHint;
-  const previewTokens =
-    maxTokens === undefined ? 2000 : Math.min(2000, Math.floor(maxTokens * 0.6));
+  const previewTokens = Math.min(
+    input.maxPreviewTokens ?? 2000,
+    maxTokens === undefined ? Infinity : Math.floor(maxTokens * 0.6),
+  );
   const sideTokens = Math.floor((previewTokens - estimateTextTokens(marker + suffix)) / 2);
   const preview =
     sliceTextTokens(bytes.toString('utf8', 0, head), sideTokens, 'head') +
@@ -272,10 +282,10 @@ export function externalizeLargeToolOutput(input: {
     suffix;
   return {
     externalized: true,
-    content: [
-      { type: 'text', text: preview },
-      ...content.filter((block) => block.type === 'image'),
-    ],
+    content:
+      tokens <= 64
+        ? [...content]
+        : [{ type: 'text', text: preview }, ...content.filter((block) => block.type === 'image')],
     details: { ...retained, externalizedOutput: ref },
     ref,
     recoveryHint,

@@ -19,11 +19,12 @@ import { coreSchema } from '../../data/schema';
 import { sessionArtifactsDir } from '../../harness';
 import * as outputs from '../../harness/compaction/output-externalizer';
 import { BackgroundCompactor } from '../../harness/compaction/background-compactor';
-import { computeCompactionBudgets } from '../../harness/compaction/budget';
+import { computeCompactionBudgets, estimatePayloadTokens } from '../../harness/compaction/budget';
 import { estimateTextTokens } from '../../harness/token-estimate';
 import { provideTestHostPorts } from '../../test/host-mock';
 import { askInput, reply, startMockModel, stopMockModel } from '../../test/mock-model';
 import * as environment from '../environment';
+import { stageChatMedia } from '../media';
 import { loadPi, openPiSession, rewindLastUser } from '../pi';
 import { deleteSession, forkSession } from '../session/commands';
 import { textOf } from '../session/message-meta';
@@ -439,6 +440,80 @@ it('远端脚本只提示按会话读取，跨页返回保存的原文', async (
     totalChars: 70000,
   });
 }, 30_000);
+
+it('8K 窗口带 30 KB PNG 仍能直接返回短结果并按编号读取', async () => {
+  model.provider.modelConfigs = {
+    'mock-model': { contextWindow: 8192, maxOutputTokens: 2048, vision: true },
+  };
+  const png = readFileSync('assets/credits/aletheiar/avatar.png');
+  const { id, name } = stageChatMedia('image.png', png);
+  const sessionId = insertSession(null);
+  enqueueCall('run_code', { code: 'return "ok"' }, 'short');
+  enqueueCall('session_read', { sessionId, toolCallId: 'short' });
+  model.server.enqueue(reply('done'));
+  await askSession(sessionId, { ...askInput('image'), images: [{ id, name }] });
+  expect(JSON.stringify(request(0))).toContain(png.toString('base64'));
+  expect(textContent(request(1).messages.at(-1)!)).toBe('ok');
+  expect(JSON.parse(textContent(request(2).messages.at(-1)!))).toMatchObject({
+    text: 'ok',
+    externalized: false,
+    nextOffset: null,
+  });
+  expect(estimatePayloadTokens(request(2))).toBeLessThanOrEqual(
+    computeCompactionBudgets(8192, 2048).hardLine,
+  );
+});
+
+it.each([
+  [8192, 'parallel', false],
+  [8192, 'sequential', false],
+  [16384, 'parallel', false],
+  [16384, 'sequential', false],
+  [8192, 'parallel', true],
+] as const)(
+  '窗口 %i 下九次 %s 续读共用下一次请求的预算，长标题 %s',
+  async (contextWindow, mode, longTitle) => {
+    model.provider.modelConfigs = { 'mock-model': { contextWindow, maxOutputTokens: 2048 } };
+    const sessionId = insertSession(null);
+    const { session } = await ensureLive(sessionId);
+    session.agent.toolExecution = mode;
+    enqueueCall('run_code', { code: "return '查📄\"\\n'.repeat(16000)" }, 'large');
+    model.server.enqueue({
+      kind: 'sse',
+      frames: [
+        ...Array.from({ length: 9 }, (_, index) =>
+          mockFrames.toolCallDelta({
+            index,
+            id: 'read-' + index,
+            name: 'session_read',
+            arguments: JSON.stringify({
+              sessionId,
+              toolCallId: 'large',
+              offset: index,
+              limit: 64000,
+            }),
+          }),
+        ),
+        mockFrames.finishFrame('tool_calls'),
+      ],
+    });
+    model.server.enqueue(reply('done'));
+    await askSession(sessionId, askInput(longTitle ? '查'.repeat(60) : 'read'));
+    const next = request(2);
+    const pages = next.messages.slice(-9).map((message) => JSON.parse(textContent(message)));
+    for (const [offset, page] of pages.entries()) {
+      if (longTitle) {
+        expect(page).toMatchObject({ budgetExhausted: true, text: '', nextOffset: offset });
+      } else {
+        expect(page).toMatchObject({ verified: true, offset });
+        expect(page.nextOffset).toBeGreaterThan(offset);
+      }
+    }
+    expect(estimateTextTokens(JSON.stringify(next))).toBeLessThanOrEqual(
+      computeCompactionBudgets(contextWindow, 2048).hardLine,
+    );
+  },
+);
 
 it.each([
   [8192, 1024],

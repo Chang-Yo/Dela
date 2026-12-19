@@ -61,6 +61,7 @@ export async function formatPtcReturn(
     isLocalReadable?: boolean;
     maxBytes?: number;
     maxTokens?: number;
+    maxPreviewTokens?: number;
   },
 ): Promise<{ text: string; ref?: ExternalizedOutputRef }> {
   const logs: string[] = [];

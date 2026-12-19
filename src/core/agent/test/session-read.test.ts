@@ -440,7 +440,8 @@ describe('session_search / session_read', () => {
       );
       const block = result.content[0]!;
       if (block.type !== 'text') throw new Error('Expected session JSON');
-      expect(estimateTextTokens(block.text)).toBeLessThanOrEqual(maxToolOutputTokens);
+      if (maxToolOutputTokens > 64)
+        expect(estimateTextTokens(block.text)).toBeLessThanOrEqual(maxToolOutputTokens);
       return JSON.parse(block.text);
     };
     const recent = await page({});
@@ -455,9 +456,16 @@ describe('session_search / session_read', () => {
     expect(slice.text).toBe(Array.from(content).slice(0, slice.nextOffset).join(''));
     maxToolOutputTokens = 0;
     await expect(page({ query: 'missing' })).rejects.toThrow('context');
-    await expect(page({ toolCallId: 'tool9', offset: slice.nextOffset })).rejects.toThrow(
-      'context',
-    );
+    expect(await page({ toolCallId: 'tool9', offset: slice.nextOffset })).toMatchObject({
+      sessionId: 'side',
+      title: '复习计划',
+      toolCallId: 'tool9',
+      found: true,
+      text: '',
+      budgetExhausted: true,
+      totalChars: Array.from(content).length,
+      nextOffset: slice.nextOffset,
+    });
   });
 
   it('当前会话可以读自身，其他会话仍要在同一项目下才能搜索和取外置文件', async () => {

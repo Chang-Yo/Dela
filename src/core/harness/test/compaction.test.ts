@@ -11,6 +11,7 @@ import { BackgroundCompactor, prepareBackgroundCut } from '../compaction/backgro
 import {
   computeCompactionBudgets,
   estimateMessageTokens,
+  estimatePayloadTokens,
   estimateProjectedFootprint,
   TOOL_RESULT_SOFT_WATERMARK_BYTES,
 } from '../compaction/budget';
@@ -91,6 +92,21 @@ it('COMP-07 按模型上限和预留空间计算预算，小窗口使用 85% 输
     keepRecentTokens: 2_000,
   });
   expect(computeCompactionBudgets(512_000, 32_000).rebuildBudget).toBe(25_000);
+});
+
+it('Pi 与 OpenAI 请求按每张图片 1200 token 估算，字节数保留原始大小', () => {
+  const data = 'A'.repeat(40_000);
+  const message = user([{ type: 'image', mimeType: 'image/png', data }]);
+  const url = { type: 'image_url', image_url: { url: 'data:image/png;base64,' + data } };
+  const tokens = 1_200 + estimateTextTokens(JSON.stringify(message).replace(data, ''));
+  expect(estimateMessageTokens(message)).toBe(tokens);
+  expect(estimateProjectedFootprint({ messages: [message] })).toMatchObject({
+    inputTokens: tokens,
+    serializedBytes: Buffer.byteLength(JSON.stringify(message)),
+  });
+  expect(estimatePayloadTokens([url, url])).toBe(
+    2_400 + estimateTextTokens(JSON.stringify([url, url]).replaceAll(url.image_url.url, '')),
+  );
 });
 
 it('从最近一次有效用量接着估算，独立统计所有工具正文的 UTF-8 字节', () => {
@@ -453,7 +469,9 @@ describe('输出外置', () => {
       ],
       details: { data: 'x'.repeat(32 * 1024) },
     };
-    expect(externalizeLargeToolOutput({ ...input, details: {} }).externalized).toBe(false);
+    expect(
+      externalizeLargeToolOutput({ ...input, details: {}, maxTokens: 0, maxBytes: 0 }).externalized,
+    ).toBe(false);
     expect(externalizeLargeToolOutput({ ...input, parentToolCallId: 'ptc' }).externalized).toBe(
       false,
     );
@@ -463,7 +481,7 @@ describe('输出外置', () => {
     const saved = externalizeLargeToolOutput(input);
     expect(saved.ref?.readableJsonlPath).toBeUndefined();
     expect(saved.details).not.toHaveProperty('data');
-    expect(JSON.stringify(saved.content)).toContain('Raw file:');
+    expect(saved.content).toEqual(input.content);
     expect(readExternalizedOutput({ ...input, offset: 2, limit: 1 })).toMatchObject({
       text: '📄',
       totalChars: 7,
