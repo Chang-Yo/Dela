@@ -1,0 +1,597 @@
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import type { AgentMessage } from '@earendil-works/pi-agent-core';
+import type { AssistantMessage, ToolResultMessage, UserMessage } from '@earendil-works/pi-ai';
+import { SessionManager } from '@earendil-works/pi-coding-agent';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { provideTestHostPorts } from '../../test/host-mock';
+import { BackgroundCompactor, prepareBackgroundCut } from '../compaction/background-compactor';
+import {
+  computeCompactionBudgets,
+  estimateMessageTokens,
+  estimateProjectedFootprint,
+  TOOL_RESULT_SOFT_WATERMARK_BYTES,
+} from '../compaction/budget';
+import {
+  appendHostContextAppendix,
+  extractCarryForwardUserRequests,
+  generateCheckpointSummary,
+  validateCheckpointSummary,
+  type Summarize,
+} from '../compaction/checkpoint';
+import {
+  buildCompactionCandidates,
+  sanitizeConversationPairs,
+} from '../compaction/history-reduction';
+import {
+  externalizeLargeToolOutput,
+  readExternalizedOutput,
+  sessionArtifactsDir,
+} from '../compaction/output-externalizer';
+import { estimateTextTokens } from '../token-estimate';
+
+const budgets = computeCompactionBudgets(8_192);
+const user = (content: UserMessage['content']): UserMessage => ({
+  role: 'user',
+  content,
+  timestamp: 1,
+});
+const call = (id: string) => ({
+  type: 'toolCall' as const,
+  id,
+  name: 'read',
+  arguments: { path: 'log' },
+});
+const assistant = (text: string, ...ids: string[]): AssistantMessage => ({
+  role: 'assistant',
+  content: [...(text ? [{ type: 'text' as const, text }] : []), ...ids.map(call)],
+  stopReason: ids.length ? 'toolUse' : 'stop',
+  provider: 'dela',
+  model: 'model',
+  api: 'openai-completions',
+  timestamp: 2,
+  usage: {
+    input: 0,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    totalTokens: 0,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+  },
+});
+const result = (id: string, text = 'output'): ToolResultMessage => ({
+  role: 'toolResult',
+  toolCallId: id,
+  toolName: 'read',
+  isError: false,
+  timestamp: 3,
+  content: [{ type: 'text', text }],
+});
+const tokens = (messages: AgentMessage[]) =>
+  messages.reduce((sum, message) => sum + estimateMessageTokens(message), 0);
+
+it('COMP-07 按模型上限和预留空间计算预算，小窗口使用 85% 输入上限', () => {
+  expect(computeCompactionBudgets(128_000, 16_384)).toEqual({
+    contextWindow: 128_000,
+    maxOutputTokens: 16_384,
+    lMax: 111_616,
+    softLine: 66_969,
+    hardLine: 106_035,
+    providerInputLimit: 109_568,
+    rebuildBudget: 13_393,
+    summaryBudget: 4_017,
+    keepRecentTokens: 14_733,
+  });
+  expect(budgets).toMatchObject({
+    providerInputLimit: 6_963,
+    maxOutputTokens: 2_048,
+    keepRecentTokens: 2_000,
+  });
+  expect(computeCompactionBudgets(512_000, 32_000).rebuildBudget).toBe(25_000);
+});
+
+it('从最近一次有效用量接着估算，独立统计所有工具正文的 UTF-8 字节', () => {
+  const anchor = assistant('ok');
+  Object.assign(anchor.usage, { input: 10, output: 5, cacheRead: 4, cacheWrite: 6 });
+  const error = assistant('failed');
+  error.stopReason = 'error';
+  error.usage.totalTokens = 200;
+  const after = [error, assistant(''), result('b', '汉字')];
+  const prefix = { systemPrompt: 'Hello', tools: [{ name: 'read' }] };
+  const messages = [result('a', '📄'), anchor, ...after];
+  expect(estimateProjectedFootprint({ ...prefix, messages })).toMatchObject({
+    inputTokens: 25 + tokens(after),
+    toolResultTextBytes: 10,
+  });
+  anchor.usage.totalTokens = 100;
+  expect(estimateProjectedFootprint({ messages }).inputTokens).toBe(100 + tokens(after));
+  expect(estimateProjectedFootprint({ ...prefix, messages: after })).toEqual({
+    inputTokens:
+      estimateTextTokens(prefix.systemPrompt) +
+      estimateTextTokens(JSON.stringify(prefix.tools)) +
+      tokens(after),
+    serializedBytes: Buffer.byteLength(
+      prefix.systemPrompt +
+        JSON.stringify(prefix.tools) +
+        after.map((m) => JSON.stringify(m)).join(''),
+    ),
+    toolResultTextBytes: 6,
+  });
+});
+
+function branch() {
+  const manager = SessionManager.inMemory();
+  manager.appendMessage(user('检查日志'));
+  const lastCovered = manager.appendMessage(assistant('记录'.repeat(1_500)));
+  const kept = manager.appendMessage(user('新'.repeat(budgets.keepRecentTokens)));
+  manager.appendMessage(assistant('继续'));
+  return {
+    manager,
+    lastCovered,
+    kept,
+    input: {
+      branchEntries: manager.getBranch(),
+      budgets,
+      footprint: { inputTokens: budgets.softLine + 1, toolResultTextBytes: 0 },
+    },
+  };
+}
+
+function pendingJob() {
+  let finish!: (value: { text: string }) => void;
+  const completion = new Promise<{ text: string }>((resolve) => {
+    finish = resolve;
+  });
+  const summarize = vi.fn<Summarize>(() => completion);
+  const compactor = new BackgroundCompactor({ sessionId: 'current', summarize });
+  return { compactor, summarize, finish };
+}
+
+describe('后台压缩', () => {
+  it('COMP-01/02 超过软线即返回，Pi 采纳后原样保留最近消息和新增的十条消息', async () => {
+    const { manager, kept, input } = branch();
+    const { compactor, summarize, finish } = pendingJob();
+    expect(
+      compactor.maybeStart({
+        ...input,
+        footprint: {
+          inputTokens: budgets.softLine,
+          toolResultTextBytes: TOOL_RESULT_SOFT_WATERMARK_BYTES,
+        },
+      }),
+    ).toBe(false);
+    expect(compactor.maybeStart(input)).toBe(true);
+    expect(compactor.maybeStart(input)).toBe(false);
+    await vi.waitFor(() => expect(summarize).toHaveBeenCalledOnce());
+    expect(compactor.tryAdoptReady(input.branchEntries)).toEqual({
+      adopted: false,
+      reason: 'not_ready',
+    });
+    for (let i = 0; i < 5; i++) {
+      manager.appendMessage(user(`新增提问 ${i}`));
+      manager.appendMessage(assistant(`新增回答 ${i}`));
+    }
+    const current = manager.getBranch();
+    const tail = manager.buildSessionContext().messages.slice(2);
+    finish({ text: '完成检查' });
+    const adopted = await compactor.awaitInFlightIfMatching(current);
+    expect(adopted).toMatchObject({
+      adopted: true,
+      retainedTailCount: 12,
+      artifact: {
+        firstKeptEntryId: kept,
+        coveredCount: 2,
+        prefixDigest: expect.stringMatching(/^sha256:[a-f0-9]{64}$/),
+      },
+    });
+    if (!adopted.adopted) throw new Error(adopted.reason);
+    const { summaryWithAppendix, firstKeptEntryId, tokensBefore, usage } = adopted.artifact;
+    expect(extractCarryForwardUserRequests(summaryWithAppendix, [])).toEqual(['检查日志']);
+    manager.appendCompaction(
+      summaryWithAppendix,
+      firstKeptEntryId,
+      tokensBefore,
+      undefined,
+      true,
+      usage,
+    );
+    expect(manager.buildSessionContext().messages.slice(1)).toEqual(tail);
+    expect(compactor.tryAdoptReady(current).adopted).toBe(false);
+  });
+
+  it('COMP-03 等待期间改写相同 ID 的前文，采纳前再次校验并丢弃摘要', async () => {
+    const { input } = branch();
+    const { compactor, finish } = pendingJob();
+    compactor.maybeStart(input);
+    const adoption = compactor.awaitInFlightIfMatching(input.branchEntries);
+    const first = input.branchEntries[0]!;
+    if (first.type === 'message') first.message = user('改过的要求');
+    finish({ text: '旧摘要' });
+    expect(await adoption).toEqual({ adopted: false, reason: 'prefix_digest_mismatch' });
+    expect(compactor.tryAdoptReady(input.branchEntries).adopted).toBe(false);
+  });
+
+  it('COMP-04 回退另起分支或有更新的压缩记录时拒绝旧摘要', async () => {
+    for (const fork of [true, false]) {
+      const { input, manager, lastCovered, kept } = branch();
+      const { compactor, finish } = pendingJob();
+      compactor.maybeStart(input);
+      const current = input.branchEntries.slice();
+      const adoption = compactor.awaitInFlightIfMatching(current);
+      if (fork) {
+        manager.branch(lastCovered);
+        manager.appendMessage(user('另一个分支'));
+      } else manager.appendCompaction('已压缩', kept, 3_000);
+      current.splice(0, current.length, ...manager.getBranch());
+      const unchanged = structuredClone(current);
+      finish({ text: '旧摘要' });
+      expect(await adoption).toEqual({ adopted: false, reason: 'branch_diverged' });
+      expect(manager.getBranch()).toEqual(unchanged);
+    }
+  });
+
+  it('COMP-05 工具字节超线可单独触发，失败后按 1、5、15 分钟重试，保留原始历史', async () => {
+    const { input } = branch();
+    input.footprint = { inputTokens: 0, toolResultTextBytes: TOOL_RESULT_SOFT_WATERMARK_BYTES + 1 };
+    const history = structuredClone(input.branchEntries);
+    const compactor = new BackgroundCompactor({
+      sessionId: 's',
+      summarize: async () => {
+        throw new Error('offline');
+      },
+    });
+    let now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    try {
+      for (const minutes of [1, 5, 15, 15]) {
+        expect(compactor.maybeStart(input)).toBe(true);
+        expect((await compactor.awaitInFlightIfMatching(input.branchEntries)).adopted).toBe(false);
+        now += minutes * 60_000 - 1;
+        expect(compactor.maybeStart(input)).toBe(false);
+        now++;
+      }
+    } finally {
+      clock.mockRestore();
+    }
+    expect(input.branchEntries).toEqual(history);
+  });
+
+  it('硬线等待超时不改动主会话，销毁时只取消独立的摘要请求', async () => {
+    const { input } = branch();
+    const { compactor, summarize, finish } = pendingJob();
+    compactor.maybeStart(input);
+    await vi.waitFor(() => expect(summarize).toHaveBeenCalledOnce());
+    const signal = summarize.mock.calls[0]![1];
+    expect(await compactor.awaitInFlightIfMatching(input.branchEntries, 1)).toEqual({
+      adopted: false,
+      reason: 'timeout',
+    });
+    expect(signal.aborted).toBe(false);
+    compactor.dispose();
+    expect(signal.aborted).toBe(true);
+    finish({ text: '迟到的摘要' });
+    expect(compactor.maybeStart(input)).toBe(false);
+  });
+
+  it('再次压缩继承上一份摘要和上次保留的消息，切点不会拆开工具调用与结果', async () => {
+    const { manager, kept, input } = branch();
+    manager.appendCompaction(
+      appendHostContextAppendix('旧摘要', { sessionId: 's', recentUserRequests: ['旧要求'] }),
+      kept,
+      5_000,
+    );
+    manager.appendMessage(user('本次要求'));
+    manager.appendMessage(assistant('开始'));
+    const nextKept = manager.appendMessage(assistant('', 'r'));
+    manager.appendMessage(result('r', '长'.repeat(3_000)));
+    input.branchEntries = manager.getBranch();
+    expect(prepareBackgroundCut(input.branchEntries, budgets)).toMatchObject({
+      firstKeptEntryId: nextKept,
+      coveredCount: 2,
+    });
+    const summarize = vi.fn<Summarize>(async () => ({ text: '新摘要' }));
+    const compactor = new BackgroundCompactor({ sessionId: 's', summarize });
+    compactor.maybeStart(input);
+    const adoption = await compactor.awaitInFlightIfMatching(input.branchEntries);
+    const sent = JSON.stringify(summarize.mock.calls[0]![0].messages);
+    expect(sent).toContain('旧摘要');
+    expect(sent).toContain('继续');
+    expect(sent).not.toContain('记录记录');
+    if (!adoption.adopted) throw new Error(adoption.reason);
+    expect(extractCarryForwardUserRequests(adoption.artifact.summaryWithAppendix, [])).toEqual([
+      '新'.repeat(1_000),
+      '本次要求',
+    ]);
+  });
+
+  it('加上附录后比原文更长的摘要不能采纳', async () => {
+    const { input } = branch();
+    const { compactor, finish } = pendingJob();
+    compactor.maybeStart(input);
+    finish({ text: '长'.repeat(4_000) });
+    expect(await compactor.awaitInFlightIfMatching(input.branchEntries)).toEqual({
+      adopted: false,
+      reason: 'no_token_reduction',
+    });
+  });
+});
+
+describe('输出外置', () => {
+  const root = mkdtempSync(join(tmpdir(), 'dela-compaction-'));
+  provideTestHostPorts({ paths: { userData: () => root } });
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+  it('COMP-06 120 KiB 单行 JSON 按码点分块，乱序重组后逐页读回，篡改头部会校验失败', () => {
+    const ids = { sessionId: 'long', toolCallId: 'read/1' };
+    const data = 'a'.repeat(229) + '📄汉'.repeat(8_000);
+    const text = JSON.stringify({
+      data: data + 'x'.repeat(120 * 1024 - Buffer.byteLength(JSON.stringify({ data }))),
+    });
+    const content = [{ type: 'text' as const, text }];
+    const image = { type: 'image' as const, data: 'abc', mimeType: 'image/png' };
+    const {
+      ref,
+      details,
+      content: preview,
+    } = externalizeLargeToolOutput({
+      ...ids,
+      toolName: 'read',
+      content: [...content, image],
+      details: { id: 'keep' },
+      isLocalReadable: false,
+    });
+    const hash = createHash('sha256').update(text).digest('hex');
+    expect(ref).toMatchObject({ originalBytes: 120 * 1024, contentSha256: hash, complete: true });
+    expect(details).toMatchObject({ id: 'keep', externalizedOutput: ref });
+    expect(preview.at(-1)).toBe(image);
+    expect(JSON.stringify(preview)).not.toContain('Raw file:');
+    expect(JSON.stringify(preview)).toContain('session_read');
+    expect(readFileSync(ref!.rawPath).equals(Buffer.from(text))).toBe(true);
+    const path = ref!.readableJsonlPath!;
+    const [header, ...chunks] = readFileSync(path, 'utf8').trimEnd().split('\n');
+    expect(JSON.parse(header!)).toEqual({
+      format: 'chunked_jsonl_v1',
+      original_bytes: 120 * 1024,
+      content_sha256: hash,
+    });
+    const codePoints = Array.from(text).length;
+    let byteOffset = 0;
+    for (const [index, line] of chunks.entries()) {
+      const chunk = JSON.parse(line);
+      expect([chunk.index, chunk.byte_offset]).toEqual([index, byteOffset]);
+      expect(Array.from(chunk.text)).toHaveLength(Math.min(240, codePoints - index * 240));
+      byteOffset += Buffer.byteLength(chunk.text);
+    }
+    writeFileSync(path, [header, ...chunks.reverse()].join('\n'));
+    let recovered = '';
+    let offset: number | null = 0;
+    while (offset !== null) {
+      const page = readExternalizedOutput({ ...ids, offset, limit: 8_001 });
+      expect(page).toMatchObject({ found: true, verified: true, contentSha256: hash });
+      recovered += page.text;
+      offset = page.nextOffset!;
+    }
+    expect(recovered).toBe(text);
+    writeFileSync(path, [header, ...chunks].join('\n').replace('xxxxx', 'yyyyy'));
+    expect(readExternalizedOutput(ids)).toMatchObject({ verified: false });
+    writeFileSync(path, [header!.replace(hash, 'bad'), ...chunks].join('\n'));
+    expect(readExternalizedOutput(ids)).toEqual({
+      found: true,
+      verified: false,
+      contentSha256: hash,
+    });
+  });
+
+  it('仅超过元数据上限也外置，跳过子调用与 session_read，普通短行直接读取原文件', () => {
+    const input = {
+      sessionId: 'small',
+      toolCallId: 'one',
+      toolName: 'read',
+      content: [
+        { type: 'text' as const, text: '你好' },
+        { type: 'text' as const, text: '📄test' },
+      ],
+      details: { data: 'x'.repeat(32 * 1024) },
+    };
+    expect(externalizeLargeToolOutput({ ...input, details: {} }).externalized).toBe(false);
+    expect(externalizeLargeToolOutput({ ...input, parentToolCallId: 'ptc' }).externalized).toBe(
+      false,
+    );
+    expect(externalizeLargeToolOutput({ ...input, toolName: 'session_read' }).externalized).toBe(
+      false,
+    );
+    const saved = externalizeLargeToolOutput(input);
+    expect(saved.ref?.readableJsonlPath).toBeUndefined();
+    expect(saved.details).not.toHaveProperty('data');
+    expect(JSON.stringify(saved.content)).toContain('Raw file:');
+    expect(readExternalizedOutput({ ...input, offset: 2, limit: 1 })).toMatchObject({
+      text: '📄',
+      totalChars: 7,
+      nextOffset: 3,
+      verified: true,
+    });
+  });
+
+  it('磁盘写入失败时返回不完整标记和可读预览', () => {
+    const sessionId = 'blocked';
+    const directory = sessionArtifactsDir(sessionId);
+    mkdirSync(dirname(directory), { recursive: true });
+    writeFileSync(directory, '');
+    const output = externalizeLargeToolOutput({
+      sessionId,
+      toolCallId: 'tool',
+      toolName: 'read',
+      content: [{ type: 'text', text: '开头' + '好'.repeat(30_000) + '结尾' }],
+    });
+    expect(output.ref?.complete).toBe(false);
+    expect(output.content[0]).toMatchObject({
+      text: expect.stringMatching(/开头.*WARNING.*结尾/s),
+    });
+    expect(readExternalizedOutput({ sessionId, toolCallId: 'tool' }).found).toBe(false);
+  });
+});
+
+describe('摘要历史和附录', () => {
+  it('修复缺失、重复、孤立和跨轮的工具结果，保留同一回复中配对的调用', () => {
+    const paired = result('paired');
+    expect(
+      sanitizeConversationPairs([
+        result('orphan'),
+        assistant('', 'missing'),
+        assistant('正文', 'paired', 'lost'),
+        paired,
+        result('paired', 'duplicate'),
+        user('下一轮'),
+        result('lost'),
+      ]),
+    ).toEqual([assistant('正文', 'paired'), paired, user('下一轮')]);
+  });
+
+  it('四档历史逐步去除图片、旧输出和最小中间组，保留 PTC 事实和用户原文', () => {
+    const first = user([
+      { type: 'text', text: '首问' },
+      { type: 'image', data: 'base64', mimeType: 'image/png' },
+    ]);
+    const history = [
+      first,
+      assistant('', 'a'),
+      { ...result('a', '旧数据'), details: { ptc: { retainedFacts: ['结论'] } } },
+      user('第二问'),
+      assistant('', 'b', 'c'),
+      result('c'),
+      result('b'),
+      assistant('完成'),
+      user('第三问'),
+      assistant('', 'd'),
+      result('d'),
+      user('/compact now'),
+    ];
+    const [full, all] = buildCompactionCandidates(history, 5_000);
+    expect(full![0]).toMatchObject({
+      content: [{ text: '首问' }, { text: '[image omitted during compaction]' }],
+    });
+    expect(all![2]).toMatchObject({
+      content: [{ text: expect.stringMatching(/session_read.*结论/s) }],
+      details: { ptc: { retainedFacts: ['结论'] } },
+    });
+    expect(all![5]).toEqual(result('c'));
+    const budget = tokens(all!) - tokens([assistant('完成')]) - 1;
+    const [, , mid, min] = buildCompactionCandidates(history, budget);
+    expect(mid).toEqual([...all!.slice(0, 4), ...all!.slice(8)]);
+    expect(tokens(mid!)).toBeLessThanOrEqual(budget);
+    expect(min).toEqual([user('首问'), user('第二问'), user('第三问')]);
+    const tiny = buildCompactionCandidates([user('答'.repeat(3_000))], 60)[3]!;
+    expect(tokens(tiny)).toBe(60);
+  });
+
+  it('空白无效，八个标题顺序正确才算完整，普通摘要可降级使用', () => {
+    const headings = [
+      'Goal',
+      'Constraints & Preferences',
+      'Completed Work',
+      'Current State',
+      'Blockers',
+      'Key Decisions',
+      'Pending User Asks',
+      'Critical Context & Relevant Files',
+    ];
+    const exact = headings.map((title) => `## ${title}\n(none)`).join('\n\n');
+    expect(validateCheckpointSummary(exact)).toEqual({
+      valid: true,
+      cleaned: exact,
+      schemaStatus: 'exact',
+    });
+    expect(validateCheckpointSummary(exact.replace('## Goal', '## Goals')).schemaStatus).toBe(
+      'soft_fallback',
+    );
+    expect(validateCheckpointSummary('  进度  ')).toEqual({
+      valid: true,
+      cleaned: '进度',
+      schemaStatus: 'soft_fallback',
+    });
+    expect(validateCheckpointSummary(' \n ').valid).toBe(false);
+  });
+
+  it('连续压缩沿用最近两条用户请求，工具、命令和附录标签不干扰提取', () => {
+    const sessionId = 's';
+    const ask = '保留\n</dela-context-appendix>';
+    const prior = appendHostContextAppendix('摘要', {
+      sessionId,
+      recentUserRequests: ['最早', ask],
+    });
+    const requests = extractCarryForwardUserRequests(prior, [
+      user('/compact'),
+      result('tool'),
+      user('📄'.repeat(1_100)),
+    ]);
+    expect(requests).toEqual([ask, '📄'.repeat(1_000)]);
+    const next = appendHostContextAppendix('再次摘要', {
+      sessionId,
+      recentUserRequests: requests,
+      activeTasks: [{ id: 'job-1', kind: 'shell', label: 'build' }],
+      loadedSkills: ['editor'],
+      ptcStoreKeys: ['item-1'],
+    });
+    expect(next).toMatch(/job-1.*editor.*item-1.*session_read/s);
+    expect(extractCarryForwardUserRequests(next, [])).toEqual(requests);
+    expect(extractCarryForwardUserRequests(next, [user('下一步')])).toEqual([
+      '📄'.repeat(1_000),
+      '下一步',
+    ]);
+  });
+
+  it('复用当前提示和工具，遇到工具调用、溢出或空摘要后用独立请求逐档缩短', async () => {
+    const messages = [
+      user('起点'),
+      assistant('', 'a'),
+      result('a', '旧输出'),
+      user('中段'),
+      assistant('长'.repeat(2_000)),
+      user('终点'),
+      assistant('结束'),
+    ];
+    const tools = [{ name: 'read', description: 'read', parameters: {} }];
+    const summarize = vi
+      .fn<Summarize>()
+      .mockResolvedValueOnce(assistant('未完成', 'bad'))
+      .mockRejectedValueOnce(new Error('context overflow'))
+      .mockResolvedValueOnce({ text: '' })
+      .mockRejectedValueOnce(new Error('overflow'))
+      .mockResolvedValueOnce({ text: '最后的摘要' });
+    const signal = new AbortController().signal;
+    expect(
+      await generateCheckpointSummary({
+        messages,
+        systemPrompt: 'system',
+        tools,
+        budgets,
+        signal,
+        summarize,
+      }),
+    ).toMatchObject({ mode: 'isolated', summary: '最后的摘要' });
+    const requests = summarize.mock.calls.map(([request]) => request);
+    expect(requests.map((request) => request.mode)).toEqual([
+      'shared_prefix',
+      'isolated',
+      'isolated',
+      'isolated',
+      'isolated',
+    ]);
+    expect(requests[0]).toMatchObject({
+      systemPrompt: 'system',
+      tools,
+      maxOutputTokens: budgets.summaryBudget,
+    });
+    expect(requests[0]!.messages.at(-1)).toMatchObject({
+      role: 'user',
+      content: expect.stringContaining('Do not call tools'),
+    });
+    expect(requests[1]!.tools).toBeUndefined();
+    expect(JSON.stringify(requests[1]!.messages)).toContain('旧输出');
+    expect(JSON.stringify(requests[2]!.messages)).toContain('session_read');
+    expect(JSON.stringify(requests[3]!.messages)).not.toContain('长长长');
+    expect(JSON.stringify(requests[4]!.messages)).not.toContain('结束');
+  });
+});

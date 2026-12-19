@@ -1,0 +1,86 @@
+import type { AgentMessage } from '@earendil-works/pi-agent-core';
+import type { CompactionBudgets } from '../contracts';
+import { estimateTextTokens } from '../token-estimate';
+
+export const RESERVE_TOKENS = 16_384;
+export const SAFETY_MARGIN_TOKENS = 2_048;
+export const TOOL_RESULT_SOFT_WATERMARK_BYTES = 256 * 1024;
+
+export function computeCompactionBudgets(
+  contextWindow: number,
+  maxOutputTokens?: number,
+): CompactionBudgets {
+  const window = Math.max(4_096, Math.floor(contextWindow));
+  const output = Math.floor(maxOutputTokens && maxOutputTokens > 0 ? maxOutputTokens : window / 4);
+  const providerInputLimit =
+    window > RESERVE_TOKENS + SAFETY_MARGIN_TOKENS
+      ? Math.min(
+          Math.floor(0.95 * window),
+          window - RESERVE_TOKENS,
+          window - Math.min(output, RESERVE_TOKENS) - SAFETY_MARGIN_TOKENS,
+        )
+      : Math.floor(0.85 * window);
+  const lMax = window - Math.min(output, Math.floor(window / 4));
+  const softLine = Math.floor(0.6 * lMax);
+  const rebuildBudget = Math.min(Math.floor(0.2 * softLine), 25_000);
+  return {
+    contextWindow: window,
+    maxOutputTokens: output,
+    providerInputLimit,
+    lMax,
+    softLine,
+    hardLine: Math.min(providerInputLimit, Math.max(1, Math.floor(0.95 * lMax))),
+    rebuildBudget,
+    summaryBudget: Math.floor(0.3 * rebuildBudget),
+    keepRecentTokens: Math.min(20_000, Math.max(2_000, Math.floor(0.22 * softLine))),
+  };
+}
+
+export const estimateMessageTokens = (message: AgentMessage) =>
+  estimateTextTokens(JSON.stringify(message));
+
+export function estimateProjectedFootprint(input: {
+  systemPrompt?: string;
+  tools?: readonly unknown[];
+  messages: readonly AgentMessage[];
+}) {
+  let inputTokens = 0;
+  let toolResultTextBytes = 0;
+  let serializedBytes = 0;
+  let anchored = false;
+  for (let i = input.messages.length - 1; i >= 0; i--) {
+    const message = input.messages[i]!;
+    const serialized = JSON.stringify(message);
+    serializedBytes += Buffer.byteLength(serialized);
+    if (message.role === 'toolResult') {
+      for (const block of message.content) {
+        if (block.type === 'text') toolResultTextBytes += Buffer.byteLength(block.text);
+      }
+    }
+    if (anchored) continue;
+    if (
+      message.role === 'assistant' &&
+      message.stopReason !== 'error' &&
+      message.stopReason !== 'aborted' &&
+      message.usage
+    ) {
+      const { totalTokens, input = 0, output = 0, cacheRead = 0, cacheWrite = 0 } = message.usage;
+      const tokens = totalTokens || input + output + cacheRead + cacheWrite;
+      if (Number.isFinite(tokens) && tokens > 0) {
+        inputTokens += tokens;
+        anchored = true;
+        continue;
+      }
+    }
+    inputTokens += estimateTextTokens(serialized);
+  }
+  for (const part of [
+    input.systemPrompt,
+    input.tools?.length ? JSON.stringify(input.tools) : undefined,
+  ]) {
+    if (!part) continue;
+    serializedBytes += Buffer.byteLength(part);
+    if (!anchored) inputTokens += estimateTextTokens(part);
+  }
+  return { inputTokens, toolResultTextBytes, serializedBytes };
+}
