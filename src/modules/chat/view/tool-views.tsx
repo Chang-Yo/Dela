@@ -317,6 +317,7 @@ function RunCodeView({ result, failed }: { result: AgentToolResult; failed: bool
                 : undefined;
             const unknown =
               state === 'unknown' ||
+              state === 'unfinished' ||
               (details &&
                 typeof details === 'object' &&
                 'outcomeUnknown' in details &&

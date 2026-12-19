@@ -80,7 +80,8 @@ function recordedChildren(message: ToolResultMessage): AgentChildToolResult[] {
     for (const [index, value] of calls.entries()) {
       const call = recordedChild.safeParse(value).data;
       if (!call) continue;
-      const { status, outcomeUnknown, durationMs, output, error } = call;
+      const { status, durationMs, output, error } = call;
+      const outcomeUnknown = status === 'unfinished' || call.outcomeUnknown;
       const details = typeof output === 'object' && isRecord(output.details) ? output.details : {};
       const failed = call.isError || status === 'error' || status === 'failed' || error;
       children.push({

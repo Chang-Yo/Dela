@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { AssistantMessage, ToolResultMessage } from '@earendil-works/pi-ai';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { provideTestHostPorts } from '../../test/host-mock';
+import { externalizeLargeToolOutput } from '../../harness';
 import { askInput, reply, startMockModel, stopMockModel } from '../../test/mock-model';
 import * as pi from '../pi';
 import { createReplyStream, projectMessages } from '../session/projection';
@@ -247,6 +248,15 @@ it('历史记录从 Pi 的嵌套调用和工具保存的明细还原子步骤', 
     { id: 'p/1', name: 'read', input: { path: 'a' }, output: { text: 'missing', isError: true } },
   ];
   expect(children(result)).toMatchObject(failed);
+  expect(
+    children({
+      ...result,
+      nestedCalls: {
+        complete: false,
+        calls: [{ id: 'p/1', name: 'write', arguments: {}, status: 'unfinished' }],
+      },
+    }),
+  ).toMatchObject([{ name: 'write', output: { details: { outcomeUnknown: true } } }]);
   const interrupted = [
     { name: 'write', status: 'unknown', outcomeUnknown: true },
     { name: 'read', status: 'cancelled', outcomeUnknown: false },
@@ -254,6 +264,42 @@ it('历史记录从 Pi 的嵌套调用和工具保存的明细还原子步骤', 
   expect(children({ ...result, details: { ptc: { childCalls: interrupted } } })).toMatchObject([
     { name: 'write', output: { details: { status: 'unknown', outcomeUnknown: true } } },
     { name: 'read', output: { details: { status: 'cancelled' } } },
+  ]);
+  const { details } = externalizeLargeToolOutput({
+    sessionId: 'nested',
+    toolCallId: call.id,
+    toolName: 'run_code',
+    content: result.content,
+    details: {
+      ptc: {
+        retainedFacts: ['check'],
+        childCalls: [
+          {
+            ...interrupted[0],
+            id: 'p/1',
+            args: 'a'.repeat(40000),
+            outputPreview: 'preview',
+            durationMs: 0,
+          },
+          { ...interrupted[1], id: 'p/2', isError: false, error: 'x'.repeat(500) },
+        ],
+      },
+    },
+  });
+  expect(details).toMatchObject({ detailsOmitted: true, ptc: { retainedFacts: ['check'] } });
+  const recorded: ToolResultMessage = JSON.parse(JSON.stringify({ ...result, details }));
+  expect(children(recorded)).toMatchObject([
+    {
+      id: 'p/1',
+      name: 'write',
+      input: null,
+      output: { text: '', details: { status: 'unknown', outcomeUnknown: true, durationMs: 0 } },
+    },
+    {
+      id: 'p/2',
+      name: 'read',
+      output: { text: 'x'.repeat(240), details: { status: 'cancelled', outcomeUnknown: false } },
+    },
   ]);
   expect(
     children({ ...result, nestedCalls: result.nestedCalls!.calls } as unknown as ToolResultMessage),

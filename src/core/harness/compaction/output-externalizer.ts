@@ -133,6 +133,25 @@ export function projectOutputHint(
   };
 }
 
+function compactDetails(metadata: Record<string, unknown>) {
+  const ptc = metadata.ptc;
+  if (!isJsonObject(ptc)) return { detailsOmitted: true };
+  const childCalls = Array.isArray(ptc.childCalls)
+    ? ptc.childCalls
+        .filter(isJsonObject)
+        .map(({ id, name, status, durationMs, isError, outcomeUnknown, error }) => ({
+          id,
+          name,
+          status,
+          ...(durationMs !== undefined && { durationMs }),
+          ...(isError !== undefined && { isError }),
+          ...(outcomeUnknown !== undefined && { outcomeUnknown }),
+          ...(typeof error === 'string' && { error: error.slice(0, 240) }),
+        }))
+    : undefined;
+  return { detailsOmitted: true, ptc: { retainedFacts: ptc.retainedFacts, childCalls } };
+}
+
 export function externalizeLargeToolOutput(input: {
   sessionId: string;
   toolCallId: string;
@@ -152,12 +171,20 @@ export function externalizeLargeToolOutput(input: {
   const { sessionId, toolCallId, toolName, content, details } = input;
   const unchanged = { externalized: false, content: [...content], details };
   if (input.parentToolCallId !== undefined || toolName === 'session_read') return unchanged;
-  if (toolName === 'run_code' && isJsonObject(details) && details.externalizedOutput)
-    return unchanged;
+  const metadata = isJsonObject(details) ? details : {};
+  const oversizedDetails = Buffer.byteLength(JSON.stringify(details) ?? '') > MCP_DETAILS_MAX_BYTES;
+  const retained = oversizedDetails ? compactDetails(metadata) : metadata;
+  if (toolName === 'run_code' && metadata.externalizedOutput)
+    return oversizedDetails
+      ? {
+          externalized: true,
+          content: [...content],
+          details: { ...retained, externalizedOutput: metadata.externalizedOutput },
+        }
+      : unchanged;
 
   const text = content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
   const originalBytes = Buffer.byteLength(text);
-  const oversizedDetails = Buffer.byteLength(JSON.stringify(details) ?? '') > MCP_DETAILS_MAX_BYTES;
   if (originalBytes <= (input.maxBytes ?? DEFAULT_TOOL_OUTPUT_MAX_BYTES) && !oversizedDetails)
     return unchanged;
 
@@ -205,14 +232,6 @@ export function externalizeLargeToolOutput(input: {
     bytes.toString('utf8', tail),
     recoveryHint,
   ];
-  const metadata = isJsonObject(details) ? details : {};
-  const ptc = isJsonObject(metadata.ptc) ? metadata.ptc : undefined;
-  const retained = oversizedDetails
-    ? {
-        detailsOmitted: true,
-        ...(ptc ? { ptc: { retainedFacts: ptc.retainedFacts } } : {}),
-      }
-    : metadata;
   return {
     externalized: true,
     content: [

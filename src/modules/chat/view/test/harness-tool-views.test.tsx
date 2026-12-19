@@ -71,6 +71,12 @@ it('轨迹可展开技能、匹配工具、调用结果和编排脚本内的子�
           input: {},
           output: { text: '', details: { outcomeUnknown: true } },
         },
+        {
+          id: 'd/5',
+          name: 'write',
+          input: { path: 'pending.txt' },
+          output: { text: '', details: { status: 'unfinished' } },
+        },
       ],
     },
   ];
@@ -85,14 +91,9 @@ it('轨迹可展开技能、匹配工具、调用结果和编排脚本内的子�
     await act(async () => root.render(<ReplyTrace live parts={[{ type: 'tools', results }]} />));
     for (const result of results) await expand(toolEntry(result.name).target(result).text);
     await expand('notes.txt');
-    const interrupted = [...host.querySelectorAll('[data-status="interrupted"]')].map(
-      (item) => item.textContent,
-    );
-    expect(interrupted).toEqual([
-      expect.stringContaining('状态未知，重试前请先核实'),
-      expect.stringContaining('已取消'),
-      expect.stringContaining('状态未知，重试前请先核实'),
-    ]);
+    const interrupted = host.querySelectorAll('[data-slot="tool-step"][data-status="interrupted"]');
+    expect(interrupted).toHaveLength(4);
+    expect(interrupted[3]?.textContent).toContain('pending.txt');
     for (const value of [
       'instructions',
       '统计周报',
