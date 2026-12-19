@@ -1804,6 +1804,65 @@
         },
         "finishedAt": {
           "type": "number"
+        },
+        "parentToolCallId": {
+          "type": "string"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "input": {},
+              "output": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "details": {},
+                  "isError": {
+                    "type": "boolean"
+                  },
+                  "image": {
+                    "type": "object",
+                    "properties": {
+                      "mimeType": {
+                        "type": "string"
+                      },
+                      "data": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "mimeType",
+                      "data"
+                    ]
+                  }
+                },
+                "required": [
+                  "text"
+                ]
+              },
+              "startedAt": {
+                "type": "number"
+              },
+              "finishedAt": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "input"
+            ]
+          }
         }
       },
       "required": [

@@ -6,15 +6,19 @@ import type {
   SessionManager,
 } from '@earendil-works/pi-coding-agent';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
-import type { ImageContent, TextContent } from '@earendil-works/pi-ai';
-import type {
-  AgentToolResult,
-  ContextUsageView,
-  TaskNoticeDetails,
-  WorkspaceChat,
-} from '../../protocol/agent';
+import type { ImageContent, TextContent, ToolResultMessage } from '@earendil-works/pi-ai';
+import { z } from 'zod';
 import { emit } from '../../ports';
-import { agentContract } from '../../protocol/agent';
+import {
+  agentChildToolResultSchema,
+  agentContract,
+  agentToolOutputSchema,
+  type AgentChildToolResult,
+  type AgentToolResult,
+  type ContextUsageView,
+  type TaskNoticeDetails,
+  type WorkspaceChat,
+} from '../../protocol/agent';
 import { runningTasks } from '../tasks';
 import { live, type Live } from './live';
 import { modelChoice, requirePiSync, row, sessionCwd, type ModelChoice } from './store';
@@ -42,6 +46,58 @@ function toolOutput(result: { content?: (TextContent | ImageContent)[]; details?
     ...(image ? { image: { mimeType: image.mimeType, data: image.data } } : {}),
     ...(result.details !== undefined ? { details: result.details } : {}),
   };
+}
+
+const recordedChild = agentChildToolResultSchema.partial({ id: true, input: true }).extend({
+  arguments: z.unknown().optional(),
+  args: z.unknown().optional(),
+  status: z.string().optional(),
+  durationMs: z.number().optional(),
+  isError: z.boolean().optional(),
+  error: z.string().optional(),
+  outputPreview: z.string().optional(),
+  output: z.union([z.string(), agentToolOutputSchema]).optional(),
+});
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function recordedChildren(message: ToolResultMessage): AgentChildToolResult[] {
+  const { nestedCalls } = message;
+  const details = isRecord(message.details) ? message.details : undefined;
+  const ptc = isRecord(details?.ptc) ? details.ptc : undefined;
+  const sources = [
+    ptc?.childCalls,
+    ptc?.child_calls,
+    Array.isArray(nestedCalls) ? nestedCalls : nestedCalls?.calls,
+    details?.calls,
+  ];
+  for (const calls of sources) {
+    if (!Array.isArray(calls)) continue;
+    const children: AgentChildToolResult[] = [];
+    for (const [index, value] of calls.entries()) {
+      const call = recordedChild.safeParse(value).data;
+      if (!call) continue;
+      const { status, durationMs, output, error } = call;
+      const failed = call.isError || status === 'error' || status === 'failed' || error;
+      children.push({
+        id: call.id ?? `${message.toolCallId}/${index + 1}`,
+        name: call.name,
+        input: call.input ?? call.args ?? call.arguments ?? null,
+        ...(call.startedAt !== undefined ? { startedAt: call.startedAt } : {}),
+        ...(call.finishedAt !== undefined ? { finishedAt: call.finishedAt } : {}),
+        output: {
+          text: typeof output === 'string' ? output : (error ?? call.outputPreview ?? ''),
+          ...(status || durationMs !== undefined ? { details: { status, durationMs } } : {}),
+          ...(typeof output === 'object' ? output : {}),
+          ...(failed ? { isError: true } : {}),
+        },
+      });
+    }
+    if (children.length) return children;
+  }
+  return [];
 }
 
 /** running 时末条回复不写 finishedAt（renderer 据此合并流式增量）；已完成的回复带本轮最后条目作分支锚点。 */
@@ -107,6 +163,10 @@ export function projectMessages(
       if (step) {
         step.output = { ...toolOutput(message), ...(message.isError ? { isError: true } : {}) };
         step.finishedAt = message.timestamp;
+        if (!step.children?.length) {
+          const children = recordedChildren(message);
+          if (children.length) step.children = children;
+        }
       }
       if (entryId && reply) reply.entryId = entryId;
     } else if (message.role === 'custom' && message.customType === TASK_NOTICE) {
@@ -205,11 +265,11 @@ export function liveMessages(session: AgentSession): AgentMessage[] {
   return [...branchMessages(manager).map(({ message }) => message), ...unsaved];
 }
 
-/** 主会话与旁问共用。完整快照记住最后一轮，流式更新只重新投影这一轮。
- * 一轮可能包含多次模型回复和工具结果，单独投影 streamingMessage 会丢掉前面的步骤。 */
+/** 流式更新只重新投影最后一轮，保留本轮已有的多次回复和工具结果。 */
 export function createReplyStream(session: AgentSession, read = () => liveMessages(session)) {
   const steps = new Map<string, AgentToolResult>();
-  let activeTool: string | undefined;
+  const runningTools = new Map<string, string>();
+  const children = new Map<string, { parent: AgentToolResult; step: AgentChildToolResult }>();
   let streamedAt = 0;
   let leaf: string | null | undefined;
   let lastMessage: AgentMessage | undefined;
@@ -232,30 +292,46 @@ export function createReplyStream(session: AgentSession, read = () => liveMessag
 
   return {
     get activeTool() {
-      return activeTool;
+      return [...runningTools.values()].at(-1);
     },
     trackTool(event: AgentSessionEvent) {
       if (event.type === 'tool_execution_start') {
-        activeTool = event.toolName;
-        steps.set(event.toolCallId, {
+        runningTools.set(event.toolCallId, event.toolName);
+        const step: AgentToolResult = {
           id: event.toolCallId,
           name: event.toolName,
           input: event.args,
           startedAt: Date.now(),
-        });
-      } else if (event.type === 'tool_execution_update') {
-        const step = steps.get(event.toolCallId);
-        if (step) step.output = toolOutput(event.partialResult ?? {});
-      } else if (event.type === 'tool_execution_end') {
-        activeTool = undefined;
-        const step = steps.get(event.toolCallId);
-        if (step) {
-          step.output = {
-            ...toolOutput(event.result ?? {}),
-            ...(event.isError ? { isError: true } : {}),
-          };
-          step.finishedAt = Date.now();
+        };
+        if (event.parentToolCallId) {
+          // Pi 将多层子调用按开始顺序记录在最外层工具下。
+          const parent =
+            steps.get(event.parentToolCallId) ?? children.get(event.parentToolCallId)?.parent;
+          if (parent) {
+            (parent.children ??= []).push(step);
+            children.set(step.id, { parent, step });
+          }
+        } else {
+          steps.set(step.id, step);
         }
+        return;
+      }
+      if (event.type !== 'tool_execution_update' && event.type !== 'tool_execution_end') return;
+      const step = event.parentToolCallId
+        ? children.get(event.toolCallId)?.step
+        : steps.get(event.toolCallId);
+      if (event.type === 'tool_execution_update') {
+        if (step) step.output = toolOutput(event.partialResult ?? {});
+        return;
+      }
+      runningTools.delete(event.toolCallId);
+      children.delete(event.toolCallId);
+      if (step) {
+        step.output = {
+          ...toolOutput(event.result ?? {}),
+          ...(event.isError ? { isError: true } : {}),
+        };
+        step.finishedAt = Date.now();
       }
     },
     snapshot: () => projectMessages(refresh(), steps, true),
@@ -284,10 +360,11 @@ function readMessages(id: string): ChatMessage[] {
   }
 }
 
-/** 流式增量不带工具图片：图片已随工具结束的全量快照到过渲染端，
- *  而 ~100ms 一帧的增量重传 base64 会让 IPC 包随图片体积与历史步骤线性膨胀。 */
+/** 工具图片随完整快照发送，避免在每帧增量中重复传输。 */
 function withoutToolImages(message: ChatMessage): ChatMessage {
   const strip = (step: AgentToolResult): AgentToolResult => {
+    if (step.children?.some((child) => child.output?.image))
+      step = { ...step, children: step.children.map(strip) };
     if (!step.output?.image) return step;
     const { image: _image, ...output } = step.output;
     return { ...step, output };

@@ -1,11 +1,12 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { AssistantMessage } from '@earendil-works/pi-ai';
+import type { AssistantMessage, ToolResultMessage } from '@earendil-works/pi-ai';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { provideTestHostPorts } from '../../test/host-mock';
 import { askInput, reply, startMockModel, stopMockModel } from '../../test/mock-model';
 import * as pi from '../pi';
+import { createReplyStream, projectMessages } from '../session/projection';
 import { askSession, ensureLive, runSubagent, shutdownSessions } from '../session/run';
 import {
   adoptSessionFile,
@@ -156,4 +157,120 @@ it('同时打开同一会话只创建一个实例，失败后能重新打开', a
   const [first, second] = await Promise.all([ensureLive(id), ensureLive(id)]);
   expect(first).toBe(second);
   expect(open).toHaveBeenCalledTimes(2);
+});
+
+const call = { type: 'toolCall', id: 'p', name: 'code', arguments: {} } as const;
+const request: AssistantMessage = { ...assistant, content: [call], stopReason: 'toolUse' };
+const result: ToolResultMessage = {
+  role: 'toolResult',
+  toolCallId: call.id,
+  toolName: call.name,
+  isError: false,
+  content: [],
+  timestamp: 5,
+  nestedCalls: {
+    complete: true,
+    calls: [
+      {
+        id: 'p/1',
+        name: 'read',
+        arguments: { path: 'a' },
+        status: 'error',
+        error: 'missing',
+        durationMs: 10,
+      },
+    ],
+  },
+};
+
+it('并行工具分别结束，子调用在父步骤内更新，历史摘要不覆盖实时结果', async () => {
+  const { session } = await ensureLive(insertSession(null));
+  const messages: (AssistantMessage | ToolResultMessage)[] = [
+    { ...request, content: [call, { ...call, id: 'q', name: 'ls' }] },
+  ];
+  const stream = createReplyStream(session, () => messages);
+  const parent = { toolCallId: 'p', toolName: 'code', args: {} };
+  const other = { toolCallId: 'q', toolName: 'ls', args: {} };
+  const child = { parentToolCallId: 'p', toolCallId: 'p/1', toolName: 'read', args: { path: 'a' } };
+  stream.trackTool({ type: 'tool_execution_start', ...parent });
+  stream.trackTool({ type: 'tool_execution_start', ...other });
+  expect(stream.activeTool).toBe('ls');
+  stream.trackTool({ type: 'tool_execution_start', ...child });
+  stream.trackTool({
+    type: 'tool_execution_update',
+    ...child,
+    partialResult: { content: [{ type: 'text', text: 'reading' }] },
+  });
+  expect(stream.activeTool).toBe('read');
+  expect(stream.snapshot()[0]?.toolResults?.[0]?.children).toMatchObject([
+    { id: 'p/1', input: child.args, output: { text: 'reading' }, startedAt: expect.any(Number) },
+  ]);
+  stream.trackTool({ type: 'tool_execution_end', ...other, isError: false, result: {} });
+  expect(stream.activeTool).toBe('read');
+  stream.trackTool({
+    type: 'tool_execution_end',
+    ...child,
+    isError: true,
+    result: {
+      content: [
+        { type: 'text', text: 'file missing' },
+        { type: 'image', data: 'aQ==', mimeType: 'image/png' },
+      ],
+    },
+  });
+  expect(stream.activeTool).toBe('code');
+  expect(stream.update()?.toolResults?.[0]?.children?.[0]?.output).toEqual({
+    text: 'file missing',
+    isError: true,
+  });
+  stream.trackTool({ type: 'tool_execution_end', ...parent, isError: false, result: {} });
+  expect(stream.activeTool).toBeUndefined();
+  messages.push(result);
+  expect(stream.snapshot()[0]?.toolResults).toMatchObject([
+    {
+      id: 'p',
+      children: [
+        {
+          name: 'read',
+          output: { text: 'file missing', isError: true, image: { data: 'aQ==' } },
+          finishedAt: expect.any(Number),
+        },
+      ],
+    },
+    { id: 'q' },
+  ]);
+});
+
+it('历史记录从 Pi 的嵌套调用和工具保存的明细还原子步骤', () => {
+  const children = (message: ToolResultMessage) =>
+    projectMessages([request, message])[0]?.toolResults?.[0]?.children;
+  const failed = [
+    { id: 'p/1', name: 'read', input: { path: 'a' }, output: { text: 'missing', isError: true } },
+  ];
+  expect(children(result)).toMatchObject(failed);
+  expect(
+    children({ ...result, nestedCalls: result.nestedCalls!.calls } as unknown as ToolResultMessage),
+  ).toMatchObject(failed);
+  const calls = [
+    { id: 'p/2', name: 'find', args: { pattern: '*' }, status: 'completed', outputPreview: 'a' },
+  ];
+  const formats = [
+    { ptc: { child_calls: calls } },
+    { ptc: { childCalls: calls } },
+    { calls },
+  ] as const;
+  for (const details of formats) {
+    expect(children({ ...result, nestedCalls: undefined, details })).toMatchObject([
+      { id: 'p/2', name: 'find', input: { pattern: '*' }, output: { text: 'a' } },
+    ]);
+  }
+  expect(
+    children({
+      ...result,
+      nestedCalls: undefined,
+      details: { calls: [null, { name: 'ls', status: 'ok', durationMs: 4 }] },
+    }),
+  ).toMatchObject([
+    { id: 'p/2', name: 'ls', input: null, output: { details: { status: 'ok', durationMs: 4 } } },
+  ]);
 });
