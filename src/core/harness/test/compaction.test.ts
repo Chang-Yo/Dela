@@ -110,7 +110,6 @@ it('Pi 和各服务商按每张 30 KB PNG 估算 1200 token，字节数保留原
     { type: 'input_image', image_url: url },
     { inlineData: { mimeType: 'image/png', data } },
     { inline_data: { mime_type: 'image/png', data } },
-    url,
   ]) {
     const payload = [image, image];
     const stripped = JSON.stringify(payload).replaceAll(url, '').replaceAll(data, '');
@@ -121,6 +120,11 @@ it('Pi 和各服务商按每张 30 KB PNG 估算 1200 token，字节数保留原
   );
   const empty = [{ type: 'image', data: '' }, { inlineData: { data: '' } }];
   expect(estimatePayloadTokens(empty)).toBe(estimateTextTokens(JSON.stringify(empty)));
+});
+
+it('以图片数据地址开头的用户文本按完整字符串计费', () => {
+  const message = user('data:image/jpeg;base64,' + 'a'.repeat(10_480));
+  expect(estimatePayloadTokens(message)).toBe(estimateTextTokens(JSON.stringify(message)));
 });
 
 it('从最近一次有效用量接着估算，独立统计所有工具正文的 UTF-8 字节', () => {

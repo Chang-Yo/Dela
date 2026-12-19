@@ -42,14 +42,6 @@ export function computeCompactionBudgets(
 export function estimatePayloadTokens(value: unknown): number {
   let images = 0;
   const text = JSON.stringify(value, (_key, item: unknown) => {
-    if (
-      typeof item === 'string' &&
-      item.length > 256 &&
-      /^data:image\/[a-z0-9.+-]+;base64,/i.test(item)
-    ) {
-      images++;
-      return '';
-    }
     if (!isJsonObject(item)) return item;
     if (item.type === 'image') {
       if (typeof item.data === 'string' && item.data.length > 0) {
