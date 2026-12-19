@@ -247,6 +247,14 @@ it('历史记录从 Pi 的嵌套调用和工具保存的明细还原子步骤', 
     { id: 'p/1', name: 'read', input: { path: 'a' }, output: { text: 'missing', isError: true } },
   ];
   expect(children(result)).toMatchObject(failed);
+  const interrupted = [
+    { name: 'write', status: 'unknown', outcomeUnknown: true },
+    { name: 'read', status: 'cancelled', outcomeUnknown: false },
+  ];
+  expect(children({ ...result, details: { ptc: { childCalls: interrupted } } })).toMatchObject([
+    { name: 'write', output: { details: { status: 'unknown', outcomeUnknown: true } } },
+    { name: 'read', output: { details: { status: 'cancelled' } } },
+  ]);
   expect(
     children({ ...result, nestedCalls: result.nestedCalls!.calls } as unknown as ToolResultMessage),
   ).toMatchObject(failed);

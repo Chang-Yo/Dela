@@ -52,6 +52,7 @@ const recordedChild = agentChildToolResultSchema.partial({ id: true, input: true
   arguments: z.unknown().optional(),
   args: z.unknown().optional(),
   status: z.string().optional(),
+  outcomeUnknown: z.boolean().optional(),
   durationMs: z.number().optional(),
   isError: z.boolean().optional(),
   error: z.string().optional(),
@@ -79,7 +80,8 @@ function recordedChildren(message: ToolResultMessage): AgentChildToolResult[] {
     for (const [index, value] of calls.entries()) {
       const call = recordedChild.safeParse(value).data;
       if (!call) continue;
-      const { status, durationMs, output, error } = call;
+      const { status, outcomeUnknown, durationMs, output, error } = call;
+      const details = typeof output === 'object' && isRecord(output.details) ? output.details : {};
       const failed = call.isError || status === 'error' || status === 'failed' || error;
       children.push({
         id: call.id ?? `${message.toolCallId}/${index + 1}`,
@@ -89,8 +91,10 @@ function recordedChildren(message: ToolResultMessage): AgentChildToolResult[] {
         ...(call.finishedAt !== undefined ? { finishedAt: call.finishedAt } : {}),
         output: {
           text: typeof output === 'string' ? output : (error ?? call.outputPreview ?? ''),
-          ...(status || durationMs !== undefined ? { details: { status, durationMs } } : {}),
           ...(typeof output === 'object' ? output : {}),
+          ...(status || outcomeUnknown !== undefined || durationMs !== undefined
+            ? { details: { ...details, status, outcomeUnknown, durationMs } }
+            : {}),
           ...(failed ? { isError: true } : {}),
         },
       });
@@ -163,9 +167,20 @@ export function projectMessages(
       if (step) {
         step.output = { ...toolOutput(message), ...(message.isError ? { isError: true } : {}) };
         step.finishedAt = message.timestamp;
-        if (!step.children?.length) {
+        if (
+          !step.children?.length ||
+          (isRecord(message.details) && isRecord(message.details.ptc))
+        ) {
           const children = recordedChildren(message);
-          if (children.length) step.children = children;
+          if (children.length) {
+            const streamed = new Map(step.children?.map((child) => [child.id, child]));
+            step.children = children.map((child) => {
+              const liveChild = streamed.get(child.id);
+              return liveChild?.output
+                ? { ...liveChild, output: { ...liveChild.output, details: child.output?.details } }
+                : child;
+            });
+          }
         }
       }
       if (entryId && reply) reply.entryId = entryId;

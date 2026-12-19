@@ -310,8 +310,25 @@ function RunCodeView({ result, failed }: { result: AgentToolResult; failed: bool
         <div className="space-y-1">
           {result.children.map((child) => {
             const entry = toolEntry(child.name);
-            const status =
-              child.finishedAt === undefined && result.finishedAt === undefined
+            const details = child.output?.details;
+            const state =
+              details && typeof details === 'object' && 'status' in details
+                ? details.status
+                : undefined;
+            const unknown =
+              state === 'unknown' ||
+              (details &&
+                typeof details === 'object' &&
+                'outcomeUnknown' in details &&
+                details.outcomeUnknown === true);
+            const meta = unknown
+              ? '状态未知，重试前请先核实'
+              : state === 'cancelled'
+                ? '已取消'
+                : undefined;
+            const status = meta
+              ? 'interrupted'
+              : child.finishedAt === undefined && result.finishedAt === undefined
                 ? 'running'
                 : child.output?.isError
                   ? 'error'
@@ -321,8 +338,15 @@ function RunCodeView({ result, failed }: { result: AgentToolResult; failed: bool
               <ToolStep
                 key={child.id}
                 icon={entry.icon}
-                label={status === 'running' ? entry.doing : entry.done}
+                label={
+                  status === 'running'
+                    ? entry.doing
+                    : status === 'interrupted'
+                      ? entry.noun
+                      : entry.done
+                }
                 status={status}
+                meta={meta}
                 target={{ ...entry.target(child), mono: entry.mono }}
               >
                 {preview && (

@@ -53,6 +53,24 @@ it('轨迹可展开技能、匹配工具、调用结果和编排脚本内的子�
           input: { path: 'notes.txt' },
           output: { text: 'nested-preview' },
         },
+        {
+          id: 'd/2',
+          name: 'write',
+          input: {},
+          output: { text: '', details: { status: 'unknown' } },
+        },
+        {
+          id: 'd/3',
+          name: 'read',
+          input: {},
+          output: { text: '', details: { status: 'cancelled' } },
+        },
+        {
+          id: 'd/4',
+          name: 'edit',
+          input: {},
+          output: { text: '', details: { outcomeUnknown: true } },
+        },
       ],
     },
   ];
@@ -67,6 +85,14 @@ it('轨迹可展开技能、匹配工具、调用结果和编排脚本内的子�
     await act(async () => root.render(<ReplyTrace live parts={[{ type: 'tools', results }]} />));
     for (const result of results) await expand(toolEntry(result.name).target(result).text);
     await expand('notes.txt');
+    const interrupted = [...host.querySelectorAll('[data-status="interrupted"]')].map(
+      (item) => item.textContent,
+    );
+    expect(interrupted).toEqual([
+      expect.stringContaining('状态未知，重试前请先核实'),
+      expect.stringContaining('已取消'),
+      expect.stringContaining('状态未知，重试前请先核实'),
+    ]);
     for (const value of [
       'instructions',
       '统计周报',
