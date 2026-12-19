@@ -87,6 +87,43 @@ it('项目工作台里新建对话同样就地开标签', async () => {
   expect(isActiveTab('chat:new')).toBe(true);
 });
 
+const twoGroups = () => ({
+  root: {
+    type: 'split' as const,
+    orientation: 'vertical' as const,
+    ratio: 0.5,
+    children: [
+      { type: 'group' as const, id: 'primary', tabs: [], active: null },
+      { type: 'group' as const, id: 'secondary', tabs: [], active: null },
+    ],
+  },
+  focus: 'primary',
+});
+
+it('指定标签组时新对话开在该组，而不是当前焦点组', async () => {
+  useNavigationStore.setState({ view: 'workbench', projectId: 'p1' });
+  useWorkbenchLayout.setState({ ...twoGroups(), projectId: 'p1' });
+
+  await useNavigationStore.getState().newChat('p1', 'secondary');
+
+  expect(groups()[0]!.tabs).toEqual([]);
+  expect(groups()[1]!.tabs).toEqual(['chat:new']);
+  expect(groups()[1]!.active).toBe('chat:new');
+});
+
+it('每次新建终端都在目标标签组开一个独立标签', () => {
+  useNavigationStore.setState({ view: 'workbench', projectId: 'p1' });
+  useWorkbenchLayout.setState({ ...twoGroups(), projectId: 'p1' });
+
+  useNavigationStore.getState().newTerminal('p1', 'secondary');
+  useNavigationStore.getState().newTerminal('p1', 'secondary');
+
+  const tabs = groups()[1]!.tabs;
+  expect(tabs).toHaveLength(2);
+  expect(new Set(tabs).size).toBe(2);
+  expect(tabs.every((tab) => /^terminal:p1:[0-9a-f-]{36}$/.test(tab))).toBe(true);
+});
+
 it('首页新建对话仍落在首页聊天', async () => {
   await useNavigationStore.getState().newChat(null);
 

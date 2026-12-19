@@ -91,8 +91,8 @@ describe.each([project, null])('工作台 %s：文件统一预览', (projectId) 
   it('会话、终端、审阅始终常驻，也不会顶掉预览', () => {
     openTarget('document:a.ts');
     openTarget('chat:s1');
-    openTarget('terminal:p');
-    expect(primary().tabs).toEqual(['document:a.ts', 'chat:s1', 'terminal:p']);
+    openTarget('terminal:p:t1');
+    expect(primary().tabs).toEqual(['document:a.ts', 'chat:s1', 'terminal:p:t1']);
     expect(primary().preview).toBe('document:a.ts');
   });
 });

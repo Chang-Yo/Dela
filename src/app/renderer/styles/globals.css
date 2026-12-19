@@ -197,10 +197,6 @@ button:hover .sidebar-title {
     repeat-x left bottom / 0.5rem 0.25rem;
 }
 
-.xterm .xterm-rows .xterm-cursor-block {
-  border-radius: 0.125rem;
-}
-
 /* streamdown 代码块行号（其 dist 内写死 text-[13px]，随包分发无法改）改用 rem，
    否则字号调大时行号不跟随，与同块的 text-sm 正文脱节。 */
 [data-streamdown='code-block-body'] > pre > code > span::before {

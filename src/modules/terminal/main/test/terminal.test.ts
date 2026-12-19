@@ -184,19 +184,14 @@ describe.each(['win32', 'darwin'])('项目内置终端（%s）', (platform) => {
     expect(pty.kill).not.toHaveBeenCalled();
   });
 
-  it('关闭单个、整个 Terminal 标签或窗口时杀死所属进程', async () => {
+  it('关闭单个终端或窗口时杀死所属进程', async () => {
     const id = randomUUID();
     await invoke('create', { projectId, id });
-    await invoke('closeProject', randomUUID());
-    expect(pty.kill).not.toHaveBeenCalled();
     await invoke('close', id);
     expect(pty.kill).toHaveBeenCalledOnce();
     await invoke('create', { projectId, id: randomUUID() });
-    await invoke('closeProject', projectId);
-    expect(pty.kill).toHaveBeenCalledTimes(2);
-    await invoke('create', { projectId, id: randomUUID() });
     closeAllTerminals();
-    expect(pty.kill).toHaveBeenCalledTimes(3);
+    expect(pty.kill).toHaveBeenCalledTimes(2);
     expect(await invoke('list', projectId)).toEqual([]);
   });
 
