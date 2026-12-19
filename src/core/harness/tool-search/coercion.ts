@@ -80,6 +80,7 @@ export function coerceToolArguments(
   coerced: boolean;
 } {
   let work = 0;
+  let unsafeInteger = false;
   function visit(node: unknown, input: unknown, depth: number): unknown {
     if (++work > MAX_WORK || depth > MAX_DEPTH)
       throw new Error('Tool argument complexity limit exceeded.');
@@ -112,6 +113,16 @@ export function coerceToolArguments(
 
     if (rule.type !== undefined) {
       const types = Array.isArray(rule.type) ? rule.type : [rule.type];
+      if (
+        types.includes('integer') &&
+        !types.includes('number') &&
+        typeof value === 'number' &&
+        Number.isInteger(value) &&
+        !Number.isSafeInteger(value)
+      ) {
+        unsafeInteger = true;
+        return invalid;
+      }
       if (!types.some((type) => matchesType(type, value))) {
         value = convert(types, value);
         if (!types.some((type) => matchesType(type, value))) return invalid;
@@ -173,6 +184,10 @@ export function coerceToolArguments(
   }
 
   const value = visit(schema, rawArgs, 0);
+  if (value === invalid && unsafeInteger)
+    throw new Error(
+      'Integer value exceeds IEEE-754 safe integer range. Pass exact JSON via arguments_json or a string if supported.',
+    );
   if (!isJsonObject(value))
     throw new Error('Expected an object matching the tool schema without lossy conversions.');
   return { value, coerced: value !== rawArgs };

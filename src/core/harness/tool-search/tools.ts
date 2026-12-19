@@ -92,13 +92,19 @@ function searchTools(state: LiveState, input: z.infer<typeof searchInput>) {
 
   const hits: object[] = [];
   const oversized: string[] = [];
-  let cursor = input.offset ?? 0;
+  const offset = input.offset ?? 0;
+  let cursor = matches.length === 1 ? 0 : offset;
+  let fragment: { next?: number } | undefined;
   function serialize() {
     return JSON.stringify({
       hits,
       total: matches.length,
       returned: hits.length,
-      next_offset: cursor < matches.length || oversized.length ? cursor : undefined,
+      next_offset: fragment
+        ? fragment.next
+        : cursor < matches.length || oversized.length
+          ? cursor
+          : undefined,
       already_available: available.length ? available : undefined,
       already_available_note: available.length
         ? 'Tool is already declared inline; call it directly.'
@@ -112,20 +118,55 @@ function searchTools(state: LiveState, input: z.infer<typeof searchInput>) {
   while (cursor < matches.length && hits.length < limit) {
     const { name, score } = matches[cursor++]!;
     const { definition, namespace, requiredSkill } = deferredByName.get(name)!;
-    hits.push({
+    const hit = {
       name,
       description: definition.description,
       input_schema: definition.parameters,
       score,
       namespace,
       ...(requiredSkill && { skill: requiredSkill.name, skill_required: true }),
-    });
+    };
+    hits.push(hit);
     if (Buffer.byteLength(serialize()) <= TOOL_SEARCH_MAX_RESULT_BYTES) continue;
     hits.pop();
-    if (hits.length) cursor--;
-    else oversized.push(name);
+    if (hits.length) {
+      cursor--;
+      break;
+    }
+    if (matches.length === 1 || query.startsWith('select:')) {
+      for (const length of [256, 0]) {
+        const condensed = JSON.stringify(hit, (key, value: unknown) => {
+          if (key === 'description' && typeof value === 'string')
+            return length ? value.slice(0, length) : undefined;
+          return value;
+        });
+        const shortened = JSON.parse(condensed);
+        hits.push({ ...shortened, schema_condensed: true });
+        if (Buffer.byteLength(serialize()) <= TOOL_SEARCH_MAX_RESULT_BYTES) break;
+        hits.pop();
+        if (length === 0 && matches.length === 1) {
+          const schema = JSON.stringify(shortened.input_schema);
+          let end = Math.min(schema.length, offset + 8192);
+          if (end < schema.length && /[\uD800-\uDBFF]/.test(schema[end - 1]!)) end--;
+          fragment = { next: end < schema.length ? end : undefined };
+          if (offset < end)
+            hits.push({
+              name,
+              schema_condensed: true,
+              input_schema_fragment: schema.slice(offset, end),
+            });
+          notice =
+            'Follow next_offset and concatenate input_schema_fragment values in order, then parse as JSON.';
+        }
+      }
+      if (hits.length || fragment) continue;
+    }
+    notice =
+      'Query oversized tools by exact name with tool_search to read their condensed parameter schema.';
+    oversized.push(name);
     break;
   }
+  if (matches.length === 1 && !fragment && offset > 0) hits.length = 0;
   const text = serialize();
   if (Buffer.byteLength(text) > TOOL_SEARCH_MAX_RESULT_BYTES)
     throw new Error('Tool search metadata exceeds 32 KiB.');

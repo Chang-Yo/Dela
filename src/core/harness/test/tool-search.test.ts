@@ -131,6 +131,15 @@ it('TS-06 大服务器只列摘要，小服务器完整列出，技能工具只�
   expect(renderDeferredToolCatalog(entries.reverse())).toBe(catalog);
 });
 
+it('百个服务器的折叠目录仍在总预算内并报告省略的工具数', () => {
+  const entries = Array.from({ length: 100 }, (_, i) => server(`service-${i}`, 2)).flat();
+  const catalog = renderDeferredToolCatalog(entries);
+  expect(estimateCatalogTokens(catalog)).toBeLessThanOrEqual(2000);
+  const kept = catalog.match(/^## Server /gm)!.length;
+  expect(catalog).toContain(`${100 - kept} groups, ${2 * (100 - kept)} tools omitted`);
+  expect(estimateCatalogTokens(renderDeferredToolCatalog(entries, 10))).toBeLessThanOrEqual(10);
+});
+
 it('TS-07 中文单字和相邻双字、缩写和版本号分词，名称命中优先', () => {
   expect(tokenize('HTTPServer ListV2Files v2 创建任务')).toEqual([
     'http',
@@ -197,10 +206,56 @@ it('TS-09 单个超限 schema 推进游标，索引截断不影响返回的 sche
   ]);
   const first = await find({ query: 'mcp__github' });
   expect(first).toMatchObject({ oversized: ['mcp__github__a'], returned: 0, next_offset: 1 });
+  expect(first.notice).toContain('exact name');
   const second = await find({ query: 'mcp__github', offset: first.next_offset });
   expect(second).toMatchObject({ returned: 2, next_offset: 3 });
   expect(second.hits[0].input_schema.properties).toEqual(schema);
   expect((await find({ query: 'mcp__github', offset: second.next_offset })).returned).toBe(1);
+});
+
+it('精确搜索、选择和唯一命中均能查看超长声明的参数结构', async () => {
+  const name = 'mcp__github__large';
+  const description = 'x'.repeat(40 * 1024);
+  const large = tool(name, description, {
+    mode: { type: 'string', enum: ['all', 'one'], description },
+    description: { type: 'string', description },
+  });
+  Object.assign(large.definition.parameters, { required: ['mode'] });
+  const find = search([large]);
+  for (const query of [name, 'select:' + name, 'mcp__github']) {
+    expect(await find({ query })).toMatchObject({
+      returned: 1,
+      hits: [
+        {
+          name,
+          schema_condensed: true,
+          input_schema: {
+            type: 'object',
+            required: ['mode'],
+            properties: {
+              mode: { type: 'string', enum: ['all', 'one'] },
+              description: { type: 'string' },
+            },
+          },
+        },
+      ],
+    });
+  }
+});
+
+it('参数结构本身超限时，精确搜索可按页恢复完整枚举', async () => {
+  const query = 'mcp__github__large';
+  const values = ['🚀'.repeat(12000), '中文'];
+  const find = search([tool(query, '', { mode: { type: 'string', enum: values } })]);
+  let schema = '';
+  let offset = 0;
+  do {
+    const page = await find({ query, offset });
+    expect(page.returned).toBe(1);
+    schema += page.hits[0].input_schema_fragment;
+    offset = page.next_offset;
+  } while (offset);
+  expect(JSON.parse(schema).properties.mode.enum).toEqual(values);
 });
 
 it('精确选择区分已声明和缺失的工具，命名空间、正则和 schema 可组合搜索', async () => {
@@ -249,6 +304,7 @@ it('TS-10 调用前只转换可无损往返的值，错误参数不能到达工�
   expect(args.count).toBe('42');
   for (const bad of [
     { count: '9007199254740993' },
+    { count: Number.MAX_SAFE_INTEGER + 1 },
     { count: '01' },
     { count: '+2' },
     { flag: ' True ' },
@@ -287,6 +343,9 @@ it('递归转换包装数组和对象，联合分支优先保留原值，歧义�
     coerced: true,
   });
   const raw = { nested: { key: '42' } };
+  const unsafe = Number.MAX_SAFE_INTEGER + 1;
+  expect(() => coerceToolArguments(schema, { list: [unsafe] })).toThrow('safe integer');
+  expect(coerceToolArguments(schema, { mixed: unsafe }).value.mixed).toBe(unsafe);
   expect(coerceToolArguments(schema, raw).value).toBe(raw);
   expect(() => coerceToolArguments(schema, { mixed: '3' })).toThrow();
   expect(coerceToolArguments(schema, { list: { item: '1' } }).value.list).toEqual([1]);
