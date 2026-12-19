@@ -24,9 +24,11 @@ import { hasUnsavedText, useDocumentDrafts } from './drafts';
 import { Spinner } from '../../../ui/spinner';
 import { ConfirmDialog } from '../../../ui/dialog';
 import { errorMessage } from '../../../core/protocol/contract';
-import { formatByName } from '../../../core/protocol/files';
+import { formatByName, TEXT_EDIT_MAX_BYTES } from '../../../core/protocol/files';
 import { InlineButton } from '../../../ui/inline-button';
 import type { DocumentContent } from '../../../core/protocol/workbench';
+
+const EDIT_LIMIT_MB = Math.round(TEXT_EDIT_MAX_BYTES / 1024 / 1024);
 
 const imageInsert = (entryId: string) =>
   markdownImageInsert(
@@ -61,6 +63,7 @@ export function TextDocument({
   const [confirmReload, setConfirmReload] = useState(false);
   const [focusOnEdit, setFocusOnEdit] = useState(false);
   const mode = useDocumentViews((state) => state.views[scrollKey]?.mode ?? 'preview');
+  const large = draft?.content.large === true;
   const pendingLine = useDocumentViews((state) => state.views[scrollKey]?.pendingLine);
   useEffect(() => {
     if (!editor || !pendingLine) return;
@@ -82,6 +85,7 @@ export function TextDocument({
     if (event.defaultPrevented || documentShortcut?.(event, groupId) !== 'toggle-document-mode')
       return;
     if (draft?.content.format !== 'text' && draft?.content.format !== 'markdown') return;
+    if (large) return;
     const target = event.target instanceof Element ? event.target : null;
     if (target?.closest('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
     const find = target?.closest('[data-slot="document-find"]');
@@ -155,7 +159,8 @@ export function TextDocument({
     );
   const markdown = draft.content.format === 'markdown';
   const readOnly = draft.content.readOnly === true || draft.content.truncated === true;
-  const preview = mode === 'preview';
+  // 大文件的 Markdown 预览会一次性渲染全文，退回源码视图并交给 TextEditor 关闭高亮。
+  const preview = mode === 'preview' && !large;
   const changeText = (text: string) => {
     onEdit?.(entryId);
     edit(entryId, text);
@@ -196,7 +201,7 @@ export function TextDocument({
           />
         }
         mode={mode}
-        onModeChange={changeMode}
+        onModeChange={large ? undefined : changeMode}
         status={
           <span
             role="status"
@@ -272,9 +277,14 @@ export function TextDocument({
           )}
         </div>
       )}
+      {large && !draft.content.truncated && (
+        <p className="shrink-0 border-b px-4 py-2 text-xs text-ink-3">
+          {`${readOnly ? `文件超过 ${EDIT_LIMIT_MB} MB，以只读方式打开` : '文件较大'}，已关闭语法高亮${markdown ? '和 Markdown 预览' : ''}。`}
+        </p>
+      )}
       {draft.content.truncated && (
         <p className="shrink-0 border-b px-4 py-2 text-xs text-ink-3">
-          文件超过 1 MB，这里只读显示开头部分。要编辑完整内容请用外部编辑器打开。
+          {`文件超过 ${EDIT_LIMIT_MB} MB，这里只读显示开头部分，已关闭语法高亮。要编辑完整内容请用外部编辑器打开。`}
         </p>
       )}
       {preview && markdown ? (
@@ -303,6 +313,7 @@ export function TextDocument({
           editorStateKey={scrollKey}
           initialScroll={initialScroll}
           readOnly={readOnly || preview}
+          large={large}
           focusOnEdit={focusOnEdit}
           ariaLabel={preview ? '文件只读预览' : '文件编辑器'}
           extensions={markdown && !readOnly ? [imageInsert(entryId)] : []}

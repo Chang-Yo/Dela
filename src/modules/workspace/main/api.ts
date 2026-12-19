@@ -931,7 +931,7 @@ export async function readWorkspaceEntry(id: string): Promise<DocumentContent> {
       format: read.format,
       text: read.text,
       readOnly: read.readOnly || undefined,
-      truncated: read.truncated || undefined,
+      large: read.large || undefined,
       revision: read.readOnly ? version : textRevision(read.text),
     };
   }

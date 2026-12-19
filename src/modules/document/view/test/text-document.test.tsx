@@ -179,6 +179,26 @@ it.each([false, true])('文本默认只读，切换复用同一编辑器（文�
   expect(editor.readOnly).toBe(readOnly);
 });
 
+it('大 Markdown 文件退回源码视图并隐藏预览切换', async () => {
+  useDocumentViews.setState({ views: {} });
+  const note = useDocumentDrafts.getState().drafts.note!;
+  useDocumentDrafts.setState({
+    drafts: { note: { ...note, content: { ...note.content, large: true } } },
+  });
+  await act(async () => {
+    root.render(
+      <ContentLoaderProvider loader={loader}>
+        <TextDocument entryId="note" groupId="right" />
+      </ContentLoaderProvider>,
+    );
+  });
+  expect(container.querySelector('textarea')).not.toBeNull();
+  expect(container.querySelector('article')).toBeNull();
+  expect(container.querySelector('[aria-label="切换到代码"]')).toBeNull();
+  expect(container.querySelector('[aria-label="切换到预览"]')).toBeNull();
+  expect(container.textContent).toContain('已关闭语法高亮');
+});
+
 it('预览勾选嵌套任务时只改对应标记，另一栏同步显示原文', async () => {
   const original = '# 📝\r\n\r\n- [ ] 同名\r\n  1. [ ] 同名\r\n\r\n> - [X] 同名\r\n';
   const onEdit = vi.fn();

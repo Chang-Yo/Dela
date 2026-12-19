@@ -6,6 +6,7 @@ import {
   TEXT_PREVIEW_MAX_BYTES,
   formatByName,
   imageMimeOf,
+  isLargeText,
   isTextContent,
   pastedImageExtension,
 } from '../../../core/protocol/files';
@@ -16,6 +17,7 @@ import type { RemoteTarget } from '../../../core/remote/transport';
 import type { DocumentContent } from '../../../core/protocol/workbench';
 
 const IMAGE_LIMIT = 32 * 1024 * 1024;
+const EDIT_LIMIT_MB = Math.round(TEXT_EDIT_MAX_BYTES / 1024 / 1024);
 
 function remoteDocumentTitle(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1);
@@ -83,6 +85,7 @@ export async function readRemoteDocument(
     text: truncated ? bytes.toString('utf8').replace(/\uFFFD+$/, '') : bytes.toString('utf8'),
     readOnly: truncated,
     truncated: truncated || undefined,
+    large: truncated || isLargeText(bytes) || undefined,
     revision: truncated ? revision : createHash('sha256').update(bytes).digest('hex'),
   };
 }
@@ -94,7 +97,7 @@ export async function saveRemoteDocument(
   revision: string,
 ): Promise<string> {
   if (Buffer.byteLength(text, 'utf8') > TEXT_EDIT_MAX_BYTES)
-    throw new Error('文件超过 1 MB，无法保存');
+    throw new Error(`文件超过 ${EDIT_LIMIT_MB} MB，无法保存`);
   const next = await helperSession(target).saveText(path, text, revision);
   notifyRemoteChange(posix.dirname(path));
   return next;

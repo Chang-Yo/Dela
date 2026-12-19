@@ -34,6 +34,7 @@ import {
   entry,
 } from '../api';
 import { coreSchema } from '../../../../core/data/schema';
+import { TEXT_EDIT_MAX_BYTES, TEXT_LARGE_FILE_LINES } from '../../../../core/protocol/files';
 import { remotesModule } from '../../../remotes';
 import { workspaceSchema } from '../../data/schema';
 import { provideTestHostPorts } from '../../../../core/test/host-mock';
@@ -325,16 +326,19 @@ describe('按内容判定格式（无扩展名白名单）', () => {
     expect(() => saveWorkspaceNote(gbk, 'x', 'any')).toThrow('只有文本文件可以编辑');
   });
 
-  it('超过 1 MB 只读头部且不可保存；超过 50 MB 不读内容', async () => {
-    const big = write('big.log', 'a'.repeat(1024 * 1024 + 10));
+  it('超过编辑上限完整只读显示且不可保存', async () => {
+    const big = write('big.log', 'a'.repeat(TEXT_EDIT_MAX_BYTES + 10));
     const content = await readWorkspaceEntry(big);
-    expect(content).toMatchObject({
-      format: 'text',
-      readOnly: true,
-      truncated: true,
-    });
-    expect(content.text).toHaveLength(1024 * 1024);
+    expect(content).toMatchObject({ format: 'text', readOnly: true, large: true });
+    expect(content.text).toHaveLength(TEXT_EDIT_MAX_BYTES + 10);
     expect(() => saveWorkspaceNote(big, 'x', content.revision!)).toThrow('只能只读查看');
+  });
+
+  it('行数超过大文件阈值时仍可编辑，只关闭语法高亮', async () => {
+    const manyLines = write('lines.log', '\n'.repeat(TEXT_LARGE_FILE_LINES + 1));
+    const content = await readWorkspaceEntry(manyLines);
+    expect(content).toMatchObject({ format: 'text', large: true });
+    expect(content.readOnly).toBeUndefined();
   });
 
   it('保存只写用户给的文本：CRLF 与 BOM 原样保留，原地覆写不换掉文件', async () => {

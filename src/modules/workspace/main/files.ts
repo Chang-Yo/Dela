@@ -9,11 +9,13 @@ import {
   TEXT_PREVIEW_MAX_BYTES,
   fileFormatOf,
   formatByName,
+  isLargeText,
   isTextContent,
   type FileFormat,
 } from '../../../core/protocol/files';
 
 export const textRevision = (text: string) => createHash('sha256').update(text).digest('hex');
+const EDIT_LIMIT_MB = Math.round(TEXT_EDIT_MAX_BYTES / 1024 / 1024);
 
 function readHead(path: string, size: number): Buffer {
   const buffer = Buffer.alloc(size);
@@ -39,7 +41,7 @@ export type LocalText =
       format: 'markdown' | 'text';
       text: string;
       readOnly: boolean;
-      truncated: boolean;
+      large: boolean;
     }
   | { kind: 'binary' };
 
@@ -47,17 +49,22 @@ export type LocalText =
 export function readLocalText(path: string, format: 'markdown' | 'text'): LocalText {
   const size = statSync(path).size;
   if (size > TEXT_PREVIEW_MAX_BYTES) return { kind: 'binary' };
-  const truncated = size > TEXT_EDIT_MAX_BYTES;
-  const bytes = truncated ? readHead(path, TEXT_EDIT_MAX_BYTES) : readFileSync(path);
-  if (!isTextContent(bytes, truncated)) return { kind: 'binary' };
-  let text = bytes.toString('utf8');
-  // 头部截断可能切在多字节字符中间：丢掉末尾的替换字符，只读预览不需要那半个字。
-  if (truncated) text = text.replace(/\uFFFD+$/, '');
-  return { kind: 'text', format, text, readOnly: truncated, truncated };
+  const bytes = readFileSync(path);
+  if (!isTextContent(bytes)) return { kind: 'binary' };
+  return {
+    kind: 'text',
+    format,
+    text: bytes.toString('utf8'),
+    readOnly: size > TEXT_EDIT_MAX_BYTES,
+    large: isLargeText(bytes),
+  };
 }
 
 export function writeLocalText(path: string, text: string, revision: string): string {
-  if (statSync(path).size > TEXT_EDIT_MAX_BYTES) throw new Error('文件超过 1 MB，只能只读查看');
+  if (statSync(path).size > TEXT_EDIT_MAX_BYTES)
+    throw new Error(`文件超过 ${EDIT_LIMIT_MB} MB，只能只读查看`);
+  if (Buffer.byteLength(text, 'utf8') > TEXT_EDIT_MAX_BYTES)
+    throw new Error(`文件超过 ${EDIT_LIMIT_MB} MB，无法保存`);
   const disk = readFileSync(path, 'utf8');
   if (textRevision(disk) !== revision)
     throw new Error('文件已在外部修改。你的草稿仍在，请另存或重新载入后编辑。');

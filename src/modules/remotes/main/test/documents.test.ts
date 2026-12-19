@@ -8,6 +8,7 @@ vi.mock('../../../../core/remote/operations', () => ({
 
 import { readRemoteDocument } from '../documents';
 import { readRemoteRange, statRemoteFile } from '../../../../core/remote/operations';
+import { TEXT_EDIT_MAX_BYTES, TEXT_LARGE_FILE_LINES } from '../../../../core/protocol/files';
 
 const target = { host: 'user@host', port: null, keyPath: null };
 const stat = vi.mocked(statRemoteFile);
@@ -26,7 +27,7 @@ describe('远端文件预览', () => {
     stat.mockResolvedValue(entry(5));
     read.mockResolvedValue(Buffer.from('hello'));
     const doc = await readRemoteDocument('p-1', target, '/home/u/proj/a.txt');
-    expect(read).toHaveBeenCalledWith(target, '/home/u/proj/a.txt', 0, 1024 * 1024 + 1);
+    expect(read).toHaveBeenCalledWith(target, '/home/u/proj/a.txt', 0, TEXT_EDIT_MAX_BYTES + 1);
     expect(doc).toMatchObject({
       title: 'a.txt',
       format: 'text',
@@ -35,12 +36,19 @@ describe('远端文件预览', () => {
       readOnly: false,
     });
 
-    stat.mockResolvedValue(entry(9 * 1024 * 1024, 2000));
+    stat.mockResolvedValue(entry(TEXT_EDIT_MAX_BYTES + 1, 2000));
     read.mockResolvedValue(Buffer.from('head'));
     const big = await readRemoteDocument('p-1', target, '/home/u/proj/b.txt');
-    expect(read).toHaveBeenCalledWith(target, '/home/u/proj/b.txt', 0, 1024 * 1024 + 1);
-    expect(big).toMatchObject({ text: 'head', readOnly: true, truncated: true });
-    expect(big.revision).toBe('2000-9437184');
+    expect(read).toHaveBeenCalledWith(target, '/home/u/proj/b.txt', 0, TEXT_EDIT_MAX_BYTES + 1);
+    expect(big).toMatchObject({ text: 'head', readOnly: true, truncated: true, large: true });
+    expect(big.revision).toBe(`2000-${TEXT_EDIT_MAX_BYTES + 1}`);
+  });
+
+  it('行数超过大文件阈值时只关闭高亮，仍可编辑', async () => {
+    stat.mockResolvedValue(entry(TEXT_LARGE_FILE_LINES + 1));
+    read.mockResolvedValue(Buffer.from('\n'.repeat(TEXT_LARGE_FILE_LINES + 1)));
+    const doc = await readRemoteDocument('p-1', target, '/home/u/proj/lines.txt');
+    expect(doc).toMatchObject({ large: true, readOnly: false });
   });
 
   it('PDF/Office 只给按 Range 分块的地址，字节不拉回本地', async () => {

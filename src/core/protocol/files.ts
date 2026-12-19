@@ -11,7 +11,12 @@ export type FileFormat =
   | 'pptx'
   | 'binary';
 
-export const TEXT_EDIT_MAX_BYTES = 1024 * 1024;
+/** 大文件：不再加载语法高亮和 Markdown 预览。1 MB 沿用旧版只读边界，行数对齐 VS Code 的 30 万行。 */
+export const TEXT_LARGE_FILE_BYTES = 1024 * 1024;
+export const TEXT_LARGE_FILE_LINES = 300 * 1000;
+/** 可编辑上限：对齐 VS Code 的大文件阈值，超过只读显示完整内容。 */
+export const TEXT_EDIT_MAX_BYTES = 20 * 1024 * 1024;
+/** 应用内读取上限：超过按二进制处理，引导用默认程序打开。 */
 export const TEXT_PREVIEW_MAX_BYTES = 50 * 1024 * 1024;
 export const SNIFF_BYTES = 8000;
 const PASTED_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
@@ -78,6 +83,19 @@ export function isTextContent(head: Uint8Array, truncated = false): boolean {
   } catch {
     return false;
   }
+}
+
+/** 超过 1 MB 直接算大文件；否则数换行，最多扫 1 MB。 */
+export function isLargeText(bytes: Uint8Array): boolean {
+  if (bytes.byteLength > TEXT_LARGE_FILE_BYTES) return true;
+  let lines = 1;
+  for (let index = 0; index < bytes.byteLength; index += 1) {
+    if (bytes[index] === 0x0a) {
+      lines += 1;
+      if (lines > TEXT_LARGE_FILE_LINES) return true;
+    }
+  }
+  return false;
 }
 
 /** 打开方式只凭名字决定（渲染端拿不到字节）：专用查看器格式走预览，其余进文本编辑器，内容是二进制时由编辑器提示。 */

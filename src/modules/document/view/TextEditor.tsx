@@ -247,6 +247,7 @@ export function TextEditor({
   saveOnBlur = true,
   editorStateKey,
   readOnly = false,
+  large = false,
   focusOnEdit = false,
   extensions: extraExtensions = [],
   alwaysWrap = false,
@@ -267,6 +268,8 @@ export function TextEditor({
   /** 传入后在切换标签时保留撤销历史和光标。每个编辑器组应使用不同值。 */
   editorStateKey?: string;
   readOnly?: boolean;
+  /** 大文件不加载语言支持，关闭高亮与补全以节省分词开销。 */
+  large?: boolean;
   focusOnEdit?: boolean;
   extensions?: Extension[];
   alwaysWrap?: boolean;
@@ -300,13 +303,14 @@ export function TextEditor({
     current.dispatch(replaceDocument(current.state, latestValue.current));
   };
   const appliedFilename = useRef(filename);
+  const appliedLarge = useRef(large);
   const loadLanguage = (
     current: EditorView,
     language: LanguageDescription,
     name: string | undefined,
   ) => {
     void language.load().then((support) => {
-      if (view.current === current && appliedFilename.current === name)
+      if (view.current === current && appliedFilename.current === name && !appliedLarge.current)
         current.dispatch({
           effects: languageConf.reconfigure([
             support,
@@ -316,7 +320,7 @@ export function TextEditor({
     });
   };
   useEffect(() => {
-    const initial = languageForFilename(filename);
+    const initial = large ? { kind: 'text' as const } : languageForFilename(filename);
     const previous = editorStateKey
       ? useDocumentViews.getState().views[editorStateKey]?.editor
       : undefined;
@@ -480,14 +484,16 @@ export function TextEditor({
   }, [value]);
   useEffect(() => {
     const current = view.current;
-    if (!current || appliedFilename.current === filename) return;
+    if (!current || (appliedFilename.current === filename && appliedLarge.current === large))
+      return;
     closeCompletion(current);
     appliedFilename.current = filename;
+    appliedLarge.current = large;
     const apply = (extension: Extension) => {
       if (view.current === current && appliedFilename.current === filename)
         current.dispatch({ effects: languageConf.reconfigure(extension) });
     };
-    const resolved = languageForFilename(filename);
+    const resolved = large ? { kind: 'text' as const } : languageForFilename(filename);
     if (resolved.kind === 'code') {
       apply([]);
       loadLanguage(current, resolved.language, filename);
@@ -498,7 +504,7 @@ export function TextEditor({
           : [],
       );
     }
-  }, [filename]);
+  }, [filename, large]);
   useEffect(() => {
     view.current?.dispatch({
       effects: placeholderConf.reconfigure(placeholder(placeholderText)),

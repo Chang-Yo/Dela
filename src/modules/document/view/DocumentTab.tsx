@@ -22,6 +22,9 @@ import type { TabId } from '../../../core/protocol/workbench';
 import { DocumentToolbar, type DocumentToolbarSlots } from './DocumentToolbar';
 import { parseRemoteNodeId } from '../../workspace/contract';
 import { MarkdownPreview } from './MarkdownPreview';
+import { TEXT_EDIT_MAX_BYTES } from '../../../core/protocol/files';
+
+const EDIT_LIMIT_MB = Math.round(TEXT_EDIT_MAX_BYTES / 1024 / 1024);
 
 const PdfReader = lazy(() =>
   import('./PdfReader').then((module) => ({ default: module.PdfReader })),
@@ -138,6 +141,7 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
       </div>
     );
 
+  const large = content.large === true;
   if (textFile)
     return <TextDocument entryId={entryId!} groupId={groupId} initialContent={content} />;
 
@@ -289,13 +293,14 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
       )}
       {content.truncated && branch === 'text' && (
         <p className="shrink-0 border-b px-4 py-2 text-xs text-ink-3">
-          文件超过 1 MB，这里只显示开头部分。
+          文件超过 {EDIT_LIMIT_MB} MB，这里只显示开头部分，已关闭语法高亮。
         </p>
       )}
       {branch === 'text' && (
         <TextEditor
           onView={setEditor}
           readOnly
+          large={large}
           ariaLabel="文件只读预览"
           onChange={() => {}}
           onSave={() => {}}
@@ -306,15 +311,30 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
           onScroll={onScroll}
         />
       )}
-      {branch === 'markdown' && (
-        <MarkdownPreview
-          scrollerRef={markdownRef}
-          text={content.text ?? ''}
-          resolveImage={(src) => src}
-          initialScroll={initialScroll}
-          onScroll={onScroll}
-        />
-      )}
+      {branch === 'markdown' &&
+        (large ? (
+          <TextEditor
+            onView={setEditor}
+            readOnly
+            large
+            ariaLabel="文件只读预览"
+            onChange={() => {}}
+            onSave={() => {}}
+            saveOnBlur={false}
+            value={content.text ?? ''}
+            filename={content.title}
+            initialScroll={initialScroll}
+            onScroll={onScroll}
+          />
+        ) : (
+          <MarkdownPreview
+            scrollerRef={markdownRef}
+            text={content.text ?? ''}
+            resolveImage={(src) => src}
+            initialScroll={initialScroll}
+            onScroll={onScroll}
+          />
+        ))}
     </section>
   );
 }
