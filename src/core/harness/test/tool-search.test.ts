@@ -213,49 +213,39 @@ it('TS-09 单个超限 schema 推进游标，索引截断不影响返回的 sche
   expect((await find({ query: 'mcp__github', offset: second.next_offset })).returned).toBe(1);
 });
 
-it('精确搜索、选择和唯一命中均能查看超长声明的参数结构', async () => {
+it('精确搜索、选择和唯一命中都可逐字恢复超长参数声明，包括常量和默认值', async () => {
   const name = 'mcp__github__large';
-  const description = 'x'.repeat(40 * 1024);
+  const description = '查'.repeat(40 * 1024);
   const large = tool(name, description, {
-    mode: { type: 'string', enum: ['all', 'one'], description },
-    description: { type: 'string', description },
+    mode: { type: 'string', enum: ['🚀'.repeat(12000), '中文'], description },
+    description: { const: { description: 'must-keep' }, default: { description: 'default' } },
   });
   Object.assign(large.definition.parameters, { required: ['mode'] });
+  const original = JSON.stringify(large.definition.parameters);
   const find = search([large]);
   for (const query of [name, 'select:' + name, 'mcp__github']) {
-    expect(await find({ query })).toMatchObject({
-      returned: 1,
-      hits: [
-        {
-          name,
-          schema_condensed: true,
-          input_schema: {
-            type: 'object',
-            required: ['mode'],
-            properties: {
-              mode: { type: 'string', enum: ['all', 'one'] },
-              description: { type: 'string' },
-            },
-          },
-        },
-      ],
-    });
+    let schema = '';
+    let offset = 0;
+    do {
+      const page = await find({ query, schema_offset: offset });
+      expect(page.returned).toBe(1);
+      const hit = page.hits[0];
+      expect(hit).toMatchObject({
+        name,
+        schema_offset: schema.length,
+        schema_total_chars: original.length,
+      });
+      schema += hit.input_schema_json_slice;
+      offset = hit.schema_next_offset;
+    } while (offset);
+    expect(schema).toBe(original);
   }
 });
 
-it('参数结构本身超限时，精确搜索可按页恢复完整枚举', async () => {
-  const query = 'mcp__github__large';
-  const values = ['🚀'.repeat(12000), '中文'];
-  const find = search([tool(query, '', { mode: { type: 'string', enum: values } })]);
-  let schema = '';
-  let offset = 0;
-  do {
-    const page = await find({ query, offset });
-    expect(page.returned).toBe(1);
-    schema += page.hits[0].input_schema_fragment;
-    offset = page.next_offset;
-  } while (offset);
-  expect(JSON.parse(schema).properties.mode.enum).toEqual(values);
+it('只有工具介绍超限时仍一次返回完整参数', async () => {
+  const large = tool('lookup', 'x'.repeat(40000), { id: { type: 'integer' } });
+  const page = await search([large])({ query: 'lookup' });
+  expect(page.hits[0].input_schema).toEqual(large.definition.parameters);
 });
 
 it('精确选择区分已声明和缺失的工具，命名空间、正则和 schema 可组合搜索', async () => {

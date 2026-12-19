@@ -14,6 +14,7 @@ const searchInput = z.object({
   namespace: z.string().max(128).optional(),
   top_k: z.int().min(1).max(20).optional(),
   offset: z.int().nonnegative().optional(),
+  schema_offset: z.int().nonnegative().optional(),
 });
 
 interface LiveState {
@@ -94,17 +95,13 @@ function searchTools(state: LiveState, input: z.infer<typeof searchInput>) {
   const oversized: string[] = [];
   const offset = input.offset ?? 0;
   let cursor = matches.length === 1 ? 0 : offset;
-  let fragment: { next?: number } | undefined;
+  let sliced = false;
   function serialize() {
     return JSON.stringify({
       hits,
       total: matches.length,
       returned: hits.length,
-      next_offset: fragment
-        ? fragment.next
-        : cursor < matches.length || oversized.length
-          ? cursor
-          : undefined,
+      next_offset: cursor < matches.length || oversized.length ? cursor : undefined,
       already_available: available.length ? available : undefined,
       already_available_note: available.length
         ? 'Tool is already declared inline; call it directly.'
@@ -134,39 +131,35 @@ function searchTools(state: LiveState, input: z.infer<typeof searchInput>) {
       break;
     }
     if (matches.length === 1 || query.startsWith('select:')) {
-      for (const length of [256, 0]) {
-        const condensed = JSON.stringify(hit, (key, value: unknown) => {
-          if (key === 'description' && typeof value === 'string')
-            return length ? value.slice(0, length) : undefined;
-          return value;
-        });
-        const shortened = JSON.parse(condensed);
-        hits.push({ ...shortened, schema_condensed: true });
-        if (Buffer.byteLength(serialize()) <= TOOL_SEARCH_MAX_RESULT_BYTES) break;
-        hits.pop();
-        if (length === 0 && matches.length === 1) {
-          const schema = JSON.stringify(shortened.input_schema);
-          let end = Math.min(schema.length, offset + 8192);
-          if (end < schema.length && /[\uD800-\uDBFF]/.test(schema[end - 1]!)) end--;
-          fragment = { next: end < schema.length ? end : undefined };
-          if (offset < end)
-            hits.push({
-              name,
-              schema_condensed: true,
-              input_schema_fragment: schema.slice(offset, end),
-            });
-          notice =
-            'Follow next_offset and concatenate input_schema_fragment values in order, then parse as JSON.';
-        }
+      const compact = { ...hit, description: definition.description.slice(0, 256) };
+      hits.push(compact);
+      if (Buffer.byteLength(serialize()) <= TOOL_SEARCH_MAX_RESULT_BYTES) continue;
+      hits.pop();
+      if (matches.length === 1) {
+        const schema = JSON.stringify(definition.parameters);
+        const start = input.schema_offset ?? offset;
+        let end = Math.min(schema.length, start + 8192);
+        if (end < schema.length && /[\uD800-\uDBFF]/.test(schema[end - 1]!)) end--;
+        sliced = true;
+        if (start < end)
+          hits.push({
+            ...compact,
+            input_schema: undefined,
+            input_schema_json_slice: schema.slice(start, end),
+            schema_offset: start,
+            schema_next_offset: end < schema.length ? end : undefined,
+            schema_total_chars: schema.length,
+          });
+        notice =
+          'Pass schema_next_offset as schema_offset and concatenate input_schema_json_slice values before parsing JSON.';
+        break;
       }
-      if (hits.length || fragment) continue;
     }
-    notice =
-      'Query oversized tools by exact name with tool_search to read their condensed parameter schema.';
+    notice = 'Query oversized tools by exact name with tool_search to read their parameter schema.';
     oversized.push(name);
     break;
   }
-  if (matches.length === 1 && !fragment && offset > 0) hits.length = 0;
+  if (matches.length === 1 && !sliced && offset > 0) hits.length = 0;
   const text = serialize();
   if (Buffer.byteLength(text) > TOOL_SEARCH_MAX_RESULT_BYTES)
     throw new Error('Tool search metadata exceeds 32 KiB.');
@@ -180,7 +173,7 @@ export function createToolSearchTool(provider: {
     name: 'tool_search',
     label: 'Tool search',
     description:
-      'Find deferred tools by query, regex or namespace. Use select:name1,name2 for exact names or mcp__server to list a server. Follow next_offset with offset. Call inline tools directly.',
+      'Find deferred tools by query, regex or namespace. Use select:name1,name2 for exact names or mcp__server to list a server. Follow next_offset with offset and schema_next_offset with schema_offset. Call inline tools directly.',
     parameters: z.toJSONSchema(searchInput, { io: 'input' }) as ToolDefinition['parameters'],
     exposure: 'model-only',
     executionMode: 'parallel',
