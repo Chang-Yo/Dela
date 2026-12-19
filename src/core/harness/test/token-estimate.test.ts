@@ -27,6 +27,12 @@ it('按实际发送的工具名称、说明与参数结构估算', () => {
 
 it('同一技能的命令前缀、大小写和全角写法共用一个键', () => {
   expect(normalizeSkillKey('  ///ＭＡＩＬ/Inbox  ')).toBe('mail/inbox');
+  expect(normalizeSkillKey('／Alpha')).toBe('alpha');
+  expect(normalizeSkillKey('／ ／Alpha')).toBe('alpha');
+  for (const name of ['／Alpha', '／ ／Alpha', 'J\u030C']) {
+    const key = normalizeSkillKey(name);
+    expect(normalizeSkillKey(key)).toBe(key);
+  }
 });
 
 it('只保留首个非空行，合并空白并为省略号留出一个完整码点', () => {

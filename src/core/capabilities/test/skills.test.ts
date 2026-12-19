@@ -107,14 +107,14 @@ describe('分组', () => {
   it('读取折叠和带引号的文件头，缺少名称时使用目录名，按规范化名称去重', async () => {
     const directory = join(home, '.dela', 'skills');
     const file = writeSkill(directory, 'older');
-    writeFileSync(file, "---\nname: 'alpha'\ndescription: >-\n  first\n  second\n---\n");
+    writeFileSync(file, "---\nname: '／Alpha'\ndescription: >-\n  first\n  second\n---\n");
     const other = writeSkill(directory, 'alpha');
     writeFileSync(other, '---\nname: beta\ndescription: "value: beta"\n---\n');
     const fallback = writeSkill(directory, 'fallback');
     writeFileSync(fallback, '---\ndescription: fallback skill\n---\n');
     writeSkill(join(home, '.agents', 'skills'), 'ALPHA');
     await setSkillEnabled(file, false);
-    expect(await byName('alpha')).toMatchObject([
+    expect(await byName('／Alpha')).toMatchObject([
       { path: file, description: 'first second', enabled: false },
     ]);
     expect(await byName('beta')).toMatchObject([
@@ -122,7 +122,9 @@ describe('分组', () => {
     ]);
     expect(await byName('fallback')).toMatchObject([{ path: fallback }]);
     expect(await byName('ALPHA')).toHaveLength(0);
+    await setSkillEnabled(other, false);
     await setSkillEnabled(other, true);
+    expect(await byName('／Alpha')).toMatchObject([{ enabled: false }]);
     expect([...readDisabledSkills()]).toEqual(['alpha']);
   });
 

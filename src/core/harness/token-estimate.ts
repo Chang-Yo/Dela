@@ -64,7 +64,12 @@ export function estimateCatalogTokens(text: string): number {
 }
 
 export function normalizeSkillKey(name: string): string {
-  return name.trim().replace(/^\/+/, '').normalize('NFKC').toLocaleLowerCase('en-US');
+  return name
+    .normalize('NFKC')
+    .trim()
+    .replace(/^[\s/]+/, '')
+    .toLocaleLowerCase('en-US')
+    .normalize('NFKC');
 }
 
 export function collapseSingleLine(text: string, maxChars = 120): string {
