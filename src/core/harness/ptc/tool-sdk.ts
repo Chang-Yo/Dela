@@ -1,4 +1,4 @@
-import { resolveSchemaRef, schemaToType } from '@earendil-works/pi-codemode';
+import { resolveSchemaRef, schemaToType } from '@earendil-works/pi-codemode/declarations';
 import { isJsonObject } from '../../config-files';
 import type { HarnessToolDescriptor } from '../contracts';
 import { collapseSingleLine } from '../token-estimate';

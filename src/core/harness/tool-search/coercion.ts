@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { resolveSchemaRef } from '@earendil-works/pi-codemode';
+import { resolveSchemaRef } from '@earendil-works/pi-codemode/declarations';
 import { isJsonObject } from '../../config-files';
 
 const MAX_DEPTH = 128;

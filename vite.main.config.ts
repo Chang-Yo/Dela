@@ -45,8 +45,8 @@ export default defineConfig({
       external: [
         'electron',
         'electron-updater',
-        // Pi 由安装包提供，子路径导入也要保留为外部依赖。
-        /^@earendil-works\//,
+        // 同步的声明转换随主进程打包，Worker 和其他 Pi 运行时保留动态加载。
+        /^@earendil-works\/(?!pi-codemode\/declarations$)/,
         'quickjs-wasi',
         'better-sqlite3',
         '@napi-rs/keyring',

@@ -1,14 +1,11 @@
 import { randomInt } from 'node:crypto';
-import { createRequire } from 'node:module';
 import type { AgentToolResult } from '@earendil-works/pi-agent-core';
-import {
-  CodemodeSandbox,
-  loadQuickJSWasm,
-  type CodemodeHostCall,
-  type CodemodeOutcome,
-  type CodemodeStoreWrites,
+import type {
+  CodemodeHostCall,
+  CodemodeOutcome,
+  CodemodeStoreWrites,
 } from '@earendil-works/pi-codemode';
-import type { ExtensionToolContext, ToolDefinition } from '@earendil-works/pi-coding-agent';
+import type { SessionEntry, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { z } from 'zod';
 import { isJsonObject } from '../../config-files';
 import { errorMessage } from '../../protocol/contract';
@@ -25,7 +22,6 @@ import { formatPtcReturn } from './return-format';
 import { failedCall, SubcallScheduler } from './subcall-scheduler';
 import { renderToolSdk } from './tool-sdk';
 
-const wasmPath = createRequire(import.meta.url).resolve('quickjs-wasi/quickjs.wasm');
 const STORE_TYPE = 'dela-ptc-store';
 const runInput = z.strictObject({
   code: z.string().min(1),
@@ -41,9 +37,9 @@ interface RunCodeOptions {
   maxJsComputeMs?: number;
 }
 
-function branchStore(ctx: ExtensionToolContext) {
+export function branchStore(entries: readonly SessionEntry[]) {
   const store = new Map<string, unknown>();
-  for (const entry of ctx?.sessionManager?.getBranch() ?? []) {
+  for (const entry of entries) {
     if (entry.type !== 'custom' || entry.customType !== STORE_TYPE) continue;
     const { data } = entry;
     if (!isJsonObject(data) || !isJsonObject(data.set) || !Array.isArray(data.delete)) continue;
@@ -145,8 +141,8 @@ ${renderToolSdk(options.inlineTools)}`,
       );
       const scheduler = new SubcallScheduler();
       const controller = new AbortController();
+      const { CodemodeSandbox } = await import('@earendil-works/pi-codemode');
       const sandbox = new CodemodeSandbox({
-        wasm: loadQuickJSWasm(wasmPath),
         memoryLimitBytes: 64 * 1024 * 1024,
       });
 
@@ -167,7 +163,7 @@ ${renderToolSdk(options.inlineTools)}`,
         timeoutMs: Math.max(1_000, Math.min(600_000, timeout_ms)),
         startedAt: Date.now(),
         seed: randomInt(2 ** 32),
-        store: branchStore(ctx),
+        store: branchStore(ctx?.sessionManager?.getBranch() ?? []),
         tools: [...tools.keys(), ...PTC_DIRECT_ONLY_TOOL_NAMES].map((name) => ({
           name,
           jsName: name,
