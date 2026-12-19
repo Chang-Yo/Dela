@@ -77,7 +77,7 @@ export class SessionHarness {
   private api!: ExtensionAPI;
   private baseTools: HarnessToolDescriptor[] = [];
   private turn?: ReturnType<PrefixWindowManager['planTurn']>;
-  private inlineNames = new Set<string>();
+  private frozenInlineSignatures = new Map<string, string>();
   readonly customTools: SessionTool[];
   compactionFailure?: Error;
 
@@ -154,7 +154,7 @@ export class SessionHarness {
 
   private registerDeferred(descriptors: readonly HarnessToolDescriptor[]) {
     for (const { definition } of descriptors) {
-      if (!this.inlineNames.has(definition.name))
+      if (!this.frozenInlineSignatures.has(definition.name))
         this.register({ ...definition, exposure: 'deferred' });
     }
   }
@@ -162,18 +162,32 @@ export class SessionHarness {
   private async liveTools() {
     const { descriptors, serverNames } = await mcpToolDescriptors({ waitForConnecting: true });
     this.registerDeferred(descriptors);
-    return { tools: [...this.liveBaseTools, ...descriptors], serverNames };
+    const tools = [...this.liveBaseTools, ...descriptors].map((tool) => {
+      const frozen = this.frozenInlineSignatures.get(tool.definition.name);
+      return frozen && frozen !== signature(tool.definition)
+        ? { ...tool, inlineSchemaChanged: true }
+        : tool;
+    });
+    return { tools, serverNames };
   }
 
   private async searchState() {
     const { tools, serverNames } = await this.liveTools();
-    const deferred = tools.filter(({ definition }) => !this.inlineNames.has(definition.name));
+    const inlineNames = new Set(this.frozenInlineSignatures.keys());
+    const unavailable = new Set(inlineNames);
+    for (const name of ['run_code', 'skill', 'tool_search', 'mcp_invoke']) unavailable.delete(name);
+    const deferred = tools.filter(({ definition, inlineSchemaChanged }) => {
+      unavailable.delete(definition.name);
+      if (inlineSchemaChanged) inlineNames.delete(definition.name);
+      return !inlineNames.has(definition.name);
+    });
+    for (const name of unavailable) inlineNames.delete(name);
     const plan = planToolSearch(
       deferred.map((tool) => ({ ...tool, loading: 'on_demand' as const })),
       this.modelContext,
       { ptcActive: this.ptcActive },
     );
-    return { ...plan, inlineNames: this.inlineNames, serverNames };
+    return { ...plan, inlineNames, unavailable, serverNames };
   }
 
   private readonly skill: ToolDefinition;
@@ -203,7 +217,7 @@ export class SessionHarness {
     const ptcActive = this.ptcActive;
     const tools = [...this.liveBaseTools, ...descriptors];
     const plan = planToolSearch(tools, model, { ptcActive });
-    const frozen = this.window.snapshot && this.inlineNames;
+    const frozen = this.window.snapshot && this.frozenInlineSignatures;
     const hadSearch = frozen?.has('tool_search');
     const needsSearch = plan.deferred || hasEnabledMcpServers() || descriptors.length > 0;
     const gateways = [this.skill];
@@ -215,10 +229,7 @@ export class SessionHarness {
       gateways.push(existing ?? this.runCode(plan.inlineTools));
     }
     if (hadSearch || needsSearch) gateways.push(this.search);
-    // 窗口建立后才连上的小型服务也只能通过延迟入口调用。
-    const arrived =
-      hadSearch && descriptors.some(({ definition }) => !this.inlineNames.has(definition.name));
-    if (!ptcActive && (plan.deferred || frozen?.has('mcp_invoke') || arrived))
+    if (!ptcActive && (hadSearch || needsSearch || frozen?.has('mcp_invoke')))
       gateways.push(this.invoke);
     const skills = buildSkillCatalog(this.options.getLiveSkills(), model.contextWindow);
     const inlineTools = [
@@ -250,16 +261,18 @@ export class SessionHarness {
       agentsFiles: this.options.getAgentsFiles(),
     });
     this.turn = turn;
-    this.inlineNames = new Set(turn.inlineTools.map((tool) => tool.name));
+    this.frozenInlineSignatures = new Map(
+      turn.inlineTools.map((tool) => [tool.name, tool.signature]),
+    );
     for (const tool of turn.inlineTools) {
       if (tool.serverName || gateways.some((g) => g.name === tool.name)) this.register(tool);
     }
     this.registerDeferred(descriptors);
-    const live = new Set([...this.inlineNames, ...descriptors.map((t) => t.definition.name)]);
+    const names = [...this.frozenInlineSignatures.keys()];
+    const live = new Set([...names, ...descriptors.map((t) => t.definition.name)]);
     for (const [name, tool] of this.registered)
       if (!live.has(name) && tool.exposure !== 'hidden')
         this.register({ ...tool, exposure: 'hidden' });
-    const names = [...this.inlineNames];
     // Pi 保留已激活工具的旧顺序。仅在顺序变化时清空再按窗口重建。
     if (this.session.getActiveToolNames().some((name, i) => name !== names[i]))
       this.session.setActiveToolsByName([]);

@@ -139,6 +139,22 @@ it('PTC-03 Promise.all 同时返回成功、失败和抛错的读取，保留失
   expect(result.ptc.retainedFacts).toHaveLength(2);
 });
 
+it('断开的内联工具返回独立错误，不会中断同批的读取', async () => {
+  const read = tool('read', async () => text('ok'));
+  const offline = tool('offline', vi.fn());
+  const result = await run(
+    runner([read, offline], { getLiveTools: async () => [read] }),
+    'const [a,b] = await Promise.all([tools.offline({}),tools.read({})]); return [a.error.code,b.output]',
+  );
+  expect(result.isError).toBe(false);
+  expect(JSON.parse(result.text.split('</execution_facts>\n').at(-1)!)).toEqual([
+    'PTC_TOOL_UNAVAILABLE',
+    'ok',
+  ]);
+  expect(result.ptc.childCalls[0]).toMatchObject({ status: 'failed', name: 'offline' });
+  expect(result.ptc.retainedFacts).toHaveLength(1);
+});
+
 it('PTC-04 从第 101 次开始返回调用上限错误，不再执行目标', async () => {
   const execute = vi.fn(async () => text('ok'));
   const result = await run(

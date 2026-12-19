@@ -145,6 +145,11 @@ ${renderToolSdk(options.inlineTools)}`,
       const tools = new Map(
         live.filter(isPtcCallable).map((entry) => [entry.definition.name, entry]),
       );
+      const names = new Set([
+        ...tools.keys(),
+        ...options.inlineTools.filter(isPtcCallable).map((tool) => tool.definition.name),
+        ...PTC_DIRECT_ONLY_TOOL_NAMES,
+      ]);
       const scheduler = new SubcallScheduler();
       const controller = new AbortController();
       const { CodemodeSandbox, loadQuickJSWasm } = await import('@earendil-works/pi-codemode');
@@ -185,7 +190,7 @@ ${renderToolSdk(options.inlineTools)}`,
         startedAt: Date.now(),
         seed: randomInt(2 ** 32),
         store: branchStore(ctx?.sessionManager?.getBranch() ?? []),
-        tools: [...tools.keys(), ...PTC_DIRECT_ONLY_TOOL_NAMES].map((name) => ({
+        tools: [...names].map((name) => ({
           name,
           jsName: name,
         })),
@@ -225,7 +230,15 @@ ${renderToolSdk(options.inlineTools)}`,
           status: 'cancelled',
         };
         ptc.childCalls.push(child);
-        const mode = getSubcallExecutionMode(tools.get(name)!);
+        const initial = tools.get(name);
+        if (!initial) {
+          child.status = 'failed';
+          child.isError = true;
+          child.error = `Tool ${name} is unavailable.`;
+          retainedFacts.push(`${name} failed: ${child.error}`);
+          return failedCall(child.id, 'PTC_TOOL_UNAVAILABLE', child.error);
+        }
+        const mode = getSubcallExecutionMode(initial);
         const start = performance.now();
         const response = await scheduler
           .schedule(child.id, mode, async (callSignal) => {
@@ -256,7 +269,7 @@ ${renderToolSdk(options.inlineTools)}`,
               callSignal.addEventListener('abort', interrupted, { once: true });
             try {
               let result: AgentToolResult<unknown>;
-              if (ctx?.executeTool) {
+              if (ctx?.executeTool && !current.inlineSchemaChanged) {
                 const outcome = await ctx.executeTool(name, value, { signal: callSignal });
                 callSignal.throwIfAborted();
                 child.id = outcome.toolCall.id;

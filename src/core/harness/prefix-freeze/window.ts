@@ -132,23 +132,29 @@ export class PrefixWindowManager {
       }
     }
 
-    // 声明随窗口固定，执行入口始终取自本轮，以免继续调用已停用的工具。
-    const inlineTools = snapshot.inlineTools.map((tool) => ({
-      ...tool,
-      parameters: structuredClone(tool.parameters),
-      execute:
-        liveTools.get(tool.name)?.execute ??
-        (async () => ({
-          content: [
-            {
-              type: 'text' as const,
-              text: `Tool "${tool.name}" is currently unavailable in this session.`,
-            },
-          ],
-          details: { unavailable: true, toolName: tool.name },
-          isError: true,
-        })),
-    }));
+    // 旧声明只能调用参数仍然匹配的实现。
+    const inlineTools = snapshot.inlineTools.map((tool) => {
+      const current = liveTools.get(tool.name);
+      const execute = current?.signature === tool.signature ? current.execute : undefined;
+      return {
+        ...tool,
+        parameters: structuredClone(tool.parameters),
+        execute:
+          execute ??
+          (async () => ({
+            content: [
+              {
+                type: 'text' as const,
+                text: current
+                  ? `Tool "${tool.name}" parameters changed in this window. Inspect the updated schema with tool_search and call it via ${ptcActive ? 'run_code' : 'mcp_invoke'}.`
+                  : `Tool "${tool.name}" is currently unavailable in this session.`,
+              },
+            ],
+            details: { unavailable: true, toolName: tool.name },
+            isError: true,
+          })),
+      };
+    });
     this.staged = staged;
     return {
       planId: staged.id,

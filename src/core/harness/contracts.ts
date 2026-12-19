@@ -17,6 +17,7 @@ export interface HarnessToolDescriptor {
   namespace?: string;
   requiredSkill?: { name: string; origin?: SkillCatalogItem['origin'] };
   sequential?: boolean;
+  inlineSchemaChanged?: boolean;
 }
 
 export interface SkillCatalogItem {

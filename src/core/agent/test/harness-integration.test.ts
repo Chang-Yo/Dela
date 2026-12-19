@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { addMcpServer, listMcpServers, removeMcpServer } from '../../capabilities/mcp';
+import * as mcp from '../../capabilities/mcp';
 import { setSkillEnabled } from '../../capabilities/skills';
 import * as capabilities from '../../capabilities/tools';
 import { coreSchema } from '../../data/schema';
@@ -51,12 +51,12 @@ afterEach(async () => {
   vi.restoreAllMocks();
   await shutdownSidechats();
   await shutdownSessions(1000);
-  for (const server of listMcpServers()) await removeMcpServer(server.id);
+  for (const server of mcp.listMcpServers()) await mcp.removeMcpServer(server.id);
   await stopMockModel(model, root);
 });
 
 async function connect(name: string, extra = 0) {
-  const servers = await addMcpServer({
+  const servers = await mcp.addMcpServer({
     name,
     transport: 'stdio',
     command: process.execPath,
@@ -186,7 +186,7 @@ it('首个 MCP 服务在对话中接入，切换编排后仍能调用，脚本�
   model.server.enqueue(reply('off'));
   await askSession(id, askInput('off'));
   expect(names()).not.toContain('run_code');
-  expect(names()).not.toContain('mcp_invoke');
+  expect(names()).toContain('mcp_invoke');
   capabilities.setBuiltinCapabilities(['run_code'], true);
   enqueueCall('run_code', { code: 'return "x".repeat(70000)' });
   model.server.enqueue(reply('on'));
@@ -377,6 +377,68 @@ it.each([true, false])(
       ptc ? ['read', target] : [target],
     );
     if (ptc) expect(readFileSync(path, 'utf8')).toBe('updated');
+  },
+  30_000,
+);
+
+it('关闭脚本时，即使 MCP 在第一次搜索才连上，也能在同一轮调用', async () => {
+  await connect('slow');
+  const connected = await mcp.mcpToolDescriptors();
+  vi.spyOn(mcp, 'mcpToolDescriptors').mockImplementation(async (options) =>
+    options?.waitForConnecting ? connected : { descriptors: [], serverNames: [] },
+  );
+  capabilities.setBuiltinCapabilities(['run_code'], false);
+  const target = 'mcp__slow__echo';
+  enqueueCall('tool_search', { query: target });
+  enqueueCall('mcp_invoke', { tool_name: target, arguments: { message: 'late' } });
+  model.server.enqueue(reply('ok'));
+  await askSession(insertSession(null), askInput('wait'));
+  expect(request(0).tools.map((tool) => tool.function.name)).toContain('mcp_invoke');
+  expect(request(-1).tools).toEqual(request(0).tools);
+  expect(textContent(request(-1).messages.at(-1)!)).toBe('echo:late');
+}, 30_000);
+
+it.each([true, false])(
+  '窗口内改参后只允许按新声明间接调用，断开后精确搜索报告缺失，脚本开关 %s',
+  async (ptc) => {
+    await connect('changing');
+    capabilities.setBuiltinCapabilities(['run_code'], ptc);
+    const id = insertSession(null);
+    model.server.enqueue(reply('ready'));
+    await askSession(id, askInput('start'));
+    const name = 'mcp__changing__echo';
+    const current = await mcp.mcpToolDescriptors();
+    const target = current.descriptors.find((tool) => tool.definition.name === name)!;
+    const execute = vi.fn<ToolDefinition['execute']>(async (_id, args) => ({
+      content: [{ type: 'text', text: JSON.stringify(args) }],
+      details: undefined,
+    }));
+    target.definition = {
+      ...target.definition,
+      parameters: z.toJSONSchema(z.object({ count: z.int() })) as ToolDefinition['parameters'],
+      execute,
+    };
+    const discovery = vi.spyOn(mcp, 'mcpToolDescriptors').mockResolvedValue(current);
+    enqueueCall(name, { message: 'old' });
+    enqueueCall('tool_search', { query: name });
+    if (ptc) enqueueCall('run_code', { code: `return (await tools.${name}({count:"5"})).output` });
+    else enqueueCall('mcp_invoke', { tool_name: name, arguments: { count: '5' } });
+    model.server.enqueue(reply('ok'));
+    await askSession(id, askInput('changed'));
+    expect(request(1).tools).toEqual(request(0).tools);
+    expect(textContent(request(2).messages.at(-1)!)).toContain('parameters changed');
+    expect(
+      JSON.parse(textContent(request(3).messages.at(-1)!)).hits[0].input_schema.required,
+    ).toEqual(['count']);
+    expect(JSON.parse(textContent(request(4).messages.at(-1)!))).toEqual({ count: 5 });
+    expect(execute).toHaveBeenCalledOnce();
+    discovery.mockResolvedValue({ descriptors: [], serverNames: [] });
+    enqueueCall('tool_search', { query: name }, 'after-removal');
+    model.server.enqueue(reply('ok'));
+    await askSession(id, askInput('gone'));
+    expect(JSON.parse(textContent(request(-1).messages.at(-1)!))).toMatchObject({
+      not_found: [name],
+    });
   },
   30_000,
 );

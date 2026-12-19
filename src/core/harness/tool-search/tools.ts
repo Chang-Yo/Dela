@@ -20,6 +20,7 @@ interface LiveState {
   index: ToolSearchIndex;
   deferredByName: ReadonlyMap<string, HarnessToolDescriptor>;
   inlineNames: ReadonlySet<string>;
+  unavailable?: ReadonlySet<string>;
   serverNames: readonly string[];
 }
 
@@ -65,6 +66,8 @@ function searchTools(state: LiveState, input: z.infer<typeof searchInput>) {
     matches.push({ name: query, score: 100 });
   } else if (!regex && !namespace && inlineNames.has(query)) {
     available.push(query);
+  } else if (!regex && !namespace && state.unavailable?.has(query)) {
+    missing.push(query);
   } else if (
     !regex &&
     !namespace &&
@@ -194,7 +197,7 @@ export function createMcpInvokeTool(provider: {
           throw new Error(unavailableReason ?? `Tool ${tool_name} is unavailable.`);
         const { definition } = descriptor;
         const { value } = coerceToolArguments(definition.parameters, raw);
-        if (ctx?.executeTool) {
+        if (ctx?.executeTool && !descriptor.inlineSchemaChanged) {
           const { result, isError } = await ctx.executeTool(tool_name, value, { signal, onUpdate });
           return { ...result, isError };
         }

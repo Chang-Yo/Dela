@@ -136,7 +136,7 @@ it('CACHE-02 多段内容保留图片，通知合成末尾文本块，没有摘�
   expect(history[0]?.content).toHaveLength(2);
 });
 
-it('CACHE-03 停用的内联工具保留原始声明但拒绝执行，变更的工具使用实时实现', async () => {
+it('CACHE-03 停用或变更参数的内联工具保留原始声明且拒绝执行', async () => {
   const manager = new PrefixWindowManager();
   const tool = inline('docs_search');
   const first = answered(manager, live({ inlineTools: [tool] }));
@@ -154,13 +154,17 @@ it('CACHE-03 停用的内联工具保留原始声明但拒绝执行，变更的�
   });
   expect(tool.execute).not.toHaveBeenCalled();
 
-  const changed = answered(manager, live({ inlineTools: [inline('docs_search', 'v2')] }));
+  const updated = inline('docs_search', 'v2');
+  const changed = answered(manager, live({ inlineTools: [updated] }));
   expect(JSON.stringify(changed.inlineTools)).toBe(schema);
   expect(changed.trailingNotices[0]).toContain('re-run `tool_search`');
   expect(
-    (await changed.inlineTools[0]!.execute('id', {}, undefined, undefined, undefined as never))
-      .details,
-  ).toEqual({ version: 'v2' });
+    await changed.inlineTools[0]!.execute('id', {}, undefined, undefined, undefined as never),
+  ).toMatchObject({
+    isError: true,
+    content: [{ text: expect.stringContaining('tool_search') }],
+  });
+  expect(updated.execute).not.toHaveBeenCalled();
 });
 
 it('CACHE-04 失败的通知重发，工具和技能分别恢复时各提醒一次', () => {
