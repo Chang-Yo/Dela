@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import type { Api, Model } from '@earendil-works/pi-ai';
+import type { AgentMessage } from '@earendil-works/pi-agent-core';
+import type { Api, Model, Tool } from '@earendil-works/pi-ai';
 import type {
   AgentSession,
   BeforeAgentStartEvent,
@@ -10,6 +11,7 @@ import type {
   ToolDefinition,
 } from '@earendil-works/pi-coding-agent';
 import { hasEnabledMcpServers, mcpToolDescriptors } from '../capabilities/mcp';
+import summaryPrefix from '../agent/prompts/summary-prefix.md?raw';
 import { MINIMAL_TOOLS } from '../capabilities/tools';
 import { BackgroundCompactor } from './compaction/background-compactor';
 import {
@@ -24,6 +26,7 @@ import {
   type HostContext,
   type Summarize,
 } from './compaction/checkpoint';
+import { projectOutputHint } from './compaction/output-externalizer';
 import type { HarnessToolDescriptor } from './contracts';
 import { PrefixWindowManager } from './prefix-freeze/window';
 import { branchStore, createRunCodeTool } from './ptc/run-code-tool';
@@ -54,6 +57,7 @@ interface HarnessOptions extends Pick<
   customTools: SessionTool[];
   getDisabledTools(): ReadonlySet<string>;
   getAgentsFiles(): { path: string; content: string }[];
+  getSystemPreamble(): string | undefined;
   clearReadFiles(): void;
   getActiveTasks?: () => HostContext['activeTasks'];
 }
@@ -77,6 +81,9 @@ export class SessionHarness {
   private api!: ExtensionAPI;
   private baseTools: HarnessToolDescriptor[] = [];
   private turn?: ReturnType<PrefixWindowManager['planTurn']>;
+  private lastMcpDescriptors: HarnessToolDescriptor[] = [];
+  private lastPrompt?: BeforeAgentStartEvent['systemPromptOptions'];
+  private lastRequest?: { systemPrompt: string; tools: Tool[] };
   private frozenInlineSignatures = new Map<string, string>();
   readonly customTools: SessionTool[];
   compactionFailure?: Error;
@@ -159,8 +166,14 @@ export class SessionHarness {
     }
   }
 
+  private async discoverMcp(options: Parameters<typeof mcpToolDescriptors>[0]) {
+    const result = await mcpToolDescriptors(options);
+    this.lastMcpDescriptors = result.descriptors;
+    return result;
+  }
+
   private async liveTools() {
-    const { descriptors, serverNames } = await mcpToolDescriptors({ waitForConnecting: true });
+    const { descriptors, serverNames } = await this.discoverMcp({ waitForConnecting: true });
     this.registerDeferred(descriptors);
     const tools = [...this.liveBaseTools, ...descriptors].map((tool) => {
       const frozen = this.frozenInlineSignatures.get(tool.definition.name);
@@ -209,10 +222,8 @@ export class SessionHarness {
     });
   }
 
-  private plan(
-    descriptors: HarnessToolDescriptor[],
-    prompt?: BeforeAgentStartEvent['systemPromptOptions'],
-  ) {
+  private plan(descriptors: HarnessToolDescriptor[], prompt = this.lastPrompt) {
+    this.lastPrompt = prompt;
     const model = this.modelContext;
     const ptcActive = this.ptcActive;
     const tools = [...this.liveBaseTools, ...descriptors];
@@ -288,20 +299,66 @@ export class SessionHarness {
         );
       else delete prompt.sections.available_skills;
     }
+    return turn;
+  }
+
+  private project(messages: readonly AgentMessage[]) {
+    const turn = this.turn ?? this.plan(this.lastMcpDescriptors);
+    const { sessionId, isLocalReadable } = this.options;
+    return this.window.project(messages, turn).map((message) => {
+      if (message.role === 'toolResult')
+        return projectOutputHint(message, sessionId, isLocalReadable);
+      if (message.role !== 'compactionSummary') return message;
+      const summary = message.summary.replace(
+        /(?<=remain searchable via session_read with sessionId )"[^"\n]+"(?= \(supports query,)/,
+        () => JSON.stringify(sessionId),
+      );
+      return {
+        role: 'user' as const,
+        content: `${summaryPrefix.trim()}\n\n<summary>\n${summary}\n</summary>`,
+        timestamp: message.timestamp,
+      };
+    });
   }
 
   async registerExtension(api: ExtensionAPI) {
     this.api = api;
-    const { descriptors } = await mcpToolDescriptors({ waitForDiscovery: true });
+    const { getCurrentSystemMessage, getSystemMessageText, toToolDeclaration } =
+      await import('@earendil-works/pi-ai');
+    const { descriptors } = await this.discoverMcp({ waitForDiscovery: true });
     const initial = planToolSearch(descriptors, this.modelContext, { ptcActive: this.ptcActive });
     for (const { definition } of initial.inlineTools) this.register(definition);
     this.registerDeferred(initial.deferredTools);
     api.on('before_agent_start', async ({ systemPromptOptions }) => {
-      const current = await mcpToolDescriptors({ waitForDiscovery: false });
+      const current = await this.discoverMcp({ waitForDiscovery: false });
       this.plan(current.descriptors, systemPromptOptions);
     });
-    api.on('context', ({ messages }) => {
-      if (this.turn) return { messages: this.window.project(messages, this.turn) };
+    api.on('context', ({ messages }) => ({ messages: this.project(messages) }));
+    api.on('context_with_system', ({ messages }) => {
+      const system = getCurrentSystemMessage(messages);
+      const turn = this.turn;
+      if (!system || !turn) return;
+      if (system.sections) {
+        const sections = system.sections;
+        sections.docs = null;
+        const preamble = this.options.getSystemPreamble();
+        if (preamble) sections.preamble = preamble;
+        // 压缩后的第一次续写仍可能带着旧窗口的系统段落。
+        delete sections.project_context;
+        delete sections.available_skills;
+        if (turn.agentsFiles.length) {
+          const files = turn.agentsFiles.map(
+            ({ path, content }) =>
+              `<project_instructions path="${path}">\n${content}\n</project_instructions>`,
+          );
+          sections.project_context = `<project_context>\nProject-specific instructions and guidelines:\n\n${files.join('\n\n')}\n</project_context>`;
+        }
+        if (turn.skillCatalog) sections.available_skills = turn.skillCatalog;
+      }
+      const tools = this.session.agent.state.tools.map(toToolDeclaration);
+      system.toolsAdded = tools;
+      this.lastRequest = { systemPrompt: getSystemMessageText(system), tools };
+      return { messages: [system, ...messages.filter((message) => message.role !== 'system')] };
     });
     api.on('message_end', ({ message }) => {
       if (message.role === 'assistant' && this.turn)
@@ -364,7 +421,7 @@ export class SessionHarness {
         requiredSkill: custom?.requiredSkill,
       };
     });
-    this.plan((await mcpToolDescriptors({ waitForDiscovery: false })).descriptors);
+    this.plan((await this.discoverMcp({ waitForDiscovery: false })).descriptors);
     this.restoreSkills();
   }
 
@@ -378,11 +435,13 @@ export class SessionHarness {
   private reset(reason: 'compaction' | 'model' | 'tree') {
     this.window.resetWindow(reason);
     this.turn = undefined;
+    this.lastRequest = undefined;
     this.background.cancel();
     if (reason !== 'model') {
       this.options.clearReadFiles();
       this.restoreSkills();
     }
+    if (reason === 'compaction') this.plan(this.lastMcpDescriptors);
   }
 
   private hostContext(
@@ -408,7 +467,12 @@ export class SessionHarness {
     customInstructions,
   }: SessionBeforeCompactEvent) {
     if (!customInstructions?.trim()) {
-      const ready = await this.background.awaitInFlightIfMatching(branchEntries, 15_000);
+      const ready = await this.background.awaitInFlightIfMatching(
+        branchEntries,
+        15_000,
+        this.budgets,
+        () => this.adoptionOptions(branchEntries),
+      );
       signal.throwIfAborted();
       if (ready.adopted) {
         const {
@@ -467,28 +531,44 @@ export class SessionHarness {
     };
   }
 
+  private adoptionOptions(entries: readonly SessionEntry[]) {
+    const prefix = estimateProjectedFootprint({ ...this.lastRequest, messages: [] });
+    return {
+      hostContext: this.hostContext(entries),
+      overheadTokens:
+        prefix.inputTokens +
+        estimateTextTokens(this.turn?.deferredCatalogMessage ?? '') +
+        estimateTextTokens(summaryPrefix),
+    };
+  }
+
   maybeStartBackgroundCompaction(extra?: Pick<HostContext, 'activeTasks'>) {
-    const { systemPrompt, agent, messages, sessionManager } = this.session;
-    const footprint = estimateProjectedFootprint({
-      systemPrompt,
-      tools: agent.state.tools,
-      messages,
-    });
+    const { messages, sessionManager } = this.session;
+    const turn = this.turn;
+    const prefix = this.window.snapshot && this.lastRequest;
+    const footprint = estimateProjectedFootprint({ ...prefix, messages });
     const branchEntries = sessionManager.getBranch();
     return this.background.maybeStart({
       ...this.hostContext(branchEntries, extra?.activeTasks),
       branchEntries,
       footprint,
       budgets: this.budgets,
-      systemPrompt,
-      tools: agent.state.tools,
+      sharedPrefix:
+        prefix &&
+        ((covered) =>
+          this.turn === turn ? { ...prefix, messages: this.project(covered) } : undefined),
     });
   }
 
   adoptReadyCompaction() {
     if (!this.session.isIdle) return;
     const { sessionManager, agent } = this.session;
-    const ready = this.background.tryAdoptReady(sessionManager.getBranch(), this.budgets);
+    const entries = sessionManager.getBranch();
+    const ready = this.background.tryAdoptReady(
+      entries,
+      this.budgets,
+      this.adoptionOptions(entries),
+    );
     if (!ready.adopted) return;
     const artifact = ready.artifact;
     sessionManager.appendCompaction(

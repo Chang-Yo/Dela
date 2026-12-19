@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { ImageContent, TextContent } from '@earendil-works/pi-ai';
+import type { ImageContent, TextContent, ToolResultMessage } from '@earendil-works/pi-ai';
 import { isJsonObject } from '../../config-files';
 import { hostPorts } from '../../ports';
 import type { ExternalizedOutputRef } from '../contracts';
@@ -99,6 +99,40 @@ function chunkedJsonl(text: string, ref: ExternalizedOutputRef) {
   return lines.join('\n') + '\n';
 }
 
+const recoveryStart = 'Recover exact slices with session_read';
+
+function recoveryText(sessionId: string, toolCallId: string, rawPath?: string) {
+  const hint = `${recoveryStart} ({ "sessionId": ${JSON.stringify(sessionId)}, "toolCallId": ${JSON.stringify(toolCallId)}, "offset": 0, "limit": 16000 }).`;
+  return rawPath ? `${hint}\nRaw file: ${rawPath}` : hint;
+}
+
+export function projectOutputHint(
+  message: ToolResultMessage,
+  sessionId: string,
+  isLocalReadable = true,
+) {
+  const { content, details, toolCallId } = message;
+  if (!isJsonObject(details) || !isJsonObject(details.externalizedOutput)) return message;
+  const first = content[0];
+  if (first?.type !== 'text') return message;
+  const start = first.text.lastIndexOf('\n' + recoveryStart);
+  if (start < 0) return message;
+  const { complete, contentSha256 } = details.externalizedOutput;
+  const rawPath =
+    isLocalReadable &&
+    complete &&
+    typeof contentSha256 === 'string' &&
+    /^[a-f0-9]{64}$/.test(contentSha256)
+      ? join(sessionArtifactsDir(sessionId), `${callDigest(toolCallId)}-${contentSha256}.txt`)
+      : undefined;
+  const hint = recoveryText(sessionId, toolCallId, rawPath);
+  if (first.text.endsWith(hint)) return message;
+  return {
+    ...message,
+    content: [{ ...first, text: first.text.slice(0, start + 1) + hint }, ...content.slice(1)],
+  };
+}
+
 export function externalizeLargeToolOutput(input: {
   sessionId: string;
   toolCallId: string;
@@ -160,10 +194,11 @@ export function externalizeLargeToolOutput(input: {
   const status = ref.complete
     ? `Externalized ${originalBytes} bytes (sha256:${contentSha256.slice(0, 16)}) to preserve context window`
     : `WARNING: Could not save the complete tool output (${originalBytes} bytes). Only the preview may be available.`;
-  const recoveryHint = [
-    `Recover exact slices with session_read ({ "sessionId": ${JSON.stringify(sessionId)}, "toolCallId": ${JSON.stringify(toolCallId)}, "offset": 0, "limit": 16000 }).`,
-    ...(ref.complete && input.isLocalReadable !== false ? [`Raw file: ${ref.rawPath}`] : []),
-  ].join('\n');
+  const recoveryHint = recoveryText(
+    sessionId,
+    toolCallId,
+    ref.complete && input.isLocalReadable !== false ? ref.rawPath : undefined,
+  );
   const preview = [
     bytes.toString('utf8', 0, head),
     `… [${status}] …`,

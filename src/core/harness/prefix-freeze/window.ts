@@ -188,11 +188,11 @@ export class PrefixWindowManager {
   confirmResponse(planId: number, response: { stopReason?: string; contentLength: number }): void {
     const staged = this.staged;
     if (staged?.id !== planId) return;
-    this.staged = undefined;
     const valid =
       response.stopReason !== 'error' &&
       (response.stopReason !== 'aborted' || response.contentLength > 0);
     if (!valid) return;
+    this.staged = undefined;
     if (staged.notice) this.anchored.set(staged.notice.index, staged.notice.lines);
     if (staged.snapshot) this.frozen = staged.snapshot;
     if (staged.pendingToldTools) {

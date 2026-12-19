@@ -82,7 +82,7 @@ function enqueueCall(name: string, args: object, id = name) {
 function request(index: number) {
   return model.server.requests.at(index)!.body as {
     tools: { function: { name: string } }[];
-    messages: { role: string; content: string | { type: string; text?: string }[] }[];
+    messages: { role: string; content: string | { type: string; text?: string }[] | null }[];
   };
 }
 
@@ -101,7 +101,7 @@ async function readSession(sessionId: string, options: object) {
 function textContent(message: ReturnType<typeof request>['messages'][number]) {
   return typeof message.content === 'string'
     ? message.content
-    : message.content.map((block) => block.text).join('');
+    : (message.content?.map((block) => block.text).join('') ?? '');
 }
 
 function writeSkill(directory: string, name: string, body: string) {
@@ -165,6 +165,80 @@ it('工具与规则按窗口冻结，变更只跟随原提问，后续工具步�
   expect(JSON.stringify(third.tools)).toBe(JSON.stringify(first.tools));
   expect(JSON.stringify(third.messages.slice(0, -2))).toBe(JSON.stringify(step.messages));
   expect(third.messages.slice(-2).map(textContent)).toEqual(['second-answer', 'three']);
+}, 30_000);
+
+it('Pi 自动重试 503 时保留工具变更，成功后把通知留在原来的提问上', async () => {
+  await connect('first');
+  const id = insertSession(null);
+  const { session } = await ensureLive(id);
+  session.settingsManager.applyOverrides({
+    retry: { enabled: true, baseDelayMs: 1, maxRetries: 1, provider: { maxRetries: 0 } },
+  });
+  const retries = vi.fn();
+  session.subscribe((event) => {
+    if (event.type === 'auto_retry_start') retries();
+  });
+  model.server.enqueue(reply('ready'));
+  await askSession(id, askInput('one'));
+  await connect('late');
+  model.server.enqueue({
+    kind: 'status',
+    status: 503,
+    json: { error: { message: 'Service unavailable' } },
+  });
+  model.server.enqueue(reply('success'));
+  await askSession(id, askInput('two'));
+  expect(retries).toHaveBeenCalledOnce();
+  const retry = request(2);
+  expect(textContent(retry.messages.at(-1)!)).toContain('<tool-availability-update>');
+  expect(retry.messages).toEqual(request(1).messages);
+  model.server.enqueue(reply('next'));
+  await askSession(id, askInput('three'));
+  expect(request(3).messages.slice(0, -2)).toEqual(retry.messages);
+  expect(textContent(request(3).messages.at(-1)!)).toBe('three');
+}, 30_000);
+
+it('工具循环中压缩后第一次续写已经使用新窗口的目录、技能和规则', async () => {
+  await connect('catalog', 65);
+  const id = insertSession(null);
+  const { session, cwd } = await ensureLive(id);
+  session.settingsManager.applyOverrides({
+    compaction: { enabled: true, reserveTokens: 512, keepRecentTokens: 64 },
+  });
+  writeFileSync(join(cwd, 'AGENTS.md'), 'before-compaction');
+  model.server.enqueue(reply('ready'));
+  await askSession(id, askInput('old question '.repeat(200)));
+  writeFileSync(join(cwd, 'AGENTS.md'), 'after-compaction');
+  writeSkill(join(cwd, '.agents', 'skills'), 'new-skill', 'body');
+  model.server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({
+        index: 0,
+        id: 'search',
+        name: 'tool_search',
+        arguments: JSON.stringify({ query: 'mcp__catalog__echo' }),
+      }),
+      mockFrames.finishFrame('tool_calls'),
+      mockFrames.usageFrame(session.model!.contextWindow - 100, 10),
+    ],
+  });
+  model.server.enqueue(reply('compacted-history'));
+  model.server.enqueue(reply('resumed'));
+  await askSession(id, askInput('continue'));
+  const continuation = request(3);
+  expect(textContent(request(1).messages[0]!)).toContain('before-compaction');
+  expect(textContent(continuation.messages[0]!)).toContain('after-compaction');
+  expect(textContent(continuation.messages[0]!)).toContain('use new-skill');
+  const contents = continuation.messages
+    .filter((message) => message.role === 'user')
+    .map(textContent);
+  expect(contents.find((text) => text.includes('<summary>'))).toContain('compacted-history');
+  expect(contents.filter((text) => text.includes('<deferred-tool-catalog>'))).toHaveLength(1);
+  model.server.enqueue(reply('next'));
+  await askSession(id, askInput('next'));
+  expect(request(-1).tools).toEqual(continuation.tools);
+  expect(request(-1).messages.slice(0, -2)).toEqual(continuation.messages);
 }, 30_000);
 
 it('首个 MCP 服务在对话中接入，切换编排后仍能调用，脚本大结果只保存在所属会话内', async () => {
@@ -231,6 +305,17 @@ it('分支和保留的旁问独立持有大输出，删除源会话后仍可验�
     const last = await readSession(id, { toolCallId: 'large', offset: first.nextOffset });
     expect(first.verified && last.verified).toBe(true);
     expect(first.text + last.text).toBe('A'.repeat(70000));
+    model.server.enqueue(reply('continued'));
+    await askSession(id, askInput('resume'));
+    const previews = request(-1)
+      .messages.filter((message) => message.role === 'tool')
+      .map(textContent)
+      .filter((text) => text.includes('Recover exact slices'));
+    expect(previews).toHaveLength(id === kept.sessionId ? 2 : 1);
+    for (const text of previews) {
+      expect(text).toContain(`"sessionId": "${id}"`);
+      expect(text).toContain(sessionArtifactsDir(id));
+    }
   }
   expect(await readSession(kept.sessionId!, { toolCallId: 'child', offset: 69997 })).toMatchObject({
     verified: true,
@@ -538,6 +623,7 @@ it('远端完整正文可直接加载，只收到文件头时按原路径读取�
 }, 30_000);
 
 it('大输出可校验分段取回，后台压缩保留新消息，旧问题仍可检索，删除会话时清理文件', async () => {
+  await connect('library', 65);
   model.provider.modelConfigs = { 'mock-model': { contextWindow: 65536, maxOutputTokens: 4096 } };
   const payload = { data: '0123456789'.repeat(9216) };
   vi.spyOn(capabilities, 'builtinToolDefinitions').mockReturnValue([
@@ -552,10 +638,13 @@ it('大输出可校验分段取回，后台压缩保留新消息，旧问题仍�
     },
   ]);
   const id = insertSession(null);
-  const { session, harness } = await ensureLive(id);
+  const { session, harness, cwd } = await ensureLive(id);
+  writeFileSync(join(cwd, 'AGENTS.md'), 'FROZEN_RULE');
   const early = 'initial-keyword ' + 'early '.repeat(1000);
   model.server.enqueue(reply('first response'));
   await askSession(id, askInput(early));
+  writeFileSync(join(cwd, 'AGENTS.md'), 'UNCONFIRMED_RULE');
+  await connect('late');
   enqueueCall('large', {}, 'big');
   enqueueCall('session_read', { sessionId: id, toolCallId: 'big', offset: 0, limit: 50000 });
   const answer = reply('keep-tail');
@@ -590,6 +679,16 @@ it('大输出可校验分段取回，后台压缩保留新消息，旧问题仍�
     verified: true,
   });
   await vi.waitFor(() => expect(model.server.requests).toHaveLength(5));
+  const background = request(4);
+  const covered = background.messages.slice(0, -1);
+  expect(background.tools).toEqual(request(3).tools);
+  expect(covered).toEqual(request(3).messages.slice(0, covered.length));
+  expect(textContent(covered[0]!)).toContain('FROZEN_RULE');
+  expect(JSON.stringify(covered)).not.toContain('UNCONFIRMED_RULE');
+  expect(
+    covered.some((m) => m.role === 'user' && textContent(m).includes('<deferred-tool-catalog>')),
+  ).toBe(true);
+  expect(covered.some((m) => textContent(m).includes('<tool-availability-update>'))).toBe(true);
   expect(session.isIdle).toBe(true);
   expect(session.isCompacting).toBe(false);
   expect(harness.adoptReadyCompaction()).toBeUndefined();

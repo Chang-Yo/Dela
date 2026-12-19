@@ -30,7 +30,6 @@ import {
 import type { BackgroundTaskView } from '../protocol/agent';
 import type { HelperSession } from '../remote/helper';
 import systemPrompt from './prompts/system.md?raw';
-import summaryPrefix from './prompts/summary-prefix.md?raw';
 import {
   cleanSessionHistory,
   cleanUserMessage,
@@ -334,6 +333,7 @@ export async function openPiSession(input: OpenSessionInput) {
     clearReadFiles: () => readOrWrittenFiles.clear(),
     getDisabledTools: () => input.getDisabledTools?.() ?? new Set(input.disabledTools),
     getAgentsFiles: () => context.agentsFiles,
+    getSystemPreamble: () => (baseLoader.getSystemPrompt() ? undefined : systemPrompt.trim()),
     getLiveSkills,
     isSkillDisabled: (key) =>
       context.skills.some((item) => item.key === key) &&
@@ -378,36 +378,6 @@ export async function openPiSession(input: OpenSessionInput) {
           if (cleanSessionHistory(sessionManager))
             session.agent.state.messages = sessionManager.buildSessionProjection().messages;
         });
-        api.on('context_with_system', (event) => {
-          return {
-            messages: event.messages.map((message) =>
-              message.role === 'system' && message.sections
-                ? {
-                    ...message,
-                    sections: {
-                      ...message.sections,
-                      docs: null,
-                      ...(!baseLoader.getSystemPrompt() &&
-                      typeof message.sections.preamble === 'string'
-                        ? { preamble: systemPrompt.trim() }
-                        : {}),
-                    },
-                  }
-                : message,
-            ),
-          };
-        });
-        api.on('context', (event) => ({
-          messages: event.messages.map((message) =>
-            message.role === 'compactionSummary'
-              ? {
-                  role: 'user' as const,
-                  content: `${summaryPrefix.trim()}\n\n<summary>\n${message.summary}\n</summary>`,
-                  timestamp: message.timestamp,
-                }
-              : message,
-          ),
-        }));
         const fileKey = (path: string, cwd: string) => toolFilePath(path, cwd, input.mapToolPath);
         api.on('tool_result', (event, ctx) => {
           if (

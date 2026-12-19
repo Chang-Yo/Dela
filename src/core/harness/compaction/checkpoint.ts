@@ -123,6 +123,7 @@ export async function generateCheckpointSummary(input: {
   budgets: CompactionBudgets;
   systemPrompt?: string;
   tools?: readonly Tool[];
+  sharedMessages?: AgentMessage[];
   customInstructions?: string;
   summarize: Summarize;
   signal: AbortSignal;
@@ -186,7 +187,7 @@ export async function generateCheckpointSummary(input: {
         systemPrompt,
         tools: tools?.slice(),
         messages: [
-          ...messages,
+          ...(input.sharedMessages ? convertToLlm(input.sharedMessages) : messages),
           { role: 'user', content: `${compactionPrompt}\n${control}`, timestamp },
         ],
         maxOutputTokens,

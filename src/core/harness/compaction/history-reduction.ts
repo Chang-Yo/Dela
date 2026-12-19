@@ -118,25 +118,32 @@ function reduceMiddle(history: AgentMessage[], tokenBudget: number) {
 
 function userOnly(history: readonly AgentMessage[], tokenBudget: number) {
   const requests: AgentMessage[] = [];
-  for (const message of history) {
+  let remaining = tokenBudget;
+  for (let i = history.length - 1; i >= 0; i--) {
+    const message = history[i]!;
     const text = genuineUserRequest(message);
     if (text === undefined) continue;
     const user = { role: 'user' as const, content: text, timestamp: message.timestamp };
-    if (estimateMessageTokens(user) > tokenBudget) {
-      const chars = Array.from(text.slice(0, tokenBudget * 4));
+    const cost = estimateMessageTokens(user);
+    if (cost > remaining) {
+      if (requests.length) break;
+      const chars = Array.from(text.slice(0, Math.max(256, tokenBudget) * 4));
       let low = 0;
       let high = chars.length;
       while (low < high) {
         const end = Math.ceil((low + high) / 2);
         user.content = chars.slice(0, end).join('');
-        if (estimateMessageTokens(user) > tokenBudget) high = end - 1;
+        if (estimateMessageTokens(user) > remaining) high = end - 1;
         else low = end;
       }
       user.content = chars.slice(0, low).join('');
+      requests.push(user);
+      break;
     }
     requests.push(user);
+    remaining -= cost;
   }
-  return requests;
+  return requests.reverse();
 }
 
 export function* iterateCompactionCandidates(

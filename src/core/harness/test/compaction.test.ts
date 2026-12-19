@@ -150,6 +150,48 @@ function pendingJob() {
 }
 
 describe('后台压缩', () => {
+  it('采纳时合计新消息、摘要和系统占用，超过硬上限就丢弃', async () => {
+    const { manager, input } = branch();
+    const { compactor, finish } = pendingJob();
+    compactor.maybeStart(input);
+    manager.appendMessage(user('尾'.repeat(2000)));
+    finish({ text: 'short' });
+    const entries = manager.getBranch();
+    expect(
+      await compactor.awaitInFlightIfMatching(entries, 5000, budgets, () => ({
+        overheadTokens: 2000,
+      })),
+    ).toEqual({
+      adopted: false,
+      reason: 'exceeds_budget',
+    });
+    expect(compactor.tryAdoptReady(entries)).toMatchObject({ adopted: false, reason: 'not_ready' });
+  });
+
+  it('采纳时保留原问题并按最新的任务、技能和脚本存储更新附录', async () => {
+    const { input } = branch();
+    const { compactor, finish } = pendingJob();
+    compactor.maybeStart({ ...input, loadedSkills: ['old-skill'], ptcStoreKeys: ['old-key'] });
+    finish({ text: 'short' });
+    const hostContext = {
+      sessionId: 'current',
+      loadedSkills: ['new-skill'],
+      ptcStoreKeys: ['new-key'],
+      activeTasks: [{ id: '1', kind: 'test', label: 'new-task' }],
+    };
+    const result = await compactor.awaitInFlightIfMatching(
+      input.branchEntries,
+      5000,
+      budgets,
+      () => ({ hostContext }),
+    );
+    if (!result.adopted) throw new Error(result.reason);
+    const summary = result.artifact.summaryWithAppendix;
+    expect(extractCarryForwardUserRequests(summary, [])).toEqual(['检查日志']);
+    expect(summary).not.toContain('old-');
+    for (const field of ['new-skill', 'new-key', 'new-task']) expect(summary).toContain(field);
+  });
+
   it('COMP-01/02 超过软线即返回，Pi 采纳后原样保留最近消息和新增的十条消息', async () => {
     const { manager, kept, input } = branch();
     const { compactor, summarize, finish } = pendingJob();
@@ -484,6 +526,15 @@ describe('摘要历史和附录', () => {
     expect(min).toEqual([user('首问'), user('第二问'), user('第三问')]);
     const tiny = buildCompactionCandidates([user('答'.repeat(3_000))], 60)[3]!;
     expect(tokens(tiny)).toBe(60);
+  });
+
+  it('最小历史从最新提问向前累计，所有问题共享重建预算', () => {
+    const requests = Array.from({ length: 12 }, (_, i) => user(`request-${i} ` + 'x'.repeat(8000)));
+    const minimum = buildCompactionCandidates(requests, budgets.rebuildBudget)[3]!;
+    expect(tokens(minimum)).toBeLessThanOrEqual(budgets.rebuildBudget);
+    expect(minimum).toMatchObject([{ content: expect.stringMatching(/^request-11 /) }]);
+    const short = [user('a'.repeat(1400)), user('b'.repeat(1400)), user('c'.repeat(1400))];
+    expect(buildCompactionCandidates(short, 800)[3]).toEqual(short.slice(1));
   });
 
   it('空白无效，八个标题顺序正确才算完整，普通摘要可降级使用', () => {

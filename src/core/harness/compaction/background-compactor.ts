@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { Tool, Usage } from '@earendil-works/pi-ai';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import type { CompactionBudgets } from '../contracts';
@@ -32,6 +33,11 @@ type Adoption =
   | { adopted: true; artifact: ReadyCompactionArtifact; retainedTailCount: number }
   | { adopted: false; reason: string };
 
+interface AdoptionOptions {
+  overheadTokens?: number;
+  hostContext?: HostContext;
+}
+
 type BackgroundState =
   | { status: 'idle' | 'disposed' }
   | { status: 'in_flight'; prefix: Prefix; controller: AbortController; done: Promise<void> }
@@ -41,8 +47,9 @@ interface StartInput extends Omit<HostContext, 'sessionId'> {
   branchEntries: readonly SessionEntry[];
   footprint: { inputTokens: number; toolResultTextBytes: number };
   budgets: CompactionBudgets;
-  systemPrompt?: string;
-  tools?: readonly Tool[];
+  sharedPrefix?(
+    messages: AgentMessage[],
+  ): { systemPrompt: string; tools: Tool[]; messages: AgentMessage[] } | undefined;
 }
 
 function entryTokens(entry: SessionEntry) {
@@ -183,11 +190,13 @@ export class BackgroundCompactor {
       (sum, message) => sum + estimateMessageTokens(message),
       0,
     );
+    const shared = input.sharedPrefix?.(messages);
     const { summary, usage } = await generateCheckpointSummary({
       messages,
       budgets: input.budgets,
-      systemPrompt: input.systemPrompt,
-      tools: input.tools,
+      systemPrompt: shared?.systemPrompt,
+      tools: shared?.tools,
+      sharedMessages: shared?.messages,
       summarize: this.options.summarize,
       signal,
     });
@@ -212,22 +221,32 @@ export class BackgroundCompactor {
 
   tryAdoptReady(
     currentBranchEntries: readonly SessionEntry[],
-    _budgets?: CompactionBudgets,
+    budgets?: CompactionBudgets,
+    options?: AdoptionOptions,
   ): Adoption {
     if (this.state.status !== 'ready') return { adopted: false, reason: 'not_ready' };
     const { artifact, coveredTokens } = this.state;
     this.state = { status: 'idle' };
     const kept = matchPrefix(currentBranchEntries, artifact);
     if (typeof kept === 'string') return { adopted: false, reason: kept };
-    const summaryTokens = estimateTextTokens(artifact.summaryWithAppendix);
-    if (summaryTokens >= coveredTokens) return { adopted: false, reason: 'no_token_reduction' };
+    const summaryWithAppendix = options?.hostContext
+      ? appendHostContextAppendix(artifact.summaryWithAppendix, {
+          ...options.hostContext,
+          recentUserRequests: [],
+        })
+      : artifact.summaryWithAppendix;
+    const summaryTokens = estimateTextTokens(summaryWithAppendix);
     const tail = currentBranchEntries.slice(kept);
+    const estimatedTokensAfter = tail.reduce(
+      (sum, entry) => sum + entryTokens(entry),
+      summaryTokens,
+    );
+    if (budgets && estimatedTokensAfter + (options?.overheadTokens ?? 0) > budgets.hardLine)
+      return { adopted: false, reason: 'exceeds_budget' };
+    if (summaryTokens >= coveredTokens) return { adopted: false, reason: 'no_token_reduction' };
     return {
       adopted: true,
-      artifact: {
-        ...artifact,
-        estimatedTokensAfter: tail.reduce((sum, entry) => sum + entryTokens(entry), summaryTokens),
-      },
+      artifact: { ...artifact, summaryWithAppendix, estimatedTokensAfter },
       retainedTailCount: tail.length,
     };
   }
@@ -235,9 +254,12 @@ export class BackgroundCompactor {
   async awaitInFlightIfMatching(
     currentBranchEntries: readonly SessionEntry[],
     timeoutMs = 30_000,
+    budgets?: CompactionBudgets,
+    options?: () => AdoptionOptions,
   ): Promise<Adoption> {
     const job = this.state;
-    if (job.status !== 'in_flight') return this.tryAdoptReady(currentBranchEntries);
+    const adopt = () => this.tryAdoptReady(currentBranchEntries, budgets, options?.());
+    if (job.status !== 'in_flight') return adopt();
     const match = matchPrefix(currentBranchEntries, job.prefix);
     if (typeof match === 'string') {
       this.cancel();
@@ -253,7 +275,7 @@ export class BackgroundCompactor {
       ]);
       if (timedOut) return { adopted: false, reason: 'timeout' };
       if (job.controller.signal.aborted) return { adopted: false, reason: 'cancelled' };
-      return this.tryAdoptReady(currentBranchEntries);
+      return adopt();
     } finally {
       clearTimeout(timer);
     }
