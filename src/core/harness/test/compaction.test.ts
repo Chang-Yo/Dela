@@ -31,7 +31,7 @@ import {
   readExternalizedOutput,
   sessionArtifactsDir,
 } from '../compaction/output-externalizer';
-import { estimateTextTokens } from '../token-estimate';
+import { estimateJsonTextTokens, estimateTextTokens } from '../token-estimate';
 
 const budgets = computeCompactionBudgets(8_192);
 const user = (content: UserMessage['content']): UserMessage => ({
@@ -94,19 +94,33 @@ it('COMP-07 按模型上限和预留空间计算预算，小窗口使用 85% 输
   expect(computeCompactionBudgets(512_000, 32_000).rebuildBudget).toBe(25_000);
 });
 
-it('Pi 与 OpenAI 请求按每张图片 1200 token 估算，字节数保留原始大小', () => {
-  const data = 'A'.repeat(40_000);
+it('Pi 和各服务商按每张 30 KB PNG 估算 1200 token，字节数保留原始大小', () => {
+  const data = readFileSync('assets/credits/aletheiar/avatar.png', 'base64');
   const message = user([{ type: 'image', mimeType: 'image/png', data }]);
-  const url = { type: 'image_url', image_url: { url: 'data:image/png;base64,' + data } };
   const tokens = 1_200 + estimateTextTokens(JSON.stringify(message).replace(data, ''));
   expect(estimateMessageTokens(message)).toBe(tokens);
   expect(estimateProjectedFootprint({ messages: [message] })).toMatchObject({
     inputTokens: tokens,
     serializedBytes: Buffer.byteLength(JSON.stringify(message)),
   });
-  expect(estimatePayloadTokens([url, url])).toBe(
-    2_400 + estimateTextTokens(JSON.stringify([url, url]).replaceAll(url.image_url.url, '')),
+  const url = 'data:image/png;base64,' + data;
+  for (const image of [
+    { type: 'image', source: { type: 'base64', media_type: 'image/png', data } },
+    { type: 'image_url', image_url: { url, detail: 'auto' } },
+    { type: 'input_image', image_url: url },
+    { inlineData: { mimeType: 'image/png', data } },
+    { inline_data: { mime_type: 'image/png', data } },
+    url,
+  ]) {
+    const payload = [image, image];
+    const stripped = JSON.stringify(payload).replaceAll(url, '').replaceAll(data, '');
+    expect(estimatePayloadTokens(payload)).toBe(2_400 + estimateTextTokens(stripped));
+  }
+  expect(estimatePayloadTokens({ type: 'input_image', image_url: { url } })).toBe(
+    1_200 + estimateTextTokens(JSON.stringify({ type: 'input_image', image_url: '' })),
   );
+  const empty = [{ type: 'image', data: '' }, { inlineData: { data: '' } }];
+  expect(estimatePayloadTokens(empty)).toBe(estimateTextTokens(JSON.stringify(empty)));
 });
 
 it('从最近一次有效用量接着估算，独立统计所有工具正文的 UTF-8 字节', () => {
@@ -457,6 +471,29 @@ describe('输出外置', () => {
     expect(readFileSync(saved.ref!.rawPath)).toEqual(Buffer.from(text));
     expect(readExternalizedOutput(ids)).toMatchObject({ verified: true, text });
   });
+
+  it.each([
+    [500, 1500, 900],
+    [14, 24, 24],
+  ])(
+    '含 %i 条记录的 JSON 转义后超过 %i 时，预览和取回提示共用 %i 的额度',
+    (count, maxTokens, limit) => {
+      const ids = { sessionId: 'json', toolCallId: 'quoted-' + count };
+      const text = JSON.stringify(Array(count).fill({ k: 'v' }));
+      const saved = externalizeLargeToolOutput({
+        ...ids,
+        toolName: 'read',
+        content: [{ type: 'text', text }],
+        maxTokens,
+      });
+      const preview = saved.content[0]!;
+      if (preview.type !== 'text') throw new Error('Expected preview');
+      expect(estimateJsonTextTokens(preview.text)).toBeLessThanOrEqual(limit);
+      expect(preview.text).toContain('session_read');
+      expect(preview.text).toContain(ids.toolCallId);
+      expect(readExternalizedOutput(ids)).toMatchObject({ verified: true, text });
+    },
+  );
 
   it('仅超过元数据上限也外置，跳过子调用与 session_read，普通短行直接读取原文件', () => {
     const input = {

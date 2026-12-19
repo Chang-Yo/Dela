@@ -402,15 +402,16 @@ Use query for keyword matches across turns and tools. Use toolCallId with offset
               if (text)
                 return json({ ...page, text, nextOffset: offset + Array.from(text).length });
             }
+            const exhausted = { found: true, budgetExhausted: true, nextOffset: offset };
             const budgetNotice = {
-              found: true,
+              ...exhausted,
               text: '',
               totalChars: page.totalChars,
-              nextOffset: offset,
-              budgetExhausted: true,
               notice: 'Turn context budget reached; continue reading in the next turn.',
             };
-            return { ...json({ ...info, ...budgetNotice }), details: { budgetNotice } };
+            const response = { ...info, ...budgetNotice };
+            if (!fits(response)) return json(exhausted);
+            return { ...json(response), details: { budgetNotice } };
           }
           const missing = { ...info, found: false };
           if (!fits(missing)) throw new Error(outOfRoom);

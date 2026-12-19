@@ -16,7 +16,7 @@ import type { FileEntry } from '@earendil-works/pi-coding-agent';
 import { isJsonObject } from '../../config-files';
 import { hostPorts } from '../../ports';
 import type { ExternalizedOutputRef } from '../contracts';
-import { estimateTextTokens, sliceTextTokens } from '../token-estimate';
+import { estimateJsonTextTokens, sliceTextTokens } from '../token-estimate';
 
 export const DEFAULT_TOOL_OUTPUT_MAX_BYTES = 64 * 1024;
 export const MCP_DETAILS_MAX_BYTES = 32 * 1024;
@@ -219,13 +219,11 @@ export function externalizeLargeToolOutput(input: {
 
   const text = content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
   const originalBytes = Buffer.byteLength(text);
-  const { maxBytes = DEFAULT_TOOL_OUTPUT_MAX_BYTES, maxTokens } = input;
-  const tokens = estimateTextTokens(text);
-  if (
-    !oversizedDetails &&
-    (tokens <= 64 ||
-      (originalBytes <= maxBytes && (maxTokens === undefined || tokens <= maxTokens)))
-  )
+  const { maxBytes = DEFAULT_TOOL_OUTPUT_MAX_BYTES, maxTokens = Infinity } = input;
+  const tokens = estimateJsonTextTokens(text);
+  const previewLimit = Math.max(24, Math.min(maxTokens, input.maxPreviewTokens ?? Infinity));
+  const keepShort = tokens <= Math.min(64, previewLimit);
+  if (!oversizedDetails && (keepShort || (originalBytes <= maxBytes && tokens <= maxTokens)))
     return unchanged;
 
   const contentSha256 = sha256(text);
@@ -270,22 +268,22 @@ export function externalizeLargeToolOutput(input: {
   );
   const marker = `\n… [${status}] …\n`;
   const suffix = '\n' + recoveryHint;
-  const previewTokens = Math.min(
-    input.maxPreviewTokens ?? 2000,
-    maxTokens === undefined ? Infinity : Math.floor(maxTokens * 0.6),
-  );
-  const sideTokens = Math.floor((previewTokens - estimateTextTokens(marker + suffix)) / 2);
-  const preview =
-    sliceTextTokens(bytes.toString('utf8', 0, head), sideTokens, 'head') +
+  const previewTokens = Math.min(input.maxPreviewTokens ?? 2000, Math.floor(maxTokens * 0.6));
+  const sideTokens = Math.floor((previewTokens - estimateJsonTextTokens(marker + suffix)) / 2);
+  let preview =
+    sliceTextTokens(bytes.toString('utf8', 0, head), sideTokens, 'head', estimateJsonTextTokens) +
     marker +
-    sliceTextTokens(bytes.toString('utf8', tail), sideTokens, 'tail') +
+    sliceTextTokens(bytes.toString('utf8', tail), sideTokens, 'tail', estimateJsonTextTokens) +
     suffix;
+  if (estimateJsonTextTokens(preview) > previewLimit)
+    preview = ref.complete
+      ? `[Externalized ${originalBytes}B; session_read toolCallId=${JSON.stringify(toolCallId)}]`
+      : `[WARNING: Could not save ${originalBytes}B]`;
   return {
     externalized: true,
-    content:
-      tokens <= 64
-        ? [...content]
-        : [{ type: 'text', text: preview }, ...content.filter((block) => block.type === 'image')],
+    content: keepShort
+      ? [...content]
+      : [{ type: 'text', text: preview }, ...content.filter((block) => block.type === 'image')],
     details: { ...retained, externalizedOutput: ref },
     ref,
     recoveryHint,

@@ -42,20 +42,49 @@ export function computeCompactionBudgets(
 export function estimatePayloadTokens(value: unknown): number {
   let images = 0;
   const text = JSON.stringify(value, (_key, item: unknown) => {
-    if (!isJsonObject(item)) return item;
-    if (item.type === 'image' && typeof item.data === 'string') {
-      images++;
-      return { ...item, data: '' };
-    }
-    const image = item.image_url;
     if (
-      item.type === 'image_url' &&
-      isJsonObject(image) &&
-      typeof image.url === 'string' &&
-      image.url.startsWith('data:')
+      typeof item === 'string' &&
+      item.length > 256 &&
+      /^data:image\/[a-z0-9.+-]+;base64,/i.test(item)
     ) {
       images++;
-      return { ...item, image_url: { ...image, url: '' } };
+      return '';
+    }
+    if (!isJsonObject(item)) return item;
+    if (item.type === 'image') {
+      if (typeof item.data === 'string' && item.data.length > 0) {
+        images++;
+        return { ...item, data: '' };
+      }
+      const source = item.source;
+      if (
+        isJsonObject(source) &&
+        source.type === 'base64' &&
+        typeof source.data === 'string' &&
+        source.data.length > 0
+      ) {
+        images++;
+        return { ...item, source: { ...source, data: '' } };
+      }
+    }
+    const image = isJsonObject(item.image_url) ? item.image_url : undefined;
+    const url = image ? image.url : item.image_url;
+    if (typeof url === 'string' && url.startsWith('data:')) {
+      if (item.type === 'image_url' && image) {
+        images++;
+        return { ...item, image_url: { ...image, url: '' } };
+      }
+      if (item.type === 'input_image') {
+        images++;
+        return { ...item, image_url: '' };
+      }
+    }
+    for (const key of ['inlineData', 'inline_data']) {
+      const inline = item[key];
+      if (isJsonObject(inline) && typeof inline.data === 'string' && inline.data.length > 0) {
+        images++;
+        return { ...item, [key]: { ...inline, data: '' } };
+      }
     }
     return item;
   });

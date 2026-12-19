@@ -471,55 +471,80 @@ it('8K 窗口带 30 KB PNG 仍能直接返回短结果并按编号读取', async
 });
 
 it.each([
-  [8192, 'parallel', false],
-  [8192, 'sequential', false],
-  [16384, 'parallel', false],
-  [16384, 'sequential', false],
-  [8192, 'parallel', true],
+  [8192, 'parallel', 'text'],
+  [8192, 'sequential', 'text'],
+  [16384, 'parallel', 'text'],
+  [16384, 'sequential', 'text'],
+  [8192, 'parallel', 'longTitle'],
+  [8192, 'parallel', 'image'],
+  [16384, 'parallel', 'image'],
 ] as const)(
-  '窗口 %i 下九次 %s 续读共用下一次请求的预算，长标题 %s',
-  async (contextWindow, mode, longTitle) => {
-    model.provider.modelConfigs = { 'mock-model': { contextWindow, maxOutputTokens: 2048 } };
+  '窗口 %i 下九次 %s 续读共用下一次请求的预算，输入 %s',
+  async (contextWindow, mode, input) => {
+    const png = input === 'image' ? readFileSync('assets/credits/aletheiar/avatar.png') : undefined;
+    model.provider.modelConfigs = {
+      'mock-model': { contextWindow, maxOutputTokens: 2048, vision: !!png },
+    };
     const sessionId = insertSession(null);
     const { session } = await ensureLive(sessionId);
     session.agent.toolExecution = mode;
     enqueueCall('run_code', { code: "return '查📄\"\\n'.repeat(16000)" }, 'large');
-    model.server.enqueue({
-      kind: 'sse',
-      frames: [
-        ...Array.from({ length: 9 }, (_, index) =>
-          mockFrames.toolCallDelta({
-            index,
-            id: 'read-' + index,
-            name: 'session_read',
-            arguments: JSON.stringify({
-              sessionId,
-              toolCallId: 'large',
-              offset: index,
-              limit: 64000,
-            }),
-          }),
-        ),
-        mockFrames.finishFrame('tool_calls'),
-      ],
-    });
+    enqueueCalls(
+      'session_read',
+      Array.from({ length: 9 }, (_, offset) => ({
+        id: 'read-' + offset,
+        args: { sessionId, toolCallId: 'large', offset, limit: 64000 },
+      })),
+    );
     model.server.enqueue(reply('done'));
-    await askSession(sessionId, askInput(longTitle ? '查'.repeat(60) : 'read'));
+    await askSession(sessionId, {
+      ...askInput(input === 'longTitle' ? '查'.repeat(60) : 'read'),
+      images: png ? [stageChatMedia('image.png', png)] : [],
+    });
     const next = request(2);
+    if (png) expect(JSON.stringify(next)).toContain(png.toString('base64'));
+    expect(estimatePayloadTokens(next)).toBeLessThanOrEqual(
+      computeCompactionBudgets(contextWindow, 2048).hardLine,
+    );
     const pages = next.messages.slice(-9).map((message) => JSON.parse(textContent(message)));
     for (const [offset, page] of pages.entries()) {
-      if (longTitle) {
-        expect(page).toMatchObject({ budgetExhausted: true, text: '', nextOffset: offset });
+      if (input === 'longTitle' || (png && contextWindow === 8192)) {
+        expect(page).toEqual({ found: true, budgetExhausted: true, nextOffset: offset });
       } else {
         expect(page).toMatchObject({ verified: true, offset });
         expect(page.nextOffset).toBeGreaterThan(offset);
       }
     }
-    expect(estimateTextTokens(JSON.stringify(next))).toBeLessThanOrEqual(
-      computeCompactionBudgets(contextWindow, 2048).hardLine,
-    );
   },
 );
+
+it('16K 窗口并行读取九份 JSON 时按请求中转义后的大小限制结果', async () => {
+  model.provider.modelConfigs = { 'mock-model': { contextWindow: 16384, maxOutputTokens: 2048 } };
+  const sessionId = insertSession(null);
+  const path = 'data.json';
+  const text = JSON.stringify(Array(300).fill({ k: 'v' }));
+  writeFileSync(join(row(sessionId).cwd!, path), text);
+  const { session } = await ensureLive(sessionId);
+  session.agent.toolExecution = 'parallel';
+  enqueueCalls(
+    'read',
+    Array.from({ length: 9 }, (_, index) => ({ id: 'json-' + index, args: { path } })),
+  );
+  model.server.enqueue(reply('done'));
+  await askSession(sessionId, askInput('read'));
+  const next = request(1);
+  expect(estimatePayloadTokens(next)).toBeLessThanOrEqual(
+    computeCompactionBudgets(16384, 2048).hardLine,
+  );
+  for (const [index, message] of next.messages.slice(-9).entries()) {
+    const toolCallId = 'json-' + index;
+    expect(textContent(message)).toContain('session_read');
+    expect(outputs.readExternalizedOutput({ sessionId, toolCallId })).toMatchObject({
+      verified: true,
+      text,
+    });
+  }
+});
 
 it.each([
   [8192, 1024],

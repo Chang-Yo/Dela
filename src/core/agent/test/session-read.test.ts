@@ -456,14 +456,9 @@ describe('session_search / session_read', () => {
     expect(slice.text).toBe(Array.from(content).slice(0, slice.nextOffset).join(''));
     maxToolOutputTokens = 0;
     await expect(page({ query: 'missing' })).rejects.toThrow('context');
-    expect(await page({ toolCallId: 'tool9', offset: slice.nextOffset })).toMatchObject({
-      sessionId: 'side',
-      title: '复习计划',
-      toolCallId: 'tool9',
+    expect(await page({ toolCallId: 'tool9', offset: slice.nextOffset })).toEqual({
       found: true,
-      text: '',
       budgetExhausted: true,
-      totalChars: Array.from(content).length,
       nextOffset: slice.nextOffset,
     });
   });

@@ -157,13 +157,14 @@ export class SessionHarness {
     if (used !== undefined && !this.session.isIdle) {
       // Pi 并行执行时先启动全部调用，再交付结果。未完成的调用各留一份额度。
       const remaining = hardLine - used - this.turnOutputTokens - 128;
-      const share = Math.floor(remaining / Math.max(1, this.pendingToolResults)) - 32;
+      const share = Math.floor(remaining / Math.max(1, this.pendingToolResults)) - 48;
       maxTokens = Math.max(0, Math.min(maxToolOutputTokens, share));
     }
     return {
       maxTokens,
       maxBytes: Math.min(DEFAULT_TOOL_OUTPUT_MAX_BYTES, maxTokens * 4),
-      maxPreviewTokens: this.smallWindow ? Math.floor(hardLine / 20) : undefined,
+      // 小窗口要给后续的 session_read 留空间，图片等占用也要从预览额度中扣除。
+      maxPreviewTokens: this.smallWindow ? Math.floor(maxTokens / 8) : undefined,
     };
   }
 
