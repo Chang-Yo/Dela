@@ -1,6 +1,7 @@
 /** Pi Coding Agent 接线：内核就是 pi-coding-agent SDK；这里只做加载、提供商注册与按 cwd 建会话，工具与会话树仍归 Pi。 */
 import { isAbsolute, join, posix, relative, resolve } from 'node:path';
-import { writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { linkSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import type {
@@ -553,18 +554,14 @@ export function writeSessionFile(header: FileEntry & { type: 'session' }, entrie
     piSessionsDir(),
     `${header.timestamp.replace(/[:.]/g, '-')}_${header.id}.jsonl`,
   );
-  writeFileSync(
-    file,
-    [header, ...entries]
-      .map(
-        (entry) => `${JSON.stringify(entry)}
-`,
-      )
-      .join(''),
-    {
-      flag: 'wx',
-    },
-  );
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  const content = [header, ...entries].map((entry) => JSON.stringify(entry)).join('\n') + '\n';
+  try {
+    writeFileSync(temporary, content, { flag: 'wx', mode: 0o600 });
+    linkSync(temporary, file);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
   return file;
 }
 

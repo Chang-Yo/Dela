@@ -246,16 +246,17 @@ export async function keepSidechat(parentId: string): Promise<WorkspaceChat> {
   const manager = side.session.sessionManager;
   const header = manager.getHeader();
   if (!header) throw new Error('旁问记录缺少会话头');
-  const file = writeSessionFile(header, manager.getEntries());
   const keptId = randomUUID();
+  let file: string | undefined;
   try {
+    file = writeSessionFile(header, manager.getEntries());
     const branch = manager.getBranch();
     cloneSessionArtifacts(parentId, keptId, branch);
     cloneSessionArtifacts(side.sessionId, keptId, branch);
     adoptSessionFile(row(parentId), file, '旁问：', keptId);
   } catch (error) {
     deleteSessionArtifacts(keptId);
-    rmSync(file, { force: true });
+    if (file) rmSync(file, { force: true });
     throw error;
   }
   await closeSidechat(parentId);
