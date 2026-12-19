@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.renderer.json",
+  "compilerOptions": { "tsBuildInfoFile": ".build/tsconfig.shell.tsbuildinfo" },
+  // 只从通用代码出发，避免已移除的校园页面通过声明合并继续出现在 NavTargets 中。
+  "include": [
+    "src/app/renderer",
+    "src/app/views.ts",
+    "src/ui",
+    "src/core/protocol",
+    "src/modules/*/contract.ts",
+    "src/modules/*/view/**/*"
+  ]
+}

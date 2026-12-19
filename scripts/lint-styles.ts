@@ -1,5 +1,6 @@
 // 守住 tokens.css 的 token：禁用 token 体系之外的写法，并找出写了却不生成 CSS 的类名。
-import { createRequire } from 'node:module';
+import { compile } from '@tailwindcss/node';
+import { Scanner } from '@tailwindcss/oxide';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 
@@ -57,12 +58,6 @@ for (const path of sourceFiles(join(root, 'src'))) {
           forbidden.push(`  [${name}] ${file}:${index + 1}  ${match[0]}`);
     });
 }
-
-const viteRequire = createRequire(
-  createRequire(`${root}/package.json`).resolve('@tailwindcss/vite'),
-);
-const { compile } = viteRequire('@tailwindcss/node') as typeof import('@tailwindcss/node');
-const { Scanner } = viteRequire('@tailwindcss/oxide') as typeof import('@tailwindcss/oxide');
 
 const entry = resolve(root, 'src/app/renderer/styles/globals.css');
 const compiler = await compile(readFileSync(entry, 'utf8'), {

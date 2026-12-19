@@ -256,6 +256,8 @@ export const noticeView = defineView({
 | `src/app/renderer/styles/globals.css` 的 `@source`      | 新目录的样式类不生成 CSS（Vite 根目录为 `src/app/renderer`）                                  |
 | `.oxlintrc.json` 中写有 `sjtu` 的规则                   | 新目录没有依赖方向检查，`core` 与 `app` 可反向引用                                            |
 | `tsconfig.main.json` 的 `include`                       | 新目录的主进程侧文件不再显式纳入类型检查                                                      |
+| `tsconfig.renderer.json` 的 `include`                   | 新目录中没有被页面入口直接或间接引用的界面和测试文件会漏掉类型检查                            |
+| `.github/workflows/ci.yml` 的 `runtime`                 | 单独改动新目录的主进程或技能脚本时，CI 可能跳过桌面打包验证                                   |
 | `scripts/lint-tables.ts` 的 `ownerOf`                   | 新目录的所有表算同一个户主                                                                    |
 | `scripts/strip-sjtu.ts` 与 `.github/workflows/test.yml` | 交大模块全删后 CI 摘除步骤失败；它只摘 `src/sjtu`，要让 CI 验证底座独立于所有学校需加入新目录 |
 

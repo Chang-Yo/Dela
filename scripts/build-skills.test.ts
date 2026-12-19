@@ -11,10 +11,10 @@ it('closes all watchers and exits when an initial skill build fails', () => {
     for (const [name, source] of [
       ['a-valid', 'console.log("ready");'],
       ['b-invalid', 'export const broken = ;'],
-    ]) {
+    ] as const) {
       const scripts = join(directory, 'src/modules', name, 'main/agent/skill/scripts');
       mkdirSync(scripts, { recursive: true });
-      writeFileSync(join(scripts, 'run.ts'), source!);
+      writeFileSync(join(scripts, 'run.ts'), source);
     }
     const runner = join(directory, 'check.ts');
     writeFileSync(

@@ -1,21 +1,10 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": { "lib": ["ES2023"], "types": ["node"], "allowImportingTsExtensions": true },
-  "include": [
-    "scripts/build-helper.ts",
-    "scripts/build-skills.ts",
-    "scripts/skills-smoke.ts",
-    "scripts/ci-smoke.ts",
-    "scripts/dev.ts",
-    "scripts/fix-native-permissions.ts",
-    "scripts/prepare-runtime.ts",
-    "scripts/refactor-metrics.ts",
-    "scripts/remote-smoke.ts",
-    "scripts/run-ts-smoke.ts",
-    "scripts/runtime-smoke.ts",
-    "scripts/verify-macos-package.ts",
-    "scripts/workspace-smoke.ts",
-    "src/core/modules.d.ts",
-    "src/modules/workspace/contract.ts"
-  ]
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": ["node"],
+    "tsBuildInfoFile": ".build/tsconfig.scripts.tsbuildinfo",
+    "allowImportingTsExtensions": true
+  },
+  "include": ["scripts/**/*.ts", "*.config.ts", "src/core/modules.d.ts"]
 }

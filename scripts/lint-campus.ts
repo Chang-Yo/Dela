@@ -14,6 +14,7 @@ for (const file of globSync('**/*.{ts,tsx}', { cwd: root })) {
       createImportExpressions: true,
     },
   });
+  if (!ast) throw new Error(`无法解析 src/sjtu/${file}`);
   traverse.cheap(ast, (node) => {
     if (
       node.type !== 'ImportDeclaration' &&
