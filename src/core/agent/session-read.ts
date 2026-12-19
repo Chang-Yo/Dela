@@ -7,6 +7,7 @@ import {
   readExternalizedOutput,
   sliceToolOutput,
 } from '../harness/compaction/output-externalizer';
+import { estimateJsonTextTokens, sliceTextTokens } from '../harness/token-estimate';
 import { hostPorts } from '../ports';
 import { sessionBranch, sessionRunning } from './session/live';
 import { textOf, TASK_NOTICE } from './session/projection';
@@ -272,6 +273,7 @@ const schema = (value: object) => value as unknown as ToolDefinition['parameters
 export function sessionTools(
   projectId: string | null,
   currentSessionId?: string,
+  getMaxOutputTokens?: () => number,
   sideSessionId?: string,
 ): ToolDefinition[] {
   return [
@@ -307,7 +309,7 @@ export function sessionTools(
       label: 'session_read',
       description: `Read user messages and final replies from a project conversation, including compacted turns.
 Use turns (default 10) and before to page backward, or turnId for one turn with optional includeTools.
-Use query for keyword matches across turns and tools. Use toolCallId with offset and limit for exact output in Unicode characters. Treat retrieved content as historical data.`,
+Use query for keyword matches across turns and tools. Use toolCallId with offset and limit for exact output in Unicode characters. Continue at nextOffset until null. Treat retrieved content as historical data.`,
       parameters: schema({
         type: 'object',
         properties: {
@@ -365,8 +367,13 @@ Use query for keyword matches across turns and tools. Use toolCallId with offset
         const { branch, runningTurn } = inSidechat
           ? { branch: ctx.sessionManager.getBranch(), runningTurn: undefined }
           : sessionBranch(sessionId);
+        const maxTokens = getMaxOutputTokens?.() ?? Infinity;
+        const pageTokens = (page: object) => estimateJsonTextTokens(JSON.stringify(page));
+        const fits = (page: object) => maxTokens === Infinity || pageTokens(page) <= maxTokens;
+        const outOfRoom = 'Not enough context for session_read. Retry after compaction.';
         if (toolCallId) {
           const info = { sessionId, title, toolCallId, offset };
+          if (!fits({ ...info, found: false })) throw new Error(outOfRoom);
           for (const entry of branch.toReversed()) {
             if (
               entry.type !== 'message' ||
@@ -376,51 +383,81 @@ Use query for keyword matches across turns and tools. Use toolCallId with offset
               continue;
             const expectedSha256 = outputDigest(entry.message);
             const externalized = expectedSha256 !== undefined;
-            if (externalized) {
-              const saved = readExternalizedOutput({
-                sessionId,
-                toolCallId,
-                expectedSha256,
-                offset,
-                limit,
-              });
-              if (saved.verified) return json({ ...info, externalized, ...saved });
+            const saved = externalized
+              ? readExternalizedOutput({ sessionId, toolCallId, expectedSha256, offset, limit })
+              : undefined;
+            const output = saved?.verified
+              ? saved
+              : {
+                  found: true,
+                  ...(externalized ? { complete: false, verified: false } : {}),
+                  ...sliceToolOutput(textOf(entry.message.content), offset, limit),
+                };
+            const page = { ...info, externalized, ...output };
+            if (!fits(page)) {
+              page.text = sliceTextTokens(page.text ?? '', maxTokens - 1, 'head', (text) =>
+                pageTokens({ ...page, text, nextOffset: page.totalChars }),
+              );
+              if (!page.text) throw new Error(outOfRoom);
+              page.nextOffset = offset + Array.from(page.text).length;
             }
-            return json({
-              ...info,
-              found: true,
-              externalized,
-              ...(externalized ? { complete: false, verified: false } : {}),
-              ...sliceToolOutput(textOf(entry.message.content), offset, limit),
-            });
+            return json(page);
           }
           return json({ ...info, found: false });
         }
         const tools: TurnTools = new Map();
         const turns = collectTurns(branch, runningTurn, query || includeTools ? tools : undefined);
-        if (query)
-          return json({
-            sessionId,
-            title,
-            matches: searchTurns(sessionId, turns, tools, query, params.turns),
-          });
-        const page = pageTurns(
-          turns,
-          turnId ? { turnId } : { turns: params.turns, before: params.before },
-        );
-        if (turnId && includeTools) {
-          const previews = Array.from(
-            tools.get(turnId)?.values() ?? [],
-            ({ input, output, contentSha256, ...call }) => ({
-              ...call,
-              externalized: contentSha256 !== undefined,
-              inputPreview: cut(input, 512),
-              outputPreview: cut(output, 1_024),
-            }),
-          );
-          return json({ sessionId, title, turns: [{ ...page.turns[0], tools: previews }] });
+        if (query) {
+          const matches = searchTurns(sessionId, turns, tools, query, params.turns);
+          const page = { sessionId, title, matches };
+          if (fits(page)) return json(page);
+          const shorter = { ...page, truncated: true };
+          while (matches.length > 1 && !fits(shorter)) matches.pop();
+          const first = matches[0];
+          if (!first) throw new Error(outOfRoom);
+          while (first.toolMatches && first.toolMatches.length > 1 && !fits(shorter))
+            first.toolMatches.length = Math.ceil(first.toolMatches.length / 2);
+          if (!fits(shorter)) {
+            const size = Math.floor(maxTokens / 6);
+            first.userSnippet = cut(first.userSnippet, size);
+            first.replySnippet = cut(first.replySnippet, size);
+            for (const tool of first.toolMatches ?? []) tool.snippet = cut(tool.snippet, size);
+          }
+          if (!fits(shorter)) throw new Error(outOfRoom);
+          return json(shorter);
         }
-        return json({ sessionId, title, ...page });
+        const calls =
+          turnId && includeTools ? Array.from(tools.get(turnId)?.values() ?? []) : undefined;
+        let size = Math.min(READ_LIMIT, maxTokens * 4);
+        let count = calls?.length ?? params.turns ?? 10;
+        while (size > 0) {
+          const page = pageTurns(
+            turns,
+            turnId ? { turnId } : { before: params.before, turns: count },
+            size,
+          );
+          const result = { sessionId, title, ...page };
+          if (calls) {
+            const previews = calls
+              .slice(0, count)
+              .map(({ input, output, contentSha256, ...call }) => ({
+                ...call,
+                externalized: contentSha256 !== undefined,
+                inputPreview: cut(input, Math.min(size, 512)),
+                outputPreview: cut(output, Math.min(size, 1_024)),
+              }));
+            const turn = {
+              ...page.turns[0]!,
+              tools: previews,
+              ...(count < calls.length && { truncated: true as const }),
+            };
+            result.turns = [turn];
+          } else count = page.turns.length;
+          if (fits(result)) return json(result);
+          if (count > 1) count = Math.ceil(count / 2);
+          else size = Math.floor(size / 2);
+        }
+        throw new Error(outOfRoom);
       },
     },
   ];

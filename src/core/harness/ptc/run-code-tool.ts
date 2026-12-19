@@ -40,8 +40,7 @@ interface RunCodeOptions {
   getLiveTools(): Promise<readonly HarnessToolDescriptor[]>;
   appendEntry?(customType: string, data: CodemodeStoreWrites): void;
   sessionId?: string;
-  maxBytes?: number;
-  maxTokens?: number;
+  getOutputLimits?(): { maxBytes: number; maxTokens: number };
   isLocalReadable?: boolean;
   maxJsComputeMs?: number;
 }
@@ -327,8 +326,7 @@ ${renderToolSdk(options.inlineTools)}`,
               sessionId: options.sessionId,
               toolCallId,
               isLocalReadable: options.isLocalReadable,
-              maxBytes: options.maxBytes,
-              maxTokens: options.maxTokens,
+              ...options.getOutputLimits?.(),
             }
           : undefined,
       );

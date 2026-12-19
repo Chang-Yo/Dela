@@ -105,6 +105,7 @@ export interface CompactionBudgets {
   lMax: number;
   softLine: number;
   hardLine: number;
+  maxToolOutputTokens: number;
   providerInputLimit: number;
   keepRecentTokens: number;
   rebuildBudget: number;

@@ -12,6 +12,7 @@ import type { ExternalizedOutputRef, PtcExecutionDetails } from '../contracts';
 
 export const PTC_MAX_RETURN_BYTES = DEFAULT_TOOL_OUTPUT_MAX_BYTES;
 export const PTC_MAX_CONSOLE_BYTES = 16 * 1024;
+const MAX_FACT_BYTES = 32 * 1024;
 
 async function saveOutput(content: string) {
   const path = join(tmpdir(), `dela-ptc-${randomUUID()}.txt`);
@@ -67,23 +68,23 @@ export async function formatPtcReturn(
   for (const item of output) {
     if (item.type === 'text') (item.console ? logs : printed).push(item.text);
   }
+  const prefix = (facts: string, consoleText: string) =>
+    (facts ? `<execution_facts>\n${facts}\n</execution_facts>\n` : '') +
+    (consoleText ? `<console_output>\n${consoleText}\n</console_output>\n` : '');
   const consoleText = logs.join('\n');
-  const consoleBlock = consoleText
-    ? `<console_output>\n${clip(consoleText, PTC_MAX_CONSOLE_BYTES)}\n</console_output>\n`
-    : '';
-  const facts = [...new Set(ptc.retainedFacts)];
-  const factBytes = Math.max(3, Math.floor((32 * 1024) / Math.max(1, facts.length)) - 1);
-  const factText = facts.map((fact) => clip(fact, factBytes)).join('\n');
-  const factsBlock = facts.length
-    ? `<execution_facts>\n${clip(factText, 32 * 1024)}\n</execution_facts>\n`
-    : '';
-  const prefix = factsBlock + consoleBlock;
+  const factText = ptc.retainedFacts.join('\n');
   const returned = typeof value === 'string' ? value : (JSON.stringify(value, null, 2) ?? '');
   const content = [...printed, returned].join('\n');
-  const full = prefix + content;
+  const full = prefix(factText, consoleText) + content;
+  const oversizedPrefix =
+    Buffer.byteLength(consoleText) > PTC_MAX_CONSOLE_BYTES ||
+    Buffer.byteLength(factText) > MAX_FACT_BYTES;
   if (session) {
     const saved = externalizeLargeToolOutput({
       ...session,
+      maxBytes: oversizedPrefix
+        ? Math.min(session.maxBytes ?? PTC_MAX_RETURN_BYTES, PTC_MAX_CONSOLE_BYTES)
+        : session.maxBytes,
       toolName: 'run_code',
       content: [{ type: 'text', text: full || 'undefined' }],
     });
@@ -91,21 +92,28 @@ export async function formatPtcReturn(
     const block = saved.content[0];
     return { text: block?.type === 'text' ? block.text : 'undefined', ref: saved.ref };
   }
-  if (Buffer.byteLength(full) <= PTC_MAX_RETURN_BYTES) return { text: full || 'undefined' };
+  if (!oversizedPrefix && Buffer.byteLength(full) <= PTC_MAX_RETURN_BYTES)
+    return { text: full || 'undefined' };
+  const facts = [...new Set(ptc.retainedFacts)];
+  const factBytes = Math.max(3, Math.floor(MAX_FACT_BYTES / Math.max(1, facts.length)) - 1);
+  const previewPrefix = prefix(
+    clip(facts.map((fact) => clip(fact, factBytes)).join('\n'), MAX_FACT_BYTES),
+    clip(consoleText, PTC_MAX_CONSOLE_BYTES),
+  );
   let notice = '[Return output truncated. Full output could not be saved.]';
-  const path = await saveOutput(content).catch(() => undefined);
+  const path = await saveOutput(full).catch(() => undefined);
   if (path) {
     ptc.fullOutputPath = path;
     notice = `[Full return output saved to ${path}; inspect slices with read]`;
   }
   ptc.retainedFacts.push(notice);
   const suffix = '\n' + clip(notice, 4096);
-  const budget = PTC_MAX_RETURN_BYTES - Buffer.byteLength(prefix + suffix);
+  const budget = PTC_MAX_RETURN_BYTES - Buffer.byteLength(previewPrefix + suffix);
   const printedPreview = printed.length
     ? clip(printed.join('\n'), Math.floor(budget / 2)) + '\n'
     : '';
   const text =
-    prefix +
+    previewPrefix +
     printedPreview +
     preview(value ?? returned, budget - Buffer.byteLength(printedPreview)) +
     suffix;

@@ -440,16 +440,29 @@ it('远端脚本只提示按会话读取，跨页返回保存的原文', async (
   });
 }, 30_000);
 
-it.each([8192, 16384])(
-  '窗口 %i 限制工具预览，session_read 分页还原全部输出',
-  async (contextWindow) => {
-    const maxOutputTokens = contextWindow / 8;
+it.each([
+  [8192, 1024],
+  [8192, 2048],
+  [16384, 2048],
+])(
+  '窗口 %i 预留 %i 后限制工具预览，session_read 分页还原全部输出',
+  async (contextWindow, maxOutputTokens) => {
     model.provider.modelConfigs = { 'mock-model': { contextWindow, maxOutputTokens } };
     const id = insertSession(null);
     const toolCallId = 'long';
-    const original = contextWindow === 8192 ? 'x'.repeat(70000) : '测'.repeat(16000);
+    const logs = '测试📄"\n'.repeat(8_000);
+    const original =
+      contextWindow === 8192
+        ? `<console_output>\n${logs}\n</console_output>\n${'回'.repeat(8_000)}`
+        : logs;
     if (contextWindow === 8192) {
-      enqueueCall('run_code', { code: 'return "x".repeat(70000)' }, toolCallId);
+      enqueueCall(
+        'run_code',
+        {
+          code: `console.log('测试📄"\\n'.repeat(8000)); return "回".repeat(8000)`,
+        },
+        toolCallId,
+      );
     } else {
       const name = 'mcp__large__read';
       vi.spyOn(mcp, 'mcpToolDescriptors').mockResolvedValue({
@@ -476,16 +489,44 @@ it.each([8192, 16384])(
     model.server.enqueue(reply('done'));
     await askSession(id, askInput('generate'));
     const preview = textContent(request(1).messages.at(-1)!);
-    const { hardLine } = computeCompactionBudgets(contextWindow, maxOutputTokens);
+    const { hardLine, maxToolOutputTokens } = computeCompactionBudgets(
+      contextWindow,
+      maxOutputTokens,
+    );
     expect(estimateTextTokens(preview)).toBeLessThanOrEqual(
       Math.min(2000, Math.floor(Math.floor(hardLine / 4) * 0.6)),
     );
-    expect(preview).toContain('session_read');
+    const hint = JSON.parse(/session_read \((.+)\)\./.exec(preview)![1]!);
+    expect(hint).toEqual({
+      sessionId: id,
+      toolCallId,
+      offset: 0,
+      limit: Math.floor(maxToolOutputTokens * 0.6),
+    });
+    enqueueCall('session_read', hint);
+    model.server.enqueue(reply('recovered'));
+    await askSession(id, askInput('recover'));
+    const first = request(-1);
+    expect(estimateTextTokens(JSON.stringify(first))).toBeLessThan(hardLine);
+    const { session } = await ensureLive(id);
+    const read = session.agent.state.tools.find((tool) => tool.name === 'session_read')!;
     let recovered = '';
-    for (let offset = 0; offset < original.length; offset += 16000) {
-      const page = await readSession(id, { toolCallId, offset, limit: 16000 });
+    let offset = 0;
+    for (;;) {
+      const text =
+        offset === 0
+          ? textContent(first.messages.at(-1)!)
+          : textOf((await read.execute('recover', { ...hint, offset, limit: 64_000 })).content);
+      expect(estimateTextTokens(text)).toBeLessThanOrEqual(maxToolOutputTokens);
+      expect(estimateTextTokens(preview + text)).toBeLessThan(hardLine);
+      const page = JSON.parse(text);
       expect(page.verified).toBe(true);
+      expect(page.offset).toBe(offset);
+      expect(page.text.length).toBeGreaterThan(0);
       recovered += page.text;
+      if (page.nextOffset === null) break;
+      offset += Array.from(page.text).length;
+      expect(page.nextOffset).toBe(offset);
     }
     expect(recovered).toBe(original);
   },
@@ -915,9 +956,12 @@ it('大输出可校验分段取回，后台压缩保留新消息，旧问题仍�
   expect(Buffer.byteLength(results[0]!.output!.text)).toBeLessThan(8192);
   const directory = sessionArtifactsDir(id);
   expect(readdirSync(directory).some((file) => file.endsWith('.readable.v1.jsonl'))).toBe(true);
-  expect(JSON.parse(results[1]!.output!.text)).toMatchObject({
-    text: JSON.stringify(payload).slice(0, 50000),
-    nextOffset: 50000,
+  const read = results[1]!.output!.text;
+  const page = JSON.parse(read);
+  expect(estimateTextTokens(read)).toBeLessThanOrEqual(harness.toolOutputLimits.maxTokens);
+  expect(page.nextOffset).toBeGreaterThan(0);
+  expect(page).toMatchObject({
+    text: JSON.stringify(payload).slice(0, page.nextOffset),
     verified: true,
   });
   await vi.waitFor(() => expect(model.server.requests).toHaveLength(5));

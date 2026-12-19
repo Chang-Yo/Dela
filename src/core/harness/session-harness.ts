@@ -94,7 +94,12 @@ export class SessionHarness {
   private turn?: ReturnType<PrefixWindowManager['planTurn']>;
   private lastMcpDescriptors: HarnessToolDescriptor[] = [];
   private lastPrompt?: BeforeAgentStartEvent['systemPromptOptions'];
-  private lastRequest?: { systemPrompt: string; basePrompt: string; tools: Tool[] };
+  private lastRequest?: {
+    systemPrompt: string;
+    basePrompt: string;
+    tools: Tool[];
+    inputTokens?: number;
+  };
   private frozenInlineSignatures = new Map<string, string>();
   readonly customTools: SessionTool[];
   compactionFailure?: Error;
@@ -133,7 +138,13 @@ export class SessionHarness {
   }
 
   get toolOutputLimits() {
-    const maxTokens = Math.max(800, Math.floor(this.budgets.hardLine * 0.25));
+    const { hardLine, maxToolOutputTokens } = this.budgets;
+    const used = this.lastRequest?.inputTokens;
+    // 请求里还没有这次工具调用和结果的外壳。预览和续读都要给它们留出空间。
+    const maxTokens =
+      used === undefined || this.session.isIdle
+        ? maxToolOutputTokens
+        : Math.max(0, Math.min(maxToolOutputTokens, hardLine - used - 128));
     return { maxTokens, maxBytes: Math.min(DEFAULT_TOOL_OUTPUT_MAX_BYTES, maxTokens * 4) };
   }
 
@@ -232,7 +243,7 @@ export class SessionHarness {
   private runCode(inlineTools: HarnessToolDescriptor[]) {
     const { sessionManager, sessionId } = this.options;
     return createRunCodeTool({
-      ...this.toolOutputLimits,
+      getOutputLimits: () => this.toolOutputLimits,
       inlineTools,
       getLiveTools: async () => (await this.liveTools()).tools,
       appendEntry: (type, data) => sessionManager.appendCustomEntry(type, data),
@@ -335,9 +346,10 @@ export class SessionHarness {
   private project(messages: readonly AgentMessage[]) {
     const turn = this.turn ?? this.plan(this.lastMcpDescriptors);
     const { sessionId, isLocalReadable } = this.options;
+    const { maxToolOutputTokens } = this.budgets;
     return this.window.project(messages, turn).map((message) => {
       if (message.role === 'toolResult')
-        return projectOutputHint(message, sessionId, isLocalReadable);
+        return projectOutputHint(message, sessionId, isLocalReadable, maxToolOutputTokens);
       if (message.role !== 'compactionSummary') return message;
       const summary = message.summary.replace(
         /(?<=remain searchable via session_read with sessionId )"[^"\n]+"(?= \(supports query,)/,
@@ -386,6 +398,10 @@ export class SessionHarness {
       const systemPrompt = getSystemMessageText(system);
       this.lastRequest = { systemPrompt, basePrompt: basePrompt ?? systemPrompt, tools };
       return { messages: [system, ...messages.filter((message) => message.role !== 'system')] };
+    });
+    api.on('before_provider_request', ({ payload }) => {
+      if (this.lastRequest && this.budgets.maxToolOutputTokens < 16_000)
+        this.lastRequest.inputTokens = estimateTextTokens(JSON.stringify(payload));
     });
     api.on('message_end', ({ message }) => {
       if (message.role === 'assistant' && this.turn)

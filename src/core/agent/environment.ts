@@ -27,7 +27,7 @@ function projectContext(projectId: string | null): string | null {
   return `Project: ${project?.name ?? ''}\nUse project-relative paths for project files and absolute paths for external files and skill scripts.`;
 }
 
-export function agentEnvironment() {
+export function agentEnvironment(getMaxOutputTokens?: () => number) {
   return {
     async sessionOptions(
       projectId: string | null,
@@ -73,7 +73,7 @@ export function agentEnvironment() {
           customTools: [
             // read_document 依赖本机文件，接通远端资源读取前不在远端会话注册。
             ...webTools.filter((tool) => tool.name !== 'read_document'),
-            ...sessionTools(projectId, sessionId, sideSessionId),
+            ...sessionTools(projectId, sessionId, getMaxOutputTokens, sideSessionId),
             ...(await remoteTools(cwd, backend)),
           ],
         };
@@ -106,7 +106,7 @@ export function agentEnvironment() {
         customTools: [
           ...moduleTools(),
           ...webTools,
-          ...sessionTools(projectId, sessionId, sideSessionId),
+          ...sessionTools(projectId, sessionId, getMaxOutputTokens, sideSessionId),
         ],
       };
     },

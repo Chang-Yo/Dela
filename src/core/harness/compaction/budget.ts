@@ -22,6 +22,7 @@ export function computeCompactionBudgets(
       : Math.floor(0.85 * window);
   const lMax = window - Math.min(output, Math.floor(window / 4));
   const softLine = Math.floor(0.6 * lMax);
+  const hardLine = Math.min(providerInputLimit, Math.max(1, Math.floor(0.95 * lMax)));
   const rebuildBudget = Math.min(Math.floor(0.2 * softLine), 25_000);
   return {
     contextWindow: window,
@@ -29,7 +30,8 @@ export function computeCompactionBudgets(
     providerInputLimit,
     lMax,
     softLine,
-    hardLine: Math.min(providerInputLimit, Math.max(1, Math.floor(0.95 * lMax))),
+    hardLine,
+    maxToolOutputTokens: Math.max(800, Math.floor(hardLine * 0.25)),
     rebuildBudget,
     summaryBudget: Math.floor(0.3 * rebuildBudget),
     keepRecentTokens: Math.min(20_000, Math.max(2_000, Math.floor(0.22 * softLine))),

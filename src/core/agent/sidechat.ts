@@ -135,7 +135,12 @@ async function createSide(parentId: string): Promise<Side> {
     cwd,
     inMemory,
     selection,
-    ...(await agentEnvironment().sessionOptions(meta.project_id, cwd, parentId, sideSessionId)),
+    ...(await agentEnvironment((): number => harness.toolOutputLimits.maxTokens).sessionOptions(
+      meta.project_id,
+      cwd,
+      parentId,
+      sideSessionId,
+    )),
     sessionId: sideSessionId,
     getActiveTasks: () => runningTasks(parentId),
   });

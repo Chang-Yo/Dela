@@ -19,7 +19,9 @@ import { loadPi } from '../pi';
 import { preloadPi } from '../session/store';
 import { pageTurns, sessionTools, sessionTurns, type SessionTurn } from '../session-read';
 import { coreSchema } from '../../data/schema';
+import { computeCompactionBudgets } from '../../harness/compaction/budget';
 import { externalizeLargeToolOutput } from '../../harness/compaction/output-externalizer';
+import { estimateTextTokens } from '../../harness/token-estimate';
 import { provideTestHostPorts } from '../../test/host-mock';
 
 provideTestHostPorts({ database: () => state.db!, paths: { userData: () => root } });
@@ -411,6 +413,51 @@ describe('session_search / session_read', () => {
     expect(last.nextOffset).toBeNull();
     expect(first.text + last.text).toBe(output);
     expect((await read('missing', 0)).found).toBe(false);
+  });
+
+  it('小窗口下历史、工具预览、搜索和未外置的工具输出都按完整 JSON 限制大小', async () => {
+    const manager = SessionManager.inMemory(root);
+    let { maxToolOutputTokens } = computeCompactionBudgets(8192, 2048);
+    const content = '查📄"\n'.repeat(4000);
+    for (let i = 0; i < 10; i++) {
+      manager.appendMessage(user(content, 't' + i));
+      manager.appendMessage({
+        ...toolResult('tool' + i),
+        content: [{ type: 'text', text: content }],
+      } as Message);
+      manager.appendMessage(assistant(content));
+    }
+    const read = sessionTools('p1', 's1', () => maxToolOutputTokens, 'side').find(
+      (tool) => tool.name === 'session_read',
+    )!;
+    const page = async (params: object) => {
+      const result = await read.execute(
+        'id',
+        { sessionId: 'side', ...params },
+        undefined,
+        undefined,
+        { sessionManager: manager } as never,
+      );
+      const block = result.content[0]!;
+      if (block.type !== 'text') throw new Error('Expected session JSON');
+      expect(estimateTextTokens(block.text)).toBeLessThanOrEqual(maxToolOutputTokens);
+      return JSON.parse(block.text);
+    };
+    const recent = await page({});
+    expect(recent).toMatchObject({ before: 't9', turns: [{ turnId: 't9', truncated: true }] });
+    expect((await page({ before: recent.before })).turns[0].turnId).toBe('t8');
+    const detail = await page({ turnId: 't9', includeTools: true });
+    expect(detail.turns[0].tools[0].toolCallId).toBe('tool9');
+    const matches = await page({ query: '查' });
+    expect(matches.matches[0].turnId).toBe('t9');
+    const slice = await page({ toolCallId: 'tool9', limit: 64_000 });
+    expect(slice.nextOffset).toBe(Array.from(slice.text).length);
+    expect(slice.text).toBe(Array.from(content).slice(0, slice.nextOffset).join(''));
+    maxToolOutputTokens = 0;
+    await expect(page({ query: 'missing' })).rejects.toThrow('context');
+    await expect(page({ toolCallId: 'tool9', offset: slice.nextOffset })).rejects.toThrow(
+      'context',
+    );
   });
 
   it('当前会话可以读自身，其他会话仍要在同一项目下才能搜索和取外置文件', async () => {

@@ -392,6 +392,15 @@ it('脚本返回成功也保留命令退出码和工具错误，限制控制台�
     runner([bash]),
     `await tools.bash({}); console.log("测".repeat(20000)); return {ok:true};`,
   );
+  const path = result.ptc.fullOutputPath!;
+  try {
+    const saved = await readFile(path, 'utf8');
+    expect(saved).toContain('code 9');
+    expect(saved).toContain('测'.repeat(20_000));
+    expect(saved).toContain('"ok": true');
+  } finally {
+    await unlink(path);
+  }
   expect(result.text).toContain('code 9');
   expect(result.text).toContain('denied');
   expect(

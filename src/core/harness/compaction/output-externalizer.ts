@@ -123,8 +123,11 @@ function chunkedJsonl(text: string, ref: ExternalizedOutputRef) {
 
 const recoveryStart = 'Recover exact slices with session_read';
 
-function recoveryText(sessionId: string, toolCallId: string, rawPath?: string) {
-  const hint = `${recoveryStart} ({ "sessionId": ${JSON.stringify(sessionId)}, "toolCallId": ${JSON.stringify(toolCallId)}, "offset": 0, "limit": 16000 }).`;
+function recoveryText(sessionId: string, toolCallId: string, rawPath?: string, maxTokens?: number) {
+  const recommendedLimit = maxTokens
+    ? Math.min(16_000, Math.max(256, Math.floor(maxTokens * 0.6)))
+    : 16_000;
+  const hint = `${recoveryStart} ({ "sessionId": ${JSON.stringify(sessionId)}, "toolCallId": ${JSON.stringify(toolCallId)}, "offset": 0, "limit": ${recommendedLimit} }).`;
   return rawPath ? `${hint}\nRaw file: ${rawPath}` : hint;
 }
 
@@ -132,6 +135,7 @@ export function projectOutputHint(
   message: ToolResultMessage,
   sessionId: string,
   isLocalReadable = true,
+  maxTokens?: number,
 ) {
   const { content, details, toolCallId } = message;
   if (!isJsonObject(details) || !isJsonObject(details.externalizedOutput)) return message;
@@ -147,7 +151,7 @@ export function projectOutputHint(
     /^[a-f0-9]{64}$/.test(contentSha256)
       ? join(sessionArtifactsDir(sessionId), `${callDigest(toolCallId)}-${contentSha256}.txt`)
       : undefined;
-  const hint = recoveryText(sessionId, toolCallId, rawPath);
+  const hint = recoveryText(sessionId, toolCallId, rawPath, maxTokens);
   if (first.text.endsWith(hint)) return message;
   return {
     ...message,
@@ -254,6 +258,7 @@ export function externalizeLargeToolOutput(input: {
     sessionId,
     toolCallId,
     ref.complete && input.isLocalReadable !== false ? ref.rawPath : undefined,
+    maxTokens,
   );
   const marker = `\n… [${status}] …\n`;
   const suffix = '\n' + recoveryHint;

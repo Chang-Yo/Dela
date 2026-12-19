@@ -71,7 +71,9 @@ async function openLive(id: string): Promise<Live> {
   // 沿用来的选择在会话开始使用时写下，之后别的会话换模型不再影响它。
   if (!choice.stored) storeModel(id, selection.provider.id, selection.model, selection.effort);
   const cwd = sessionCwd(meta.project_id, meta.cwd);
-  const options = await agentEnvironment().sessionOptions(meta.project_id, cwd, id);
+  const options = await agentEnvironment(
+    (): number => harness.toolOutputLimits.maxTokens,
+  ).sessionOptions(meta.project_id, cwd, id);
   const delegates = !meta.parent_id;
   const remote = meta.project_id ? hostPorts().projects.remoteOf(meta.project_id) : null;
   const parent: TaskParent = {

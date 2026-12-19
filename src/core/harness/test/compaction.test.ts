@@ -79,6 +79,7 @@ it('COMP-07 按模型上限和预留空间计算预算，小窗口使用 85% 输
     lMax: 111_616,
     softLine: 66_969,
     hardLine: 106_035,
+    maxToolOutputTokens: 26_508,
     providerInputLimit: 109_568,
     rebuildBudget: 13_393,
     summaryBudget: 4_017,
