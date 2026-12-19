@@ -141,7 +141,7 @@ export async function generateCheckpointSummary(input: {
   const candidates = iterateCompactionCandidates(input.messages, budgets.rebuildBudget);
   const previous = input.messages.findLast((message) => message.role === 'compactionSummary');
   const maxOutputTokens = Math.min(budgets.summaryBudget, budgets.maxOutputTokens);
-  const maxRequestInputTokens = Math.max(512, budgets.providerInputLimit - maxOutputTokens);
+  const maxRequestInputTokens = Math.max(1, budgets.providerInputLimit - maxOutputTokens);
   const timestamp = Date.now();
   const control = 'Return only the checkpoint. Do not call tools.';
   const isolatedRequest = (body: string, instructions: string): CheckpointRequest => ({
@@ -158,6 +158,7 @@ export async function generateCheckpointSummary(input: {
   });
   const requestTokens = (request: CheckpointRequest) => estimateTextTokens(JSON.stringify(request));
   const available = maxRequestInputTokens - requestTokens(isolatedRequest('', ''));
+  if (available <= 0) throw new Error('Checkpoint prompt exceeds the input budget.');
   const custom = input.customInstructions?.trim();
   const instructions = custom
     ? sliceTextTokens(
@@ -203,6 +204,7 @@ export async function generateCheckpointSummary(input: {
 
   let sharePrefix = Boolean(systemPrompt || tools?.length);
   let lastTranscript: string | undefined;
+  const previousText = previous ? previous.summary + '\n\n' : '';
   for (const candidate of candidates) {
     const messages = candidate.map((message) =>
       message.role === 'user' ? cleanUserMessage(message) : message,
@@ -228,8 +230,8 @@ export async function generateCheckpointSummary(input: {
       convertToLlm(messages.filter((message) => message !== previous)),
     );
     if (transcript === lastTranscript || (!transcript && !previous)) continue;
-    lastTranscript = transcript;
-    let prior = previous ? previous.summary + '\n\n' : '';
+    lastTranscript = transcript || lastTranscript || '';
+    let prior = previousText;
     let recent = transcript;
     if (estimateJsonTextTokens(prior) + estimateJsonTextTokens(transcript) > availableForBody) {
       prior = shortenJsonText(prior, Math.floor(availableForBody * 0.4));
@@ -242,6 +244,36 @@ export async function generateCheckpointSummary(input: {
     }
     const isolated = await attempt(isolatedRequest(prior + recent, instructions));
     if (isolated) return isolated;
+  }
+  // 密集数字和标点可能每个字符都占一个 token。最后一次把 JSON 转义和请求外壳也算入字符预算。
+  if (lastTranscript !== undefined) {
+    const maxTotalChars = Math.max(
+      64,
+      maxRequestInputTokens -
+        Array.from(compactionPrompt).length -
+        Array.from(control).length -
+        128,
+    );
+    const room = Math.min(
+      maxTotalChars,
+      maxRequestInputTokens - Array.from(JSON.stringify(isolatedRequest('', ''))).length,
+    );
+    if (room >= 64) {
+      const jsonChars = (text: string) => Array.from(JSON.stringify(text)).length - 2;
+      const guidance = custom
+        ? sliceTextTokens(custom, Math.floor(room / 2) - 2, 'head', jsonChars) + '\n'
+        : '';
+      const bodyChars = room - jsonChars(guidance);
+      const prior = shortenJsonText(previousText, Math.floor(bodyChars * 0.35), jsonChars);
+      const recent = sliceTextTokens(
+        lastTranscript,
+        Math.floor(bodyChars * 0.65),
+        'tail',
+        jsonChars,
+      );
+      const result = await attempt(isolatedRequest(prior + recent, guidance));
+      if (result) return result;
+    }
   }
   throw lastError ?? new Error('No history to summarize.');
 }

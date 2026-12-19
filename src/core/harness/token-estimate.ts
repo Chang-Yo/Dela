@@ -38,17 +38,13 @@ export function sliceTextTokens(
   return slice(low);
 }
 
-export function shortenJsonText(text: string, budget: number) {
-  if (estimateJsonTextTokens(text) <= budget) return text;
+export function shortenJsonText(text: string, budget: number, estimate = estimateJsonTextTokens) {
+  if (estimate(text) <= budget) return text;
   const gap = '\n…\n';
-  const available = budget - estimateJsonTextTokens(gap);
-  const head = sliceTextTokens(text, Math.floor(available / 2), 'head', estimateJsonTextTokens);
-  const tail = sliceTextTokens(
-    text,
-    available - estimateJsonTextTokens(head),
-    'tail',
-    estimateJsonTextTokens,
-  );
+  const available = budget - estimate(gap);
+  if (available < 0) return sliceTextTokens(text, budget, 'tail', estimate);
+  const head = sliceTextTokens(text, Math.floor(available / 2), 'head', estimate);
+  const tail = sliceTextTokens(text, available - estimate(head), 'tail', estimate);
   return head + gap + tail;
 }
 

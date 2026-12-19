@@ -640,6 +640,44 @@ describe('摘要历史和附录', () => {
     }
   });
 
+  it('剩余输入连提示都放不下时不把预算补到 512', async () => {
+    const summarize = vi.fn<Summarize>().mockResolvedValue({ text: 'unexpected' });
+    await expect(
+      generateCheckpointSummary({
+        budgets: { ...budgets, providerInputLimit: budgets.summaryBudget + 100 },
+        messages: [user('latest')],
+        signal: new AbortController().signal,
+        summarize,
+      }),
+    ).rejects.toThrow('budget');
+    expect(summarize).not.toHaveBeenCalled();
+  });
+
+  it('8K 窗口遇到密集数字溢出时，最后按完整请求字符数保留旧摘要首尾和最新问题', async () => {
+    const summary = 'prior-start\n' + '1,'.repeat(5_000) + 'prior-end';
+    const summarize = vi.fn<Summarize>(async (request) => {
+      const chars = Array.from(JSON.stringify(request)).length;
+      if (chars + request.maxOutputTokens > budgets.providerInputLimit)
+        throw new Error('context overflow');
+      return { text: 'recovered' };
+    });
+    const result = await generateCheckpointSummary({
+      budgets,
+      messages: [
+        { role: 'compactionSummary', summary, tokensBefore: 10_000, timestamp: 1 },
+        user('1,'.repeat(5_000) + 'latest'),
+      ],
+      customInstructions: 'keep IDs',
+      signal: new AbortController().signal,
+      summarize,
+    });
+    expect(result).toMatchObject({ mode: 'isolated', summary: 'recovered' });
+    expect(summarize.mock.calls.length).toBeGreaterThan(1);
+    expect(summarize.mock.calls.at(-1)![0].messages[0]!.content).toMatch(
+      /prior-start.*prior-end.*latest.*keep IDs/s,
+    );
+  });
+
   it('复用当前提示和工具，遇到工具调用、溢出或空摘要后用独立请求逐档缩短', async () => {
     const messages = [
       user('起点'),
