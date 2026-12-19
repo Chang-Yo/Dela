@@ -64,7 +64,7 @@ const editorTheme = EditorView.theme({
     maxWidth: '60rem',
     margin: '0 auto',
   },
-  '&.cm-source-file .cm-scroller': { padding: '1.5rem 0' },
+  '&.cm-source-file .cm-scroller': { padding: '0 0 1.5rem' },
   '&.cm-source-file .cm-content': {
     maxWidth: 'none',
     margin: '0',
@@ -120,10 +120,13 @@ const editorTheme = EditorView.theme({
     color: 'var(--ink-3)',
     paddingLeft: '1.5rem',
   },
-  '&.cm-source-file .cm-gutters': { borderRight: '1px solid var(--line)' },
+  '&.cm-source-file .cm-gutters': { paddingLeft: 0, borderRight: '1px solid var(--line)' },
   '.cm-lineNumbers .cm-gutterElement': {
     minWidth: '3ch',
     padding: '0 0.5rem 0 0.25rem',
+  },
+  '&.cm-source-file .cm-lineNumbers .cm-gutterElement': {
+    minWidth: 'calc(6ch + 0.75rem)',
   },
 });
 
