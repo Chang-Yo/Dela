@@ -155,6 +155,18 @@ it('断开的内联工具返回独立错误，不会中断同批的读取', asyn
   expect(result.ptc.retainedFacts).toHaveLength(1);
 });
 
+it('断线工具也消耗调用次数，第 101 次报告上限', async () => {
+  const result = await run(
+    runner([tool('offline', vi.fn())], { getLiveTools: async () => [] }),
+    `const calls = await Promise.all(Array.from({length: 101}, () => tools.offline({})));
+    return calls.slice(-2).map(call => call.error.code);`,
+  );
+  expect(JSON.parse(result.text.split('</execution_facts>\n').at(-1)!)).toEqual([
+    'PTC_TOOL_UNAVAILABLE',
+    'PTC_TOOL_CALL_LIMIT_EXCEEDED',
+  ]);
+});
+
 it('PTC-04 从第 101 次开始返回调用上限错误，不再执行目标', async () => {
   const execute = vi.fn(async () => text('ok'));
   const result = await run(

@@ -231,17 +231,12 @@ ${renderToolSdk(options.inlineTools)}`,
         };
         ptc.childCalls.push(child);
         const initial = tools.get(name);
-        if (!initial) {
-          child.status = 'failed';
-          child.isError = true;
-          child.error = `Tool ${name} is unavailable.`;
-          retainedFacts.push(`${name} failed: ${child.error}`);
-          return failedCall(child.id, 'PTC_TOOL_UNAVAILABLE', child.error);
-        }
-        const mode = getSubcallExecutionMode(initial);
+        const mode = initial ? getSubcallExecutionMode(initial) : 'parallel';
         const start = performance.now();
         const response = await scheduler
           .schedule(child.id, mode, async (callSignal) => {
+            if (!initial)
+              return failedCall(child.id, 'PTC_TOOL_UNAVAILABLE', `Tool ${name} is unavailable.`);
             const current = (await options.getLiveTools()).find(
               (entry) => entry.definition.name === name,
             );
