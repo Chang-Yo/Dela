@@ -80,6 +80,7 @@ export class SessionHarness {
   private readonly receipts = new SessionSkillReceipts();
   private readonly window = new PrefixWindowManager();
   private readonly registered = new Map<string, ToolDefinition>();
+  private readonly unsafeToolCalls = new Map<string, string>();
   private readonly background: BackgroundCompactor;
   private readonly summarize: Summarize = (request, signal) =>
     this.session.modelRuntime.completeSimple(this.model, request, {
@@ -404,13 +405,28 @@ export class SessionHarness {
         this.lastRequest.inputTokens = estimateTextTokens(JSON.stringify(payload));
     });
     api.on('message_end', ({ message }) => {
-      if (message.role === 'assistant' && this.turn)
+      if (message.role !== 'assistant') return;
+      this.unsafeToolCalls.clear();
+      for (const block of message.content) {
+        if (block.type !== 'toolCall') continue;
+        try {
+          assertSafeJsonNumbers(block.arguments);
+        } catch (error) {
+          this.unsafeToolCalls.set(block.id, errorMessage(error));
+        }
+      }
+      if (this.turn)
         this.window.confirmResponse(this.turn.planId, {
           stopReason: message.stopReason,
           contentLength: message.content.length,
         });
     });
-    api.on('tool_call', ({ toolName, input }) => {
+    api.on('tool_call', ({ toolCallId, toolName, input }) => {
+      const preReason = this.unsafeToolCalls.get(toolCallId);
+      if (preReason) {
+        this.unsafeToolCalls.delete(toolCallId);
+        return { block: true, reason: preReason };
+      }
       try {
         assertSafeJsonNumbers(input);
       } catch (error) {
@@ -484,6 +500,7 @@ export class SessionHarness {
     this.window.resetWindow(reason);
     this.turn = undefined;
     this.lastRequest = undefined;
+    this.unsafeToolCalls.clear();
     this.background.cancel();
     if (reason !== 'model') {
       this.options.clearReadFiles();
