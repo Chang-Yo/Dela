@@ -17,6 +17,7 @@ import { setGlobalSkillEnabled, setSkillEnabled } from '../../capabilities/skill
 import * as capabilities from '../../capabilities/tools';
 import { coreSchema } from '../../data/schema';
 import { sessionArtifactsDir } from '../../harness';
+import { BackgroundCompactor } from '../../harness/compaction/background-compactor';
 import { provideTestHostPorts } from '../../test/host-mock';
 import { askInput, reply, startMockModel, stopMockModel } from '../../test/mock-model';
 import * as environment from '../environment';
@@ -644,6 +645,47 @@ it('远端完整正文可直接加载，只收到文件头时按原路径读取�
     session.dispose();
   }
 }, 30_000);
+
+it.each(['idle', 'checkpoint'])(
+  '新窗口规则增长时拒绝过大的后台摘要，采纳入口 %s',
+  async (mode) => {
+    model.provider.modelConfigs = { 'mock-model': { contextWindow: 65536, maxOutputTokens: 4096 } };
+    const id = insertSession(null);
+    const { session, harness, cwd, refreshContext } = await ensureLive(id);
+    model.server.enqueue(reply('old response'));
+    await askSession(id, askInput('old '.repeat(4000)));
+    const answer = reply('recent'.repeat(1000));
+    answer.frames.push(mockFrames.usageFrame(40_000, 100));
+    model.server.enqueue(answer);
+    model.server.enqueue(reply('stale cut'));
+    await askSession(id, askInput('尾'.repeat(9000)));
+    await vi.waitFor(() => expect(model.server.requests).toHaveLength(3));
+    writeFileSync(join(cwd, 'AGENTS.md'), '规'.repeat(39000));
+    await refreshContext();
+    const adoption = vi.spyOn(BackgroundCompactor.prototype, 'tryAdoptReady');
+    if (mode === 'idle') {
+      await vi.waitFor(() => {
+        harness.adoptReadyCompaction();
+        expect(adoption).toHaveReturnedWith({ adopted: false, reason: 'exceeds_budget' });
+      });
+      expect(session.messages.some((message) => message.role === 'compactionSummary')).toBe(false);
+    } else {
+      session.settingsManager.applyOverrides({
+        compaction: { ...harness.compactionSettings, keepRecentTokens: 512 },
+      });
+      model.server.enqueue(reply('fresh cut'));
+      const checkpoint = await session.compact();
+      expect(adoption).toHaveReturnedWith({ adopted: false, reason: 'exceeds_budget' });
+      expect(checkpoint.summary).toContain('fresh cut');
+      expect(
+        session.messages
+          .filter((message) => message.role !== 'system')
+          .map((message) => message.role),
+      ).toEqual(['compactionSummary', 'assistant']);
+    }
+  },
+  30_000,
+);
 
 it('大输出可校验分段取回，后台压缩保留新消息，旧问题仍可检索，删除会话时清理文件', async () => {
   await connect('library', 65);

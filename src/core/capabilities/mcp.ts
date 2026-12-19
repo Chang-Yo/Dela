@@ -435,6 +435,10 @@ export async function mcpToolDescriptors(options?: {
       clearTimeout(timer);
     }
   }
+  return connectedMcpTools();
+}
+
+export function connectedMcpTools() {
   const descriptors: HarnessToolDescriptor[] = [];
   const serverNames: string[] = [];
   for (const { config, status, tools } of servers.values()) {

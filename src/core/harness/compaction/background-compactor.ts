@@ -219,6 +219,10 @@ export class BackgroundCompactor {
     };
   }
 
+  get ready() {
+    return this.state.status === 'ready';
+  }
+
   tryAdoptReady(
     currentBranchEntries: readonly SessionEntry[],
     budgets?: CompactionBudgets,
