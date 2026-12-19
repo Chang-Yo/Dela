@@ -1,6 +1,3 @@
-// 测试用最小 MCP echo 服务器（stdio：按行分隔的 JSON-RPC，无任何外部依赖）。
-// 工具：echo（正常往返）、fail（isError 结果）、die（应答后退出进程，模拟服务器崩溃）。
-// DELA_TOOL_NAME 可重命名 echo 工具（构造归一化同名冲突场景），缺省 'echo'。
 import process from 'node:process';
 
 const echoToolName = process.env.DELA_TOOL_NAME ?? 'echo';
@@ -20,6 +17,16 @@ interface JsonRpcResponse {
 }
 
 const TOOLS = [
+  ...Array.from({ length: Number(process.env.DELA_TEST_TOOL_COUNT ?? 0) }, (_, index) => ({
+    name: `lookup_${index}`,
+    description: index === 0 ? '查询图书馆借阅记录' : `样例查询 ${index}`,
+    annotations: { readOnlyHint: true },
+    inputSchema: {
+      type: 'object',
+      properties: { count: { type: 'integer' } },
+      required: ['count'],
+    },
+  })),
   {
     name: echoToolName,
     description: '回显消息',
@@ -74,6 +81,12 @@ function handle(message: JsonRpcRequest) {
           content: [{ type: 'text', text: `echo:${args.message ?? ''}` }],
           structuredContent: { echoed: true },
         },
+      });
+    } else if (name === 'lookup_0') {
+      write({
+        jsonrpc: '2.0',
+        id: message.id,
+        result: { content: [{ type: 'text', text: `${typeof args.count}:${args.count}` }] },
       });
     } else if (name === 'fail') {
       write({

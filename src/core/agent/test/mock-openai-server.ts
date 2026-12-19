@@ -75,7 +75,7 @@ export class MockOpenAiServer {
     frames: [textDelta('{}'), finishFrame('stop')],
   };
   private readonly server: Server;
-  private readonly queue: ScriptedResponse[] = [];
+  private readonly queue: (ScriptedResponse | Promise<ScriptedResponse>)[] = [];
   private readonly timers = new Set<NodeJS.Timeout>();
   private readonly listeners = new Set<(request: RecordedRequest) => void>();
   private closed = false;
@@ -99,7 +99,7 @@ export class MockOpenAiServer {
     return `http://127.0.0.1:${address.port}/v1`;
   }
 
-  enqueue(response: ScriptedResponse): void {
+  enqueue(response: ScriptedResponse | Promise<ScriptedResponse>): void {
     this.queue.push(response);
   }
 
@@ -154,7 +154,7 @@ export class MockOpenAiServer {
       this.requests.push(recorded);
       for (const listener of this.listeners) listener(recorded);
     }
-    const scripted = isTitle ? await this.titleResponse : this.queue.shift();
+    const scripted = await (isTitle ? this.titleResponse : this.queue.shift());
     if (!scripted) {
       response.writeHead(500, { 'Content-Type': 'application/json' });
       response.end(JSON.stringify({ error: { message: 'mock: no scripted response' } }));

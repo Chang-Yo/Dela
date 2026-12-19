@@ -1,0 +1,406 @@
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+import { addMcpServer, listMcpServers, removeMcpServer } from '../../capabilities/mcp';
+import { setSkillEnabled } from '../../capabilities/skills';
+import * as capabilities from '../../capabilities/tools';
+import { coreSchema } from '../../data/schema';
+import { sessionArtifactsDir } from '../../harness';
+import { provideTestHostPorts } from '../../test/host-mock';
+import { askInput, reply, startMockModel, stopMockModel } from '../../test/mock-model';
+import { loadPi, openPiSession } from '../pi';
+import { deleteSession } from '../session/commands';
+import { askSession, ensureLive, invalidateEmptySessions, shutdownSessions } from '../session/run';
+import { insertSession, preloadPi, row } from '../session/store';
+import { mockFrames } from './mock-openai-server';
+
+let root: string;
+let model: Awaited<ReturnType<typeof startMockModel>>;
+vi.mock('../providers', () => ({
+  llmProviders: () => [model.provider],
+  usableLlmProviders: () => [model.provider],
+}));
+
+beforeEach(async () => {
+  root = mkdtempSync(join(tmpdir(), 'dela-harness-'));
+  model = await startMockModel();
+  for (const sql of coreSchema.tables) model.db.exec(sql);
+  provideTestHostPorts({
+    database: () => model.db,
+    paths: { home: () => root, userData: () => root, storage: () => root },
+  });
+  await preloadPi();
+});
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await shutdownSessions(1000);
+  for (const server of listMcpServers()) await removeMcpServer(server.id);
+  await stopMockModel(model, root);
+});
+
+async function connect(name: string, extra = 0) {
+  const servers = await addMcpServer({
+    name,
+    transport: 'stdio',
+    command: process.execPath,
+    args: [fileURLToPath(new URL('../../capabilities/test/echo-server.ts', import.meta.url))],
+    env: { DELA_TEST_TOOL_COUNT: String(extra) },
+  });
+  expect(servers.find((server) => server.name === name)).toMatchObject({
+    status: 'connected',
+    toolCount: 3 + extra,
+  });
+}
+
+function enqueueCall(name: string, args: object, id = name) {
+  model.server.enqueue({
+    kind: 'sse',
+    frames: [
+      mockFrames.toolCallDelta({ index: 0, id, name, arguments: JSON.stringify(args) }),
+      mockFrames.finishFrame('tool_calls'),
+    ],
+  });
+}
+
+function request(index: number) {
+  return model.server.requests.at(index)!.body as {
+    tools: { function: { name: string } }[];
+    messages: { role: string; content: string | { type: string; text?: string }[] }[];
+  };
+}
+
+function textContent(message: ReturnType<typeof request>['messages'][number]) {
+  return typeof message.content === 'string'
+    ? message.content
+    : message.content.map((block) => block.text).join('');
+}
+
+function writeSkill(directory: string, name: string, body: string) {
+  const path = join(directory, name, 'SKILL.md');
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `---\nname: ${name}\ndescription: use ${name}\n---\n${body}`);
+  return path;
+}
+
+it('工具与规则按窗口冻结，变更只跟随原提问，后续工具步骤和下一轮逐字保留前缀', async () => {
+  await connect('library', 67);
+  const id = insertSession(null);
+  const cwd = row(id).cwd!;
+  const skills = join(cwd, '.agents', 'skills');
+  writeSkill(skills, 'original', 'before');
+  writeFileSync(join(cwd, 'AGENTS.md'), 'ORIGINAL_RULE');
+  model.server.enqueue(reply('first-answer'));
+  await askSession(id, askInput('one'));
+  const first = request(0);
+  expect(first.messages[0]?.role).toBe('system');
+  const system = textContent(first.messages[0]!);
+  expect(system).toContain('ORIGINAL_RULE');
+  expect(system.match(/<available_skills>\n/g)).toHaveLength(1);
+  expect(system).toContain('use original');
+  const entry = await ensureLive(id);
+  writeSkill(skills, 'original', 'after');
+  writeSkill(skills, 'new-skill', 'recent');
+  writeFileSync(join(cwd, 'AGENTS.md'), 'NEW_RULE');
+  await connect('late');
+  invalidateEmptySessions();
+  expect(await ensureLive(id)).toBe(entry);
+  enqueueCall('tool_search', { query: 'mcp__late__echo' });
+  model.server.enqueue(reply('second-answer'));
+  const chat = await askSession(id, askInput('two'));
+  const second = request(1);
+  expect(JSON.stringify(second.tools)).toBe(JSON.stringify(first.tools));
+  expect(JSON.stringify(second.messages[0])).toBe(JSON.stringify(first.messages[0]));
+  const notice = textContent(second.messages.at(-1)!);
+  expect(notice).toContain('two');
+  expect(notice).toContain('<skill-availability-update>');
+  expect(notice).toContain('new-skill');
+  expect(notice).not.toContain('original');
+  expect(notice).toContain('<tool-availability-update>');
+  expect(notice).toContain('mcp__late__echo');
+  const step = request(2);
+  expect(JSON.stringify(step.messages.slice(0, second.messages.length))).toBe(
+    JSON.stringify(second.messages),
+  );
+  expect(JSON.parse(textContent(step.messages.at(-1)!)).hits[0].name).toBe('mcp__late__echo');
+  expect(chat.messages.filter((m) => m.role === 'user').map((m) => m.content)).toEqual([
+    'one',
+    'two',
+  ]);
+  const users = entry.session.sessionManager
+    .getBranch()
+    .filter((e) => e.type === 'message' && e.message.role === 'user');
+  expect(JSON.stringify(users)).not.toContain('<system-reminder>');
+  model.server.enqueue(reply('third-answer'));
+  await askSession(id, askInput('three'));
+  const third = request(-1);
+  expect(JSON.stringify(third.tools)).toBe(JSON.stringify(first.tools));
+  expect(JSON.stringify(third.messages.slice(0, -2))).toBe(JSON.stringify(step.messages));
+  expect(third.messages.slice(-2).map(textContent)).toEqual(['second-answer', 'three']);
+}, 30_000);
+
+it('首个 MCP 服务在对话中接入，切换编排后仍能调用，脚本大结果只保存在所属会话内', async () => {
+  const id = insertSession(null);
+  const empty = await ensureLive(id);
+  invalidateEmptySessions();
+  expect(await ensureLive(id)).not.toBe(empty);
+  model.server.enqueue(reply('ready'));
+  await askSession(id, askInput('ready'));
+  await connect('first');
+  const target = 'mcp__first__echo';
+  enqueueCall(target, { message: 'first-call' });
+  model.server.enqueue(reply('done'));
+  const chat = await askSession(id, askInput('connect'));
+  expect(chat.messages.at(-1)?.toolResults?.[0]?.output?.text).toContain('first-call');
+  const names = () => request(-1).tools.map((tool) => tool.function.name);
+  expect(names()).toContain('tool_search');
+  capabilities.setBuiltinCapabilities(['run_code'], false);
+  model.server.enqueue(reply('off'));
+  await askSession(id, askInput('off'));
+  expect(names()).not.toContain('run_code');
+  expect(names()).not.toContain('mcp_invoke');
+  capabilities.setBuiltinCapabilities(['run_code'], true);
+  enqueueCall('run_code', { code: 'return "x".repeat(70000)' });
+  model.server.enqueue(reply('on'));
+  await askSession(id, askInput('on'));
+  expect(names()).toContain('run_code');
+  const dir = sessionArtifactsDir(id);
+  const [saved] = readdirSync(dir);
+  expect(readFileSync(join(dir, saved!), 'utf8')).toBe('x'.repeat(70000));
+  await deleteSession(insertSession(null));
+  expect(existsSync(dir)).toBe(true);
+  await deleteSession(id);
+  expect(existsSync(dir)).toBe(false);
+}, 30_000);
+
+it.each([true, false])(
+  '70 个 MCP 工具按需搜索，编排开关 %s 时走对应的 Pi 嵌套调用',
+  async (ptc) => {
+    await connect('library', 67);
+    capabilities.setBuiltinCapabilities(['run_code'], ptc);
+    const id = insertSession(null);
+    const path = join(row(id).cwd!, 'sample.txt');
+    writeFileSync(path, 'read-value');
+    const target = 'mcp__library__lookup_0';
+    enqueueCall('tool_search', { query: '图书馆借阅记录' });
+    if (ptc) {
+      enqueueCall('run_code', {
+        description: '借阅统计',
+        code: `
+      const [file, lookup] = await Promise.all([
+        tools.read({path:"sample.txt"}), tools["${target}"]({count:"7"})
+      ]);
+      return file.output + ":" + lookup.output;`,
+      });
+      enqueueCall('edit', {
+        path: 'sample.txt',
+        edits: [{ oldText: 'read-value', newText: 'updated' }],
+      });
+    } else enqueueCall('mcp_invoke', { tool_name: target, arguments: { count: '7' } });
+    model.server.enqueue(reply('done'));
+    const chat = await askSession(id, askInput('lookup'));
+    for (const { body } of model.server.requests) {
+      const { tools, messages } = body as ReturnType<typeof request>;
+      const names = tools.map((tool) => tool.function.name);
+      expect(names.filter((name) => name.startsWith('mcp__'))).toEqual([]);
+      expect(names).toContain(ptc ? 'run_code' : 'mcp_invoke');
+      expect(names).not.toContain(ptc ? 'mcp_invoke' : 'run_code');
+      expect(
+        messages.filter(
+          (message) =>
+            message.role === 'user' && textContent(message).includes('<deferred-tool-catalog>'),
+        ),
+      ).toHaveLength(1);
+    }
+    const results = chat.messages.flatMap((message) => message.toolResults ?? []);
+    expect(JSON.parse(results[0]!.output!.text).hits[0]).toMatchObject({
+      name: target,
+      input_schema: { properties: { count: { type: 'integer' } } },
+    });
+    expect(results[1]?.output?.text).toContain(ptc ? 'read-value:number:7' : 'number:7');
+    expect(results[1]?.children?.map((child) => child.name)).toEqual(
+      ptc ? ['read', target] : [target],
+    );
+    if (ptc) expect(readFileSync(path, 'utf8')).toBe('updated');
+  },
+  30_000,
+);
+
+it('加载最新技能正文并记入 SQLite，关闭技能后同一会话拒绝加载', async () => {
+  const id = insertSession(null);
+  const directory = join(root, '.dela', 'skills');
+  const path = writeSkill(directory, 'sample', 'old instructions');
+  model.server.enqueue(reply('ready'));
+  await askSession(id, askInput('ready'));
+  writeSkill(directory, 'sample', 'fresh instructions');
+  enqueueCall('skill', { name: 'sample' });
+  model.server.enqueue(reply('loaded'));
+  const chat = await askSession(id, askInput('load'));
+  expect(chat.messages.at(-1)?.toolResults?.[0]?.output?.text).toContain('fresh instructions');
+  await setSkillEnabled(path, false);
+  invalidateEmptySessions();
+  enqueueCall('skill', { name: 'sample' }, 'disabled');
+  model.server.enqueue(reply('disabled'));
+  const result = await askSession(id, askInput('again'));
+  expect(result.messages.at(-1)?.toolResults?.[0]?.output).toMatchObject({
+    isError: true,
+    details: { found: false, unavailable: true },
+  });
+  expect(
+    model.db.prepare('SELECT use_count FROM skill_usage WHERE skill_key=?').pluck().get('sample'),
+  ).toBe(1);
+}, 30_000);
+
+it('远端完整正文可直接加载，只收到文件头时按原路径读取并解锁配套工具', async () => {
+  const pi = await loadPi();
+  const path = '/remote/.agents/skills/sample/SKILL.md';
+  const header = '---\nname: sample\ndescription: remote sample\n---\n';
+  let content = header;
+  const readRemoteSkill = vi.fn(async () => header + 'on-demand');
+  const { session, refreshContext, harness } = await openPiSession({
+    cwd: root,
+    inMemory: pi.SessionManager.inMemory(root),
+    selection: { provider: model.provider, model: 'mock-model', effort: null },
+    appendSystemPrompt: [],
+    shellPath: 'bash',
+    skillPaths: [],
+    globalSkillDirs: [],
+    disabledTools: ['run_code'],
+    disabledSkills: new Set(),
+    loadRemoteContext: async () => ({ agentsFiles: [], skills: [{ path, content }] }),
+    readRemoteSkill,
+    customTools: [
+      {
+        name: 'report',
+        label: 'report',
+        description: 'make report',
+        parameters: z.toJSONSchema(z.object({})) as ToolDefinition['parameters'],
+        requiredSkill: { name: 'sample', origin: 'remote' },
+        execute: async () => ({
+          content: [{ type: 'text', text: 'made-report' }],
+          details: undefined,
+        }),
+      },
+    ],
+  });
+  try {
+    enqueueCall('mcp_invoke', { tool_name: 'report' }, 'locked');
+    enqueueCall('skill', { name: 'sample' });
+    enqueueCall('mcp_invoke', { tool_name: 'report' }, 'unlocked');
+    model.server.enqueue(reply('ok'));
+    await refreshContext();
+    await session.prompt('load');
+    expect(session.messages.filter((m) => m.role === 'toolResult')).toMatchObject([
+      { isError: true, content: [{ text: expect.stringContaining('SKILL_REQUIRED') }] },
+      {
+        isError: false,
+        details: { origin: 'remote', unlockedTools: ['report'] },
+        content: [{ text: expect.stringContaining('on-demand') }],
+      },
+      { isError: false, content: [{ text: 'made-report' }] },
+    ]);
+    expect(readRemoteSkill).toHaveBeenCalledWith(path);
+    content = header + 'cached content';
+    await refreshContext();
+    enqueueCall('skill', { name: 'sample' }, 'fresh');
+    model.server.enqueue(reply('ok'));
+    await session.prompt('reload');
+    expect(request(-1).messages.at(-1)?.content).toContain('cached content');
+    expect(readRemoteSkill).toHaveBeenCalledTimes(1);
+  } finally {
+    harness.dispose();
+    session.dispose();
+  }
+}, 30_000);
+
+it('大输出可校验分段取回，后台压缩保留新消息，旧问题仍可检索，删除会话时清理文件', async () => {
+  model.provider.modelConfigs = { 'mock-model': { contextWindow: 65536, maxOutputTokens: 4096 } };
+  const payload = { data: '0123456789'.repeat(9216) };
+  vi.spyOn(capabilities, 'builtinToolDefinitions').mockReturnValue([
+    {
+      name: 'large',
+      label: 'large',
+      description: 'large output',
+      domain: 'test',
+      domainLabel: 'test',
+      schema: z.object({}),
+      execute: () => payload,
+    },
+  ]);
+  const id = insertSession(null);
+  const { session, harness } = await ensureLive(id);
+  const early = 'initial-keyword ' + 'early '.repeat(1000);
+  model.server.enqueue(reply('first response'));
+  await askSession(id, askInput(early));
+  enqueueCall('large', {}, 'big');
+  enqueueCall('session_read', { sessionId: id, toolCallId: 'big', offset: 0, limit: 50000 });
+  const answer = reply('keep-tail');
+  answer.frames.push(mockFrames.usageFrame(40_000, 100));
+  model.server.enqueue(answer);
+  const checkpoint = [
+    'Goal',
+    'Constraints & Preferences',
+    'Completed Work',
+    'Current State',
+    'Blockers',
+    'Key Decisions',
+    'Pending User Asks',
+    'Critical Context & Relevant Files',
+  ]
+    .map((name) => '## ' + name + '\n(none)')
+    .join('\n\n');
+  let releaseSummary!: () => void;
+  model.server.enqueue(
+    new Promise((resolve) => {
+      releaseSummary = () => resolve(reply(checkpoint));
+    }),
+  );
+  const chat = await askSession(id, askInput('read data'));
+  const results = chat.messages.at(-1)!.toolResults!;
+  expect(Buffer.byteLength(results[0]!.output!.text)).toBeLessThan(8192);
+  const directory = sessionArtifactsDir(id);
+  expect(readdirSync(directory).some((file) => file.endsWith('.readable.v1.jsonl'))).toBe(true);
+  expect(JSON.parse(results[1]!.output!.text)).toMatchObject({
+    text: JSON.stringify(payload).slice(0, 50000),
+    nextOffset: 50000,
+    verified: true,
+  });
+  await vi.waitFor(() => expect(model.server.requests).toHaveLength(5));
+  expect(session.isIdle).toBe(true);
+  expect(session.isCompacting).toBe(false);
+  expect(harness.adoptReadyCompaction()).toBeUndefined();
+  model.server.enqueue(reply('added-tail'));
+  await askSession(id, askInput('another turn'));
+  releaseSummary();
+  await vi.waitFor(() => expect(harness.adoptReadyCompaction()).toBeGreaterThan(0), {
+    timeout: 5000,
+  });
+  const summary = session.messages.find((m) => m.role === 'compactionSummary')!;
+  expect(summary.summary).toContain(checkpoint);
+  expect(summary.summary).toContain('<dela-context-appendix');
+  expect(summary.summary).toContain(id);
+  expect(JSON.stringify(session.messages)).toContain('keep-tail');
+  expect(JSON.stringify(session.messages)).toContain('added-tail');
+  enqueueCall('session_read', { sessionId: id, query: 'initial-keyword' }, 'history');
+  model.server.enqueue(reply('found'));
+  await askSession(id, askInput('search history'));
+  expect(JSON.parse(textContent(request(-1).messages.at(-1)!)).matches).toContainEqual(
+    expect.objectContaining({
+      userSnippet: expect.stringContaining('initial-keyword'),
+      matchedIn: ['user'],
+    }),
+  );
+  await deleteSession(id);
+  expect(existsSync(dirname(directory))).toBe(false);
+}, 30_000);
