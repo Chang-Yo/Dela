@@ -1,5 +1,12 @@
 * text=auto eol=lf
 *.png binary
+*.jpg binary
+*.webp binary
+*.webm binary
+*.woff2 binary
 *.ico binary
 *.icns binary
-*.tgz binary
+*.exe binary
+*.dll binary
+vendor/bin/darwin-*/fd binary
+vendor/bin/darwin-*/rg binary
