@@ -81,7 +81,7 @@ export class SessionHarness {
   private readonly receipts = new SessionSkillReceipts();
   private readonly window = new PrefixWindowManager();
   private readonly registered = new Map<string, ToolDefinition>();
-  private readonly unsafeToolCalls = new Map<string, string>();
+  private readonly toolCallChecks: { id: string; name: string; reason?: string }[] = [];
   private turnOutputTokens = 0;
   private pendingToolResults = 0;
   private readonly background: BackgroundCompactor;
@@ -445,15 +445,17 @@ export class SessionHarness {
         return;
       }
       if (message.role !== 'assistant') return;
-      this.unsafeToolCalls.clear();
+      this.toolCallChecks.length = 0;
       for (const block of message.content) {
         if (block.type !== 'toolCall') continue;
         this.pendingToolResults++;
+        let reason: string | undefined;
         try {
           assertSafeJsonNumbers(block.arguments);
         } catch (error) {
-          this.unsafeToolCalls.set(block.id, errorMessage(error));
+          reason = errorMessage(error);
         }
+        this.toolCallChecks.push({ id: block.id, name: block.name, reason });
       }
       if (this.pendingToolResults) this.turnOutputTokens += estimatePayloadTokens(message.content);
       if (this.turn)
@@ -462,11 +464,17 @@ export class SessionHarness {
           contentLength: message.content.length,
         });
     });
-    api.on('tool_call', ({ toolCallId, toolName, input }) => {
-      const preReason = this.unsafeToolCalls.get(toolCallId);
-      if (preReason) {
-        this.unsafeToolCalls.delete(toolCallId);
-        return { block: true, reason: preReason };
+    api.on('tool_call', ({ toolCallId, toolName, input, parentToolCallId }) => {
+      if (!parentToolCallId) {
+        // 服务商可能省略调用编号，按回复顺序匹配同名调用，包括校验通过的调用。
+        let index = this.toolCallChecks.findIndex(
+          (item) => item.id === toolCallId && item.name === toolName,
+        );
+        if (index < 0) index = this.toolCallChecks.findIndex((item) => item.id === toolCallId);
+        if (index >= 0) {
+          const [check] = this.toolCallChecks.splice(index, 1);
+          if (check?.reason) return { block: true, reason: check.reason };
+        }
       }
       try {
         assertSafeJsonNumbers(input);
@@ -542,7 +550,7 @@ export class SessionHarness {
     this.turn = undefined;
     this.lastRequest = undefined;
     this.resetToolBudget();
-    this.unsafeToolCalls.clear();
+    this.toolCallChecks.length = 0;
     this.background.cancel();
     if (reason !== 'model') {
       this.options.clearReadFiles();

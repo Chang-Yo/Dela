@@ -74,14 +74,20 @@ async function connect(name: string, extra = 0) {
   });
 }
 
-function enqueueCall(name: string, args: object, id = name) {
+function enqueueCalls(name: string, calls: { id?: string; args: object }[]) {
   model.server.enqueue({
     kind: 'sse',
     frames: [
-      mockFrames.toolCallDelta({ index: 0, id, name, arguments: JSON.stringify(args) }),
+      ...calls.map(({ id, args }, index) =>
+        mockFrames.toolCallDelta({ index, id, name, arguments: JSON.stringify(args) }),
+      ),
       mockFrames.finishFrame('tool_calls'),
     ],
   });
+}
+
+function enqueueCall(name: string, args: object, id = name) {
+  enqueueCalls(name, [{ id, args }]);
 }
 
 function request(index: number) {
@@ -688,10 +694,10 @@ it.each([true, false])(
   30_000,
 );
 
-it('Pi 转换参数前后都拦截不安全整数，允许字符串编号和安全整数', async () => {
+function mockIdLookup() {
   const name = 'mcp__lookup__ids';
-  const execute = vi.fn<ToolDefinition['execute']>(async () => ({
-    content: [],
+  const execute = vi.fn(async (_id: string, { id }: { id: string }) => ({
+    content: [{ type: 'text' as const, text: id }],
     details: undefined,
   }));
   const integer = { allOf: [{ type: 'integer' }] };
@@ -715,6 +721,25 @@ it('Pi 转换参数前后都拦截不安全整数，允许字符串编号和安�
       },
     ],
   });
+  return { name, execute };
+}
+
+it('同一回复省略两个调用编号时只拦截第二次调用的不安全整数', async () => {
+  const { name, execute } = mockIdLookup();
+  const sessionId = insertSession(null);
+  enqueueCalls(name, [{ args: { id: 'safe-1' } }, { args: { id: 9007199254740992 } }]);
+  model.server.enqueue(reply('done'));
+  await askSession(sessionId, askInput('lookup'));
+  const { session } = await ensureLive(sessionId);
+  expect(session.messages.filter((message) => message.role === 'toolResult')).toMatchObject([
+    { toolCallId: '', isError: false, content: [{ type: 'text', text: 'safe-1' }] },
+    { toolCallId: '', isError: true },
+  ]);
+  expect(execute.mock.calls.map((call) => call[1])).toEqual([{ id: 'safe-1' }]);
+});
+
+it('Pi 转换参数前后都拦截不安全整数，允许字符串编号和安全整数', async () => {
+  const { name, execute } = mockIdLookup();
   enqueueCall(name, { id: 9007199254740992 }, 'to-string');
   enqueueCall(name, { count: '9007199254740993' }, 'to-number');
   enqueueCall('run_code', {
