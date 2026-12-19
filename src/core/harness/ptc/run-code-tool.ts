@@ -1,4 +1,7 @@
 import { randomInt } from 'node:crypto';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { AgentToolResult } from '@earendil-works/pi-agent-core';
 import type {
   CodemodeHostCall,
@@ -23,6 +26,8 @@ import { failedCall, SubcallScheduler } from './subcall-scheduler';
 import { renderToolSdk } from './tool-sdk';
 
 const STORE_TYPE = 'dela-ptc-store';
+export const unpackedPath = (path: string) =>
+  path.replace(/([\\/])app\.asar([\\/])/, '$1app.asar.unpacked$2');
 const runInput = z.strictObject({
   code: z.string().min(1),
   description: z.string().max(1024).optional(),
@@ -141,8 +146,23 @@ ${renderToolSdk(options.inlineTools)}`,
       );
       const scheduler = new SubcallScheduler();
       const controller = new AbortController();
-      const { CodemodeSandbox } = await import('@earendil-works/pi-codemode');
+      const { CodemodeSandbox, loadQuickJSWasm } = await import('@earendil-works/pi-codemode');
+      const require = createRequire(import.meta.url);
+      // Pi 只导出了 import 入口，主进程和冒烟脚本的 CommonJS 默认条件找不到它。
+      const esm = {
+        conditions: new Set(['node', 'import']),
+        paths: [dirname(fileURLToPath(import.meta.url))],
+      };
+      const entry = require.resolve('@earendil-works/pi-codemode', esm);
+      const worker = join(
+        dirname(entry),
+        'runtime',
+        entry.endsWith('.ts') ? 'worker.ts' : 'worker.js',
+      );
+      const wasm = require.resolve('quickjs-wasi/quickjs.wasm');
       const sandbox = new CodemodeSandbox({
+        workerUrl: pathToFileURL(unpackedPath(worker)),
+        wasm: loadQuickJSWasm(unpackedPath(wasm)),
         memoryLimitBytes: 64 * 1024 * 1024,
       });
 

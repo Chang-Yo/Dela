@@ -3,7 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { ExtensionToolContext, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { expect, it, vi } from 'vitest';
 import type { HarnessToolDescriptor, PtcExecutionDetails } from '../contracts';
-import { createRunCodeTool } from '../ptc/run-code-tool';
+import { createRunCodeTool, unpackedPath } from '../ptc/run-code-tool';
 import { schemaToTypeScript } from '../ptc/tool-sdk';
 
 function gate() {
@@ -252,6 +252,23 @@ it('PTC-08 中断写入会保留结果未知的警告，队列里剩余的读取
   expect(result.text).toContain('outcome_unknown');
   expect(aborted).toBe(true);
   expect(read).not.toHaveBeenCalled();
+});
+
+it('Worker 和 WASM 使用解包路径，开发目录保持原样', () => {
+  expect(unpackedPath('C:\\app.asar\\runtime\\worker.js')).toBe(
+    'C:\\app.asar.unpacked\\runtime\\worker.js',
+  );
+  expect(unpackedPath('/resources/app.asar/quickjs.wasm')).toBe(
+    '/resources/app.asar.unpacked/quickjs.wasm',
+  );
+  expect(unpackedPath('/app.asar.unpacked/worker.js')).toBe('/app.asar.unpacked/worker.js');
+});
+
+it('工具声明只解析本地引用，支持转义的键名和常量', () => {
+  const $defs = { 'a/b~ c': { const: false } };
+  expect(schemaToTypeScript({ $defs, $ref: '#/$defs/a~1b~0%20c' })).toBe('false');
+  expect(schemaToTypeScript({ $defs, $ref: '#/$defs/%zz' })).toBe('unknown');
+  expect(schemaToTypeScript({ $ref: 'https://invalid.example/schema' })).toBe('unknown');
 });
 
 it('工具声明展开引用、联合和交集，在递归处停止', () => {

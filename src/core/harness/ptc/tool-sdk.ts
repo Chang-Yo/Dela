@@ -1,4 +1,3 @@
-import { resolveSchemaRef, schemaToType } from '@earendil-works/pi-codemode/declarations';
 import { isJsonObject } from '../../config-files';
 import type { HarnessToolDescriptor } from '../contracts';
 import { collapseSingleLine } from '../token-estimate';
@@ -12,6 +11,22 @@ const resultType = `type ToolResult<T = unknown> = {
   truncation: { truncated: boolean; hasMore?: boolean; nextOffset?: number; fullOutputPath?: string };
   error?: { code: string; message: string; retryable?: boolean; toolCallId: string };
 };`;
+
+export function resolveSchemaRef(ref: string, root: unknown): unknown {
+  if (ref === '#') return root;
+  if (!ref.startsWith('#/')) return undefined;
+  let current = root;
+  try {
+    for (const part of decodeURIComponent(ref.slice(2)).split('/')) {
+      const key = part.replaceAll('~1', '/').replaceAll('~0', '~');
+      if (!current || typeof current !== 'object' || !Object.hasOwn(current, key)) return undefined;
+      current = (current as Record<string, unknown>)[key];
+    }
+    return current;
+  } catch {
+    return undefined;
+  }
+}
 
 export function schemaToTypeScript(schema: unknown): string {
   if (!isJsonObject(schema)) return 'unknown';
@@ -27,7 +42,9 @@ export function schemaToTypeScript(schema: unknown): string {
         if (++expansions > 32) return 'unknown';
         return child(resolveSchemaRef(node.$ref, root));
       }
-      if ('const' in node || Array.isArray(node.enum)) return schemaToType(node);
+      if ('const' in node) return JSON.stringify(node.const) ?? 'unknown';
+      if (Array.isArray(node.enum))
+        return node.enum.map((item) => JSON.stringify(item)).join(' | ') || 'never';
       const union = node.anyOf ?? node.oneOf;
       if (Array.isArray(union)) return [...new Set(union.map(child))].join(' | ') || 'unknown';
       if (Array.isArray(node.allOf)) {
@@ -53,7 +70,10 @@ export function schemaToTypeScript(schema: unknown): string {
         }
         return `{ ${members.join('; ')} }`;
       }
-      return schemaToType(node);
+      if (node.type === 'integer' || node.type === 'number') return 'number';
+      if (node.type === 'string' || node.type === 'boolean' || node.type === 'null')
+        return node.type;
+      return 'unknown';
     } finally {
       active.delete(node);
     }

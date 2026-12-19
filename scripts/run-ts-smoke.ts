@@ -51,6 +51,7 @@ await build({
       fileName: () => `${name}.cjs`,
     },
     rolldownOptions: {
+      platform: 'node',
       external: [
         'electron',
         'better-sqlite3',

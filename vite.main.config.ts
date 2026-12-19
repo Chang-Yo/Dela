@@ -42,11 +42,11 @@ export default defineConfig({
     outDir: 'out/main',
     lib: { entry: 'src/app/main/index.ts', formats: ['cjs'], fileName: () => 'index.cjs' },
     rolldownOptions: {
+      platform: 'node',
       external: [
         'electron',
         'electron-updater',
-        // 同步的声明转换随主进程打包，Worker 和其他 Pi 运行时保留动态加载。
-        /^@earendil-works\/(?!pi-codemode\/declarations$)/,
+        /^@earendil-works\//,
         'quickjs-wasi',
         'better-sqlite3',
         '@napi-rs/keyring',

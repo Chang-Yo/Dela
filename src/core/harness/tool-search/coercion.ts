@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
-import { resolveSchemaRef } from '@earendil-works/pi-codemode/declarations';
 import { isJsonObject } from '../../config-files';
+import { resolveSchemaRef } from '../ptc/tool-sdk';
 
 const MAX_DEPTH = 128;
 const MAX_WORK = 200_000;
