@@ -366,6 +366,27 @@ it('所有参数形状都拒绝失真的数值，允许字符串的联合类型�
   }
   const raw = { id: '9007199254740993' };
   expect(coerceToolArguments({ properties: { id: either } }, raw).value).toBe(raw);
+  const requiredInteger = { properties: { id: { allOf: [integer] } } };
+  expect(() => coerceToolArguments(requiredInteger, raw)).toThrow();
+  expect(coerceToolArguments(requiredInteger, { id: '42' }).value).toEqual({ id: 42 });
+});
+
+it('mcp_invoke 拒绝仅在 Pi 校验时才转换出的不安全整数', async () => {
+  const descriptor = tool('lookup', '', {
+    record: { type: 'object', patternProperties: { '^id$': { allOf: [{ type: 'integer' }] } } },
+  });
+  const execute = vi.spyOn(descriptor.definition, 'execute');
+  const invoke = createMcpInvokeTool({ resolveDeferredTool: async () => ({ descriptor }) });
+  const result = await invoke.execute(
+    'call',
+    { tool_name: 'lookup', arguments: { record: { id: '9007199254740993' } } },
+    undefined,
+    undefined,
+    undefined as never,
+  );
+  expect(result.isError).toBe(true);
+  expect(result.content[0]).toMatchObject({ text: expect.stringContaining('safe integer') });
+  expect(execute).not.toHaveBeenCalled();
 });
 
 it('mcp_invoke 经 Pi 调用，断开连接后拒绝旧名称', async () => {

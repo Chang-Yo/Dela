@@ -27,6 +27,17 @@ function parseNumber(text: string) {
   return Number.isFinite(n) && normalizeDecimal(text) === normalizeDecimal(String(n)) ? n : invalid;
 }
 
+export function assertSafeJsonNumbers(value: unknown): void {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value)))
+      throw new Error(
+        'Expected a finite number within safe integer precision. Pass large IDs as strings.',
+      );
+  } else if (value !== null && typeof value === 'object') {
+    for (const item of Object.values(value)) assertSafeJsonNumbers(item);
+  }
+}
+
 export function parseArgumentJson(text: string): unknown {
   if (Buffer.byteLength(text) > MAX_JSON_STRING) throw new Error('JSON arguments exceed 256 KiB.');
   return JSON.parse(text, (key, value: unknown, context?: { source: string }) => {
@@ -82,13 +93,7 @@ export function coerceToolArguments(
 } {
   let work = 0;
   function visit(node: unknown, input: unknown, depth: number): unknown {
-    if (
-      typeof input === 'number' &&
-      (!Number.isFinite(input) || (Number.isInteger(input) && !Number.isSafeInteger(input)))
-    )
-      throw new Error(
-        'Numeric integer value exceeds IEEE-754 safe integer precision; pass large IDs via arguments_json or as a string.',
-      );
+    if (typeof input === 'number') assertSafeJsonNumbers(input);
     if (++work > MAX_WORK || depth > MAX_DEPTH)
       throw new Error('Tool argument complexity limit exceeded.');
     if (node === false) return invalid;
@@ -116,6 +121,13 @@ export function coerceToolArguments(
         if (rule.oneOf && unchanged > 1) return invalid;
         value = input;
       } else if (changed !== 1) return invalid;
+    }
+
+    if (Array.isArray(rule.allOf)) {
+      for (const part of rule.allOf) {
+        value = visit(part, value, depth + 1);
+        if (value === invalid) return invalid;
+      }
     }
 
     if (rule.type !== undefined) {

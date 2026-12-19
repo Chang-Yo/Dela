@@ -13,6 +13,7 @@ import type {
 import { connectedMcpTools, hasEnabledMcpServers, mcpToolDescriptors } from '../capabilities/mcp';
 import summaryPrefix from '../agent/prompts/summary-prefix.md?raw';
 import { MINIMAL_TOOLS } from '../capabilities/tools';
+import { errorMessage } from '../protocol/contract';
 import { BackgroundCompactor } from './compaction/background-compactor';
 import {
   computeCompactionBudgets,
@@ -39,6 +40,7 @@ import {
 } from './skill-catalog/skill-tool';
 import { estimateTextTokens, normalizeSkillKey } from './token-estimate';
 import { renderDeferredToolCatalog } from './tool-search/catalog';
+import { assertSafeJsonNumbers } from './tool-search/coercion';
 import { planToolSearch } from './tool-search/plan';
 import { createMcpInvokeTool, createToolSearchTool } from './tool-search/tools';
 
@@ -392,7 +394,12 @@ export class SessionHarness {
           contentLength: message.content.length,
         });
     });
-    api.on('tool_call', ({ toolName }) => {
+    api.on('tool_call', ({ toolName, input }) => {
+      try {
+        assertSafeJsonNumbers(input);
+      } catch (error) {
+        return { block: true, reason: errorMessage(error) };
+      }
       if (!MINIMAL_TOOLS.has(toolName) && this.options.getDisabledTools().has(toolName))
         return { block: true, reason: `Tool "${toolName}" is unavailable.` };
       const requirement = this.baseTools.find((t) => t.definition.name === toolName)?.requiredSkill;

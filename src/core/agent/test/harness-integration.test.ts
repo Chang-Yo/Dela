@@ -572,6 +572,45 @@ it.each([true, false])(
   30_000,
 );
 
+it('Pi 校验后拦截直调和脚本子调用中失真的整数，保留安全编号', async () => {
+  const name = 'mcp__lookup__ids';
+  const execute = vi.fn<ToolDefinition['execute']>(async () => ({
+    content: [],
+    details: undefined,
+  }));
+  const integer = { allOf: [{ type: 'integer' }] };
+  vi.spyOn(mcp, 'mcpToolDescriptors').mockResolvedValue({
+    serverNames: ['lookup'],
+    descriptors: [
+      {
+        source: 'mcp',
+        serverName: 'lookup',
+        definition: {
+          name,
+          label: name,
+          description: name,
+          execute,
+          parameters: {
+            type: 'object',
+            properties: { id: integer },
+            patternProperties: { '^ids$': { type: 'array', items: integer } },
+          } as ToolDefinition['parameters'],
+        },
+      },
+    ],
+  });
+  enqueueCall(name, { id: '9007199254740993' }, 'direct');
+  enqueueCall('run_code', {
+    code: `return (await tools.${name}({ids:["9007199254740993"]})).isError`,
+  });
+  enqueueCall(name, { id: '42' }, 'safe');
+  model.server.enqueue(reply('done'));
+  await askSession(insertSession(null), askInput('lookup'));
+  expect(textContent(request(1).messages.at(-1)!)).toContain('safe integer');
+  expect(textContent(request(2).messages.at(-1)!)).toContain('safe integer');
+  expect(execute.mock.calls.map((call) => call[1])).toEqual([{ id: 42 }]);
+}, 30_000);
+
 it('关闭脚本时，即使 MCP 在第一次搜索才连上，也能在同一轮调用', async () => {
   await connect('slow');
   const connected = await mcp.mcpToolDescriptors();

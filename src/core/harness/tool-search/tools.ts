@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { isJsonObject } from '../../config-files';
 import { errorMessage } from '../../protocol/contract';
 import type { HarnessToolDescriptor } from '../contracts';
-import { coerceToolArguments, parseArgumentJson } from './coercion';
+import { assertSafeJsonNumbers, coerceToolArguments, parseArgumentJson } from './coercion';
 import { mcpServerName, type SearchHit, type ToolSearchIndex } from './search-index';
 
 export const TOOL_SEARCH_MAX_RESULT_BYTES = 32 * 1024;
@@ -204,6 +204,7 @@ export async function executeLiveTool(
     { name, description, parameters },
     { type: 'toolCall', id: toolCallId, name, arguments: value },
   );
+  assertSafeJsonNumbers(input);
   const decision = await emitToolCall?.({
     type: 'tool_call',
     toolName: name,
