@@ -1,0 +1,244 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { ImageContent, TextContent } from '@earendil-works/pi-ai';
+import { isJsonObject } from '../../config-files';
+import { hostPorts } from '../../ports';
+import type { ExternalizedOutputRef } from '../contracts';
+
+export const DEFAULT_TOOL_OUTPUT_MAX_BYTES = 64 * 1024;
+export const MCP_DETAILS_MAX_BYTES = 32 * 1024;
+export const LONG_LINE_THRESHOLD_CHARS = 2_000;
+export const READABLE_CHUNK_CODE_POINTS = 240;
+export const PREVIEW_HEAD_BYTES = 2_048;
+export const PREVIEW_TAIL_BYTES = 2_048;
+
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+const callDigest = (id: string) => sha256(id).slice(0, 12);
+const safeSegment = (id: string) => (/^[a-zA-Z0-9_-]+$/.test(id) ? id : `_${sha256(id)}`);
+
+export function sessionArtifactsDir(sessionId: string): string {
+  return join(
+    hostPorts().paths.userData(),
+    'pi',
+    'session-artifacts',
+    safeSegment(sessionId),
+    'tool-outputs',
+  );
+}
+
+function writeAtomic(path: string, data: string | Buffer) {
+  const temporary = `${path}.${randomUUID()}.tmp`;
+  try {
+    writeFileSync(temporary, data, { mode: 0o600 });
+    renameSync(temporary, path);
+  } catch (error) {
+    rmSync(temporary, { force: true });
+    throw error;
+  }
+}
+
+function hasLongLine(text: string) {
+  let length = 0;
+  for (const char of text) {
+    if (char === '\n' || char === '\r') length = 0;
+    else if (++length > LONG_LINE_THRESHOLD_CHARS) return true;
+  }
+  return false;
+}
+
+function chunkedJsonl(text: string, ref: ExternalizedOutputRef) {
+  const lines = [
+    JSON.stringify({
+      format: 'chunked_jsonl_v1',
+      original_bytes: ref.originalBytes,
+      content_sha256: ref.contentSha256,
+    }),
+  ];
+  let offset = 0;
+  let chunk = '';
+  let length = 0;
+  for (const char of text) {
+    chunk += char;
+    if (++length < READABLE_CHUNK_CODE_POINTS) continue;
+    lines.push(JSON.stringify({ index: lines.length - 1, byte_offset: offset, text: chunk }));
+    offset += Buffer.byteLength(chunk);
+    length = 0;
+    chunk = '';
+  }
+  if (chunk)
+    lines.push(JSON.stringify({ index: lines.length - 1, byte_offset: offset, text: chunk }));
+  return lines.join('\n') + '\n';
+}
+
+export function externalizeLargeToolOutput(input: {
+  sessionId: string;
+  toolCallId: string;
+  toolName: string;
+  parentToolCallId?: string;
+  content: readonly (TextContent | ImageContent)[];
+  details?: unknown;
+  maxBytes?: number;
+  isLocalReadable?: boolean;
+}): {
+  externalized: boolean;
+  content: (TextContent | ImageContent)[];
+  details: unknown;
+  ref?: ExternalizedOutputRef;
+} {
+  const { sessionId, toolCallId, toolName, content, details } = input;
+  const unchanged = { externalized: false, content: [...content], details };
+  if (input.parentToolCallId !== undefined || toolName === 'session_read') return unchanged;
+
+  const text = content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
+  const originalBytes = Buffer.byteLength(text);
+  const oversizedDetails = Buffer.byteLength(JSON.stringify(details) ?? '') > MCP_DETAILS_MAX_BYTES;
+  if (originalBytes <= (input.maxBytes ?? DEFAULT_TOOL_OUTPUT_MAX_BYTES) && !oversizedDetails)
+    return unchanged;
+
+  const contentSha256 = sha256(text);
+  const directory = sessionArtifactsDir(sessionId);
+  const base = join(directory, `${callDigest(toolCallId)}-${contentSha256}`);
+  const ref: ExternalizedOutputRef = {
+    version: 1,
+    toolCallId,
+    toolName,
+    rawPath: `${base}.txt`,
+    originalBytes,
+    contentSha256,
+    complete: false,
+  };
+  const bytes = Buffer.from(text);
+  try {
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    writeAtomic(ref.rawPath, bytes);
+    if (hasLongLine(text)) {
+      const readable = `${base}.readable.v1.jsonl`;
+      writeAtomic(readable, chunkedJsonl(text, ref));
+      ref.readableJsonlPath = readable;
+    }
+    ref.complete = true;
+  } catch {
+    ref.complete = false;
+  }
+
+  let head = Math.min(bytes.length, PREVIEW_HEAD_BYTES);
+  while (head < bytes.length && (bytes[head]! & 0xc0) === 0x80) head--;
+  let tail = Math.max(head, bytes.length - PREVIEW_TAIL_BYTES);
+  while (tail < bytes.length && (bytes[tail]! & 0xc0) === 0x80) tail++;
+  const status = ref.complete
+    ? `Externalized ${originalBytes} bytes (sha256:${contentSha256.slice(0, 16)}) to preserve context window`
+    : `WARNING: Could not save the complete tool output (${originalBytes} bytes). Only the preview may be available.`;
+  const preview = [
+    bytes.toString('utf8', 0, head),
+    `… [${status}] …`,
+    bytes.toString('utf8', tail),
+    `Recover exact slices with session_read ({ "sessionId": ${JSON.stringify(sessionId)}, "toolCallId": ${JSON.stringify(toolCallId)}, "offset": 0, "limit": 16000 }).`,
+  ];
+  if (ref.complete && input.isLocalReadable !== false) preview.push(`Raw file: ${ref.rawPath}`);
+  const metadata = isJsonObject(details) ? details : {};
+  const ptc = isJsonObject(metadata.ptc) ? metadata.ptc : undefined;
+  const retained = oversizedDetails
+    ? {
+        detailsOmitted: true,
+        ...(ptc ? { ptc: { retainedFacts: ptc.retainedFacts } } : {}),
+      }
+    : metadata;
+  return {
+    externalized: true,
+    content: [
+      { type: 'text', text: preview.join('\n') },
+      ...content.filter((block) => block.type === 'image'),
+    ],
+    details: { ...retained, externalizedOutput: ref },
+    ref,
+  };
+}
+
+export function sliceToolOutput(text: string, offset = 0, limit = 16_000) {
+  const start = Math.max(0, Math.floor(offset));
+  const end = start + Math.max(1, Math.min(64_000, Math.floor(limit)));
+  if (!/[\u{10000}-\u{10FFFF}]/u.test(text)) {
+    return {
+      text: text.slice(start, end),
+      totalChars: text.length,
+      nextOffset: end < text.length ? end : null,
+    };
+  }
+  let totalChars = 0;
+  let from = 0;
+  let to = 0;
+  for (const char of text) {
+    if (totalChars < start) from += char.length;
+    if (totalChars < end) to += char.length;
+    totalChars++;
+  }
+  return { text: text.slice(from, to), totalChars, nextOffset: end < totalChars ? end : null };
+}
+
+export function loadExternalizedOutput(sessionId: string, toolCallId: string) {
+  const directory = sessionArtifactsDir(sessionId);
+  const prefix = callDigest(toolCallId) + '-';
+  let file: string | undefined;
+  try {
+    const files = readdirSync(directory).filter((name) => name.startsWith(prefix));
+    file =
+      files.find((name) => name.endsWith('.readable.v1.jsonl')) ??
+      files.find((name) => name.endsWith('.txt'));
+  } catch {
+    return undefined;
+  }
+  if (!file) return undefined;
+
+  const contentSha256 = file.slice(prefix.length, prefix.length + 64);
+  const invalid = { contentSha256, verified: false } as const;
+  try {
+    let text = readFileSync(join(directory, file), 'utf8');
+    if (file.endsWith('.jsonl')) {
+      const [first, ...lines] = text.trimEnd().split('\n');
+      const header = JSON.parse(first!);
+      if (header.format !== 'chunked_jsonl_v1' || header.content_sha256 !== contentSha256)
+        return invalid;
+      const chunks = lines.map(
+        (line) => JSON.parse(line) as { index: number; byte_offset: number; text: string },
+      );
+      chunks.sort((a, b) => a.index - b.index);
+      let offset = 0;
+      for (const [index, chunk] of chunks.entries()) {
+        if (chunk.index !== index || chunk.byte_offset !== offset || typeof chunk.text !== 'string')
+          return invalid;
+        offset += Buffer.byteLength(chunk.text);
+      }
+      if (offset !== header.original_bytes) return invalid;
+      text = chunks.map((chunk) => chunk.text).join('');
+    }
+    if (sha256(text) !== contentSha256) return invalid;
+    return { text, contentSha256, verified: true } as const;
+  } catch {
+    return invalid;
+  }
+}
+
+export function readExternalizedOutput(input: {
+  sessionId: string;
+  toolCallId: string;
+  offset?: number;
+  limit?: number;
+}): {
+  found: boolean;
+  text?: string;
+  totalChars?: number;
+  nextOffset?: number | null;
+  contentSha256?: string;
+  verified?: boolean;
+} {
+  const output = loadExternalizedOutput(input.sessionId, input.toolCallId);
+  if (!output) return { found: false };
+  if (!output.verified) return { found: true, ...output };
+  return {
+    found: true,
+    ...sliceToolOutput(output.text, input.offset, input.limit),
+    contentSha256: output.contentSha256,
+    verified: true,
+  };
+}
