@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import type { JsonObject } from '@earendil-works/pi-ai';
 import { isJsonObject } from '../../config-files';
 import { resolveSchemaRef } from '../ptc/tool-sdk';
 
@@ -76,7 +77,7 @@ export function coerceToolArguments(
   schema: unknown,
   rawArgs: unknown,
 ): {
-  value: Record<string, unknown>;
+  value: JsonObject;
   coerced: boolean;
 } {
   let work = 0;
@@ -181,5 +182,5 @@ export function coerceToolArguments(
   const value = visit(schema, rawArgs, 0);
   if (!isJsonObject(value))
     throw new Error('Expected an object matching the tool schema without lossy conversions.');
-  return { value, coerced: value !== rawArgs };
+  return { value: value as JsonObject, coerced: value !== rawArgs };
 }

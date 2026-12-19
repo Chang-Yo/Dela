@@ -175,11 +175,13 @@ export class SessionHarness {
   private async liveTools() {
     const { descriptors, serverNames } = await this.discoverMcp({ waitForConnecting: true });
     this.registerDeferred(descriptors);
-    const tools = [...this.liveBaseTools, ...descriptors].map((tool) => {
+    const tools = [...this.liveBaseTools, ...descriptors].map((tool): HarnessToolDescriptor => {
       const frozen = this.frozenInlineSignatures.get(tool.definition.name);
-      return frozen && frozen !== signature(tool.definition)
-        ? { ...tool, inlineSchemaChanged: true }
-        : tool;
+      return {
+        ...tool,
+        inlineSchemaChanged: frozen !== undefined && frozen !== signature(tool.definition),
+        emitToolCall: (event) => this.session.extensionRunner.emitToolCall(event),
+      };
     });
     return { tools, serverNames };
   }

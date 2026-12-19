@@ -139,6 +139,18 @@ it('PTC-03 Promise.all 同时返回成功、失败和抛错的读取，保留失
   expect(result.ptc.retainedFacts).toHaveLength(2);
 });
 
+it('没有 Pi 调用上下文时仍按完整声明校验脚本参数', async () => {
+  const execute = vi.fn(async () => text('ok'));
+  const entry = tool('read', execute);
+  entry.definition.parameters = {
+    type: 'object',
+    properties: { count: { type: 'integer', multipleOf: 2 } },
+  } as ToolDefinition['parameters'];
+  const result = await run(runner([entry]), 'return (await tools.read({count:3})).isError');
+  expect(result.ptc.childCalls[0]?.status).toBe('failed');
+  expect(execute).not.toHaveBeenCalled();
+});
+
 it('断开的内联工具返回独立错误，不会中断同批的读取', async () => {
   const read = tool('read', async () => text('ok'));
   const offline = tool('offline', vi.fn());

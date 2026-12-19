@@ -1,4 +1,4 @@
-import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
+import type { ExtensionRunner, ToolDefinition } from '@earendil-works/pi-coding-agent';
 
 export interface HarnessModelContext {
   provider: string;
@@ -18,6 +18,7 @@ export interface HarnessToolDescriptor {
   requiredSkill?: { name: string; origin?: SkillCatalogItem['origin'] };
   sequential?: boolean;
   inlineSchemaChanged?: boolean;
+  emitToolCall?: ExtensionRunner['emitToolCall'];
 }
 
 export interface SkillCatalogItem {

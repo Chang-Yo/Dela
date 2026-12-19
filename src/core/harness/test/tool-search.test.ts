@@ -272,7 +272,7 @@ it('精确选择区分已声明和缺失的工具，命名空间、正则和 sch
 
 it('TS-10 调用前只转换可无损往返的值，错误参数不能到达工具', async () => {
   const descriptor = tool('echo', '', {
-    count: { type: 'integer' },
+    count: { type: 'integer', multipleOf: 2 },
     number: { type: 'number' },
     flag: { type: 'boolean' },
     list: { type: 'array', items: { type: 'string' } },
@@ -293,6 +293,7 @@ it('TS-10 调用前只转换可无损往返的值，错误参数不能到达工�
   expect(execute.mock.calls[0]?.[1]).toEqual({ count: 42, flag: true, list: ['a', 'b'], id: '42' });
   expect(args.count).toBe('42');
   for (const bad of [
+    { count: 3 },
     { count: '9007199254740993' },
     { count: Number.MAX_SAFE_INTEGER + 1 },
     { count: '01' },

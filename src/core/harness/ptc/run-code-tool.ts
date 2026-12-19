@@ -20,6 +20,7 @@ import type {
 } from '../contracts';
 import { collapseSingleLine } from '../token-estimate';
 import { coerceToolArguments } from '../tool-search/coercion';
+import { executeLiveTool } from '../tool-search/tools';
 import { getSubcallExecutionMode, isPtcCallable, PTC_DIRECT_ONLY_TOOL_NAMES } from './policy';
 import { formatPtcReturn } from './return-format';
 import { failedCall, SubcallScheduler } from './subcall-scheduler';
@@ -270,7 +271,15 @@ ${renderToolSdk(options.inlineTools)}`,
                 child.id = outcome.toolCall.id;
                 result = { ...outcome.result, isError: outcome.isError };
               } else {
-                result = await definition.execute(child.id, value, callSignal, undefined, ctx);
+                result = await executeLiveTool(
+                  current,
+                  child.id,
+                  value,
+                  callSignal,
+                  undefined,
+                  ctx,
+                  toolCallId,
+                );
                 callSignal.throwIfAborted();
               }
               return toolResult(child, result, retainedFacts);

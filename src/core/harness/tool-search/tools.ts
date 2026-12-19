@@ -1,3 +1,4 @@
+import type { JsonObject } from '@earendil-works/pi-ai';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { z } from 'zod';
 import { isJsonObject } from '../../config-files';
@@ -188,6 +189,33 @@ export function createToolSearchTool(provider: {
   };
 }
 
+export async function executeLiveTool(
+  { definition, emitToolCall }: HarnessToolDescriptor,
+  toolCallId: string,
+  value: JsonObject,
+  signal: AbortSignal | undefined,
+  onUpdate: Parameters<ToolDefinition['execute']>[3],
+  ctx: Parameters<ToolDefinition['execute']>[4],
+  parentToolCallId?: string,
+) {
+  const { validateToolArguments } = await import('@earendil-works/pi-ai');
+  const { name, description, parameters } = definition;
+  const input: Record<string, unknown> = validateToolArguments(
+    { name, description, parameters },
+    { type: 'toolCall', id: toolCallId, name, arguments: value },
+  );
+  const decision = await emitToolCall?.({
+    type: 'tool_call',
+    toolName: name,
+    toolCallId,
+    parentToolCallId,
+    input,
+  });
+  if (decision?.block) throw new Error(decision.reason ?? `Tool ${name} was blocked.`);
+  signal?.throwIfAborted();
+  return definition.execute(toolCallId, input, signal, onUpdate, ctx);
+}
+
 export function createMcpInvokeTool(provider: {
   resolveDeferredTool(
     name: string,
@@ -235,7 +263,7 @@ export function createMcpInvokeTool(provider: {
           const { result, isError } = await ctx.executeTool(tool_name, value, { signal, onUpdate });
           return { ...result, isError };
         }
-        return await definition.execute(toolCallId, value, signal, onUpdate, ctx);
+        return await executeLiveTool(descriptor, toolCallId, value, signal, onUpdate, ctx);
       } catch (error) {
         return failure(error);
       }

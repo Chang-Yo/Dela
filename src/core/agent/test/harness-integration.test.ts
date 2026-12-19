@@ -500,14 +500,32 @@ it.each([true, false])(
     }));
     target.definition = {
       ...target.definition,
-      parameters: z.toJSONSchema(z.object({ count: z.int() })) as ToolDefinition['parameters'],
+      parameters: z.toJSONSchema(
+        z.object({ count: z.int().multipleOf(2) }),
+      ) as ToolDefinition['parameters'],
       execute,
     };
     const discovery = vi.spyOn(mcp, 'mcpToolDescriptors').mockResolvedValue(current);
+    const { extensionRunner } = (await ensureLive(id)).session;
+    const emit = extensionRunner.emitToolCall.bind(extensionRunner);
+    const permission = vi
+      .spyOn(extensionRunner, 'emitToolCall')
+      .mockImplementation(async (event) => {
+        if (event.toolName === name && event.input.count === 4)
+          return { block: true, reason: 'denied' };
+        return emit(event);
+      });
     enqueueCall(name, { message: 'old' });
     enqueueCall('tool_search', { query: name });
-    if (ptc) enqueueCall('run_code', { code: `return (await tools.${name}({count:"5"})).output` });
-    else enqueueCall('mcp_invoke', { tool_name: name, arguments: { count: '5' } });
+    for (const count of ['3', '4', '6']) {
+      if (ptc)
+        enqueueCall(
+          'run_code',
+          { code: `return (await tools.${name}({count:"${count}"})).output` },
+          'run-' + count,
+        );
+      else enqueueCall('mcp_invoke', { tool_name: name, arguments: { count } }, 'invoke-' + count);
+    }
     model.server.enqueue(reply('ok'));
     await askSession(id, askInput('changed'));
     expect(request(1).tools).toEqual(request(0).tools);
@@ -515,7 +533,12 @@ it.each([true, false])(
     expect(
       JSON.parse(textContent(request(3).messages.at(-1)!)).hits[0].input_schema.required,
     ).toEqual(['count']);
-    expect(JSON.parse(textContent(request(4).messages.at(-1)!))).toEqual({ count: 5 });
+    expect(textContent(request(4).messages.at(-1)!)).toContain('Validation failed');
+    expect(textContent(request(5).messages.at(-1)!)).toContain('denied');
+    expect(JSON.parse(textContent(request(6).messages.at(-1)!))).toEqual({ count: 6 });
+    expect(permission).toHaveBeenCalledWith(
+      expect.objectContaining({ toolName: name, input: { count: 6 } }),
+    );
     expect(execute).toHaveBeenCalledOnce();
     discovery.mockResolvedValue({ descriptors: [], serverNames: [] });
     enqueueCall('tool_search', { query: name }, 'after-removal');
