@@ -239,8 +239,9 @@ it.each(['autocrlf', 'attributes'])('工作区 diff 遵循 Git 换行转换：%s
   init();
   if (mode === 'autocrlf') git('config', 'core.autocrlf', 'true');
   else writeFileSync(join(cwd, '.gitattributes'), '*.txt text eol=crlf\n');
-  writeFileSync(join(cwd, 'a.txt'), 'one\ntwo\nthree\n');
+  writeFileSync(join(cwd, 'a.txt'), 'one\r\ntwo\r\nthree\r\n');
   commit();
+  expect(git('show', 'HEAD:a.txt')).toBe('one\ntwo\nthree\n');
   writeFileSync(join(cwd, 'a.txt'), 'one\r\nchanged\r\nthree\r\n');
   const status = git('status', '--porcelain=v1');
   const result = await readUncommittedFileChange(cwd, 'a.txt');
