@@ -482,11 +482,14 @@ it.each([
   [16384, 'sequential', 'text'],
   [8192, 'parallel', 'longTitle'],
   [8192, 'parallel', 'image'],
+  [8192, 'parallel', 'imageLongIds'],
   [16384, 'parallel', 'image'],
 ] as const)(
   '窗口 %i 下九次 %s 续读共用下一次请求的预算，输入 %s',
   async (contextWindow, mode, input) => {
-    const png = input === 'image' ? readFileSync('assets/credits/aletheiar/avatar.png') : undefined;
+    const png = input.startsWith('image')
+      ? readFileSync('assets/credits/aletheiar/avatar.png')
+      : undefined;
     model.provider.modelConfigs = {
       'mock-model': { contextWindow, maxOutputTokens: 2048, vision: !!png },
     };
@@ -494,24 +497,34 @@ it.each([
     const { session } = await ensureLive(sessionId);
     session.agent.toolExecution = mode;
     enqueueCall('run_code', { code: "return '查📄\"\\n'.repeat(16000)" }, 'large');
-    enqueueCalls(
-      'session_read',
-      Array.from({ length: 9 }, (_, offset) => ({
-        id: 'read-' + offset,
-        args: { sessionId, toolCallId: 'large', offset, limit: 64000 },
-      })),
-    );
+    const reads = Array.from({ length: 9 }, (_, offset) => ({
+      id: input === 'imageLongIds' ? 'call_' + String(offset).padStart(24, '0') : 'read-' + offset,
+      args: { sessionId, toolCallId: 'large', offset, limit: 64000 },
+    }));
+    enqueueCalls('session_read', reads);
     model.server.enqueue(reply('done'));
     await askSession(sessionId, {
       ...askInput(input === 'longTitle' ? '查'.repeat(60) : 'read'),
       images: png ? [stageChatMedia('image.png', png)] : [],
     });
     const next = request(2);
+    if (input === 'imageLongIds') {
+      const preview = textContent(request(1).messages.at(-1)!);
+      const stub = textContent(next.messages.find((message) => message.role === 'tool')!);
+      expect(stub.length).toBeLessThan(preview.length);
+      expect(stub).toContain('large');
+      const saved = session.sessionManager
+        .getBranch()
+        .find((entry) => entry.type === 'message' && entry.message.role === 'toolResult');
+      expect(saved).toMatchObject({ message: { content: [{ type: 'text', text: preview }] } });
+    }
     if (png) expect(JSON.stringify(next)).toContain(png.toString('base64'));
     expect(estimatePayloadTokens(next)).toBeLessThanOrEqual(
       computeCompactionBudgets(contextWindow, 2048).hardLine,
     );
-    const pages = next.messages.slice(-9).map((message) => JSON.parse(textContent(message)));
+    const results = next.messages.slice(-9);
+    expect(results).toMatchObject(reads.map(({ id }) => ({ role: 'tool', tool_call_id: id })));
+    const pages = results.map((message) => JSON.parse(textContent(message)));
     for (const [offset, page] of pages.entries()) {
       if (input === 'longTitle' || (png && contextWindow === 8192)) {
         expect(page).toEqual({ found: true, budgetExhausted: true, nextOffset: offset });

@@ -13,6 +13,7 @@ import type {
 import { connectedMcpTools, hasEnabledMcpServers, mcpToolDescriptors } from '../capabilities/mcp';
 import summaryPrefix from '../agent/prompts/summary-prefix.md?raw';
 import { MINIMAL_TOOLS } from '../capabilities/tools';
+import { isJsonObject } from '../config-files';
 import { errorMessage } from '../protocol/contract';
 import { BackgroundCompactor } from './compaction/background-compactor';
 import {
@@ -431,7 +432,10 @@ export class SessionHarness {
       if (this.smallWindow) {
         // 内置工具的用法已写在工具说明中，保留 read 的行号起点约定。
         for (const tool of tools) {
-          if (!BUILTIN_TOOL_NAMES.includes(tool.name) || tool.name === 'read') continue;
+          if (!BUILTIN_TOOL_NAMES.includes(tool.name)) continue;
+          if (tool.name === 'read')
+            tool.description =
+              'Read a relative or absolute path. Images (jpg, png, gif, webp, bmp) are attached. Text is limited to 2000 lines or 50 KB. Continue with a 1-based line offset and a line limit.';
           tool.parameters = JSON.parse(
             JSON.stringify(tool.parameters, (key, value) =>
               key === 'description' && typeof value === 'string' ? undefined : value,
@@ -442,7 +446,29 @@ export class SessionHarness {
       system.toolsAdded = tools;
       const systemPrompt = getSystemMessageText(system);
       this.lastRequest = { systemPrompt, basePrompt: basePrompt ?? systemPrompt, tools };
-      return { messages: [system, ...messages.filter((message) => message.role !== 'system')] };
+      const nonSystemMessages = messages.filter((message) => message.role !== 'system');
+      const payload = { system: systemPrompt, tools, messages: nonSystemMessages };
+      const { hardLine } = this.budgets;
+      if (estimatePayloadTokens(payload) > hardLine) {
+        for (const [index, message] of nonSystemMessages.entries()) {
+          if (message.role !== 'toolResult' || !isJsonObject(message.details)) continue;
+          const { budgetNotice, externalizedOutput } = message.details;
+          let text: string;
+          if (isJsonObject(budgetNotice))
+            text = JSON.stringify({ budgetExhausted: true, nextOffset: budgetNotice.nextOffset });
+          else if (isJsonObject(externalizedOutput) && externalizedOutput.complete !== false)
+            text = `[Externalized; session_read ${message.toolCallId}]`;
+          else continue;
+          const content: ToolResultMessage['content'] = [
+            { type: 'text', text },
+            ...message.content.filter((block) => block.type === 'image'),
+          ];
+          if (estimatePayloadTokens(content) >= estimatePayloadTokens(message.content)) continue;
+          nonSystemMessages[index] = { ...message, content };
+          if (estimatePayloadTokens(payload) <= hardLine) break;
+        }
+      }
+      return { messages: [system, ...nonSystemMessages] };
     });
     api.on('before_provider_request', ({ payload }) => {
       this.resetToolBudget();
@@ -456,7 +482,16 @@ export class SessionHarness {
         return;
       }
       if (message.role !== 'assistant') return;
-      this.pendingToolResults = message.content.filter((block) => block.type === 'toolCall').length;
+      for (const block of message.content) {
+        if (block.type !== 'toolCall') continue;
+        this.pendingToolResults++;
+        // 回复中已有一次编号，结果的 tool_call_id 还要再发送一次。
+        this.turnOutputTokens += estimatePayloadTokens({
+          role: 'tool',
+          tool_call_id: block.id,
+          content: '',
+        });
+      }
       if (this.pendingToolResults) this.turnOutputTokens += estimatePayloadTokens(message.content);
       if (this.turn)
         this.window.confirmResponse(this.turn.planId, {
