@@ -47,6 +47,7 @@
   "dependencies": {
     "@earendil-works/pi-agent-core": "1.9.1",
     "@earendil-works/pi-ai": "1.9.1",
+    "@earendil-works/pi-codemode": "1.9.1",
     "@earendil-works/pi-coding-agent": "1.9.1",
     "@earendil-works/pi-mcp": "1.9.1",
     "@napi-rs/keyring": "2.1.2",
@@ -56,6 +57,7 @@
     "imapflow": "2.12.2",
     "node-pty": "1.1.0",
     "nodemailer": "10.6.6",
+    "quickjs-wasi": "3.6.2",
     "tar": "8.1.7",
     "tough-cookie": "6.1.0",
     "turndown": "7.2.5",
