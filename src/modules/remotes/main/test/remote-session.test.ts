@@ -82,13 +82,21 @@ describe('远程会话接线', () => {
       expect.arrayContaining(['read', 'write', 'edit', 'bash', 'ls', 'find', 'grep']),
     );
     expect(existsSync(resolveLocal(remotePath))).toBe(false);
-    expect(session.resourceLoader.getSkills().skills.map((skill) => skill.filePath)).toEqual([
-      '/root/proj/.agents/skills/sample/SKILL.md',
-    ]);
-    expect(session.resourceLoader.getSkills().skills[0]).toMatchObject({
-      description: 'first line\nsecond line\n',
-      disableModelInvocation: true,
-    });
+    expect(session.resourceLoader.getSkills().skills).toEqual([]);
+    const skill = session.getToolDefinition('skill')!;
+    for (const name of ['sample', 'disabled', 'empty']) {
+      const result = await skill.execute(
+        'test',
+        { name },
+        undefined,
+        undefined,
+        undefined as never,
+      );
+      expect(result).toMatchObject({
+        isError: true,
+        details: { found: false, unavailable: name !== 'empty' },
+      });
+    }
     expect(session.resourceLoader.getAgentsFiles().agentsFiles).toEqual(
       expect.arrayContaining([
         { path: join(piAgentDir(), 'AGENTS.md'), content: '本机全局规则' },

@@ -1,7 +1,12 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { AssistantMessage, Context, Tool, Usage } from '@earendil-works/pi-ai';
+import type { ProjectedSessionEntry, SessionEntry } from '@earendil-works/pi-coding-agent';
 import compactionPrompt from '../../agent/prompts/compaction.md?raw';
-import { cleanUserMessage } from '../../agent/session/message-meta';
+import {
+  cleanUserMessage,
+  messageMetadata,
+  withUserMetadata,
+} from '../../agent/session/message-meta';
 import type { CompactionBudgets } from '../contracts';
 import { genuineUserRequest, iterateCompactionCandidates } from './history-reduction';
 
@@ -60,6 +65,20 @@ export function extractCarryForwardUserRequests(
   return lastRequests(requests);
 }
 
+export function coveredUserRequests(
+  previousSummary: string | undefined,
+  branch: SessionEntry[],
+  covered: ProjectedSessionEntry[],
+) {
+  const metadata = messageMetadata(branch);
+  return extractCarryForwardUserRequests(
+    previousSummary,
+    covered.flatMap(({ sourceEntry, messages }) =>
+      messages.map((message) => withUserMetadata(message, metadata.get(sourceEntry.id))),
+    ),
+  );
+}
+
 export interface HostContext {
   sessionId: string;
   activeTasks?: readonly { id: string; kind: string; label: string }[];
@@ -104,6 +123,7 @@ export async function generateCheckpointSummary(input: {
   budgets: CompactionBudgets;
   systemPrompt?: string;
   tools?: readonly Tool[];
+  customInstructions?: string;
   summarize: Summarize;
   signal: AbortSignal;
 }) {
@@ -114,8 +134,14 @@ export async function generateCheckpointSummary(input: {
   const candidates = iterateCompactionCandidates(input.messages, budgets.rebuildBudget);
   const previous = input.messages.findLast((message) => message.role === 'compactionSummary');
   const maxOutputTokens = Math.min(budgets.summaryBudget, budgets.maxOutputTokens);
-  const control = 'Return only the checkpoint. Do not call tools.';
+  const control = [
+    input.customInstructions?.trim(),
+    'Return only the checkpoint. Do not call tools.',
+  ]
+    .filter(Boolean)
+    .join('\n');
   const timestamp = Date.now();
+  const incomplete = new Error('Checkpoint incomplete: output limit reached.');
   let lastError: unknown;
   const attempt = async (request: CheckpointRequest) => {
     signal.throwIfAborted();
@@ -125,6 +151,7 @@ export async function generateCheckpointSummary(input: {
       let text: string;
       if ('text' in result) text = result.text;
       else {
+        if (result.stopReason === 'length') throw incomplete;
         if (
           result.stopReason === 'error' ||
           result.stopReason === 'aborted' ||
@@ -142,6 +169,7 @@ export async function generateCheckpointSummary(input: {
       return { summary: cleaned, schemaStatus, mode: request.mode, usage: result.usage };
     } catch (error) {
       signal.throwIfAborted();
+      if (error === incomplete) throw error;
       lastError = error;
     }
   };

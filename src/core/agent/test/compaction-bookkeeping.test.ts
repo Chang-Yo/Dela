@@ -74,7 +74,6 @@ it('子会话自动压缩到轮次中间后仍交回本轮回复，原会话与�
   answer.frames.push(mockFrames.usageFrame(session.model!.contextWindow - 100, 10));
   model.server.enqueue(answer);
   model.server.enqueue(reply('先前对话的摘要'));
-  model.server.enqueue(reply('当前轮的摘要'));
   const result = await runSubagent(id, '整理资料。'.repeat(100), undefined);
 
   const history = session.sessionManager;

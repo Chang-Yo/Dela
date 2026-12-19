@@ -18,9 +18,12 @@ import { composePrompt } from './session/prompt';
 import { messageMetadata, readUserMessage, withUserMetadata } from './session/message-meta';
 import { adoptSessionFile, readySelection, row, sessionCwd } from './session/store';
 import { emit } from '../ports';
+import type { SessionHarness } from '../harness';
+import { runningTasks } from './tasks';
 
 interface Side {
   cwd: string;
+  harness: SessionHarness;
   session: AgentSession;
   refreshContext: () => Promise<void>;
   providerId: string;
@@ -126,14 +129,16 @@ async function createSide(parentId: string): Promise<Side> {
     meta.file ? { parentSession: meta.file } : undefined,
     branch,
   );
-  const { session, refreshContext } = await openPiSession({
+  const { session, refreshContext, harness } = await openPiSession({
     cwd,
     inMemory,
     selection,
-    ...(await agentEnvironment().sessionOptions(meta.project_id, cwd)),
+    ...(await agentEnvironment().sessionOptions(meta.project_id, cwd, parentId)),
+    getActiveTasks: () => runningTasks(parentId),
   });
   const side: Side = {
     cwd,
+    harness,
     session,
     refreshContext,
     providerId: selection.provider.id,
@@ -179,7 +184,13 @@ export async function askSidechat(parentId: string, input: ChatAskInput): Promis
   publish(parentId, side);
   try {
     await side.refreshContext();
-    if (!run.cancelled) await side.session.prompt(prompt, images.length ? { images } : undefined);
+    if (!run.cancelled) {
+      side.harness.adoptReadyCompaction();
+      await side.session.prompt(prompt, images.length ? { images } : undefined);
+      const last = side.session.messages.findLast((message) => message.role === 'assistant');
+      if (!run.cancelled && last && last.stopReason !== 'error' && last.stopReason !== 'aborted')
+        side.harness.maybeStartBackgroundCompaction();
+    }
   } finally {
     releaseChatAttachments(input.attachments);
     side.run = undefined;
@@ -199,6 +210,7 @@ export async function closeSidechat(parentId: string): Promise<void> {
   const side = sides.get(parentId) ?? (await opening.get(parentId)?.catch(() => undefined));
   if (!side) return;
   sides.delete(parentId);
+  side.harness.dispose();
   if (side.run) {
     side.run.cancelled = true;
     await side.session.abort();

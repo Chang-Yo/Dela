@@ -2,12 +2,14 @@
 import { existsSync } from 'node:fs';
 import type { AgentSession, SessionEntry } from '@earendil-works/pi-coding-agent';
 import type { ChatAskInput } from '../../protocol/agent';
+import type { SessionHarness } from '../../harness';
 import type { TaskNotice } from '../tasks';
 import { requirePiSync, row } from './store';
 import type { createReplyStream } from './projection';
 
 export interface Live {
   session: AgentSession;
+  harness: SessionHarness;
   refreshContext: () => Promise<void>;
   cwd: string;
   providerId: string;

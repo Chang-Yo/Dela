@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import type { WorkspaceChat, MainSessionCommand } from '../../protocol/agent';
 import { hostPorts } from '../../ports';
+import { deleteSessionArtifacts } from '../../harness';
 import * as changes from '../changes';
 import { forkSessionFile, loadPi, resolveModel } from '../pi';
 import { usableLlmProviders } from '../providers';
@@ -88,6 +89,7 @@ export async function deleteSession(id: string) {
   for (const child of childSessionIds(id)) await deleteSession(child);
   const { file } = row(id);
   removeSession(id);
+  deleteSessionArtifacts(id);
   await changes.deleteTurnChanges(id);
   if (file && existsSync(file)) await hostPorts().desktop.trash(file);
 }
@@ -122,9 +124,12 @@ export async function runSessionCommand(
   } else {
     const entry = await ensureLive(id);
     busy(entry);
+    entry.harness.compactionFailure = undefined;
     try {
       await entry.session.compact(args || undefined);
     } catch (error) {
+      if (entry.harness.compactionFailure)
+        throw new Error(compactionError(entry.harness.compactionFailure));
       // 用户在压缩中点了停止（cancelRun → abort）：不算失败。
       if (!/Compaction cancelled/i.test(error instanceof Error ? error.message : '')) {
         throw new Error(compactionError(error));

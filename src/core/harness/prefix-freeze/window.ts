@@ -62,6 +62,7 @@ function buildSnapshotFromLive(
 
 interface StagedTurn {
   id: number;
+  notice?: { index: number; lines: readonly string[] };
   snapshot?: ReturnType<typeof buildSnapshotFromLive>;
   pendingToldTools?: ReadonlyMap<string, AvailabilityDeviation>;
   pendingToldSkills?: ReadonlyMap<string, AvailabilityDeviation>;
@@ -75,6 +76,11 @@ export class PrefixWindowManager {
   private toldSkills?: ReadonlyMap<string, AvailabilityDeviation>;
   private everToldTools = false;
   private everToldSkills = false;
+  private readonly anchored = new Map<number, readonly string[]>();
+
+  get snapshot(): PrefixWindowSnapshot | undefined {
+    return this.frozen;
+  }
 
   planTurn(live: PrefixWindowInput) {
     const { provider, modelId, contextWindow, ptcActive, upstreamPromptHash } = live.fingerprint;
@@ -96,7 +102,6 @@ export class PrefixWindowManager {
     const frozen = this.frozen;
     const needsGateway =
       frozen &&
-      live.deferredTools.size > 0 &&
       ['tool_search', ptcActive ? 'run_code' : 'mcp_invoke'].some(
         (name) =>
           inline.some((tool) => tool.name === name) &&
@@ -155,6 +160,25 @@ export class PrefixWindowManager {
     };
   }
 
+  project<T extends { role: string; content?: unknown; timestamp?: number }>(
+    messages: readonly T[],
+    plan: { planId: number; deferredCatalogMessage: string; trailingNotices: readonly string[] },
+  ): T[] {
+    // Pi 每次请求都克隆对话。窗口内只追加消息，分支切换和压缩会清空这些位置。
+    const staged = this.staged;
+    if (staged?.id === plan.planId && plan.trailingNotices.length && !staged.notice) {
+      const index = messages.findLastIndex((m) => m.role === 'user' || m.role === 'custom');
+      if (index >= 0) staged.notice = { index, lines: plan.trailingNotices };
+    }
+    const notices = new Map(this.anchored);
+    if (staged?.notice) notices.set(staged.notice.index, staged.notice.lines);
+    return injectWindowMessages(
+      messages,
+      { deferredCatalogMessage: plan.deferredCatalogMessage, trailingNotices: [] },
+      notices,
+    );
+  }
+
   confirmResponse(planId: number, response: { stopReason?: string; contentLength: number }): void {
     const staged = this.staged;
     if (staged?.id !== planId) return;
@@ -163,6 +187,7 @@ export class PrefixWindowManager {
       response.stopReason !== 'error' &&
       (response.stopReason !== 'aborted' || response.contentLength > 0);
     if (!valid) return;
+    if (staged.notice) this.anchored.set(staged.notice.index, staged.notice.lines);
     if (staged.snapshot) this.frozen = staged.snapshot;
     if (staged.pendingToldTools) {
       this.toldTools = staged.pendingToldTools;
@@ -175,6 +200,7 @@ export class PrefixWindowManager {
   }
 
   resetWindow(_reason: 'compaction' | 'tree' | 'reload' | 'model' | 'ptc' | 'dispose'): void {
+    this.anchored.clear();
     this.frozen = undefined;
     this.staged = undefined;
     this.toldTools = undefined;
@@ -189,11 +215,16 @@ export function injectWindowMessages<
 >(
   messages: readonly T[],
   options: { deferredCatalogMessage: string; trailingNotices: readonly string[] },
+  anchored = new Map<number, readonly string[]>(),
 ): T[] {
   const result = [...messages];
-  const notices = options.trailingNotices.join('\n\n');
-  if (notices) {
-    const index = messages.findLastIndex((message) => message.role === 'user');
+  if (options.trailingNotices.length)
+    anchored.set(
+      messages.findLastIndex((message) => message.role === 'user'),
+      options.trailingNotices,
+    );
+  for (const [index, lines] of anchored) {
+    const notices = lines.join('\n\n');
     const user = messages[index];
     if (user && typeof user.content === 'string') {
       result[index] = {

@@ -1,13 +1,12 @@
 import { createHash } from 'node:crypto';
 import type { Tool, Usage } from '@earendil-works/pi-ai';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
-import { messageMetadata, withUserMetadata } from '../../agent/session/message-meta';
 import type { CompactionBudgets } from '../contracts';
 import { estimateTextTokens } from '../token-estimate';
 import { estimateMessageTokens, TOOL_RESULT_SOFT_WATERMARK_BYTES } from './budget';
 import {
   appendHostContextAppendix,
-  extractCarryForwardUserRequests,
+  coveredUserRequests,
   generateCheckpointSummary,
   type HostContext,
   type Summarize,
@@ -178,14 +177,8 @@ export class BackgroundCompactor {
     signal.throwIfAborted();
     const projection = buildSessionProjection(snapshot);
     const messages = projection.messages.filter((message) => message.role !== 'system');
-    const metadata = messageMetadata(snapshot);
     const previous = snapshot.findLast((entry) => entry.type === 'compaction');
-    const recentUserRequests = extractCarryForwardUserRequests(
-      previous?.summary,
-      projection.entries.flatMap(({ sourceEntry, messages }) =>
-        messages.map((message) => withUserMetadata(message, metadata.get(sourceEntry.id))),
-      ),
-    );
+    const recentUserRequests = coveredUserRequests(previous?.summary, snapshot, projection.entries);
     const coveredTokens = messages.reduce(
       (sum, message) => sum + estimateMessageTokens(message),
       0,

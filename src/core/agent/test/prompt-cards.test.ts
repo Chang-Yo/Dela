@@ -25,7 +25,7 @@ function messages(request: RecordedRequest) {
   }));
 }
 
-it('同一个本地会话下一轮读取新增、修改、删除的 skills 与 AGENTS.md，保留历史', async () => {
+it('同一窗口按轮提示技能增删和描述变化，本轮规则保持冻结，历史只保存原文', async () => {
   const cwd = mkdtempSync(join(tmpdir(), 'dela-context-refresh-'));
   const skillDir = join(cwd, '.agents', 'skills', 'refresh-test');
   const agentsFile = join(cwd, 'AGENTS.md');
@@ -60,11 +60,9 @@ it('同一个本地会话下一轮读取新增、修改、删除的 skills 与 A
     await refreshContext();
     const metadata = encodeMeta({ turnId: 'context-test', body: '继续处理' });
     await session.prompt(`${metadata}继续处理`);
-    expect(
-      messages(server.requests.at(-1)!)
-        .filter((m) => m.role === 'user')
-        .at(-1)?.text,
-    ).toBe('继续处理');
+    const sent = messages(server.requests.at(-1)!);
+    const userText = sent.findLast((m) => m.role === 'user')!.text;
+    expect(userText.split('\n')[0]).toBe('继续处理');
     const branch = session.sessionManager.getBranch();
     const user = branch.findLast(
       (entry) => entry.type === 'message' && entry.message.role === 'user',
@@ -77,38 +75,38 @@ it('同一个本地会话下一轮读取新增、修改、删除的 skills 与 A
       customType: USER_META,
       data: { turnId: 'context-test', body: '继续处理' },
     });
-    return session.agent.state.systemPrompt;
+    return { userText, system: sent[0]!.text };
   };
   try {
-    await turn();
+    const initial = await turn();
     mkdirSync(skillDir, { recursive: true });
     writeFileSync(
       join(skillDir, 'SKILL.md'),
       '---\nname: refresh-test\ndescription: FIRST_SKILL\n---\n正文',
     );
     writeFileSync(agentsFile, 'FIRST_RULE');
-    expect(await turn()).toContain('FIRST_SKILL');
-    expect(session.agent.state.systemPrompt).toContain('FIRST_RULE');
+    const added = await turn();
+    expect(added.userText).toContain('FIRST_SKILL');
+    expect(added.system).toBe(initial.system);
     writeFileSync(
       join(skillDir, 'SKILL.md'),
       '---\nname: refresh-test\ndescription: SECOND_SKILL\n---\n新正文',
     );
     writeFileSync(agentsFile, 'SECOND_RULE');
     const changed = await turn();
-    expect(changed).toContain('SECOND_SKILL');
-    expect(changed).toContain('SECOND_RULE');
-    expect(changed).not.toContain('FIRST_SKILL');
-    expect(changed).not.toContain('FIRST_RULE');
-    const request = messages(server.requests.at(-1)!)
-      .map((message) => message.text)
-      .join('\n');
-    expect(request).toContain('SECOND_SKILL');
-    expect(request).toContain('SECOND_RULE');
+    expect(changed.userText).toContain('SECOND_SKILL');
+    expect(changed.userText).not.toContain('FIRST_SKILL');
+    expect(changed.system).toBe(initial.system);
+    expect(session.resourceLoader.getAgentsFiles().agentsFiles).toContainEqual({
+      path: agentsFile,
+      content: 'SECOND_RULE',
+    });
     rmSync(skillDir, { recursive: true });
     rmSync(agentsFile);
     const removed = await turn();
-    expect(removed).not.toContain('SECOND_SKILL');
-    expect(removed).not.toContain('SECOND_RULE');
+    expect(removed.userText).toContain('<skill-availability-update>');
+    expect(removed.userText).not.toContain('SECOND_SKILL');
+    expect(removed.system).toBe(initial.system);
     expect(
       messages(server.requests.at(-1)!).filter((message) => message.role === 'user'),
     ).toHaveLength(4);
@@ -163,7 +161,7 @@ it.each(['manual', 'threshold', 'split', 'legacy'] as const)(
         content: `${encodeMeta({ ...meta, turnId: 'OLD_UI_META_ONLY', body: '历史问题' })}历史资料：保留原始公式。`,
         timestamp: 1,
       });
-    let { session, refreshContext } = await openPiSession(input);
+    let { session, refreshContext, harness } = await openPiSession(input);
     session.settingsManager.applyOverrides({
       compaction: { enabled: mode === 'threshold', reserveTokens: 512, keepRecentTokens: 64 },
     });
@@ -208,12 +206,12 @@ it.each(['manual', 'threshold', 'split', 'legacy'] as const)(
       );
       if (mode !== 'threshold') {
         server.enqueue(reply('交接摘要：已整理第一部分，仍需完成 note.txt。'));
-        if (mode === 'split') server.enqueue(reply('当前轮交接：继续整理资料。'));
         await session.compact('保留 note.txt 的交付要求。');
       }
 
       const summaries = server.requests.slice(2);
-      expect(summaries).toHaveLength(mode === 'split' ? 2 : 1);
+      expect(summaries).toHaveLength(1);
+      if (mode === 'split') expect(JSON.stringify(summaries[0]!.body)).toContain(nextText);
       const sentText = server.requests
         .flatMap(messages)
         .map((message) => message.text)
@@ -244,15 +242,17 @@ it.each(['manual', 'threshold', 'split', 'legacy'] as const)(
             .join('\n'),
         ).toContain('保留 note.txt 的交付要求。');
       const compacted = history.getBranch().findLast((entry) => entry.type === 'compaction');
-      expect(compacted).toMatchObject({ fromHook: false });
+      expect(compacted).toMatchObject({ fromHook: true, details: { harnessCheckpoint: true } });
       expect(compacted?.summary).toContain('交接摘要：');
+      expect(compacted?.summary).toContain(meta.body);
+      expect(compacted?.summary).not.toContain('Files (read to load)');
       expect(compacted?.summary).not.toContain(summaryPrefix.trim());
 
       session.settingsManager.applyOverrides({ compaction: { enabled: false } });
       for (const reopen of [false, true]) {
         if (reopen) {
           session.dispose();
-          ({ session, refreshContext } = await openPiSession({
+          ({ session, refreshContext, harness } = await openPiSession({
             ...input,
             inMemory: undefined,
             file: history.getSessionFile(),
@@ -301,7 +301,8 @@ it.each(['manual', 'threshold', 'split', 'legacy'] as const)(
           kind: 'sse',
           frames: [mockFrames.textDelta('不完整摘要'), mockFrames.finishFrame('length')],
         });
-        await expect(session.compact()).rejects.toThrow('incomplete');
+        await expect(session.compact()).rejects.toThrow('Compaction cancelled');
+        expect(harness.compactionFailure?.message).toContain('incomplete');
         expect(session.sessionManager.getLeafId()).toBe(previousLeaf);
         server.enqueue(reply('更新交接摘要：保留原目标和新增约束。'));
         await session.compact();

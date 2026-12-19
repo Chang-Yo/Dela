@@ -202,7 +202,6 @@ it.each(['withdraw', 'stop', 'compact'] as const)(
         server.enqueue(last);
         if (mode === 'compact') {
           server.enqueue(reply('历史任务均已完成。'));
-          server.enqueue(reply('最后一个任务也已完成。'));
           // 捕获重复补发，同时让失败时的会话正常结束。
           send.mockImplementation(async (message, options) => {
             if (options?.triggerTurn) return;

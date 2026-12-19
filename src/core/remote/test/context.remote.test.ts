@@ -143,34 +143,40 @@ describe('远端上下文发现（真机）', () => {
       disabledSkills: new Set(),
       disabledTools: [],
       loadRemoteContext: () => helperSession(target).readContext(cwd),
+      readRemoteSkill: async (path) => (await ops.read.readFile(path)).toString('utf8'),
     });
     const turn = async () => {
       await refreshContext();
       server.enqueue(reply('已收到'));
       await session.prompt('继续处理');
-      return session.agent.state.systemPrompt;
+      const { messages } = server.requests.at(-1)!.body as { messages: { content: unknown }[] };
+      return { system: messages[0]!.content, user: JSON.stringify(messages.at(-1)!.content) };
     };
     try {
-      await turn();
+      const initial = await turn();
+      expect(initial.system).toContain('INITIAL_RULE');
       await ops.write.writeFile(
         skillDir + '/SKILL.md',
         skill('refresh-test', 'FIRST_REMOTE_SKILL', 'BODY_ON_DEMAND'),
       );
       await ops.write.writeFile(cwd + '/AGENTS.md', 'FIRST_REMOTE_RULE');
-      expect(await turn()).toContain('FIRST_REMOTE_SKILL');
-      expect(session.agent.state.systemPrompt).toContain('FIRST_REMOTE_RULE');
+      const added = await turn();
+      expect(added.user).toContain('FIRST_REMOTE_SKILL');
+      expect(added.system).toBe(initial.system);
       await ops.write.writeFile(
         skillDir + '/SKILL.md',
         skill('refresh-test', 'SECOND_REMOTE_SKILL', 'BODY_ON_DEMAND'),
       );
       await ops.write.writeFile(cwd + '/AGENTS.md', 'SECOND_REMOTE_RULE');
       const changed = await turn();
-      expect(changed).toContain('SECOND_REMOTE_SKILL');
-      expect(changed).toContain('SECOND_REMOTE_RULE');
-      expect(changed).not.toContain('FIRST_REMOTE_SKILL');
-      expect(changed).not.toContain('FIRST_REMOTE_RULE');
-      expect(changed).not.toContain('BODY_ON_DEMAND');
-      expect(JSON.stringify(server.requests.at(-1)!.body)).toContain('SECOND_REMOTE_RULE');
+      expect(changed.user).toContain('SECOND_REMOTE_SKILL');
+      expect(changed.user).not.toContain('FIRST_REMOTE_SKILL');
+      expect(changed.system).toBe(initial.system);
+      expect(JSON.stringify(server.requests.at(-1)!.body)).not.toContain('BODY_ON_DEMAND');
+      expect(session.resourceLoader.getAgentsFiles().agentsFiles).toContainEqual({
+        path: cwd + '/AGENTS.md',
+        content: 'SECOND_REMOTE_RULE',
+      });
 
       await refreshContext();
       server.enqueue({
@@ -179,8 +185,8 @@ describe('远端上下文发现（真机）', () => {
           mockFrames.toolCallDelta({
             index: 0,
             id: 'read-skill',
-            name: 'read',
-            arguments: JSON.stringify({ path: skillDir + '/SKILL.md' }),
+            name: 'skill',
+            arguments: JSON.stringify({ name: 'refresh-test' }),
           }),
           mockFrames.finishFrame('tool_calls'),
         ],
@@ -195,8 +201,9 @@ describe('远端上下文发现（真机）', () => {
         { onData: () => {} },
       );
       const removed = await turn();
-      expect(removed).not.toContain('SECOND_REMOTE_SKILL');
-      expect(removed).not.toContain('SECOND_REMOTE_RULE');
+      expect(removed.user).toContain('<skill-availability-update>');
+      expect(removed.user).not.toContain('SECOND_REMOTE_SKILL');
+      expect(removed.system).toBe(initial.system);
       expect(session.messages.filter((message) => message.role === 'user')).toHaveLength(5);
       await ops.bash.exec(
         'rmdir ' +

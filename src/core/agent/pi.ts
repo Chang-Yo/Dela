@@ -6,10 +6,8 @@ import { fileURLToPath } from 'node:url';
 import type {
   AgentSession,
   ResourceLoader,
-  Skill,
   FileEntry,
   SessionManager,
-  ToolDefinition,
 } from '@earendil-works/pi-coding-agent';
 import type { Api, Model, UserMessage } from '@earendil-works/pi-ai';
 import type { LlmCatalogProvider } from '../protocol/llm';
@@ -20,10 +18,18 @@ import {
   LLM_DEFAULT_OUTPUT_TOKENS,
 } from '../protocol/llm-models';
 import { hostPorts } from '../ports';
-import { mcpExtension } from '../capabilities/mcp';
+import { builtinSkillsDirectory } from '../capabilities/skills';
+import {
+  BUILTIN_TOOL_NAMES,
+  SessionHarness,
+  externalizeLargeToolOutput,
+  normalizeSkillKey,
+  type SessionTool,
+  type SkillCatalogItem,
+} from '../harness';
+import type { BackgroundTaskView } from '../protocol/agent';
 import type { HelperSession } from '../remote/helper';
 import systemPrompt from './prompts/system.md?raw';
-import compactionPrompt from './prompts/compaction.md?raw';
 import summaryPrefix from './prompts/summary-prefix.md?raw';
 import {
   cleanSessionHistory,
@@ -245,14 +251,20 @@ export interface OpenSessionInput {
   parentSession?: string;
   selection: SessionModel;
   appendSystemPrompt: string[];
-  customTools: ToolDefinition[];
+  customTools: SessionTool[];
+  sessionId?: string;
+  getActiveTasks?: () => BackgroundTaskView[];
   shellPath: string;
   commandPrefix?: string;
   skillPaths: string[];
   noDefaultSkills?: boolean;
   /** 远端只返回技能目录与规则正文，技能文件由远端工具按需读取。 */
   loadRemoteContext?: () => ReturnType<HelperSession['readContext']>;
+  readRemoteSkill?: (path: string) => Promise<string>;
   disabledSkills: ReadonlySet<string>;
+  getDisabledSkills?: () => ReadonlySet<string>;
+  getDisabledSkillPaths?: () => ReadonlySet<string>;
+  getDisabledTools?: () => ReadonlySet<string>;
   disabledSkillPaths?: ReadonlySet<string>;
   /** 这些目录里的 Skill 按名称开关，其余按路径；Pi 此时还没贴来源标签。 */
   globalSkillDirs: string[];
@@ -288,15 +300,58 @@ export async function openPiSession(input: OpenSessionInput) {
   const { model, thinking } = await resolveModel(input.selection);
   const agentDir = piAgentDir();
   const pendingUserMeta = new WeakMap<UserMessage, UserMessageMeta>();
+  const sessionManager =
+    input.inMemory ??
+    (input.file
+      ? pi.SessionManager.open(input.file, piSessionsDir(), input.cwd)
+      : pi.SessionManager.create(
+          input.cwd,
+          piSessionsDir(),
+          input.parentSession ? { parentSession: input.parentSession } : undefined,
+        ));
+  cleanSessionHistory(sessionManager);
+  const sessionId = input.sessionId ?? sessionManager.getSessionId();
+  const readOrWrittenFiles = new Set<string>();
+  let context: {
+    skills: SkillCatalogItem[];
+    agentsFiles: { path: string; content: string }[];
+    remoteContent?: Map<string, string>;
+  } = { skills: [], agentsFiles: [] };
+  const getLiveSkills = () => {
+    const names = input.getDisabledSkills?.() ?? input.disabledSkills;
+    const paths = input.getDisabledSkillPaths?.() ?? input.disabledSkillPaths;
+    return context.skills.filter((item) =>
+      item.origin === 'project' ? !paths?.has(item.filePath) : !names.has(item.name),
+    );
+  };
+  const harness = new SessionHarness({
+    sessionId,
+    sessionManager,
+    model,
+    customTools: input.customTools,
+    getActiveTasks: input.getActiveTasks,
+    clearReadFiles: () => readOrWrittenFiles.clear(),
+    getDisabledTools: () => input.getDisabledTools?.() ?? new Set(input.disabledTools),
+    getAgentsFiles: () => context.agentsFiles,
+    getLiveSkills,
+    isSkillDisabled: (key) =>
+      context.skills.some((item) => item.key === key) &&
+      !getLiveSkills().some((item) => item.key === key),
+    readSkillContent: input.loadRemoteContext
+      ? async ({ filePath }) => {
+          const content = context.remoteContent?.get(filePath);
+          if (content !== undefined) return content;
+          if (!input.readRemoteSkill) throw new Error('无法读取远端技能正文');
+          return input.readRemoteSkill(filePath);
+        }
+      : undefined,
+  });
   const settingsManager = pi.SettingsManager.inMemory({
     shellPath: input.shellPath,
     shellCommandPrefix: input.commandPrefix,
-    defaultTools: ['read', 'bash', 'edit', 'write', 'grep', 'find', 'ls'],
+    defaultTools: BUILTIN_TOOL_NAMES,
+    compaction: harness.compactionSettings,
   });
-  let context: { skills: Skill[]; agentsFiles: { path: string; content: string }[] } = {
-    skills: [],
-    agentsFiles: [],
-  };
   const baseLoader = new pi.DefaultResourceLoader({
     cwd: input.cwd,
     agentDir,
@@ -309,7 +364,7 @@ export async function openPiSession(input: OpenSessionInput) {
     appendSystemPrompt: input.appendSystemPrompt,
     // 内联扩展不受 noExtensions 限制，由 Dela 自己提供。
     extensionFactories: [
-      mcpExtension,
+      (api) => harness.registerExtension(api),
       (api) => {
         api.on('message_end', ({ message }) => {
           if (message.role !== 'user') return;
@@ -352,14 +407,24 @@ export async function openPiSession(input: OpenSessionInput) {
               : message,
           ),
         }));
-        const readOrWrittenFiles = new Set<string>();
         const fileKey = (path: string, cwd: string) => toolFilePath(path, cwd, input.mapToolPath);
-        api.on('session_compact', () => readOrWrittenFiles.clear());
-        api.on('session_tree', () => readOrWrittenFiles.clear());
         api.on('tool_result', (event, ctx) => {
-          if (event.toolName !== 'read' && event.toolName !== 'write') return;
-          if (!event.isError && typeof event.input.path === 'string')
+          if (
+            (event.toolName === 'read' || event.toolName === 'write') &&
+            !event.isError &&
+            typeof event.input.path === 'string'
+          )
             readOrWrittenFiles.add(fileKey(event.input.path, ctx.cwd));
+          const ext = externalizeLargeToolOutput({
+            sessionId,
+            toolCallId: event.toolCallId,
+            toolName: event.toolName,
+            parentToolCallId: event.parentToolCallId,
+            content: event.content,
+            details: event.details,
+            isLocalReadable: !input.loadRemoteContext,
+          });
+          if (ext.externalized) return { content: ext.content, details: ext.details };
         });
         api.on('tool_call', async (event, ctx) => {
           if (
@@ -374,7 +439,7 @@ export async function openPiSession(input: OpenSessionInput) {
   });
   await baseLoader.reload();
   const resourceLoader: ResourceLoader = {
-    getSkills: () => ({ skills: context.skills, diagnostics: [] }),
+    getSkills: () => ({ skills: [], diagnostics: [] }),
     getAgentsFiles: () => ({ agentsFiles: context.agentsFiles }),
     getExtensions: () => baseLoader.getExtensions(),
     getPrompts: () => baseLoader.getPrompts(),
@@ -389,16 +454,6 @@ export async function openPiSession(input: OpenSessionInput) {
     extendResources: (paths) => baseLoader.extendResources(paths),
     reload: () => baseLoader.reload(),
   };
-  const sessionManager =
-    input.inMemory ??
-    (input.file
-      ? pi.SessionManager.open(input.file, piSessionsDir(), input.cwd)
-      : pi.SessionManager.create(
-          input.cwd,
-          piSessionsDir(),
-          input.parentSession ? { parentSession: input.parentSession } : undefined,
-        ));
-  cleanSessionHistory(sessionManager);
   const { session } = await pi.createAgentSession({
     cwd: input.cwd,
     agentDir,
@@ -408,9 +463,9 @@ export async function openPiSession(input: OpenSessionInput) {
     settingsManager,
     resourceLoader,
     sessionManager,
-    customTools: input.customTools,
-    excludeTools: input.disabledTools,
+    customTools: harness.customTools,
   });
+  await harness.bind(session);
   session.subscribe((event) => {
     if (event.type !== 'message_end' || event.message.role !== 'user') return;
     const meta = pendingUserMeta.get(event.message);
@@ -419,30 +474,15 @@ export async function openPiSession(input: OpenSessionInput) {
     // Pi 在通知订阅者后同步保存消息；元数据随后追加，避免改变压缩时的用户轮次边界。
     queueMicrotask(() => sessionManager.appendCustomEntry(USER_META, meta));
   });
-  // 沿用 Pi 的压缩、分支摘要与重试，只给摘要请求追加交接规则。
-  const stream = session.agent.streamFunction;
-  session.agent.streamFunction = (model, context, options) =>
-    stream(
-      model,
-      session.isCompacting
-        ? {
-            ...context,
-            messages: [
-              { role: 'system', content: compactionPrompt, timestamp: Date.now() },
-              ...context.messages,
-            ],
-          }
-        : context,
-      options,
-    );
   const refreshContext = async () => {
     let next: typeof context;
     if (input.loadRemoteContext) {
       const remote = await input.loadRemoteContext();
-      const skills = new Map<string, Skill>();
+      const skills = new Map<string, SkillCatalogItem>();
+      const remoteContent = new Map<string, string>();
       for (const file of remote.skills) {
         try {
-          const { frontmatter } = pi.parseFrontmatter<Record<string, unknown>>(file.content);
+          const { frontmatter, body } = pi.parseFrontmatter<Record<string, unknown>>(file.content);
           if (typeof frontmatter.description !== 'string' || !frontmatter.description.trim())
             continue;
           const baseDir = posix.dirname(file.path);
@@ -450,20 +490,17 @@ export async function openPiSession(input: OpenSessionInput) {
             typeof frontmatter.name === 'string' && frontmatter.name
               ? frontmatter.name
               : posix.basename(baseDir);
-          if (skills.has(name) || input.disabledSkills.has(name)) continue;
-          skills.set(name, {
+          const key = normalizeSkillKey(name);
+          if (skills.has(key)) continue;
+          if (body.trim()) remoteContent.set(file.path, file.content);
+          skills.set(key, {
+            key,
+            origin: 'remote',
             name,
             description: frontmatter.description,
             filePath: file.path,
             baseDir,
             disableModelInvocation: frontmatter['disable-model-invocation'] === true,
-            sourceInfo: {
-              path: file.path,
-              source: 'remote',
-              scope: file.path.startsWith(input.cwd.replace(/\/+$/, '') + '/') ? 'project' : 'user',
-              origin: 'top-level',
-              baseDir,
-            },
           });
         } catch (error) {
           console.warn('[remotes] 无法解析技能文件头：' + file.path, error);
@@ -471,6 +508,7 @@ export async function openPiSession(input: OpenSessionInput) {
       }
       next = {
         skills: [...skills.values()],
+        remoteContent,
         agentsFiles: [
           ...pi.loadProjectContextFiles({ cwd: input.cwd, agentDir }),
           ...remote.agentsFiles,
@@ -489,20 +527,23 @@ export async function openPiSession(input: OpenSessionInput) {
       });
       await loader.reload();
       next = {
-        skills: loader.getSkills().skills.filter((skill) => {
-          const path = resolve(skill.filePath);
-          if (isPiProjectSkill(path, input.cwd)) return false;
-          return input.globalSkillDirs.some((dir) => isInside(path, dir))
-            ? !input.disabledSkills.has(skill.name)
-            : !input.disabledSkillPaths?.has(path);
+        skills: loader.getSkills().skills.flatMap((skill): SkillCatalogItem[] => {
+          const filePath = resolve(skill.filePath);
+          if (isPiProjectSkill(filePath, input.cwd)) return [];
+          const origin = isInside(filePath, builtinSkillsDirectory())
+            ? 'builtin'
+            : input.globalSkillDirs.some((dir) => isInside(filePath, dir))
+              ? 'user'
+              : 'project';
+          return [{ ...skill, filePath, key: normalizeSkillKey(skill.name), origin }];
         }),
         agentsFiles: loader.getAgentsFiles().agentsFiles,
       };
     }
     context = next;
-    session.setActiveToolsByName(session.getActiveToolNames());
+    harness.restoreSkills();
   };
-  return { session, refreshContext };
+  return { session, refreshContext, harness };
 }
 
 export async function rewindLastUser(session: AgentSession): Promise<void> {

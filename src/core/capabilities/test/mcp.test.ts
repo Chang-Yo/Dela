@@ -92,7 +92,7 @@ async function withFastDiscovery<T>(run: () => Promise<T>) {
 }
 
 describe('MCP 连接与工具发现', () => {
-  it('冷启动的首个模型请求就能调用已有工具，同一会话停用后不再声明它', async () => {
+  it('冷启动首轮能调用已有工具，停用后保留声明并拒绝执行', async () => {
     updateConfigFile('mcp.json', (file) => {
       file.mcpServers = { cold: { command: echoConfig.command, args: echoConfig.args } };
     });
@@ -139,9 +139,27 @@ describe('MCP 连接与工具发现', () => {
         content: [{ type: 'text', text: 'echo:首次' }],
       });
       await updateMcpServer('cold', { enabled: false });
+      server.enqueue({
+        kind: 'sse',
+        frames: [
+          mockFrames.toolCallDelta({
+            index: 0,
+            id: 'disabled-echo',
+            name,
+            arguments: '{"message":"再次"}',
+          }),
+          mockFrames.finishFrame('tool_calls'),
+        ],
+      });
       server.enqueue(reply('完成'));
       await session.prompt('继续');
-      expect(advertised(server.requests.at(-1)!.body)).not.toContain(name);
+      expect(advertised(server.requests.at(-1)!.body)).toEqual(
+        advertised(server.requests[0]!.body),
+      );
+      expect(session.messages.findLast((message) => message.role === 'toolResult')).toMatchObject({
+        isError: true,
+        details: { unavailable: true, toolName: name },
+      });
     } finally {
       session.dispose();
       await server.close();

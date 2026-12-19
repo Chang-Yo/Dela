@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { ImageContent, TextContent } from '@earendil-works/pi-ai';
 import { isJsonObject } from '../../config-files';
 import { hostPorts } from '../../ports';
@@ -25,6 +25,10 @@ export function sessionArtifactsDir(sessionId: string): string {
     safeSegment(sessionId),
     'tool-outputs',
   );
+}
+
+export function deleteSessionArtifacts(sessionId: string): void {
+  rmSync(dirname(sessionArtifactsDir(sessionId)), { recursive: true, force: true });
 }
 
 function writeAtomic(path: string, data: string | Buffer) {

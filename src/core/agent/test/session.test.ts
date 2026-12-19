@@ -60,6 +60,11 @@ vi.mock('../pi', () => ({
   openPiSession: async (input: { beforeTool?: () => Promise<void> | undefined }) => {
     state.beforeTool = input.beforeTool;
     return {
+      harness: {
+        adoptReadyCompaction: () => undefined,
+        maybeStartBackgroundCompaction: () => false,
+        dispose: () => {},
+      },
       refreshContext: async () => {
         if (state.contextError) throw state.contextError;
       },

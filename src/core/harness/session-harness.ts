@@ -1,0 +1,505 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { Api, Model } from '@earendil-works/pi-ai';
+import type {
+  AgentSession,
+  BeforeAgentStartEvent,
+  ExtensionAPI,
+  SessionBeforeCompactEvent,
+  SessionEntry,
+  SessionManager,
+  ToolDefinition,
+} from '@earendil-works/pi-coding-agent';
+import { hasEnabledMcpServers, mcpToolDescriptors } from '../capabilities/mcp';
+import { MINIMAL_TOOLS } from '../capabilities/tools';
+import { BackgroundCompactor } from './compaction/background-compactor';
+import {
+  computeCompactionBudgets,
+  estimateMessageTokens,
+  estimateProjectedFootprint,
+} from './compaction/budget';
+import {
+  appendHostContextAppendix,
+  coveredUserRequests,
+  generateCheckpointSummary,
+  type HostContext,
+  type Summarize,
+} from './compaction/checkpoint';
+import { sessionArtifactsDir } from './compaction/output-externalizer';
+import type { HarnessToolDescriptor } from './contracts';
+import { PrefixWindowManager } from './prefix-freeze/window';
+import { branchStore, createRunCodeTool } from './ptc/run-code-tool';
+import { buildSkillCatalog } from './skill-catalog/catalog';
+import {
+  createSkillTool,
+  guardSkillManagedTool,
+  SessionSkillReceipts,
+  type SkillToolOptions,
+} from './skill-catalog/skill-tool';
+import { estimateTextTokens, normalizeSkillKey } from './token-estimate';
+import { renderDeferredToolCatalog } from './tool-search/catalog';
+import { planToolSearch } from './tool-search/plan';
+import { createMcpInvokeTool, createToolSearchTool } from './tool-search/tools';
+
+export const BUILTIN_TOOL_NAMES = ['read', 'bash', 'edit', 'write', 'grep', 'find', 'ls'];
+
+export type SessionTool = ToolDefinition & Pick<HarnessToolDescriptor, 'requiredSkill'>;
+
+interface HarnessOptions extends Pick<
+  SkillToolOptions,
+  'getLiveSkills' | 'isSkillDisabled' | 'readSkillContent'
+> {
+  sessionId: string;
+  sessionManager: SessionManager;
+  model: Model<Api>;
+  customTools: SessionTool[];
+  getDisabledTools(): ReadonlySet<string>;
+  getAgentsFiles(): { path: string; content: string }[];
+  clearReadFiles(): void;
+  getActiveTasks?: () => HostContext['activeTasks'];
+}
+
+const signature = ({ description, parameters }: ToolDefinition) =>
+  JSON.stringify({ description, parameters });
+
+export class SessionHarness {
+  private readonly receipts = new SessionSkillReceipts();
+  private readonly window = new PrefixWindowManager();
+  private readonly registered = new Map<string, ToolDefinition>();
+  private readonly background: BackgroundCompactor;
+  private readonly summarize: Summarize = (request, signal) =>
+    this.session.modelRuntime.completeSimple(this.model, request, {
+      maxTokens: request.maxOutputTokens,
+      signal,
+      maxRetries: 1,
+    });
+  private model: Model<Api>;
+  private session!: AgentSession;
+  private api!: ExtensionAPI;
+  private baseTools: HarnessToolDescriptor[] = [];
+  private turn?: ReturnType<PrefixWindowManager['planTurn']>;
+  private inlineNames = new Set<string>();
+  readonly customTools: SessionTool[];
+  compactionFailure?: Error;
+
+  constructor(private readonly options: HarnessOptions) {
+    this.model = options.model;
+    this.skill = createSkillTool({
+      receipts: this.receipts,
+      getLiveSkills: () => this.options.getLiveSkills(),
+      isSkillDisabled: (key) => this.options.isSkillDisabled?.(key) ?? false,
+      getManagedToolsForSkill: () =>
+        this.liveBaseTools.flatMap(({ definition, requiredSkill }) =>
+          requiredSkill ? [{ ...definition, requiredSkill }] : [],
+        ),
+      isPtcActive: () => this.ptcActive,
+      readSkillContent: options.readSkillContent,
+    });
+
+    this.background = new BackgroundCompactor({
+      sessionId: options.sessionId,
+      summarize: this.summarize,
+    });
+    this.customTools = options.customTools.map((tool) =>
+      tool.requiredSkill
+        ? {
+            ...guardSkillManagedTool(tool, tool.requiredSkill, this.receipts),
+            requiredSkill: tool.requiredSkill,
+            exposure: 'deferred',
+          }
+        : tool,
+    );
+  }
+
+  private get budgets() {
+    return computeCompactionBudgets(this.model.contextWindow, this.model.maxTokens);
+  }
+
+  get compactionSettings() {
+    const budgets = this.budgets;
+    return {
+      enabled: true,
+      reserveTokens: Math.max(1024, this.model.contextWindow - budgets.hardLine),
+      keepRecentTokens: budgets.keepRecentTokens,
+    };
+  }
+
+  private get modelContext() {
+    const { provider, id, contextWindow, maxTokens } = this.model;
+    return { provider, modelId: id, contextWindow, maxOutputTokens: maxTokens };
+  }
+
+  private get ptcActive() {
+    return !this.options.getDisabledTools().has('run_code');
+  }
+
+  private get liveBaseTools() {
+    const disabled = this.options.getDisabledTools();
+    return this.baseTools.filter(
+      ({ definition: { name } }) => MINIMAL_TOOLS.has(name) || !disabled.has(name),
+    );
+  }
+
+  private register(tool: ToolDefinition) {
+    const previous = this.registered.get(tool.name);
+    if (
+      previous?.execute === tool.execute &&
+      previous.exposure === tool.exposure &&
+      previous.description === tool.description &&
+      (previous.parameters === tool.parameters || signature(previous) === signature(tool))
+    )
+      return;
+    this.api.registerTool(tool);
+    this.registered.set(tool.name, tool);
+  }
+
+  private registerDeferred(descriptors: readonly HarnessToolDescriptor[]) {
+    for (const { definition } of descriptors) {
+      if (!this.inlineNames.has(definition.name))
+        this.register({ ...definition, exposure: 'deferred' });
+    }
+  }
+
+  private async liveTools() {
+    const { descriptors, serverNames } = await mcpToolDescriptors({ waitForConnecting: true });
+    this.registerDeferred(descriptors);
+    return { tools: [...this.liveBaseTools, ...descriptors], serverNames };
+  }
+
+  private async searchState() {
+    const { tools, serverNames } = await this.liveTools();
+    const deferred = tools.filter(({ definition }) => !this.inlineNames.has(definition.name));
+    const plan = planToolSearch(
+      deferred.map((tool) => ({ ...tool, loading: 'on_demand' as const })),
+      this.modelContext,
+      { ptcActive: this.ptcActive },
+    );
+    return { ...plan, inlineNames: this.inlineNames, serverNames };
+  }
+
+  private readonly skill: ToolDefinition;
+  private readonly search = createToolSearchTool({ getLiveState: () => this.searchState() });
+  private readonly invoke = createMcpInvokeTool({
+    resolveDeferredTool: async (name) => ({
+      descriptor: (await this.searchState()).deferredByName.get(name),
+    }),
+  });
+
+  private runCode(inlineTools: HarnessToolDescriptor[]) {
+    const { sessionManager, sessionId } = this.options;
+    return createRunCodeTool({
+      inlineTools,
+      getLiveTools: async () => (await this.liveTools()).tools,
+      appendEntry: (type, data) => sessionManager.appendCustomEntry(type, data),
+      async spillOutput(content) {
+        const directory = sessionArtifactsDir(sessionId);
+        await mkdir(directory, { recursive: true, mode: 0o700 });
+        const path = join(directory, `ptc-${randomUUID()}.txt`);
+        await writeFile(path, content, { flag: 'wx', mode: 0o600 });
+        return path;
+      },
+    });
+  }
+
+  private plan(
+    descriptors: HarnessToolDescriptor[],
+    prompt?: BeforeAgentStartEvent['systemPromptOptions'],
+  ) {
+    const model = this.modelContext;
+    const ptcActive = this.ptcActive;
+    const tools = [...this.liveBaseTools, ...descriptors];
+    const plan = planToolSearch(tools, model, { ptcActive });
+    const frozen = this.window.snapshot && this.inlineNames;
+    const hadSearch = frozen?.has('tool_search');
+    const needsSearch = plan.deferred || hasEnabledMcpServers() || descriptors.length > 0;
+    const gateways = [this.skill];
+    if (ptcActive) {
+      const existing =
+        frozen?.has('run_code') && (hadSearch || !needsSearch)
+          ? this.registered.get('run_code')
+          : undefined;
+      gateways.push(existing ?? this.runCode(plan.inlineTools));
+    }
+    if (hadSearch || needsSearch) gateways.push(this.search);
+    // 窗口建立后才连上的小型服务也只能通过延迟入口调用。
+    const arrived =
+      hadSearch && descriptors.some(({ definition }) => !this.inlineNames.has(definition.name));
+    if (!ptcActive && (plan.deferred || frozen?.has('mcp_invoke') || arrived))
+      gateways.push(this.invoke);
+    const skills = buildSkillCatalog(this.options.getLiveSkills(), model.contextWindow);
+    const inlineTools = [
+      ...plan.inlineTools.map(({ definition, serverName }) => ({
+        ...definition,
+        serverName,
+        signature: signature(definition),
+      })),
+      ...gateways.map((tool) => ({ ...tool, signature: signature(tool) })),
+    ];
+    const turn = this.window.planTurn({
+      fingerprint: {
+        ...model,
+        ptcActive,
+        upstreamPromptHash: createHash('sha256')
+          .update(JSON.stringify([prompt?.customPrompt, prompt?.appendSystemPrompt]))
+          .digest('hex'),
+      },
+      inlineTools,
+      deferredTools: new Map(
+        plan.deferredTools.map(({ definition, serverName }) => [
+          definition.name,
+          { signature: signature(definition), serverName, execute: definition.execute },
+        ]),
+      ),
+      deferredCatalogMessage: renderDeferredToolCatalog(plan.deferredTools),
+      skillCatalog: skills.rendered,
+      skillSignatures: skills.signatures,
+      agentsFiles: this.options.getAgentsFiles(),
+    });
+    this.turn = turn;
+    this.inlineNames = new Set(turn.inlineTools.map((tool) => tool.name));
+    for (const tool of turn.inlineTools) {
+      if (tool.serverName || gateways.some((g) => g.name === tool.name)) this.register(tool);
+    }
+    this.registerDeferred(descriptors);
+    const live = new Set([...this.inlineNames, ...descriptors.map((t) => t.definition.name)]);
+    for (const [name, tool] of this.registered)
+      if (!live.has(name) && tool.exposure !== 'hidden')
+        this.register({ ...tool, exposure: 'hidden' });
+    const names = [...this.inlineNames];
+    // Pi 保留已激活工具的旧顺序。仅在顺序变化时清空再按窗口重建。
+    if (this.session.getActiveToolNames().some((name, i) => name !== names[i]))
+      this.session.setActiveToolsByName([]);
+    this.session.setActiveToolsByName(names);
+    if (prompt) {
+      prompt.selectedTools = names;
+      prompt.contextFiles = turn.agentsFiles;
+      delete prompt.sections.docs;
+      if (turn.skillCatalog)
+        prompt.sections.available_skills = turn.skillCatalog.slice(
+          '<available_skills>\n'.length,
+          -'\n</available_skills>'.length,
+        );
+      else delete prompt.sections.available_skills;
+    }
+  }
+
+  async registerExtension(api: ExtensionAPI) {
+    this.api = api;
+    const { descriptors } = await mcpToolDescriptors({ waitForDiscovery: true });
+    const initial = planToolSearch(descriptors, this.modelContext, { ptcActive: this.ptcActive });
+    for (const { definition } of initial.inlineTools) this.register(definition);
+    this.registerDeferred(initial.deferredTools);
+    api.on('before_agent_start', async ({ systemPromptOptions }) => {
+      const current = await mcpToolDescriptors({ waitForDiscovery: false });
+      this.plan(current.descriptors, systemPromptOptions);
+    });
+    api.on('context', ({ messages }) => {
+      if (this.turn) return { messages: this.window.project(messages, this.turn) };
+    });
+    api.on('message_end', ({ message }) => {
+      if (message.role === 'assistant' && this.turn)
+        this.window.confirmResponse(this.turn.planId, {
+          stopReason: message.stopReason,
+          contentLength: message.content.length,
+        });
+    });
+    api.on('tool_call', ({ toolName }) => {
+      if (!MINIMAL_TOOLS.has(toolName) && this.options.getDisabledTools().has(toolName))
+        return { block: true, reason: `Tool "${toolName}" is unavailable.` };
+      const requirement = this.baseTools.find((t) => t.definition.name === toolName)?.requiredSkill;
+      if (
+        requirement &&
+        !this.options
+          .getLiveSkills()
+          .some(
+            (item) =>
+              !item.disableModelInvocation &&
+              item.key === normalizeSkillKey(requirement.name) &&
+              (!requirement.origin || item.origin === requirement.origin),
+          )
+      )
+        return { block: true, reason: `Skill "${requirement.name}" is unavailable.` };
+    });
+    api.on('session_before_compact', async (event) => {
+      this.compactionFailure = undefined;
+      const cancel = () => this.background.cancel();
+      event.signal.addEventListener('abort', cancel, { once: true });
+      try {
+        event.signal.throwIfAborted();
+        return { compaction: await this.checkpoint(event) };
+      } catch (error) {
+        // Pi 吞掉扩展异常并改用默认摘要。明确取消，让命令层报告实际原因。
+        if (!event.signal.aborted)
+          this.compactionFailure = error instanceof Error ? error : new Error(String(error));
+        return { cancel: true };
+      } finally {
+        event.signal.removeEventListener('abort', cancel);
+      }
+    });
+    api.on('session_compact', () => this.reset('compaction'));
+    api.on('session_tree', () => this.reset('tree'));
+    api.on('model_select', ({ model }) => {
+      this.model = model;
+      this.session.settingsManager.applyOverrides({ compaction: this.compactionSettings });
+      this.reset('model');
+    });
+  }
+
+  async bind(session: AgentSession) {
+    this.session = session;
+    const names = new Set([...BUILTIN_TOOL_NAMES, ...this.customTools.map((tool) => tool.name)]);
+    this.baseTools = [...names].map((name) => {
+      const definition = session.getToolDefinition(name)!;
+      const custom = this.customTools.findLast((tool) => tool.name === name);
+      return {
+        definition,
+        source: custom ? 'domain' : 'builtin',
+        requiredSkill: custom?.requiredSkill,
+      };
+    });
+    this.plan((await mcpToolDescriptors({ waitForDiscovery: false })).descriptors);
+    this.restoreSkills();
+  }
+
+  restoreSkills() {
+    const skills = this.options.getLiveSkills();
+    this.receipts.restoreFromBranchMessages(this.session.messages, (name) =>
+      skills.find((item) => item.key === normalizeSkillKey(name)),
+    );
+  }
+
+  private reset(reason: 'compaction' | 'model' | 'tree') {
+    this.window.resetWindow(reason);
+    this.turn = undefined;
+    this.background.cancel();
+    if (reason !== 'model') {
+      this.options.clearReadFiles();
+      this.restoreSkills();
+    }
+  }
+
+  private hostContext(
+    entries: readonly SessionEntry[],
+    activeTasks = this.options.getActiveTasks?.(),
+  ): HostContext {
+    const loadedSkills = this.options
+      .getLiveSkills()
+      .filter((item) => this.receipts.hasLoaded(item.key, item.origin))
+      .map((item) => item.name);
+    return {
+      sessionId: this.options.sessionId,
+      activeTasks: activeTasks?.map(({ id, kind, label }) => ({ id, kind, label })),
+      loadedSkills,
+      ptcStoreKeys: Object.keys(branchStore(entries)),
+    };
+  }
+
+  private async checkpoint({
+    branchEntries,
+    preparation,
+    signal,
+    customInstructions,
+  }: SessionBeforeCompactEvent) {
+    if (!customInstructions?.trim()) {
+      const ready = await this.background.awaitInFlightIfMatching(branchEntries, 15_000);
+      signal.throwIfAborted();
+      if (ready.adopted) {
+        const {
+          summaryWithAppendix: summary,
+          firstKeptEntryId,
+          tokensBefore,
+          estimatedTokensAfter,
+          usage,
+        } = ready.artifact;
+        return {
+          summary,
+          firstKeptEntryId,
+          tokensBefore,
+          estimatedTokensAfter,
+          usage,
+          details: { harnessCheckpoint: true, backgroundAdopted: true },
+        };
+      }
+    }
+    this.background.cancel();
+    const { previousSummary, firstKeptEntryId, tokensBefore } = preparation;
+    const messages = [...preparation.messagesToSummarize, ...preparation.turnPrefixMessages];
+    const projection = this.options.sessionManager.buildSessionProjection();
+    const kept = projection.entries.findIndex((entry) => entry.sourceEntry.id === firstKeptEntryId);
+    const recentUserRequests = coveredUserRequests(
+      previousSummary,
+      branchEntries,
+      projection.entries.slice(0, kept),
+    );
+    const previous = projection.messages.findLast(
+      (message) => message.role === 'compactionSummary',
+    );
+    if (previous) messages.unshift(previous);
+    const result = await generateCheckpointSummary({
+      messages,
+      budgets: this.budgets,
+      customInstructions,
+      summarize: this.summarize,
+      signal,
+    });
+    const summary = appendHostContextAppendix(result.summary, {
+      ...this.hostContext(branchEntries),
+      recentUserRequests,
+    });
+    const estimatedTokensAfter = projection.entries
+      .slice(kept)
+      .flatMap((entry) => entry.messages)
+      .reduce((sum, message) => sum + estimateMessageTokens(message), estimateTextTokens(summary));
+    return {
+      summary,
+      firstKeptEntryId,
+      tokensBefore,
+      estimatedTokensAfter,
+      usage: result.usage,
+      details: { harnessCheckpoint: true },
+    };
+  }
+
+  maybeStartBackgroundCompaction(extra?: Pick<HostContext, 'activeTasks'>) {
+    const { systemPrompt, agent, messages, sessionManager } = this.session;
+    const footprint = estimateProjectedFootprint({
+      systemPrompt,
+      tools: agent.state.tools,
+      messages,
+    });
+    const branchEntries = sessionManager.getBranch();
+    return this.background.maybeStart({
+      ...this.hostContext(branchEntries, extra?.activeTasks),
+      branchEntries,
+      footprint,
+      budgets: this.budgets,
+      systemPrompt,
+      tools: agent.state.tools,
+    });
+  }
+
+  adoptReadyCompaction() {
+    if (!this.session.isIdle) return;
+    const { sessionManager, agent } = this.session;
+    const ready = this.background.tryAdoptReady(sessionManager.getBranch(), this.budgets);
+    if (!ready.adopted) return;
+    const artifact = ready.artifact;
+    sessionManager.appendCompaction(
+      artifact.summaryWithAppendix,
+      artifact.firstKeptEntryId,
+      artifact.tokensBefore,
+      { harnessCheckpoint: true, background: true },
+      false,
+      artifact.usage,
+    );
+    agent.state.messages = sessionManager.buildSessionProjection().messages;
+    this.reset('compaction');
+    return artifact.estimatedTokensAfter;
+  }
+
+  dispose() {
+    this.background.dispose();
+    this.window.resetWindow('dispose');
+  }
+}

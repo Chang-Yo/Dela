@@ -20,7 +20,13 @@ import { chatAttachmentView, releaseChatAttachments } from '../media';
 import { openPiSession, rewindLastUser } from '../pi';
 import titlePrompt from '../prompts/title.md?raw';
 import { taskTool, type SubagentResult } from '../subagent';
-import { backgroundTools, stopAllTasks, type TaskNotice, type TaskParent } from '../tasks';
+import {
+  backgroundTools,
+  runningTasks,
+  stopAllTasks,
+  type TaskNotice,
+  type TaskParent,
+} from '../tasks';
 import { live, type Live, type Run } from './live';
 import {
   encodeMeta,
@@ -65,7 +71,7 @@ async function openLive(id: string): Promise<Live> {
   // 沿用来的选择在会话开始使用时写下，之后别的会话换模型不再影响它。
   if (!choice.stored) storeModel(id, selection.provider.id, selection.model, selection.effort);
   const cwd = sessionCwd(meta.project_id, meta.cwd);
-  const options = await agentEnvironment().sessionOptions(meta.project_id, cwd);
+  const options = await agentEnvironment().sessionOptions(meta.project_id, cwd, id);
   const delegates = !meta.parent_id;
   const remote = meta.project_id ? hostPorts().projects.remoteOf(meta.project_id) : null;
   const parent: TaskParent = {
@@ -73,11 +79,12 @@ async function openLive(id: string): Promise<Live> {
     publish: () => publish(id),
     deliver: (notice) => deliverTaskNotice(id, notice, true),
   };
-  const { session, refreshContext } = await openPiSession({
+  const { session, refreshContext, harness } = await openPiSession({
     cwd,
     file: existsSync(meta.file) ? meta.file : undefined,
     selection,
     ...options,
+    getActiveTasks: () => runningTasks(id),
     ...(delegates
       ? {
           customTools: [
@@ -100,6 +107,7 @@ async function openLive(id: string): Promise<Live> {
     storeSessionFile(id, session.sessionFile);
   const entry: Live = {
     session,
+    harness,
     refreshContext,
     cwd,
     providerId: selection.provider.id,
@@ -111,6 +119,7 @@ async function openLive(id: string): Promise<Live> {
 }
 
 export function disposeLive(id: string, entry: Live): void {
+  entry.harness.dispose();
   entry.unsubscribe();
   live.delete(id);
   entry.session.dispose();
@@ -127,6 +136,12 @@ export async function shutdownSessions(timeoutMs: number): Promise<void> {
 
 export function hasLiveSessions(): boolean {
   return live.size > 0;
+}
+
+export function invalidateEmptySessions() {
+  for (const [id, entry] of live)
+    if (!entry.run && entry.session.isIdle && entry.session.messages.length === 0)
+      disposeLive(id, entry);
 }
 
 /** 模型或能力配置改变：空闲实例立即丢弃，运行中的轮末丢弃，下次使用时按新配置重建。
@@ -477,6 +492,14 @@ async function runTurn(
         },
       );
     if (options.replaceLastUser) await rewindLastUser(entry.session);
+    else if (!run.cancelled) {
+      const adopted = entry.harness.adoptReadyCompaction();
+      if (adopted !== undefined) {
+        entry.compactedTokens = adopted;
+        touch(id, entry);
+        publish(id);
+      }
+    }
     // 压缩会缩短模型上下文，分支条目的 ID 仍能区分本轮和旧回复。
     const { sessionManager } = entry.session;
     const priorBranchIds = new Set(sessionManager.getBranch().map((item) => item.id));
@@ -531,6 +554,8 @@ async function runTurn(
       if (options.notify !== false && status !== 'stopped' && !child)
         hostPorts().notifier.notifyRunFinished(id, status);
       if (entry.stale) disposeLive(id, entry);
+      else if (!child && status === 'completed')
+        entry.harness.maybeStartBackgroundCompaction({ activeTasks: runningTasks(id) });
     } finally {
       finishRun();
     }
