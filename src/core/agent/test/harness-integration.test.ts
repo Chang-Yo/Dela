@@ -17,6 +17,7 @@ import { setGlobalSkillEnabled, setSkillEnabled } from '../../capabilities/skill
 import * as capabilities from '../../capabilities/tools';
 import { coreSchema } from '../../data/schema';
 import { sessionArtifactsDir } from '../../harness';
+import * as outputs from '../../harness/compaction/output-externalizer';
 import { BackgroundCompactor } from '../../harness/compaction/background-compactor';
 import { computeCompactionBudgets } from '../../harness/compaction/budget';
 import { estimateTextTokens } from '../../harness/token-estimate';
@@ -283,9 +284,15 @@ it('分支和保留的旁问独立持有大输出，删除源会话后仍可验�
   enqueueCall('run_code', { code: 'return "A".repeat(70000)' }, 'large');
   model.server.enqueue(reply('parent'));
   const chat = await askSession(parent, askInput('generate'));
-  const fork = await forkSession(parent, chat.messages.at(-1)!.entryId!);
+  const firstFiles = readdirSync(sessionArtifactsDir(parent));
   const side = `sidechat-${parent}`;
   await openSidechat(parent);
+  enqueueCall('run_code', { code: 'return "C".repeat(70000)' }, 'large');
+  model.server.enqueue(reply('later'));
+  await askSession(parent, askInput('later'));
+  expect(readdirSync(sessionArtifactsDir(parent))).toHaveLength(4);
+  const fork = await forkSession(parent, chat.messages.at(-1)!.entryId!);
+  expect(readdirSync(sessionArtifactsDir(fork.sessionId!))).toEqual(firstFiles);
   enqueueCall('run_code', { code: 'return "B".repeat(70000)' }, 'child');
   enqueueCall('session_read', { sessionId: side, toolCallId: 'child', limit: 3 });
   enqueueCall('session_read', { sessionId: parent, toolCallId: 'large', limit: 3 }, 'parent-read');
@@ -297,10 +304,12 @@ it('分支和保留的旁问独立持有大输出，删除源会话后仍可验�
   });
   expect(JSON.parse(textContent(request(-1).messages.at(-1)!))).toMatchObject({
     verified: true,
-    text: 'AAA',
+    text: 'CCC',
   });
   expect((await readSession(parent, { toolCallId: 'child' })).found).toBe(false);
+  const sideFiles = readdirSync(sessionArtifactsDir(side));
   const kept = await keepSidechat(parent);
+  expect(readdirSync(sessionArtifactsDir(kept.sessionId!))).toEqual(sideFiles);
   expect(existsSync(sessionArtifactsDir(side))).toBe(false);
   await deleteSession(parent);
   for (const id of [fork.sessionId!, kept.sessionId!]) {
@@ -323,6 +332,48 @@ it('分支和保留的旁问独立持有大输出，删除源会话后仍可验�
   expect(await readSession(kept.sessionId!, { toolCallId: 'child', offset: 69997 })).toMatchObject({
     verified: true,
     text: 'BBB',
+  });
+}, 30_000);
+
+it('克隆或登记失败时清理分支文件与输出目录，旁问可重新保留', async () => {
+  const parent = insertSession(null);
+  enqueueCall('run_code', { code: 'return "A".repeat(70000)' });
+  model.server.enqueue(reply('parent'));
+  const chat = await askSession(parent, askInput('generate'));
+  const entryId = chat.messages.at(-1)!.entryId!;
+  await openSidechat(parent);
+  model.server.enqueue(reply('side'));
+  await askSidechat(parent, askInput('more'));
+  const files = () => ({
+    sessions: readdirSync(dirname(row(parent).file)),
+    artifacts: readdirSync(dirname(dirname(sessionArtifactsDir(parent)))),
+    rows: model.db.prepare('SELECT id FROM sessions').all(),
+  });
+  const before = files();
+  const clone = outputs.cloneSessionArtifacts;
+  const fail = vi.spyOn(outputs, 'cloneSessionArtifacts').mockImplementation((...args) => {
+    clone(...args);
+    expect(existsSync(sessionArtifactsDir(args[1]))).toBe(true);
+    expect(model.db.prepare('SELECT id FROM sessions WHERE id=?').get(args[1])).toBeUndefined();
+    throw new Error('copy failed');
+  });
+  await expect(forkSession(parent, entryId)).rejects.toThrow('copy failed');
+  expect(files()).toEqual(before);
+  await expect(keepSidechat(parent)).rejects.toThrow('copy failed');
+  expect(files()).toEqual(before);
+  fail.mockRestore();
+  model.db.exec(
+    "CREATE TEMP TRIGGER reject_session BEFORE INSERT ON sessions BEGIN SELECT RAISE(ABORT, 'insert failed'); END",
+  );
+  await expect(forkSession(parent, entryId)).rejects.toThrow('insert failed');
+  expect(files()).toEqual(before);
+  await expect(keepSidechat(parent)).rejects.toThrow('insert failed');
+  expect(files()).toEqual(before);
+  model.db.exec('DROP TRIGGER reject_session');
+  const kept = await keepSidechat(parent);
+  expect(await readSession(kept.sessionId!, { toolCallId: 'run_code', limit: 3 })).toMatchObject({
+    verified: true,
+    text: 'AAA',
   });
 }, 30_000);
 

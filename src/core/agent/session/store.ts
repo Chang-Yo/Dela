@@ -318,8 +318,12 @@ export function countBranchUserMessages(branch: readonly SessionEntry[]): number
   return count;
 }
 
-export function adoptSessionFile(meta: SessionRow, file: string, titlePrefix: string): string {
-  const id = randomUUID();
+export function adoptSessionFile(
+  meta: SessionRow,
+  file: string,
+  titlePrefix: string,
+  id: string = randomUUID(),
+): string {
   const userMessages = countBranchUserMessages(
     requirePiSync().SessionManager.open(file).getBranch(),
   );

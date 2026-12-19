@@ -1,4 +1,5 @@
-import { existsSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, rmSync } from 'node:fs';
 import type { WorkspaceChat, MainSessionCommand } from '../../protocol/agent';
 import { hostPorts } from '../../ports';
 import { cloneSessionArtifacts, deleteSessionArtifacts } from '../../harness';
@@ -37,8 +38,16 @@ export async function forkSession(id: string, entryId: string): Promise<Workspac
   const meta = row(id);
   if (!meta.file || !existsSync(meta.file)) throw new Error('会话还没有可分支的记录');
   const file = await forkSessionFile(meta.file, sessionCwd(meta.project_id, meta.cwd), entryId);
-  const forkedId = adoptSessionFile(meta, file, '分支：');
-  cloneSessionArtifacts(id, forkedId);
+  const forkedId = randomUUID();
+  try {
+    const branch = (await loadPi()).SessionManager.open(file).getBranch();
+    cloneSessionArtifacts(id, forkedId, branch);
+    adoptSessionFile(meta, file, '分支：', forkedId);
+  } catch (error) {
+    deleteSessionArtifacts(forkedId);
+    rmSync(file, { force: true });
+    throw error;
+  }
   return snapshot(forkedId);
 }
 

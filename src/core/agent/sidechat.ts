@@ -1,5 +1,6 @@
 // 旁问借用主会话的历史，独立保存工具输出，保留时才写出会话记录。
-import { existsSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, rmSync } from 'node:fs';
 import type { AgentSession, AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 import {
   agentContract,
@@ -138,7 +139,14 @@ async function createSide(parentId: string): Promise<Side> {
     sessionId: sideSessionId,
     getActiveTasks: () => runningTasks(parentId),
   });
-  cloneSessionArtifacts(parentId, sideSessionId);
+  try {
+    cloneSessionArtifacts(parentId, sideSessionId, branch);
+  } catch (error) {
+    harness.dispose();
+    session.dispose();
+    deleteSessionArtifacts(sideSessionId);
+    throw error;
+  }
   const side: Side = {
     sessionId: sideSessionId,
     cwd,
@@ -234,9 +242,17 @@ export async function keepSidechat(parentId: string): Promise<WorkspaceChat> {
   const header = manager.getHeader();
   if (!header) throw new Error('旁问记录缺少会话头');
   const file = writeSessionFile(header, manager.getEntries());
-  const keptId = adoptSessionFile(row(parentId), file, '旁问：');
-  cloneSessionArtifacts(parentId, keptId);
-  cloneSessionArtifacts(side.sessionId, keptId);
+  const keptId = randomUUID();
+  try {
+    const branch = manager.getBranch();
+    cloneSessionArtifacts(parentId, keptId, branch);
+    cloneSessionArtifacts(side.sessionId, keptId, branch);
+    adoptSessionFile(row(parentId), file, '旁问：', keptId);
+  } catch (error) {
+    deleteSessionArtifacts(keptId);
+    rmSync(file, { force: true });
+    throw error;
+  }
   await closeSidechat(parentId);
   return snapshot(keptId);
 }

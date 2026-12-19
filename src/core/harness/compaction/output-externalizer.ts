@@ -12,6 +12,7 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { ImageContent, TextContent, ToolResultMessage } from '@earendil-works/pi-ai';
+import type { FileEntry } from '@earendil-works/pi-coding-agent';
 import { isJsonObject } from '../../config-files';
 import { hostPorts } from '../../ports';
 import type { ExternalizedOutputRef } from '../contracts';
@@ -37,14 +38,35 @@ export function sessionArtifactsDir(sessionId: string): string {
   );
 }
 
-export function cloneSessionArtifacts(fromSessionId: string, toSessionId: string): void {
+export function cloneSessionArtifacts(
+  fromSessionId: string,
+  toSessionId: string,
+  entries?: readonly FileEntry[],
+): void {
   if (fromSessionId === toSessionId) return;
   const source = sessionArtifactsDir(fromSessionId);
   if (!existsSync(source)) return;
+  const referenced = new Set<string>();
+  if (entries) {
+    for (const entry of entries) {
+      if (entry.type !== 'message' || entry.message.role !== 'toolResult') continue;
+      const { details, toolCallId } = entry.message;
+      if (!isJsonObject(details) || !isJsonObject(details.externalizedOutput)) continue;
+      const { contentSha256 } = details.externalizedOutput;
+      if (typeof contentSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(contentSha256)) continue;
+      const prefix = `${callDigest(toolCallId)}-${contentSha256}`;
+      referenced.add(prefix + '.txt');
+      referenced.add(prefix + '.readable.v1.jsonl');
+    }
+    if (!referenced.size) return;
+  }
   const destination = sessionArtifactsDir(toSessionId);
+  const files = readdirSync(source, { withFileTypes: true }).filter(
+    (file) => file.isFile() && (!entries || referenced.has(file.name)),
+  );
+  if (!files.length) return;
   mkdirSync(destination, { recursive: true, mode: 0o700 });
-  for (const file of readdirSync(source, { withFileTypes: true })) {
-    if (!file.isFile()) continue;
+  for (const file of files) {
     const target = join(destination, file.name);
     copyFileSync(join(source, file.name), target);
     chmodSync(target, 0o600);
