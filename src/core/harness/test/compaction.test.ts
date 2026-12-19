@@ -426,6 +426,21 @@ describe('输出外置', () => {
     });
   });
 
+  it('仅超过 token 上限也保存全文，预览保留首尾且含恢复提示的总量受限', () => {
+    const ids = { sessionId: 'tokens', toolCallId: 'wide' };
+    const text = '开头' + '读'.repeat(1600) + '结尾';
+    const input = { ...ids, toolName: 'read', content: [{ type: 'text' as const, text }] };
+    expect(externalizeLargeToolOutput(input).externalized).toBe(false);
+    const saved = externalizeLargeToolOutput({ ...input, maxTokens: 1500 });
+    expect(saved.ref?.complete).toBe(true);
+    const block = saved.content[0]!;
+    if (block.type !== 'text') throw new Error('Expected preview');
+    expect(estimateTextTokens(block.text)).toBeLessThanOrEqual(900);
+    expect(block.text).toMatch(/^开头.*结尾.*session_read/s);
+    expect(readFileSync(saved.ref!.rawPath)).toEqual(Buffer.from(text));
+    expect(readExternalizedOutput(ids)).toMatchObject({ verified: true, text });
+  });
+
   it('仅超过元数据上限也外置，跳过子调用与 session_read，普通短行直接读取原文件', () => {
     const input = {
       sessionId: 'small',

@@ -40,6 +40,8 @@ interface RunCodeOptions {
   getLiveTools(): Promise<readonly HarnessToolDescriptor[]>;
   appendEntry?(customType: string, data: CodemodeStoreWrites): void;
   sessionId?: string;
+  maxBytes?: number;
+  maxTokens?: number;
   isLocalReadable?: boolean;
   maxJsComputeMs?: number;
 }
@@ -321,7 +323,13 @@ ${renderToolSdk(options.inlineTools)}`,
         result.output,
         ptc,
         options.sessionId
-          ? { sessionId: options.sessionId, toolCallId, isLocalReadable: options.isLocalReadable }
+          ? {
+              sessionId: options.sessionId,
+              toolCallId,
+              isLocalReadable: options.isLocalReadable,
+              maxBytes: options.maxBytes,
+              maxTokens: options.maxTokens,
+            }
           : undefined,
       );
       return {

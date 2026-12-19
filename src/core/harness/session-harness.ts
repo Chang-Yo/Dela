@@ -26,7 +26,7 @@ import {
   type HostContext,
   type Summarize,
 } from './compaction/checkpoint';
-import { projectOutputHint } from './compaction/output-externalizer';
+import { DEFAULT_TOOL_OUTPUT_MAX_BYTES, projectOutputHint } from './compaction/output-externalizer';
 import type { HarnessToolDescriptor } from './contracts';
 import { PrefixWindowManager } from './prefix-freeze/window';
 import { branchStore, createRunCodeTool } from './ptc/run-code-tool';
@@ -130,6 +130,11 @@ export class SessionHarness {
     return computeCompactionBudgets(this.model.contextWindow, this.model.maxTokens);
   }
 
+  get toolOutputLimits() {
+    const maxTokens = Math.max(800, Math.floor(this.budgets.hardLine * 0.25));
+    return { maxTokens, maxBytes: Math.min(DEFAULT_TOOL_OUTPUT_MAX_BYTES, maxTokens * 4) };
+  }
+
   get compactionSettings() {
     const budgets = this.budgets;
     return {
@@ -225,6 +230,7 @@ export class SessionHarness {
   private runCode(inlineTools: HarnessToolDescriptor[]) {
     const { sessionManager, sessionId } = this.options;
     return createRunCodeTool({
+      ...this.toolOutputLimits,
       inlineTools,
       getLiveTools: async () => (await this.liveTools()).tools,
       appendEntry: (type, data) => sessionManager.appendCustomEntry(type, data),

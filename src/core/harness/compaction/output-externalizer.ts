@@ -15,13 +15,13 @@ import type { ImageContent, TextContent, ToolResultMessage } from '@earendil-wor
 import { isJsonObject } from '../../config-files';
 import { hostPorts } from '../../ports';
 import type { ExternalizedOutputRef } from '../contracts';
+import { estimateTextTokens, sliceTextTokens } from '../token-estimate';
 
 export const DEFAULT_TOOL_OUTPUT_MAX_BYTES = 64 * 1024;
 export const MCP_DETAILS_MAX_BYTES = 32 * 1024;
 export const LONG_LINE_THRESHOLD_CHARS = 2_000;
 export const READABLE_CHUNK_CODE_POINTS = 240;
 export const PREVIEW_HEAD_BYTES = 2_048;
-export const PREVIEW_TAIL_BYTES = 2_048;
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 const callDigest = (id: string) => sha256(id).slice(0, 12);
@@ -160,6 +160,7 @@ export function externalizeLargeToolOutput(input: {
   content: readonly (TextContent | ImageContent)[];
   details?: unknown;
   maxBytes?: number;
+  maxTokens?: number;
   isLocalReadable?: boolean;
 }): {
   externalized: boolean;
@@ -185,7 +186,12 @@ export function externalizeLargeToolOutput(input: {
 
   const text = content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
   const originalBytes = Buffer.byteLength(text);
-  if (originalBytes <= (input.maxBytes ?? DEFAULT_TOOL_OUTPUT_MAX_BYTES) && !oversizedDetails)
+  const { maxBytes = DEFAULT_TOOL_OUTPUT_MAX_BYTES, maxTokens } = input;
+  if (
+    originalBytes <= maxBytes &&
+    !oversizedDetails &&
+    (maxTokens === undefined || estimateTextTokens(text) <= maxTokens)
+  )
     return unchanged;
 
   const contentSha256 = sha256(text);
@@ -214,9 +220,10 @@ export function externalizeLargeToolOutput(input: {
     ref.complete = false;
   }
 
-  let head = Math.min(bytes.length, PREVIEW_HEAD_BYTES);
+  const previewSideBytes = Math.min(PREVIEW_HEAD_BYTES, Math.max(256, Math.floor(maxBytes / 6)));
+  let head = Math.min(bytes.length, previewSideBytes);
   while (head < bytes.length && (bytes[head]! & 0xc0) === 0x80) head--;
-  let tail = Math.max(head, bytes.length - PREVIEW_TAIL_BYTES);
+  let tail = Math.max(head, bytes.length - previewSideBytes);
   while (tail < bytes.length && (bytes[tail]! & 0xc0) === 0x80) tail++;
   const status = ref.complete
     ? `Externalized ${originalBytes} bytes (sha256:${contentSha256.slice(0, 16)}) to preserve context window`
@@ -226,16 +233,20 @@ export function externalizeLargeToolOutput(input: {
     toolCallId,
     ref.complete && input.isLocalReadable !== false ? ref.rawPath : undefined,
   );
-  const preview = [
-    bytes.toString('utf8', 0, head),
-    `… [${status}] …`,
-    bytes.toString('utf8', tail),
-    recoveryHint,
-  ];
+  const marker = `\n… [${status}] …\n`;
+  const suffix = '\n' + recoveryHint;
+  const previewTokens =
+    maxTokens === undefined ? 2000 : Math.min(2000, Math.floor(maxTokens * 0.6));
+  const sideTokens = Math.floor((previewTokens - estimateTextTokens(marker + suffix)) / 2);
+  const preview =
+    sliceTextTokens(bytes.toString('utf8', 0, head), sideTokens, 'head') +
+    marker +
+    sliceTextTokens(bytes.toString('utf8', tail), sideTokens, 'tail') +
+    suffix;
   return {
     externalized: true,
     content: [
-      { type: 'text', text: preview.join('\n') },
+      { type: 'text', text: preview },
       ...content.filter((block) => block.type === 'image'),
     ],
     details: { ...retained, externalizedOutput: ref },

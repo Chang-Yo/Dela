@@ -388,6 +388,7 @@ export async function openPiSession(input: OpenSessionInput) {
           )
             readOrWrittenFiles.add(fileKey(event.input.path, ctx.cwd));
           const ext = externalizeLargeToolOutput({
+            ...harness.toolOutputLimits,
             sessionId,
             toolCallId: event.toolCallId,
             toolName: event.toolName,

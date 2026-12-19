@@ -18,6 +18,8 @@ import * as capabilities from '../../capabilities/tools';
 import { coreSchema } from '../../data/schema';
 import { sessionArtifactsDir } from '../../harness';
 import { BackgroundCompactor } from '../../harness/compaction/background-compactor';
+import { computeCompactionBudgets } from '../../harness/compaction/budget';
+import { estimateTextTokens } from '../../harness/token-estimate';
 import { provideTestHostPorts } from '../../test/host-mock';
 import { askInput, reply, startMockModel, stopMockModel } from '../../test/mock-model';
 import * as environment from '../environment';
@@ -386,6 +388,58 @@ it('远端脚本只提示按会话读取，跨页返回保存的原文', async (
     totalChars: 70000,
   });
 }, 30_000);
+
+it.each([8192, 16384])(
+  '窗口 %i 限制工具预览，session_read 分页还原全部输出',
+  async (contextWindow) => {
+    const maxOutputTokens = contextWindow / 8;
+    model.provider.modelConfigs = { 'mock-model': { contextWindow, maxOutputTokens } };
+    const id = insertSession(null);
+    const toolCallId = 'long';
+    const original = contextWindow === 8192 ? 'x'.repeat(70000) : '测'.repeat(16000);
+    if (contextWindow === 8192) {
+      enqueueCall('run_code', { code: 'return "x".repeat(70000)' }, toolCallId);
+    } else {
+      const name = 'mcp__large__read';
+      vi.spyOn(mcp, 'mcpToolDescriptors').mockResolvedValue({
+        serverNames: ['large'],
+        descriptors: [
+          {
+            source: 'mcp',
+            serverName: 'large',
+            definition: {
+              name,
+              label: name,
+              description: name,
+              parameters: { type: 'object', properties: {} } as ToolDefinition['parameters'],
+              execute: async () => ({
+                content: [{ type: 'text', text: original }],
+                details: undefined,
+              }),
+            },
+          },
+        ],
+      });
+      enqueueCall(name, {}, toolCallId);
+    }
+    model.server.enqueue(reply('done'));
+    await askSession(id, askInput('generate'));
+    const preview = textContent(request(1).messages.at(-1)!);
+    const { hardLine } = computeCompactionBudgets(contextWindow, maxOutputTokens);
+    expect(estimateTextTokens(preview)).toBeLessThanOrEqual(
+      Math.min(2000, Math.floor(Math.floor(hardLine / 4) * 0.6)),
+    );
+    expect(preview).toContain('session_read');
+    let recovered = '';
+    for (let offset = 0; offset < original.length; offset += 16000) {
+      const page = await readSession(id, { toolCallId, offset, limit: 16000 });
+      expect(page.verified).toBe(true);
+      recovered += page.text;
+    }
+    expect(recovered).toBe(original);
+  },
+  30_000,
+);
 
 it('MCP 子调用能解析完整的大 JSON，顶层与按需调用能按外层编号取回全文', async () => {
   await connect('direct');
