@@ -11,8 +11,14 @@ export type FileFormat =
   | 'pptx'
   | 'binary';
 
-export const TEXT_EDIT_MAX_BYTES = 1024 * 1024;
-export const TEXT_PREVIEW_MAX_BYTES = 50 * 1024 * 1024;
+/** Markdown 预览一次渲染全文，保留独立的预览阈值。 */
+const TEXT_LARGE_FILE_BYTES = 1024 * 1024;
+/** 与 VS Code 一样，语法分析按解码后的文本长度和行数判断。 */
+export const TEXT_HIGHLIGHT_MAX_LENGTH = 20 * 1024 * 1024;
+export const TEXT_LARGE_FILE_LINES = 300 * 1000;
+/** 编辑器整份读写文本，保存与另存为都应能重新打开。 */
+export const TEXT_FILE_MAX_MB = 50;
+export const TEXT_FILE_MAX_BYTES = TEXT_FILE_MAX_MB * 1024 * 1024;
 export const SNIFF_BYTES = 8000;
 const PASTED_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
 
@@ -78,6 +84,20 @@ export function isTextContent(head: Uint8Array, truncated = false): boolean {
   } catch {
     return false;
   }
+}
+
+export function textDisplayOptions(text: string, byteLength: number) {
+  const newline = /\r\n?|\n/g;
+  let lines = 1;
+  if (text.length <= TEXT_HIGHLIGHT_MAX_LENGTH) {
+    while (lines <= TEXT_LARGE_FILE_LINES && newline.test(text)) lines += 1;
+  }
+  const disableHighlighting =
+    text.length > TEXT_HIGHLIGHT_MAX_LENGTH || lines > TEXT_LARGE_FILE_LINES;
+  return {
+    large: byteLength > TEXT_LARGE_FILE_BYTES || disableHighlighting || undefined,
+    disableHighlighting: disableHighlighting || undefined,
+  };
 }
 
 /** 打开方式只凭名字决定（渲染端拿不到字节）：专用查看器格式走预览，其余进文本编辑器，内容是二进制时由编辑器提示。 */

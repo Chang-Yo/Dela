@@ -78,7 +78,7 @@ export function DocumentFind({
   const hasMatches = query.valid && !!result?.total;
   const blocked = canReplace === true && replaceBlocked === true;
   const modeKeys = documentShortcutKeys?.('toggle-document-mode') ?? [];
-  const blockedHint = `替换需要先切到源码${modeKeys.length ? `（${modeKeys.join('+')}）` : ''}`;
+  const blockedHint = `替换前请先进入编辑模式${modeKeys.length ? `（${modeKeys.join('+')}）` : ''}`;
 
   const change = (next: Partial<SearchQuery>) => {
     setResult(null);

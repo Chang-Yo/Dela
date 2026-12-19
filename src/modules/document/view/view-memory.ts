@@ -28,7 +28,6 @@ export const rememberDocumentView = (key: string, changes: DocumentView) =>
 export function revealDocumentLine(entryId: string, groupId: string, line: number) {
   const key = documentViewKey(`document:${entryId}`, groupId);
   rememberDocumentView(key, {
-    mode: 'source',
     pendingLine: line,
     pendingHeading: undefined,
   });

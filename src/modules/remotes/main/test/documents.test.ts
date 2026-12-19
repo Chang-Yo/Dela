@@ -6,8 +6,16 @@ vi.mock('../../../../core/remote/operations', () => ({
   readRemoteRange: vi.fn(),
 }));
 
-import { readRemoteDocument } from '../documents';
+const saveText = vi.hoisted(() => vi.fn());
+vi.mock('../../../../core/remote/helper', () => ({ helperSession: () => ({ saveText }) }));
+
+import { readRemoteDocument, saveRemoteDocument } from '../documents';
 import { readRemoteRange, statRemoteFile } from '../../../../core/remote/operations';
+import {
+  TEXT_FILE_MAX_BYTES,
+  TEXT_HIGHLIGHT_MAX_LENGTH,
+  TEXT_LARGE_FILE_LINES,
+} from '../../../../core/protocol/files';
 
 const target = { host: 'user@host', port: null, keyPath: null };
 const stat = vi.mocked(statRemoteFile);
@@ -22,11 +30,11 @@ const entry = (size: number, modifiedAt: number | null = 1000) => ({
 describe('远端文件预览', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('小文本返回可编辑正文与内容版本，大文件截断只读', async () => {
+  it('完整读取返回可编辑正文与内容版本，未读完的文件仅能查看', async () => {
     stat.mockResolvedValue(entry(5));
     read.mockResolvedValue(Buffer.from('hello'));
     const doc = await readRemoteDocument('p-1', target, '/home/u/proj/a.txt');
-    expect(read).toHaveBeenCalledWith(target, '/home/u/proj/a.txt', 0, 1024 * 1024 + 1);
+    expect(read).toHaveBeenCalledWith(target, '/home/u/proj/a.txt', 0, TEXT_FILE_MAX_BYTES + 1);
     expect(doc).toMatchObject({
       title: 'a.txt',
       format: 'text',
@@ -35,12 +43,43 @@ describe('远端文件预览', () => {
       readOnly: false,
     });
 
-    stat.mockResolvedValue(entry(9 * 1024 * 1024, 2000));
+    stat.mockResolvedValue(entry(100, 2000));
     read.mockResolvedValue(Buffer.from('head'));
     const big = await readRemoteDocument('p-1', target, '/home/u/proj/b.txt');
-    expect(read).toHaveBeenCalledWith(target, '/home/u/proj/b.txt', 0, 1024 * 1024 + 1);
-    expect(big).toMatchObject({ text: 'head', readOnly: true, truncated: true });
-    expect(big.revision).toBe('2000-9437184');
+    expect(big).toMatchObject({ text: 'head', readOnly: true, truncated: true, large: true });
+    expect(big.revision).toBe('2000-100');
+  });
+
+  it('超过高亮阈值的远端正文仍可完整读写', async () => {
+    const bytes = Buffer.alloc(TEXT_HIGHLIGHT_MAX_LENGTH + 1, 97);
+    stat.mockResolvedValue(entry(bytes.length));
+    read.mockResolvedValue(bytes);
+    const big = await readRemoteDocument('p-1', target, '/home/u/proj/b.txt');
+    expect(big.text).toHaveLength(bytes.length);
+    expect(big).toMatchObject({
+      disableHighlighting: true,
+      readOnly: false,
+      revision: createHash('sha256').update(bytes).digest('hex'),
+    });
+    const edited = big.text + '结尾';
+    saveText.mockResolvedValueOnce('next');
+    const path = '/home/u/proj/b.txt';
+    expect(await saveRemoteDocument(target, path, edited, big.revision!)).toBe('next');
+    expect(saveText).toHaveBeenCalledWith(path, edited, big.revision);
+  });
+
+  it('超出整份读取上限的远端文件不下载', async () => {
+    stat.mockResolvedValue(entry(TEXT_FILE_MAX_BYTES + 1));
+    const huge = await readRemoteDocument('p-1', target, '/home/u/proj/huge.txt');
+    expect(huge.format).toBe('binary');
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('行数超过大文件阈值时只关闭高亮，仍可编辑', async () => {
+    stat.mockResolvedValue(entry(TEXT_LARGE_FILE_LINES + 1));
+    read.mockResolvedValue(Buffer.from('\n'.repeat(TEXT_LARGE_FILE_LINES + 1)));
+    const doc = await readRemoteDocument('p-1', target, '/home/u/proj/lines.txt');
+    expect(doc).toMatchObject({ large: true, disableHighlighting: true, readOnly: false });
   });
 
   it('PDF/Office 只给按 Range 分块的地址，字节不拉回本地', async () => {

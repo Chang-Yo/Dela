@@ -1,13 +1,14 @@
-// 远端文本复用文档编辑；大文件限长只读，PDF/Office 按 Range 拉取。
+// 远端文本只允许完整读取后编辑，PDF/Office 按 Range 拉取。
 import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
 import {
-  TEXT_EDIT_MAX_BYTES,
-  TEXT_PREVIEW_MAX_BYTES,
+  TEXT_FILE_MAX_BYTES,
+  TEXT_FILE_MAX_MB,
   formatByName,
   imageMimeOf,
   isTextContent,
   pastedImageExtension,
+  textDisplayOptions,
 } from '../../../core/protocol/files';
 import { readRemoteRange, statRemoteFile } from '../../../core/remote/operations';
 import { helperSession } from '../../../core/remote/helper';
@@ -72,17 +73,21 @@ export async function readRemoteDocument(
       revision,
     };
   }
-  if (size > TEXT_PREVIEW_MAX_BYTES) return { title, format: 'binary', revision };
-  const head = await readRemoteRange(target, path, 0, TEXT_EDIT_MAX_BYTES + 1);
-  const truncated = size > TEXT_EDIT_MAX_BYTES || head.length > TEXT_EDIT_MAX_BYTES;
-  const bytes = head.subarray(0, TEXT_EDIT_MAX_BYTES);
+  if (size > TEXT_FILE_MAX_BYTES) return { title, format: 'binary', revision };
+  const bytes = await readRemoteRange(target, path, 0, TEXT_FILE_MAX_BYTES + 1);
+  if (bytes.length > TEXT_FILE_MAX_BYTES) return { title, format: 'binary', revision };
+  const truncated = bytes.length < size;
   if (!isTextContent(bytes, truncated)) return { title, format: 'binary', revision };
+  const text = truncated ? bytes.toString('utf8').replace(/\uFFFD+$/, '') : bytes.toString('utf8');
   return {
     title,
     format: format === 'markdown' ? 'markdown' : 'text',
-    text: truncated ? bytes.toString('utf8').replace(/\uFFFD+$/, '') : bytes.toString('utf8'),
+    text,
     readOnly: truncated,
     truncated: truncated || undefined,
+    ...(truncated
+      ? { large: true, disableHighlighting: true }
+      : textDisplayOptions(text, bytes.length)),
     revision: truncated ? revision : createHash('sha256').update(bytes).digest('hex'),
   };
 }
@@ -93,8 +98,8 @@ export async function saveRemoteDocument(
   text: string,
   revision: string,
 ): Promise<string> {
-  if (Buffer.byteLength(text, 'utf8') > TEXT_EDIT_MAX_BYTES)
-    throw new Error('文件超过 1 MB，无法保存');
+  if (Buffer.byteLength(text, 'utf8') > TEXT_FILE_MAX_BYTES)
+    throw new Error(`文件超过 ${TEXT_FILE_MAX_MB} MB，无法保存`);
   const next = await helperSession(target).saveText(path, text, revision);
   notifyRemoteChange(posix.dirname(path));
   return next;

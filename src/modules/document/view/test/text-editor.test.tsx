@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { acceptCompletion, startCompletion } from '@codemirror/autocomplete';
+import { language } from '@codemirror/language';
 import { EditorSelection, EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { SearchQuery } from '@codemirror/search';
@@ -90,6 +91,35 @@ describe('TextEditor', () => {
       await vi.waitFor(() => expect(acceptCompletion(view)).toBe(true));
     });
     expect(view.state.sliceDoc()).toBe(expected);
+  });
+
+  it('外部修改使文件超过高亮阈值时，载入新正文前就停用解析，缩小后恢复', async () => {
+    const parsed = vi.fn();
+    const listener = EditorView.updateListener.of((update) => {
+      if (update.docChanged) parsed(update.state.facet(language) !== null);
+    });
+    const render = (value: string, disableHighlighting: boolean) =>
+      act(async () =>
+        root.render(
+          <TextEditor
+            value={value}
+            filename="a.md"
+            disableHighlighting={disableHighlighting}
+            extensions={[listener]}
+            onChange={() => {}}
+            onSave={() => {}}
+            onScroll={() => {}}
+          />,
+        ),
+      );
+    await render('原文', false);
+    const view = EditorView.findFromDOM(container.querySelector<HTMLElement>('.cm-editor')!)!;
+    expect(view.state.facet(language)).not.toBeNull();
+    await render('外部写入的大文件', true);
+    expect(parsed).toHaveBeenCalledExactlyOnceWith(false);
+    expect(view.state.facet(language)).toBeNull();
+    await render('缩小', false);
+    expect(view.state.facet(language)).not.toBeNull();
   });
 
   it('外部改写 CRLF 文件的中间行并追加内容后，继续输入只改动指定位置', async () => {

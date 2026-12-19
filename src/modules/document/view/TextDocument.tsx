@@ -24,7 +24,7 @@ import { hasUnsavedText, useDocumentDrafts } from './drafts';
 import { Spinner } from '../../../ui/spinner';
 import { ConfirmDialog } from '../../../ui/dialog';
 import { errorMessage } from '../../../core/protocol/contract';
-import { formatByName } from '../../../core/protocol/files';
+import { formatByName, TEXT_FILE_MAX_MB } from '../../../core/protocol/files';
 import { InlineButton } from '../../../ui/inline-button';
 import type { DocumentContent } from '../../../core/protocol/workbench';
 
@@ -60,8 +60,12 @@ export function TextDocument({
   const [error, setError] = useState<string | null>(null);
   const [confirmReload, setConfirmReload] = useState(false);
   const [focusOnEdit, setFocusOnEdit] = useState(false);
-  const mode = useDocumentViews((state) => state.views[scrollKey]?.mode ?? 'preview');
+  const large = draft?.content.large === true;
+  const readOnly = draft?.content.readOnly === true || draft?.content.truncated === true;
+  const canChangeMode = !large || !readOnly;
+  const savedMode = useDocumentViews((state) => state.views[scrollKey]?.mode ?? 'preview');
   const pendingLine = useDocumentViews((state) => state.views[scrollKey]?.pendingLine);
+  const mode = pendingLine && !large ? 'source' : savedMode;
   useEffect(() => {
     if (!editor || !pendingLine) return;
     const { doc } = editor.state;
@@ -71,17 +75,18 @@ export function TextDocument({
       effects: EditorView.scrollIntoView(line.from, { y: 'center' }),
     });
     editor.focus();
-    rememberDocumentView(scrollKey, { pendingLine: undefined });
-  }, [editor, pendingLine, scrollKey]);
+    rememberDocumentView(scrollKey, { mode, pendingLine: undefined });
+  }, [editor, pendingLine, scrollKey, mode]);
 
   const changeMode = (next: typeof mode, focusEditor = true) => {
     setFocusOnEdit(focusEditor && next === 'source');
-    rememberDocumentView(scrollKey, { mode: next });
+    rememberDocumentView(scrollKey, { mode: next, pendingLine: undefined });
   };
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || documentShortcut?.(event, groupId) !== 'toggle-document-mode')
       return;
     if (draft?.content.format !== 'text' && draft?.content.format !== 'markdown') return;
+    if (!canChangeMode) return;
     const target = event.target instanceof Element ? event.target : null;
     if (target?.closest('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
     const find = target?.closest('[data-slot="document-find"]');
@@ -136,7 +141,9 @@ export function TextDocument({
   if (draft.content.format !== 'markdown' && draft.content.format !== 'text')
     return (
       <div className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-sm text-ink-3">
-        <p>“{draft.content.title}”不是 UTF-8 文本，或超过 50 MB，无法在应用内打开。</p>
+        <p>
+          “{draft.content.title}”不是 UTF-8 文本，或超过 {TEXT_FILE_MAX_MB} MB，无法在应用内打开。
+        </p>
         <Button
           variant="secondary"
           onClick={() =>
@@ -154,8 +161,10 @@ export function TextDocument({
       </div>
     );
   const markdown = draft.content.format === 'markdown';
-  const readOnly = draft.content.readOnly === true || draft.content.truncated === true;
   const preview = mode === 'preview';
+  const markdownPreview = markdown && preview && !large;
+  const readOnlyLabel = draft.content.truncated ? '只读 · 仅显示开头' : readOnly ? '只读' : null;
+  const copyLabel = draft.content.truncated ? '复制已显示内容' : '复制全文';
   const changeText = (text: string) => {
     onEdit?.(entryId);
     edit(entryId, text);
@@ -185,25 +194,26 @@ export function TextDocument({
       aria-label={`文件：${draft.content.title}`}
     >
       <DocumentToolbar
-        items={markdown && preview ? <MarkdownOutline rootRef={previewRef} /> : undefined}
+        items={markdownPreview ? <MarkdownOutline rootRef={previewRef} /> : undefined}
         find={
           <DocumentFind
             groupId={groupId}
-            root={markdown && preview ? previewRef : undefined}
-            editor={markdown && preview ? null : editor}
+            root={markdownPreview ? previewRef : undefined}
+            editor={markdownPreview ? null : editor}
             canReplace={!readOnly}
             replaceBlocked={preview}
           />
         }
         mode={mode}
-        onModeChange={changeMode}
+        plainText={large}
+        onModeChange={canChangeMode ? changeMode : undefined}
         status={
           <span
             role="status"
             aria-live="polite"
             className="truncate text-xs text-ink-3 empty:hidden"
           >
-            {draft.saving ? '保存中…' : dirty ? '未保存' : readOnly ? '只读' : null}
+            {draft.saving ? '保存中…' : dirty ? '未保存' : readOnlyLabel}
           </span>
         }
         onOpenInFolder={
@@ -215,8 +225,8 @@ export function TextDocument({
             <Button
               size="icon-sm"
               variant="ghost"
-              title="复制全文"
-              aria-label="复制全文"
+              title={copyLabel}
+              aria-label={copyLabel}
               onClick={() =>
                 void navigator.clipboard.writeText(draft.text).catch((cause) =>
                   showToast({
@@ -229,7 +239,7 @@ export function TextDocument({
             >
               <Copy />
             </Button>
-            {(!markdown || !preview) && (
+            {!markdownPreview && (
               <Button
                 size="icon-sm"
                 variant={wordWrap ? 'secondary' : 'ghost'}
@@ -272,12 +282,7 @@ export function TextDocument({
           )}
         </div>
       )}
-      {draft.content.truncated && (
-        <p className="shrink-0 border-b px-4 py-2 text-xs text-ink-3">
-          文件超过 1 MB，这里只读显示开头部分。要编辑完整内容请用外部编辑器打开。
-        </p>
-      )}
-      {preview && markdown ? (
+      {markdownPreview ? (
         <MarkdownPreview
           scrollerRef={previewRef}
           text={draft.text}
@@ -303,8 +308,9 @@ export function TextDocument({
           editorStateKey={scrollKey}
           initialScroll={initialScroll}
           readOnly={readOnly || preview}
+          disableHighlighting={draft.content.disableHighlighting}
           focusOnEdit={focusOnEdit}
-          ariaLabel={preview ? '文件只读预览' : '文件编辑器'}
+          ariaLabel={readOnly || preview ? '文件只读预览' : '文件编辑器'}
           extensions={markdown && !readOnly ? [imageInsert(entryId)] : []}
           onChange={changeText}
           onSave={() => void save(entryId)}

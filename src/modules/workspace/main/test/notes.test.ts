@@ -34,6 +34,11 @@ import {
   entry,
 } from '../api';
 import { coreSchema } from '../../../../core/data/schema';
+import {
+  TEXT_FILE_MAX_BYTES,
+  TEXT_HIGHLIGHT_MAX_LENGTH,
+  TEXT_LARGE_FILE_LINES,
+} from '../../../../core/protocol/files';
 import { remotesModule } from '../../../remotes';
 import { workspaceSchema } from '../../data/schema';
 import { provideTestHostPorts } from '../../../../core/test/host-mock';
@@ -325,16 +330,44 @@ describe('按内容判定格式（无扩展名白名单）', () => {
     expect(() => saveWorkspaceNote(gbk, 'x', 'any')).toThrow('只有文本文件可以编辑');
   });
 
-  it('超过 1 MB 只读头部且不可保存；超过 50 MB 不读内容', async () => {
-    const big = write('big.log', 'a'.repeat(1024 * 1024 + 10));
+  it('超过语法高亮上限仍能完整打开、编辑和保存', async () => {
+    const big = write('big.log', 'a'.repeat(TEXT_HIGHLIGHT_MAX_LENGTH + 1));
     const content = await readWorkspaceEntry(big);
-    expect(content).toMatchObject({
-      format: 'text',
-      readOnly: true,
-      truncated: true,
+    expect(content).toMatchObject({ format: 'text', large: true, disableHighlighting: true });
+    expect(content.readOnly).toBeUndefined();
+    expect(content.text).toHaveLength(TEXT_HIGHLIGHT_MAX_LENGTH + 1);
+    const edited = content.text + '结尾';
+    saveWorkspaceNote(big, edited, content.revision!);
+    expect(readFileSync(big, 'utf8')).toBe(edited);
+  });
+
+  it('保存与另存为都接受恰好达到上限的 UTF-8 文本，多一个字节就拒绝写入', async () => {
+    const text = '汉a'.repeat(TEXT_FILE_MAX_BYTES / 4);
+    const copy = await createWorkspaceEntry({
+      parentId: null,
+      kind: 'file',
+      name: '副本.txt',
+      text,
     });
-    expect(content.text).toHaveLength(1024 * 1024);
-    expect(() => saveWorkspaceNote(big, 'x', content.revision!)).toThrow('只能只读查看');
+    expect(statSync(copy.id).size).toBe(TEXT_FILE_MAX_BYTES);
+    const path = write('原文.txt', '原文');
+    const before = await readWorkspaceEntry(path);
+    const revision = saveWorkspaceNote(path, text, before.revision!);
+
+    const tooLarge = text + '!';
+    expect(() => saveWorkspaceNote(path, tooLarge, revision)).toThrow();
+    expect(statSync(path).size).toBe(TEXT_FILE_MAX_BYTES);
+    await expect(
+      createWorkspaceEntry({ parentId: null, kind: 'file', name: '超限/副本.txt', text: tooLarge }),
+    ).rejects.toThrow();
+    expect(existsSync(join(workspaceRoot(), '超限'))).toBe(false);
+  });
+
+  it('行数超过大文件阈值时仍可编辑，只关闭语法高亮', async () => {
+    const manyLines = write('lines.log', '\n'.repeat(TEXT_LARGE_FILE_LINES + 1));
+    const content = await readWorkspaceEntry(manyLines);
+    expect(content).toMatchObject({ format: 'text', large: true, disableHighlighting: true });
+    expect(content.readOnly).toBeUndefined();
   });
 
   it('保存只写用户给的文本：CRLF 与 BOM 原样保留，原地覆写不换掉文件', async () => {
@@ -681,6 +714,28 @@ describe('笔记移动携带图片', () => {
 });
 
 describe('saveWorkspaceNote 外部冲突', () => {
+  it('3 MB 草稿发生保存冲突后可完整另存，原文件保留外部修改', async () => {
+    const draft = 'a'.repeat(3 * 1024 * 1024);
+    const note = await createWorkspaceEntry({
+      parentId: null,
+      name: '笔记.md',
+      kind: 'file',
+      text: draft,
+    });
+    const before = await readWorkspaceEntry(note.id);
+    writeFileSync(note.id, '外部修改');
+    const edited = draft + '我的修改';
+    expect(() => saveWorkspaceNote(note.id, edited, before.revision!)).toThrow('外部修改');
+    const copy = await createWorkspaceEntry({
+      parentId: null,
+      name: '另存.md',
+      kind: 'file',
+      text: edited,
+    });
+    expect(readFileSync(copy.id, 'utf8')).toBe(edited);
+    expect(readFileSync(note.id, 'utf8')).toBe('外部修改');
+  });
+
   it('revision 与磁盘不一致时拒绝保存且不改文件；一致时写入并返回新 revision', async () => {
     const note = await createWorkspaceEntry({
       parentId: null,
