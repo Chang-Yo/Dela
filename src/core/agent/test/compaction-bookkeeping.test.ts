@@ -5,6 +5,7 @@ import type { AssistantMessage } from '@earendil-works/pi-ai';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { provideTestHostPorts } from '../../test/host-mock';
 import { askInput, reply, startMockModel, stopMockModel } from '../../test/mock-model';
+import * as pi from '../pi';
 import { askSession, ensureLive, runSubagent, shutdownSessions } from '../session/run';
 import {
   adoptSessionFile,
@@ -144,4 +145,15 @@ it.each([
   await askSession(id, { ...askInput('新提问'), replaceLastUser: true }, finish);
   expect(finish).toHaveBeenCalledWith(status);
   expect(messageCount(id)).toBe(3);
+});
+
+it('同时打开同一会话只创建一个实例，失败后能重新打开', async ({ onTestFinished }) => {
+  const id = insertSession(null);
+  const open = vi.spyOn(pi, 'openPiSession').mockRejectedValueOnce(new Error('unavailable'));
+  onTestFinished(() => open.mockRestore());
+  const failed = await Promise.allSettled([ensureLive(id), ensureLive(id)]);
+  expect(failed.map((item) => item.status)).toEqual(['rejected', 'rejected']);
+  const [first, second] = await Promise.all([ensureLive(id), ensureLive(id)]);
+  expect(first).toBe(second);
+  expect(open).toHaveBeenCalledTimes(2);
 });

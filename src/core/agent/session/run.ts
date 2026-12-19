@@ -45,9 +45,20 @@ import {
   storeTitle,
 } from './store';
 
-export async function ensureLive(id: string): Promise<Live> {
+const opening = new Map<string, Promise<Live>>();
+
+export function ensureLive(id: string): Promise<Live> {
   const existing = live.get(id);
-  if (existing) return existing;
+  if (existing) return Promise.resolve(existing);
+  let pending = opening.get(id);
+  if (!pending) {
+    pending = openLive(id).finally(() => opening.delete(id));
+    opening.set(id, pending);
+  }
+  return pending;
+}
+
+async function openLive(id: string): Promise<Live> {
   const meta = row(id);
   const choice = readySelection(meta);
   const { selection } = choice;
