@@ -131,6 +131,18 @@ describe('分组', () => {
       'Skill 不存在',
     );
   });
+
+  it('旧名单里的大小写变体共用同一个全局开关', async () => {
+    database
+      .prepare('INSERT INTO workspace_settings VALUES (?, ?)')
+      .run('skills-disabled', JSON.stringify(['Legacy', 'LEGACY', 'other']));
+    const file = writeSkill(join(home, '.dela', 'skills'), 'legacy');
+    expect(await byName('legacy')).toMatchObject([{ enabled: false }]);
+    await setSkillEnabled(file, true);
+    expect([...readDisabledSkills()]).toEqual(['other']);
+    await setGlobalSkillEnabled('LEGACY', false);
+    expect([...readDisabledSkills()]).toEqual(['other', 'legacy']);
+  });
 });
 
 it('restores user-edited builtin skills to the bundled version', async () => {

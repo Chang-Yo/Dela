@@ -45,7 +45,8 @@ export function isRegisteredBuiltinSkill(name: string, filePath: string): boolea
 }
 
 export function isGlobalSkillDisabled(disabled: ReadonlySet<string>, skill: { name: string }) {
-  return disabled.has(skill.name);
+  const key = normalizeSkillKey(skill.name);
+  return disabled.has(key) || [...disabled].some((name) => normalizeSkillKey(name) === key);
 }
 
 const installed = new Set<BuiltinSkill>();
@@ -73,7 +74,7 @@ export function readDisabledSkills(): Set<string> {
     .prepare("SELECT value FROM workspace_settings WHERE key='skills-disabled'")
     .get() as { value: string } | undefined;
   const parsed = z.array(z.string()).safeParse(row ? JSON.parse(row.value) : []);
-  return new Set(parsed.success ? parsed.data : []);
+  return new Set(parsed.success ? parsed.data.map(normalizeSkillKey) : []);
 }
 
 const DISABLED_PATHS_KEY = 'skills-disabled-paths';
@@ -143,8 +144,9 @@ export async function listSkills(): Promise<SkillView[]> {
 
 export async function setGlobalSkillEnabled(name: string, enabled: boolean): Promise<void> {
   const disabled = readDisabledSkills();
-  if (enabled) disabled.delete(name);
-  else disabled.add(name);
+  const key = normalizeSkillKey(name);
+  if (enabled) disabled.delete(key);
+  else disabled.add(key);
   hostPorts()
     .database()
     .prepare("INSERT OR REPLACE INTO workspace_settings VALUES ('skills-disabled', ?)")

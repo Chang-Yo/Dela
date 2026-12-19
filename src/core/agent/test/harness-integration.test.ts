@@ -13,7 +13,7 @@ import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import * as mcp from '../../capabilities/mcp';
-import { setGlobalSkillEnabled, setSkillEnabled } from '../../capabilities/skills';
+import { listSkills, setGlobalSkillEnabled, setSkillEnabled } from '../../capabilities/skills';
 import * as capabilities from '../../capabilities/tools';
 import { coreSchema } from '../../data/schema';
 import { sessionArtifactsDir } from '../../harness';
@@ -748,6 +748,11 @@ it('同名技能按 Dela、用户、项目排序，禁用声明名不会影响�
   expect(outputs[0]?.output?.text).toContain('dela-alpha');
   expect(outputs[1]?.output?.text).toContain('user-sample');
   await setSkillEnabled(alpha, false);
+  writeFileSync(alpha, '---\nname: ALPHA\ndescription: first\n---\ndela-alpha');
+  expect((await listSkills()).find((skill) => skill.id === alpha)).toMatchObject({
+    name: 'ALPHA',
+    enabled: false,
+  });
   for (const name of ['alpha', 'beta']) enqueueCall('skill', { name }, name + '-again');
   model.server.enqueue(reply('done'));
   const second = await askSession(id, askInput('reload'));
