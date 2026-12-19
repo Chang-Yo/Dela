@@ -22,9 +22,6 @@ import type { TabId } from '../../../core/protocol/workbench';
 import { DocumentToolbar, type DocumentToolbarSlots } from './DocumentToolbar';
 import { parseRemoteNodeId } from '../../workspace/contract';
 import { MarkdownPreview } from './MarkdownPreview';
-import { TEXT_EDIT_MAX_BYTES } from '../../../core/protocol/files';
-
-const EDIT_LIMIT_MB = Math.round(TEXT_EDIT_MAX_BYTES / 1024 / 1024);
 
 const PdfReader = lazy(() =>
   import('./PdfReader').then((module) => ({ default: module.PdfReader })),
@@ -48,6 +45,7 @@ export type DocumentPreviewBranch =
 function previewBranchOf(doc: LoadedDocument): DocumentPreviewBranch {
   if (doc.source) return 'source';
   const { format } = doc.content;
+  if (format === 'markdown' && doc.content.large) return 'text';
   if (
     format === 'html' ||
     format === 'pdf' ||
@@ -70,12 +68,33 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
   const entryId = target && 'entryId' in target ? target.entryId : null;
   const query = useQuery<LoadedDocument>({
     queryKey: ['preview', tabId],
-    queryFn: async () => {
+    queryFn: async ({ client, queryKey }) => {
       const drafts = useDocumentDrafts.getState();
       const cached = entryId ? drafts.drafts[entryId] : undefined;
-      if (!entryId || !cached) return loader.loadDocument(tabId);
-      await drafts.load(entryId, 'refresh');
-      return { content: (useDocumentDrafts.getState().drafts[entryId] ?? cached).content };
+      if (entryId && cached) {
+        await drafts.load(entryId, 'refresh');
+        return { content: (useDocumentDrafts.getState().drafts[entryId] ?? cached).content };
+      }
+      const loaded = await loader.loadDocument(tabId);
+      const { content } = loaded;
+      const skipMarkdown = content.format === 'markdown' && content.large;
+      // 桌面端读取无法中止。切换标签时复用正在读取的文件，只给仍打开的文档提示。
+      if (
+        (content.truncated || content.disableHighlighting || skipMarkdown) &&
+        client.getQueryCache().find({ queryKey, type: 'active' })
+      ) {
+        let title = '文件较大，已关闭语法高亮';
+        if (skipMarkdown)
+          title = content.disableHighlighting
+            ? '文件较大，已关闭语法高亮和 Markdown 预览'
+            : '文件较大，已关闭 Markdown 预览';
+        showToast({
+          variant: 'warning',
+          title: content.truncated ? '远端文件未完整读取' : title,
+          description: content.truncated ? '仅显示开头。请重新载入后再编辑。' : undefined,
+        });
+      }
+      return loaded;
     },
     enabled: target !== null,
     initialData: () => {
@@ -141,7 +160,6 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
       </div>
     );
 
-  const large = content.large === true;
   if (textFile)
     return <TextDocument entryId={entryId!} groupId={groupId} initialContent={content} />;
 
@@ -291,16 +309,11 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
           这个文件不是 UTF-8 文本或体积过大，无法内嵌预览，请下载文件或用默认程序打开。
         </p>
       )}
-      {content.truncated && branch === 'text' && (
-        <p className="shrink-0 border-b px-4 py-2 text-xs text-ink-3">
-          文件超过 {EDIT_LIMIT_MB} MB，这里只显示开头部分，已关闭语法高亮。
-        </p>
-      )}
       {branch === 'text' && (
         <TextEditor
           onView={setEditor}
           readOnly
-          large={large}
+          disableHighlighting={content.disableHighlighting}
           ariaLabel="文件只读预览"
           onChange={() => {}}
           onSave={() => {}}
@@ -311,30 +324,15 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
           onScroll={onScroll}
         />
       )}
-      {branch === 'markdown' &&
-        (large ? (
-          <TextEditor
-            onView={setEditor}
-            readOnly
-            large
-            ariaLabel="文件只读预览"
-            onChange={() => {}}
-            onSave={() => {}}
-            saveOnBlur={false}
-            value={content.text ?? ''}
-            filename={content.title}
-            initialScroll={initialScroll}
-            onScroll={onScroll}
-          />
-        ) : (
-          <MarkdownPreview
-            scrollerRef={markdownRef}
-            text={content.text ?? ''}
-            resolveImage={(src) => src}
-            initialScroll={initialScroll}
-            onScroll={onScroll}
-          />
-        ))}
+      {branch === 'markdown' && (
+        <MarkdownPreview
+          scrollerRef={markdownRef}
+          text={content.text ?? ''}
+          resolveImage={(src) => src}
+          initialScroll={initialScroll}
+          onScroll={onScroll}
+        />
+      )}
     </section>
   );
 }

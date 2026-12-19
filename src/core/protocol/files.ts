@@ -11,13 +11,14 @@ export type FileFormat =
   | 'pptx'
   | 'binary';
 
-/** 大文件：不再加载语法高亮和 Markdown 预览。1 MB 沿用旧版只读边界，行数对齐 VS Code 的 30 万行。 */
-export const TEXT_LARGE_FILE_BYTES = 1024 * 1024;
+/** Markdown 预览一次渲染全文，保留独立的预览阈值。 */
+const TEXT_LARGE_FILE_BYTES = 1024 * 1024;
+/** 与 VS Code 一样，语法分析按解码后的文本长度和行数判断。 */
+export const TEXT_HIGHLIGHT_MAX_LENGTH = 20 * 1024 * 1024;
 export const TEXT_LARGE_FILE_LINES = 300 * 1000;
-/** 可编辑上限：对齐 VS Code 的大文件阈值，超过只读显示完整内容。 */
-export const TEXT_EDIT_MAX_BYTES = 20 * 1024 * 1024;
-/** 应用内读取上限：超过按二进制处理，引导用默认程序打开。 */
-export const TEXT_PREVIEW_MAX_BYTES = 50 * 1024 * 1024;
+/** 编辑器整份读写文本，保存与另存为都应能重新打开。 */
+export const TEXT_FILE_MAX_MB = 50;
+export const TEXT_FILE_MAX_BYTES = TEXT_FILE_MAX_MB * 1024 * 1024;
 export const SNIFF_BYTES = 8000;
 const PASTED_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
 
@@ -85,17 +86,18 @@ export function isTextContent(head: Uint8Array, truncated = false): boolean {
   }
 }
 
-/** 超过 1 MB 直接算大文件；否则数换行，最多扫 1 MB。 */
-export function isLargeText(bytes: Uint8Array): boolean {
-  if (bytes.byteLength > TEXT_LARGE_FILE_BYTES) return true;
+export function textDisplayOptions(text: string, byteLength: number) {
+  const newline = /\r\n?|\n/g;
   let lines = 1;
-  for (let index = 0; index < bytes.byteLength; index += 1) {
-    if (bytes[index] === 0x0a) {
-      lines += 1;
-      if (lines > TEXT_LARGE_FILE_LINES) return true;
-    }
+  if (text.length <= TEXT_HIGHLIGHT_MAX_LENGTH) {
+    while (lines <= TEXT_LARGE_FILE_LINES && newline.test(text)) lines += 1;
   }
-  return false;
+  const disableHighlighting =
+    text.length > TEXT_HIGHLIGHT_MAX_LENGTH || lines > TEXT_LARGE_FILE_LINES;
+  return {
+    large: byteLength > TEXT_LARGE_FILE_BYTES || disableHighlighting || undefined,
+    disableHighlighting: disableHighlighting || undefined,
+  };
 }
 
 /** 打开方式只凭名字决定（渲染端拿不到字节）：专用查看器格式走预览，其余进文本编辑器，内容是二进制时由编辑器提示。 */

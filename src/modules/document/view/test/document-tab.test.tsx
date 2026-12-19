@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { act } from 'react';
+import { act, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { dismissToast, toasts } from '../../../../ui/toast';
 import { DocumentTab } from '../DocumentTab';
-import { ContentLoaderProvider } from '../loader';
+import { ContentLoaderProvider, type ContentLoader } from '../loader';
 import { useWorkspaceStore } from '../../../workspace/view';
 import type { WorkspaceEntry } from '../../../workspace/contract';
 import { parseDocumentTabId, type DocumentTarget } from '../tab-id';
@@ -38,6 +39,40 @@ describe('parseDocumentTabId', () => {
 
 vi.mock('../PdfReader', () => ({ PdfReader: () => <div aria-label="PDF 阅读器" /> }));
 vi.mock('../TextDocument', () => ({ TextDocument: () => <div aria-label="文本编辑器" /> }));
+
+it('同一大文件在两栏打开，重新挂载时只读取一次并提示一次', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const client = new QueryClient();
+  const root = createRoot(document.createElement('div'));
+  const loader: ContentLoader = {
+    loadDocument: vi.fn(async () => ({
+      content: { title: 'large.md', format: 'markdown' as const, large: true, revision: 'r1' },
+    })),
+    openLink: vi.fn(),
+    navigate: vi.fn(),
+  };
+  try {
+    await act(async () => {
+      root.render(
+        <StrictMode>
+          <QueryClientProvider client={client}>
+            <ContentLoaderProvider loader={loader}>
+              <DocumentTab tabId="document:large.md" groupId="left" />
+              <DocumentTab tabId="document:large.md" groupId="right" />
+            </ContentLoaderProvider>
+          </QueryClientProvider>
+        </StrictMode>,
+      );
+    });
+    expect(loader.loadDocument).toHaveBeenCalledTimes(1);
+    expect(toasts().map((toast) => toast.variant)).toEqual(['warning']);
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+    for (const toast of toasts()) dismissToast(toast.id);
+    vi.unstubAllGlobals();
+  }
+});
 
 it('文件树缓存释放与折叠后重新打开，都按实际格式显示 PDF', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);

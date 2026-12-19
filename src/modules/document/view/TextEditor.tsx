@@ -13,6 +13,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { markdown, markdownKeymap, markdownLanguage } from '@codemirror/lang-markdown';
 import {
   LanguageDescription,
+  type LanguageSupport,
   bracketMatching,
   indentOnInput,
   syntaxHighlighting,
@@ -250,7 +251,7 @@ export function TextEditor({
   saveOnBlur = true,
   editorStateKey,
   readOnly = false,
-  large = false,
+  disableHighlighting = false,
   focusOnEdit = false,
   extensions: extraExtensions = [],
   alwaysWrap = false,
@@ -272,7 +273,7 @@ export function TextEditor({
   editorStateKey?: string;
   readOnly?: boolean;
   /** 大文件不加载语言支持，关闭高亮与补全以节省分词开销。 */
-  large?: boolean;
+  disableHighlighting?: boolean;
   focusOnEdit?: boolean;
   extensions?: Extension[];
   alwaysWrap?: boolean;
@@ -305,36 +306,25 @@ export function TextEditor({
     lastPublishedValue.current = null;
     current.dispatch(replaceDocument(current.state, latestValue.current));
   };
-  const appliedFilename = useRef(filename);
-  const appliedLarge = useRef(large);
-  const loadLanguage = (
-    current: EditorView,
-    language: LanguageDescription,
-    name: string | undefined,
-  ) => {
-    void language.load().then((support) => {
-      if (view.current === current && appliedFilename.current === name && !appliedLarge.current)
-        current.dispatch({
-          effects: languageConf.reconfigure([
-            support,
-            codeEditingConf.of(current.state.readOnly ? [] : codeEditing),
-          ]),
-        });
-    });
-  };
+  const installLanguage = useEffectEvent(
+    (current: EditorView, name: string | undefined, support: LanguageSupport) => {
+      if (view.current !== current || filename !== name || disableHighlighting) return;
+      current.dispatch({
+        effects: languageConf.reconfigure([
+          support,
+          codeEditingConf.of(current.state.readOnly ? [] : codeEditing),
+        ]),
+      });
+    },
+  );
   useEffect(() => {
-    const initial = large ? { kind: 'text' as const } : languageForFilename(filename);
     const previous = editorStateKey
       ? useDocumentViews.getState().views[editorStateKey]?.editor
       : undefined;
     const extensions: Extension[] = [
       lineSeparatorConf.of(EditorState.lineSeparator.of(lineSeparatorOf(value))),
       history(),
-      languageConf.of(
-        initial.kind === 'markdown'
-          ? markdown({ base: markdownLanguage, codeLanguages: languages })
-          : [],
-      ),
+      languageConf.of([]),
       syntaxHighlighting(markdownHighlightStyle),
       readOnlyConf.of(readOnlyExtensions(readOnly)),
       ...extraExtensions,
@@ -404,7 +394,9 @@ export function TextEditor({
     ];
     // 复用光标和撤销历史，但让保存和图片插入使用本次打开的文件路径。
     let state = previous
-      ? previous.state.update({ effects: StateEffect.reconfigure.of(extensions) }).state
+      ? previous.state.update({
+          effects: [languageConf.reconfigure([]), StateEffect.reconfigure.of(extensions)],
+        }).state
       : EditorState.create({ doc: value, extensions });
     if (previous && state.sliceDoc() !== value)
       state = state.update(replaceDocument(state, value)).state;
@@ -426,14 +418,6 @@ export function TextEditor({
     view.current = current;
     onView?.(current);
     updateCursor();
-    current.dispatch({
-      effects: languageConf.reconfigure(
-        initial.kind === 'markdown'
-          ? markdown({ base: markdownLanguage, codeLanguages: languages })
-          : [],
-      ),
-    });
-    if (initial.kind === 'code') loadLanguage(current, initial.language, filename);
     return () => {
       onView?.(null);
       closeCompletion(current);
@@ -487,27 +471,25 @@ export function TextEditor({
   }, [value]);
   useEffect(() => {
     const current = view.current;
-    if (!current || (appliedFilename.current === filename && appliedLarge.current === large))
-      return;
-    closeCompletion(current);
-    appliedFilename.current = filename;
-    appliedLarge.current = large;
-    const apply = (extension: Extension) => {
-      if (view.current === current && appliedFilename.current === filename)
-        current.dispatch({ effects: languageConf.reconfigure(extension) });
-    };
-    const resolved = large ? { kind: 'text' as const } : languageForFilename(filename);
-    if (resolved.kind === 'code') {
-      apply([]);
-      loadLanguage(current, resolved.language, filename);
+    if (!current || disableHighlighting) return;
+    const resolved = languageForFilename(filename);
+    if (resolved.kind === 'text') return;
+    if (resolved.kind === 'markdown') {
+      current.dispatch({
+        effects: languageConf.reconfigure(
+          markdown({ base: markdownLanguage, codeLanguages: languages }),
+        ),
+      });
     } else {
-      apply(
-        resolved.kind === 'markdown'
-          ? markdown({ base: markdownLanguage, codeLanguages: languages })
-          : [],
-      );
+      void resolved.language.load().then((support) => installLanguage(current, filename, support));
     }
-  }, [filename, large]);
+    // 文件在外部变大时，先卸载旧解析器，再同步新正文。
+    return () => {
+      if (view.current !== current) return;
+      closeCompletion(current);
+      current.dispatch({ effects: languageConf.reconfigure([]) });
+    };
+  }, [editorStateKey, onView, filename, disableHighlighting]);
   useEffect(() => {
     view.current?.dispatch({
       effects: placeholderConf.reconfigure(placeholder(placeholderText)),

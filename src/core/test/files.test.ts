@@ -1,7 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import { SNIFF_BYTES, fileFormatOf, isTextContent } from '../protocol/files';
+import {
+  SNIFF_BYTES,
+  TEXT_HIGHLIGHT_MAX_LENGTH,
+  TEXT_LARGE_FILE_LINES,
+  fileFormatOf,
+  isTextContent,
+  textDisplayOptions,
+} from '../protocol/files';
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
+
+describe('textDisplayOptions', () => {
+  it('语法高亮按文本长度判断，多字节字符只影响文件体积', () => {
+    const text = '汉a'.repeat(TEXT_HIGHLIGHT_MAX_LENGTH / 2);
+    const bytes = Buffer.byteLength(text, 'utf8');
+    const options = textDisplayOptions(text, bytes);
+    expect(options.large).toBe(true);
+    expect(options.disableHighlighting).toBeUndefined();
+    expect(textDisplayOptions(text + 'a', bytes + 1).disableHighlighting).toBe(true);
+  });
+
+  it('CRLF 算一次换行，超过行数上限才停用高亮', () => {
+    const text = '\r\n'.repeat(TEXT_LARGE_FILE_LINES - 1);
+    expect(textDisplayOptions(text, text.length).disableHighlighting).toBeUndefined();
+    expect(textDisplayOptions(text + '\r', text.length + 1).disableHighlighting).toBe(true);
+  });
+});
 
 describe('fileFormatOf', () => {
   it('专用查看器只看扩展名；其余按内容判定，不依赖扩展名白名单', () => {

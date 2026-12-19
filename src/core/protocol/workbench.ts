@@ -11,10 +11,11 @@ export interface DocumentContent {
   /** html 只来自模块登记的资料；工作区与远端文件按 FileFormat 分类。 */
   format: FileFormat | 'html';
   text?: string;
-  /** 超过编辑上限时只读；truncated 表示 text 只是开头，large 表示已关闭高亮与 Markdown 预览。 */
   readOnly?: boolean;
   truncated?: boolean;
+  /** 大文件默认显示源码，跳过 Markdown 全文预览。语法高亮另按文本长度和行数决定。 */
   large?: boolean;
+  disableHighlighting?: boolean;
   bytes?: Uint8Array;
   previewUrl?: string;
   mime?: string;

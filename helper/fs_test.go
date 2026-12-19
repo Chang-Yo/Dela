@@ -54,15 +54,15 @@ func TestSaveTextPreservesFileAndRejectsConflict(t *testing.T) {
 	}
 }
 
-func TestSaveTextAcceptsFilesAboveOldLimit(t *testing.T) {
+func TestSaveTextAcceptsFilesAboveHighlightLimit(t *testing.T) {
 	_, endpoint := newTestServer(t)
 	path := filepath.Join(t.TempDir(), "big.log")
-	original := strings.Repeat("a", 2<<20)
+	original := strings.Repeat("a", 21<<20)
 	if err := os.WriteFile(path, []byte(original), 0644); err != nil {
 		t.Fatal(err)
 	}
 	revision := fmt.Sprintf("%x", sha256.Sum256([]byte(original)))
-	next := strings.Repeat("b", 2<<20)
+	next := strings.Repeat("b", 21<<20)
 	code, result := call(
 		t,
 		endpoint,
@@ -71,7 +71,7 @@ func TestSaveTextAcceptsFilesAboveOldLimit(t *testing.T) {
 		next,
 	)
 	if code != http.StatusOK || result["revision"] != fmt.Sprintf("%x", sha256.Sum256([]byte(next))) {
-		t.Fatalf("保存 2 MB 文件：%d %v", code, result)
+		t.Fatalf("保存 21 MB 文件：%d %v", code, result)
 	}
 	data, _ := os.ReadFile(path)
 	if string(data) != next {

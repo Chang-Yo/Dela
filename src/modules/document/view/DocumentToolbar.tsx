@@ -1,5 +1,14 @@
 import { createContext, useContext, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Code, Eye, FolderOpen, MoreHorizontal, RefreshCw, Search, ZoomIn } from 'lucide-react';
+import {
+  Code,
+  Eye,
+  FolderOpen,
+  MoreHorizontal,
+  Pencil,
+  RefreshCw,
+  Search,
+  ZoomIn,
+} from 'lucide-react';
 import { Button } from '../../../ui/button';
 import {
   DropdownMenu,
@@ -41,6 +50,7 @@ export function useDocumentFind(): DocumentFindState {
 
 export function DocumentToolbar({
   mode = 'preview',
+  plainText = false,
   onModeChange,
   onOpenInFolder,
   onReload,
@@ -52,6 +62,7 @@ export function DocumentToolbar({
   children,
 }: {
   mode?: DocumentMode;
+  plainText?: boolean;
   onModeChange?: (mode: DocumentMode) => void;
   onOpenInFolder?: () => void;
   onReload: () => void;
@@ -67,7 +78,13 @@ export function DocumentToolbar({
     setOpen(true);
   };
   const source = mode === 'source';
-  const toggleLabel = source ? '切换到预览' : '切换到代码';
+  const toggleLabel = plainText
+    ? source
+      ? '切换到只读'
+      : '编辑文件'
+    : source
+      ? '切换到预览'
+      : '切换到代码';
   return (
     <PanelHeader data-slot="document-toolbar" size="sm" className="relative @container">
       <div
@@ -121,7 +138,7 @@ export function DocumentToolbar({
                 aria-pressed={source}
                 onClick={() => onModeChange(source ? 'preview' : 'source')}
               >
-                {source ? <Eye /> : <Code />}
+                {source ? <Eye /> : plainText ? <Pencil /> : <Code />}
               </Button>
             )}
             {find && (
