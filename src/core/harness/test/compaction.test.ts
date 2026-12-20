@@ -380,7 +380,7 @@ describe('后台压缩', () => {
     expect(sent).not.toContain('记录记录');
     if (!adoption.adopted) throw new Error(adoption.reason);
     expect(extractCarryForwardUserRequests(adoption.artifact.summaryWithAppendix, [])).toEqual([
-      '新'.repeat(1_000),
+      expect.stringMatching(/^新+…$/),
       '本次要求',
     ]);
   });
@@ -410,6 +410,28 @@ describe('输出外置', () => {
     expect(externalizedReadId('', digest)).toBe('sha256:' + digest);
     expect(externalizedReadId(id, 'invalid')).toBe(id);
     expect(externalizedReadId('')).toBe('sha256:unknown');
+  });
+
+  it('孤立代理码元即使没有长行也分段保存，缺少分段时拒绝把替换字符当作原文', () => {
+    const ids = { sessionId: 'surrogate', toolCallId: 'call_0' };
+    const text = '📄\uDC00\n'.repeat(1000);
+    const saved = externalizeLargeToolOutput({
+      ...ids,
+      toolName: 'read',
+      content: [{ type: 'text', text }],
+      maxTokens: 120,
+    });
+    expect(saved.ref?.originalBytes).toBe(Buffer.byteLength(text));
+    const expectedSha256 = createHash('sha256')
+      .update('utf16le:')
+      .update(Buffer.from(text, 'utf16le'))
+      .digest('hex');
+    expect(readExternalizedOutput({ ...ids, expectedSha256 })).toMatchObject({
+      text,
+      verified: true,
+    });
+    rmSync(saved.ref!.readableJsonlPath!);
+    expect(readExternalizedOutput({ ...ids, expectedSha256 })).toMatchObject({ verified: false });
   });
 
   it('旧会话的短提示也补上摘要，原记录保留原样', () => {
@@ -580,6 +602,25 @@ describe('输出外置', () => {
 });
 
 describe('摘要历史和附录', () => {
+  it('小窗口的附录按转义后的大小保留任务、技能、存储键和最近两条请求片段', () => {
+    const summary = appendHostContextAppendix('进度', {
+      sessionId: 'current',
+      maxAppendixTokens: 165,
+      recentUserRequests: ['问'.repeat(1000), '<"\n新'.repeat(250)],
+      activeTasks: [{ id: 'a', kind: 'shell', label: 'build' }],
+      loadedSkills: ['editor'],
+      ptcStoreKeys: ['item'],
+    });
+    expect(
+      estimateJsonTextTokens(summary.slice(summary.indexOf('<dela-context-appendix'))),
+    ).toBeLessThanOrEqual(165);
+    expect(summary).toMatch(/build.*editor.*item.*current/s);
+    expect(extractCarryForwardUserRequests(summary, [])).toEqual([
+      expect.stringMatching(/^问+…$/),
+      expect.stringMatching(/^<"\n新.*…$/s),
+    ]);
+  });
+
   it('修复缺失、重复、孤立和跨轮的工具结果，保留同一回复中配对的调用', () => {
     const paired = result('paired');
     expect(

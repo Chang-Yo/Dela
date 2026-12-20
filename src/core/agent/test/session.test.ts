@@ -596,7 +596,7 @@ describe('projectMessages', () => {
       state.streamingMessage = text ? assistant([{ type: 'text', text }]) : undefined;
       const full = liveMessages(session);
       if (state.streamingMessage) full.push(state.streamingMessage);
-      const expected = projectMessages(full, new Map([[step.id, step]]), true).at(-1);
+      const expected = projectMessages(full, new Map([[step.id, [step]]]), true).at(-1);
       const result = stream.update();
       expect(result).toEqual(expected);
       return result;

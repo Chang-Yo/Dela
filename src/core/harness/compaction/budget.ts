@@ -1,4 +1,5 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
+import type { Api, ImageContent, Model, TextContent, Tool } from '@earendil-works/pi-ai';
 import { isJsonObject } from '../../config-files';
 import type { CompactionBudgets } from '../contracts';
 import { estimateTextTokens } from '../token-estimate';
@@ -117,6 +118,220 @@ export function estimatePayloadTokens(value: unknown): number {
 }
 
 export const estimateMessageTokens = (message: AgentMessage) => estimatePayloadTokens(message);
+
+export function responsesToolCallProviders(api: string) {
+  const providers = new Set(['openai', 'openai-codex', 'opencode']);
+  if (api === 'azure-openai-responses') providers.add('azure');
+  return providers;
+}
+
+interface WireInput {
+  model: {
+    id: string;
+    api: string;
+    provider: string;
+    maxTokens: number;
+    input?: readonly string[];
+  };
+  systemPrompt: string;
+  tools: readonly { name: string; description: string; parameters: unknown }[];
+  messages: readonly AgentMessage[];
+  sessionId?: string;
+}
+
+// 桌面主进程以 CommonJS 加载，Pi 只提供 ESM。按当前接口加载一次，复用 Pi 的历史转换。
+export async function loadWireEstimator(api: Api) {
+  const { convertToLlm } = await import('@earendil-works/pi-coding-agent');
+  const { normalizeContext } = await import('@earendil-works/pi-ai');
+  const { sanitizeSurrogates } = await import('@earendil-works/pi-ai/utils/sanitize-unicode');
+  const google =
+    api === 'google-generative-ai' || api === 'google-vertex'
+      ? await import('@earendil-works/pi-ai/api/google-shared')
+      : undefined;
+  const responses =
+    api === 'openai-responses' ||
+    api === 'azure-openai-responses' ||
+    api === 'openai-codex-responses'
+      ? await import('@earendil-works/pi-ai/api/openai-responses-shared')
+      : undefined;
+  const anthropic =
+    api === 'anthropic-messages'
+      ? await import('@earendil-works/pi-ai/api/transform-messages')
+      : undefined;
+  const completions =
+    api === 'openai-completions'
+      ? await import('@earendil-works/pi-ai/api/openai-completions')
+      : undefined;
+
+  return function estimateAssembledWireTokens({
+    model: targetModel,
+    systemPrompt,
+    tools,
+    messages,
+    sessionId,
+  }: WireInput): number {
+    const model = { ...targetModel, input: targetModel.input ?? ['text'] } as Model<Api>;
+    const history = convertToLlm(messages.filter((message) => message.role !== 'system'));
+    const declarations = tools.slice() as Tool[];
+    const context = normalizeContext({ systemPrompt, tools: declarations, messages: history });
+    const base = { model: model.id, stream: true };
+    if (google) {
+      const target = model as Model<'google-generative-ai' | 'google-vertex'>;
+      const strict = google.supportsGoogleStrictToolSampling(target);
+      const mode = google.resolveGoogleFunctionCallingMode(declarations, undefined, strict);
+      return estimatePayloadTokens({
+        model: model.id,
+        contents: google.convertMessages(target, context),
+        config: {
+          systemInstruction: systemPrompt ? sanitizeSurrogates(systemPrompt) : undefined,
+          tools: google.convertTools(declarations, false, strict),
+          toolConfig: mode ? { functionCallingConfig: { mode } } : undefined,
+          maxOutputTokens: model.maxTokens,
+          thinkingConfig: model.reasoning
+            ? google.getDisabledGoogleThinkingConfig(target)
+            : undefined,
+        },
+      });
+    }
+    if (responses) {
+      const { compat } = model as Model<'openai-responses'>;
+      const { input, requestTools } = responses.prepareResponsesPrompt(
+        model,
+        context,
+        responsesToolCallProviders(api),
+        {
+          toolOptions: {
+            supportsStrictMode: compat?.supportsStrictMode ?? api === 'azure-openai-responses',
+          },
+        },
+      );
+      return estimatePayloadTokens({
+        ...base,
+        input,
+        store: false,
+        prompt_cache_key: compat?.promptCacheKeyMode === 'disabled' ? undefined : sessionId,
+        tools: requestTools.length ? requestTools : undefined,
+        max_output_tokens:
+          compat?.supportsMaxOutputTokens === false ? undefined : Math.max(16, model.maxTokens),
+      });
+    }
+    if (completions) {
+      const target = model as Model<'openai-completions'>;
+      const compat = target.compat ?? {};
+      const strict = compat.supportsStrictMode ? false : undefined;
+      return estimatePayloadTokens({
+        ...base,
+        messages: completions.convertMessages(
+          target,
+          context,
+          compat as Parameters<typeof completions.convertMessages>[2],
+        ),
+        stream_options:
+          compat.supportsUsageInStreaming === false ? undefined : { include_usage: true },
+        store: compat.supportsStore === false ? undefined : false,
+        [compat.maxTokensField ?? 'max_completion_tokens']: model.maxTokens,
+        tools: tools.length
+          ? tools.map(({ name, description, parameters }) => ({
+              type: 'function',
+              function: { name, description, parameters, strict },
+            }))
+          : undefined,
+      });
+    }
+    if (anthropic) {
+      const { compat } = model as Model<'anthropic-messages'>;
+      const conversation = anthropic.transformMessages(history, model, (id) =>
+        id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64),
+      );
+      const cache = { type: 'ephemeral' };
+      const block = (item: TextContent | ImageContent) =>
+        item.type === 'image'
+          ? {
+              type: 'image',
+              source: { type: 'base64', media_type: item.mimeType, data: item.data },
+            }
+          : { type: 'text', text: sanitizeSurrogates(item.text) };
+      const sent: { role: string; content: string | object[] }[] = [];
+      for (let i = 0; i < conversation.length; i++) {
+        const message = conversation[i]!;
+        if (message.role === 'user') {
+          const content =
+            typeof message.content === 'string'
+              ? sanitizeSurrogates(message.content)
+              : message.content.map(block);
+          sent.push({ role: 'user', content });
+        } else if (message.role === 'assistant') {
+          const content = message.content.map((item) => {
+            if (item.type === 'toolCall')
+              return { type: 'tool_use', id: item.id, name: item.name, input: item.arguments };
+            if (item.type === 'text') return block(item);
+            if (item.redacted) return { type: 'redacted_thinking', data: item.thinkingSignature };
+            return item.thinkingSignature
+              ? { type: 'thinking', thinking: item.thinking, signature: item.thinkingSignature }
+              : { type: 'text', text: item.thinking };
+          });
+          if (content.length) sent.push({ role: 'assistant', content });
+        } else if (message.role === 'toolResult') {
+          const results = [];
+          const images = [];
+          for (; i < conversation.length; i++) {
+            const result = conversation[i]!;
+            if (result.role !== 'toolResult') break;
+            const split = anthropic.splitErrorToolResultImages(result);
+            if (split)
+              images.push({ type: 'text', text: split.caption }, ...split.images.map(block));
+            const parts = split?.content ?? result.content;
+            const content = parts.some((part) => part.type === 'image')
+              ? parts.map(block)
+              : sanitizeSurrogates(
+                  parts.map((part) => (part.type === 'text' ? part.text : '')).join('\n'),
+                );
+            results.push({
+              type: 'tool_result',
+              tool_use_id: result.toolCallId,
+              content,
+              is_error: result.isError,
+            });
+          }
+          i--;
+          sent.push({ role: 'user', content: [...results, ...images] });
+        }
+      }
+      const last = sent.at(-1);
+      if (last?.role === 'user') {
+        if (typeof last.content === 'string') last.content = [{ type: 'text', text: last.content }];
+        const end = last.content.length - 1;
+        if (end >= 0) last.content[end] = { ...last.content[end], cache_control: cache };
+      }
+      return estimatePayloadTokens({
+        ...base,
+        messages: sent,
+        max_tokens: model.maxTokens,
+        system: systemPrompt
+          ? [{ type: 'text', text: sanitizeSurrogates(systemPrompt), cache_control: cache }]
+          : undefined,
+        tools: declarations.length
+          ? declarations.map(({ name, description, parameters }, index) => ({
+              name,
+              description,
+              eager_input_streaming:
+                compat?.supportsEagerToolInputStreaming === false ? undefined : true,
+              input_schema: { type: 'object', properties: {}, required: [], ...parameters },
+              cache_control:
+                index === declarations.length - 1 && compat?.supportsCacheControlOnTools !== false
+                  ? cache
+                  : undefined,
+            }))
+          : undefined,
+      });
+    }
+    return estimatePayloadTokens({
+      systemPrompt,
+      tools,
+      messages: history.map(({ role, content }) => ({ role, content })),
+    });
+  };
+}
 
 export function estimateProjectedFootprint(input: {
   systemPrompt?: string;

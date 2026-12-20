@@ -452,13 +452,9 @@ describe('session_search / session_read', () => {
       (tool) => tool.name === 'session_read',
     )!;
     const page = async (params: object) => {
-      const result = await read.execute(
-        'id',
-        { sessionId: 'side', ...params },
-        undefined,
-        undefined,
-        { sessionManager: manager } as never,
-      );
+      const result = await read.execute('id', params, undefined, undefined, {
+        sessionManager: manager,
+      } as never);
       const block = result.content[0]!;
       if (block.type !== 'text') throw new Error('Expected session JSON');
       if (maxToolOutputTokens > 64)
@@ -485,6 +481,7 @@ describe('session_search / session_read', () => {
   });
 
   it('当前会话可以读自身，其他会话仍要在同一项目下才能搜索和取外置文件', async () => {
+    await expect(call('p1', 'session_read', {})).rejects.toThrow('sessionId is required.');
     const self = await call('p1', 'session_read', { sessionId: 's5', query: 'logs' }, 's5');
     expect(self.matches).toMatchObject([{ turnId: 'old' }]);
     for (const params of [{ query: 'logs' }, { toolCallId: 'big' }]) {

@@ -105,10 +105,25 @@ function recordedChildren(message: ToolResultMessage): AgentChildToolResult[] {
   return [];
 }
 
-/** running 时末条回复不写 finishedAt（renderer 据此合并流式增量）；已完成的回复带本轮最后条目作分支锚点。 */
+function startsTurn(message: AgentMessage) {
+  return (
+    message.role === 'user' ||
+    (message.role === 'custom' &&
+      message.customType === TASK_NOTICE &&
+      (message.details as TaskNoticeDetails).turnId)
+  );
+}
+
+function enqueue<T>(queues: Map<string, T[]>, id: string, item: T) {
+  const queue = queues.get(id);
+  if (queue) queue.push(item);
+  else queues.set(id, [item]);
+}
+
+// 流式增量只属于最后一轮，旧轮次可能复用同一个调用编号。
 export function projectMessages(
   messages: AgentMessage[],
-  pending?: Map<string, AgentToolResult>,
+  pending?: Map<string, AgentToolResult[]>,
   running = false,
   entryIds?: (string | undefined)[],
 ): ChatMessage[] {
@@ -116,9 +131,12 @@ export function projectMessages(
   let reply: ChatMessage | null = null;
   let lastUserAt = 0;
   let lastTurnId: string | undefined;
-  const results = new Map<string, AgentToolResult>();
+  const results = new Map<string, AgentToolResult[]>();
+  const start = pending ? messages.findLastIndex(startsTurn) : messages.length;
+  const streamedSteps = new Map(pending && [...pending].map(([id, steps]) => [id, steps.slice()]));
   for (const [index, message] of messages.entries()) {
     const entryId = entryIds?.[index];
+    if (startsTurn(message)) results.clear();
     if (message.role === 'user') {
       lastUserAt = message.timestamp;
       const { meta, text } = readUserMessage(message);
@@ -143,12 +161,15 @@ export function projectMessages(
         else if (block.type === 'text' && block.text)
           reply.parts!.push({ type: 'text', text: block.text });
         else if (block.type === 'toolCall') {
-          const step: AgentToolResult = pending?.get(block.id) ?? {
-            id: block.id,
-            name: block.name,
-            input: block.arguments,
-          };
-          results.set(block.id, step);
+          const streamed = index >= start && streamedSteps.get(block.id)?.shift();
+          const step: AgentToolResult = streamed
+            ? { ...streamed }
+            : {
+                id: block.id,
+                name: block.name,
+                input: block.arguments,
+              };
+          enqueue(results, block.id, step);
           const last = reply.parts!.at(-1);
           if (last?.type === 'tools') last.results.push(step);
           else reply.parts!.push({ type: 'tools', results: [step] });
@@ -164,7 +185,7 @@ export function projectMessages(
       reply.finishedAt = message.timestamp + (message.durationMs ?? 0);
       if (entryId) reply.entryId = entryId;
     } else if (message.role === 'toolResult') {
-      const step = results.get(message.toolCallId);
+      const step = results.get(message.toolCallId)?.shift();
       if (step) {
         step.output = { ...toolOutput(message), ...(message.isError ? { isError: true } : {}) };
         step.finishedAt = message.timestamp;
@@ -174,9 +195,10 @@ export function projectMessages(
         ) {
           const children = recordedChildren(message);
           if (children.length) {
-            const streamed = new Map(step.children?.map((child) => [child.id, child]));
+            const streamed = new Map<string, AgentChildToolResult[]>();
+            for (const child of step.children ?? []) enqueue(streamed, child.id, child);
             step.children = children.map((child) => {
-              const liveChild = streamed.get(child.id);
+              const liveChild = streamed.get(child.id)?.shift();
               return liveChild?.output
                 ? { ...liveChild, output: { ...liveChild.output, details: child.output?.details } }
                 : child;
@@ -283,9 +305,11 @@ export function liveMessages(session: AgentSession): AgentMessage[] {
 
 /** 流式更新只重新投影最后一轮，保留本轮已有的多次回复和工具结果。 */
 export function createReplyStream(session: AgentSession, read = () => liveMessages(session)) {
-  const steps = new Map<string, AgentToolResult>();
-  const runningTools = new Map<string, string>();
-  const children = new Map<string, { parent: AgentToolResult; step: AgentChildToolResult }>();
+  const steps = new Map<string, AgentToolResult[]>();
+  const runningTools = new Set<AgentToolResult>();
+  const children = new Map<string, { parent: AgentToolResult; step: AgentChildToolResult }[]>();
+  const unfinished = (step: AgentToolResult) => step.finishedAt === undefined;
+  const childFor = (id: string) => children.get(id)?.find(({ step }) => unfinished(step));
   let streamedAt = 0;
   let leaf: string | null | undefined;
   let lastMessage: AgentMessage | undefined;
@@ -293,13 +317,7 @@ export function createReplyStream(session: AgentSession, read = () => liveMessag
 
   function refresh() {
     const messages = read();
-    const start = messages.findLastIndex(
-      (message) =>
-        message.role === 'user' ||
-        (message.role === 'custom' &&
-          message.customType === TASK_NOTICE &&
-          (message.details as TaskNoticeDetails).turnId),
-    );
+    const start = messages.findLastIndex(startsTurn);
     turn = messages.slice(Math.max(0, start));
     leaf = session.sessionManager.getLeafId();
     lastMessage = session.messages.at(-1);
@@ -308,47 +326,46 @@ export function createReplyStream(session: AgentSession, read = () => liveMessag
 
   return {
     get activeTool() {
-      return [...runningTools.values()].at(-1);
+      return [...runningTools].at(-1)?.name;
     },
     trackTool(event: AgentSessionEvent) {
       if (event.type === 'tool_execution_start') {
-        runningTools.set(event.toolCallId, event.toolName);
         const step: AgentToolResult = {
           id: event.toolCallId,
           name: event.toolName,
           input: event.args,
           startedAt: Date.now(),
         };
-        if (event.parentToolCallId) {
+        if (event.parentToolCallId !== undefined) {
           // Pi 将多层子调用按开始顺序记录在最外层工具下。
           const parent =
-            steps.get(event.parentToolCallId) ?? children.get(event.parentToolCallId)?.parent;
-          if (parent) {
-            (parent.children ??= []).push(step);
-            children.set(step.id, { parent, step });
-          }
+            steps.get(event.parentToolCallId)?.find(unfinished) ??
+            childFor(event.parentToolCallId)?.parent;
+          if (!parent) return;
+          (parent.children ??= []).push(step);
+          enqueue(children, step.id, { parent, step });
         } else {
-          steps.set(step.id, step);
+          enqueue(steps, step.id, step);
         }
+        runningTools.add(step);
         return;
       }
       if (event.type !== 'tool_execution_update' && event.type !== 'tool_execution_end') return;
-      const step = event.parentToolCallId
-        ? children.get(event.toolCallId)?.step
-        : steps.get(event.toolCallId);
+      const step =
+        event.parentToolCallId !== undefined
+          ? childFor(event.toolCallId)?.step
+          : steps.get(event.toolCallId)?.find(unfinished);
+      if (!step) return;
       if (event.type === 'tool_execution_update') {
-        if (step) step.output = toolOutput(event.partialResult ?? {});
+        step.output = toolOutput(event.partialResult ?? {});
         return;
       }
-      runningTools.delete(event.toolCallId);
-      children.delete(event.toolCallId);
-      if (step) {
-        step.output = {
-          ...toolOutput(event.result ?? {}),
-          ...(event.isError ? { isError: true } : {}),
-        };
-        step.finishedAt = Date.now();
-      }
+      runningTools.delete(step);
+      step.output = {
+        ...toolOutput(event.result ?? {}),
+        ...(event.isError ? { isError: true } : {}),
+      };
+      step.finishedAt = Date.now();
     },
     snapshot: () => projectMessages(refresh(), steps, true),
     update() {

@@ -14,6 +14,8 @@ import {
   fauxAssistantMessage,
   fauxText,
   fauxToolCall,
+  getCurrentSystemMessage,
+  getSystemMessageText,
   type Api,
   type Message,
 } from '@earendil-works/pi-ai';
@@ -27,7 +29,11 @@ import { coreSchema } from '../../data/schema';
 import { sessionArtifactsDir } from '../../harness';
 import * as outputs from '../../harness/compaction/output-externalizer';
 import { BackgroundCompactor } from '../../harness/compaction/background-compactor';
-import { computeCompactionBudgets, estimatePayloadTokens } from '../../harness/compaction/budget';
+import {
+  computeCompactionBudgets,
+  estimatePayloadTokens,
+  loadWireEstimator,
+} from '../../harness/compaction/budget';
 import { estimateTextTokens } from '../../harness/token-estimate';
 import { provideTestHostPorts } from '../../test/host-mock';
 import { askInput, reply, startMockModel, stopMockModel } from '../../test/mock-model';
@@ -105,20 +111,28 @@ function enqueueCall(name: string, args: object, id = name) {
 
 function request(index: number) {
   return model.server.requests.at(index)!.body as {
+    max_completion_tokens?: number;
+    max_tokens?: number;
     tools: { function: { name: string } }[];
     messages: { role: string; content: string | { type: string; text?: string }[] | null }[];
   };
 }
 
+function followUpTokens(answer: string) {
+  const previous = request(-1);
+  return estimatePayloadTokens({
+    ...previous,
+    messages: [
+      ...previous.messages,
+      { role: 'assistant', content: answer },
+      { role: 'user', content: [fauxText('')] },
+    ],
+  });
+}
+
 async function readSession(sessionId: string, options: object) {
   const read = sessionTools(null, sessionId).find((tool) => tool.name === 'session_read')!;
-  const result = await read.execute(
-    'read',
-    { sessionId, ...options },
-    undefined,
-    undefined,
-    undefined as never,
-  );
+  const result = await read.execute('read', options, undefined, undefined, undefined as never);
   return JSON.parse(textOf(result.content));
 }
 
@@ -593,6 +607,111 @@ it.each([false, true])(
   },
 );
 
+it.each([5836, 5936, '新问题 1820 字'])(
+  '8K 窗口下长中文提问在 %s 时只压缩超限历史，附录也计入预算',
+  async (size) => {
+    model.provider.modelConfigs = { 'mock-model': { contextWindow: 8192, maxOutputTokens: 2048 } };
+    const { session } = await ensureLive(insertSession(null));
+    const question = '问'.repeat(1000);
+    const answer = '答'.repeat(100);
+    model.server.enqueue(reply(answer));
+    await session.prompt(question);
+    const incoming = '查'.repeat(typeof size === 'number' ? size - followUpTokens(answer) : 1820);
+    if (size !== 5836) model.server.enqueue(reply('进展'.repeat(40)));
+    model.server.enqueue(reply('done'));
+    await session.prompt(incoming);
+    const sent = request(-1);
+    expect(textContent(sent.messages.at(-1)!)).toBe(incoming);
+    if (size === 5836) {
+      expect(model.server.requests).toHaveLength(2);
+      expect(estimatePayloadTokens(sent)).toBe(5836);
+      expect(sent.messages.map(textContent)).toContain(question);
+      expect(session.sessionManager.getBranch().some((entry) => entry.type === 'compaction')).toBe(
+        false,
+      );
+    } else {
+      expect(model.server.requests).toHaveLength(3);
+      expect(estimatePayloadTokens(sent)).toBeLessThanOrEqual(5836);
+      expect(sent.messages.map(textContent).join('')).toMatch(/进展.*问+…/s);
+      expect(JSON.stringify(sent)).not.toContain(question);
+    }
+  },
+);
+
+it('摘要超出剩余空间时扩大覆盖范围并收紧正文，历史仍可按会话查询', async () => {
+  model.provider.modelConfigs = { 'mock-model': { contextWindow: 8192, maxOutputTokens: 2048 } };
+  const sessionId = insertSession(null);
+  const { session } = await ensureLive(sessionId);
+  model.server.enqueue(reply('答'.repeat(100)));
+  await session.prompt('问'.repeat(1000));
+  model.server.enqueue(reply('最后的回复'));
+  await session.prompt('最近的问题');
+  const incoming = '查'.repeat(6100 - followUpTokens('最后的回复'));
+  const summary = '进展'.repeat(700);
+  model.server.enqueue(reply(summary));
+  model.server.enqueue(reply(summary));
+  model.server.enqueue(reply('done'));
+  await session.prompt(incoming);
+  expect(model.server.requests).toHaveLength(5);
+  expect(JSON.stringify(request(2))).not.toContain('最近的问题');
+  expect(JSON.stringify(request(3))).toContain('最后的回复');
+  const sent = request(-1);
+  expect(estimatePayloadTokens(sent)).toBeLessThanOrEqual(5836);
+  expect(textContent(sent.messages.at(-1)!)).toBe(incoming);
+  expect(JSON.stringify(sent)).toContain('进展');
+  expect(JSON.stringify(sent)).not.toContain(summary);
+  expect((await readSession(sessionId, { query: '最后的回复' })).matches).toHaveLength(1);
+});
+
+it('切换模型后计入完整系统提示，6103 的请求缩短工具预览仍超限时先压缩', async () => {
+  model.provider.modelConfigs = { 'mock-model': { contextWindow: 8192, maxOutputTokens: 2048 } };
+  const { session } = await ensureLive(insertSession(null));
+  const answer = '答'.repeat(900);
+  enqueueCall('run_code', { code: 'return "A".repeat(24000)' }, 'large');
+  model.server.enqueue(reply(answer));
+  await session.prompt('generate');
+  const incoming = '新'.repeat(6103 - followUpTokens(answer));
+  await session.setModel({ ...session.model!, id: 'next-model', name: 'next-model' });
+  model.server.enqueue(reply('checkpoint after model switch'));
+  model.server.enqueue(reply('done'));
+  await session.prompt(incoming);
+  expect(model.server.requests).toHaveLength(4);
+  expect(estimatePayloadTokens(request(-1))).toBeLessThanOrEqual(5836);
+  expect(JSON.stringify(request(-1))).toContain('checkpoint after model switch');
+  expect(textContent(request(-1).messages.at(-1)!)).toBe(incoming);
+});
+
+it('8K 窗口在上轮用量 3410、本轮输入 5768 时仍能完整接收数百字回复', async () => {
+  model.provider.modelConfigs = { 'mock-model': { contextWindow: 8192, maxOutputTokens: 2048 } };
+  const { session } = await ensureLive(insertSession(null));
+  const previous = reply('ok');
+  previous.frames.push(mockFrames.usageFrame(3400, 10));
+  model.server.enqueue(previous);
+  await session.prompt('first');
+  const base = followUpTokens('ok');
+  const full = '答'.repeat(450);
+  model.server.onRequest(() => {
+    const sent = request(-1);
+    const limit = sent.max_completion_tokens ?? sent.max_tokens ?? 0;
+    model.server.enqueue({
+      kind: 'sse',
+      frames: [
+        mockFrames.textDelta(full.slice(0, limit)),
+        mockFrames.finishFrame(limit < full.length ? 'length' : 'stop'),
+      ],
+    });
+  });
+  await session.prompt('问'.repeat(5768 - base));
+  const sent = request(-1);
+  expect(estimatePayloadTokens(sent)).toBe(5768);
+  expect(sent.max_completion_tokens ?? sent.max_tokens).toBeGreaterThanOrEqual(1024);
+  expect(session.messages.at(-1)).toMatchObject({
+    role: 'assistant',
+    stopReason: 'stop',
+    content: [fauxText(full)],
+  });
+});
+
 it('轮前摘要无法完成时保留历史并交给原有请求流程处理', async () => {
   model.provider.modelConfigs = { 'mock-model': { contextWindow: 8192, maxOutputTokens: 2048 } };
   const { session } = await ensureLive(insertSession(null));
@@ -648,7 +767,7 @@ async function toolResultHistory(api: Api, modelId = 'mock-' + api) {
       });
     }
   }
-  async function send(padding = 0, prior: typeof session.messages = history) {
+  async function send(padding = 0, prior: typeof session.messages = history, maxTokens?: number) {
     const target = session.model!;
     const context = await runner.emitContext([
       ...prior,
@@ -664,6 +783,7 @@ async function toolResultHistory(api: Api, modelId = 'mock-' + api) {
       target,
       { messages },
       {
+        maxTokens,
         onPayload: async (payload: unknown) => {
           before = estimatePayloadTokens(payload);
           if (target.api === 'anthropic-messages')
@@ -677,10 +797,133 @@ async function toolResultHistory(api: Api, modelId = 'mock-' + api) {
     const after = estimatePayloadTokens(fitted);
     const payload = model.server.requests[requestIndex]?.body;
     expect(payload, response.errorMessage).toBeDefined();
-    return { before, after, body: JSON.stringify(payload), payload };
+    return { before, after, body: JSON.stringify(payload), payload, messages };
   }
   return { sessionId, session, history, followUp, addCalls, send, data };
 }
+
+it.each([
+  ['openai-completions', { max_completion_tokens: 2048 }],
+  ['openai-responses', { max_output_tokens: 2048 }],
+  ['anthropic-messages', { max_tokens: 2048 }],
+  ['google-generative-ai', { generationConfig: { maxOutputTokens: 2048 } }],
+] as const)('%s 的轮前预估与恢复输出额度后的请求一致', async (api, allowance) => {
+  const { session, addCalls, history, send } = await toolResultHistory(api);
+  addCalls({ id: 'missing' }, { id: 'ok', text: 'result' });
+  const base = await send(0, history, 1);
+  const sent = await send(5768 - base.after, history, 1);
+  expect(sent.payload).toMatchObject(allowance);
+  expect(estimatePayloadTokens(sent.payload)).toBe(5768);
+  const system = getCurrentSystemMessage(sent.messages)!;
+  const estimateAssembledWireTokens = await loadWireEstimator(api);
+  expect(
+    estimateAssembledWireTokens({
+      model: session.model!,
+      systemPrompt: getSystemMessageText(system),
+      tools: system.toolsAdded ?? [],
+      messages: sent.messages,
+    }),
+  ).toBe(5768);
+});
+
+it('旧版 max_tokens 按实际空间恢复，思考额度给最终回答留出空间', async () => {
+  const { session, history, send } = await toolResultHistory('openai-completions');
+  await session.setModel({
+    ...session.model!,
+    id: 'legacy-chat',
+    api: 'openai-completions',
+    compat: { maxTokensField: 'max_tokens' },
+  });
+  expect((await send(0, history, 1)).payload).toMatchObject({ max_tokens: 2048 });
+  await session.setModel({
+    ...session.model!,
+    id: 'thinking',
+    api: 'anthropic-messages',
+    compat: undefined,
+  });
+  const { payload } = await send();
+  const fitted = await session.extensionRunner.emitBeforeProviderRequest({
+    ...(payload as object),
+    max_tokens: 8192,
+    thinking: { type: 'enabled', budget_tokens: 4096 },
+  });
+  expect(fitted).toMatchObject({ max_tokens: 2048, thinking: { budget_tokens: 2047 } });
+});
+
+it.each([true, false])(
+  '自定义 Responses 切换模型后碰撞的编号不制造占位，外置结果在前 %s',
+  async (savedFirst) => {
+    const { session, history, followUp, addCalls, send } =
+      await toolResultHistory('openai-responses');
+    const prefix = 'call_' + 'x'.repeat(59);
+    addCalls({ id: prefix + 'a|fc_A', text: 'answered' }, { id: prefix + 'b|fc_B' });
+    history.push(followUp);
+    const text = '同一份结果'.repeat(64);
+    const saved = { id: 'saved', text, externalized: true };
+    const ordinary = { id: 'ordinary', text };
+    addCalls(...(savedFirst ? [saved, ordinary] : [ordinary, saved]));
+    const target = { ...session.model!, id: 'other-responses', provider: 'dela-other' };
+    session.modelRuntime.registerProvider(target.provider, {
+      name: 'other',
+      baseUrl: target.baseUrl,
+      apiKey: 'test-only',
+      api: target.api,
+      models: [target],
+    });
+    await session.setModel(target);
+    const base = await send();
+    const over = await send(5936 - base.before);
+    expect(over.before).toBe(5936);
+    expect(estimatePayloadTokens(over.payload)).toBeLessThanOrEqual(5836);
+    const { input } = over.payload as {
+      input: { type?: string; call_id?: string; output?: string }[];
+    };
+    const results = input.filter((item) => item.type === 'function_call_output');
+    expect(results).toHaveLength(3);
+    expect(results[0]).toMatchObject({ call_id: prefix, output: 'answered' });
+    expect(results[savedFirst ? 1 : 2]).toMatchObject({
+      call_id: 'saved',
+      output: '[Externalized; session_read saved]',
+    });
+    expect(results[savedFirst ? 2 : 1]).toMatchObject({ call_id: 'ordinary', output: text });
+  },
+);
+
+it('Gemini 2.5 的 8 次长编号调用在实际请求恰好 5836 时保留全部历史', async () => {
+  const { session, history, addCalls, send } = await toolResultHistory(
+    'google-generative-ai',
+    'gemini-2.5-pro',
+  );
+  const answer = {
+    kind: 'sse' as const,
+    frames: [
+      {
+        data: {
+          candidates: [
+            { content: { role: 'model', parts: [{ text: 'ok' }] }, finishReason: 'STOP' },
+          ],
+        },
+      },
+    ],
+  };
+  model.server.enqueue(answer);
+  await session.prompt('read');
+  for (let i = 0; i < 8; i++)
+    addCalls({ id: 'call_' + String(i).padStart(64, '0'), text: 'result-' + i });
+  for (const message of history.slice(2)) session.sessionManager.appendMessage(message);
+  session.agent.state.messages = session.sessionManager.buildSessionProjection().messages;
+  const base = await send(0, session.messages, 2048);
+  const summarize = vi
+    .spyOn(session.modelRuntime, 'completeSimple')
+    .mockResolvedValue(fauxAssistantMessage('premature'));
+  model.server.enqueue(answer);
+  await session.prompt('check' + '查'.repeat(5836 - estimatePayloadTokens(base.payload)));
+  expect(summarize).not.toHaveBeenCalled();
+  const body = request(-1);
+  expect(estimatePayloadTokens(body)).toBe(5836);
+  expect(JSON.stringify(body).match(/"functionResponse"/g)).toHaveLength(8);
+  expect(body).toMatchObject({ generationConfig: { maxOutputTokens: 2048 } });
+});
 
 it.each([
   ['anthropic-messages', 'mock-anthropic'],
@@ -902,6 +1145,53 @@ it('同一轮复用调用编号时，提示、搜索和工具列表都能分别�
   });
 });
 
+it('同编号的孤立代理码元和替换字符可分别按短提示在当前会话查回', async () => {
+  const sessionId = insertSession(null);
+  const { session } = await ensureLive(sessionId);
+  const toolCallId = 'call_0';
+  const texts = ['\uD800', '\uFFFD'].map((suffix) => 'A'.repeat(24000) + suffix);
+  const manager = session.sessionManager;
+  manager.appendMessage({ role: 'user', content: 'read both', timestamp: 1 });
+  manager.appendMessage(
+    fauxAssistantMessage(
+      texts.map((_, path) => fauxToolCall('read', { path }, { id: toolCallId })),
+      { stopReason: 'toolUse' },
+    ),
+  );
+  const selectors = texts.map((text) => {
+    const saved = outputs.externalizeLargeToolOutput({
+      sessionId,
+      toolCallId,
+      toolName: 'read',
+      content: [fauxText(text)],
+      maxTokens: 1500,
+    });
+    manager.appendMessage({
+      role: 'toolResult',
+      toolName: 'read',
+      toolCallId,
+      timestamp: 2,
+      content: saved.content,
+      details: { externalizedOutput: { ...saved.ref! } },
+      isError: false,
+    });
+    return recoveryHint(textOf(saved.content)).toolCallId;
+  });
+  expect(selectors[0]).not.toBe(selectors[1]);
+  for (const [index, selector] of selectors.entries()) {
+    const page = await readSession(sessionId, { toolCallId: selector, limit: 24001 });
+    expect(page).toMatchObject({ sessionId, verified: true, text: texts[index], nextOffset: null });
+  }
+  const { matches } = await readSession(sessionId, { query: 'read' });
+  const detail = await readSession(sessionId, { turnId: matches[0].turnId, includeTools: true });
+  expect(detail.turns[0].tools).toMatchObject(
+    selectors.map((toolCallId, path) => ({
+      toolCallId,
+      inputPreview: JSON.stringify({ path }),
+    })),
+  );
+});
+
 it('空调用编号在原预览和超限短提示中都能按内容摘要查回', async () => {
   model.provider.modelConfigs = { 'mock-model': { contextWindow: 8192, maxOutputTokens: 2048 } };
   const sessionId = insertSession(null);
@@ -914,6 +1204,10 @@ it('空调用编号在原预览和超限短提示中都能按内容摘要查回'
   const preview = textContent(first.messages.at(-1)!);
   const { toolCallId } = recoveryHint(preview);
   expect(toolCallId).toMatch(/^sha256:[a-f0-9]{16}$/);
+  expect(
+    session.agent.state.tools.find((tool) => tool.name === 'session_read')?.parameters,
+  ).toMatchObject({ required: [] });
+  expect(await readSession(sessionId, { toolCallId })).toMatchObject({ sessionId, verified: true });
   model.server.enqueue(reply('done'));
   await session.prompt('查'.repeat(5876 - estimatePayloadTokens(first)));
   expect(model.server.requests).toHaveLength(3);

@@ -130,9 +130,7 @@ function collectTurns(
       }
     } else {
       const { toolCallId, toolName } = message;
-      let call = calls.findLast(
-        (item) => item.toolCallId === toolCallId && item.isError === undefined,
-      );
+      let call = calls.find((item) => item.toolCallId === toolCallId && item.isError === undefined);
       if (!call) {
         call = { toolCallId, name: toolName, input: '', output: '' };
         calls.push(call);
@@ -345,12 +343,12 @@ Use query for keyword matches across turns and tools. Use toolCallId with offset
           offset: { type: 'integer', minimum: 0 },
           limit: { type: 'integer', minimum: 1, maximum: 64_000 },
         },
-        required: ['sessionId'],
+        required: sideSessionId || currentSessionId ? [] : ['sessionId'],
       }),
       execute: async (
         _id,
         params: {
-          sessionId: string;
+          sessionId?: string;
           turns?: number;
           before?: string;
           turnId?: string;
@@ -364,7 +362,9 @@ Use query for keyword matches across turns and tools. Use toolCallId with offset
         _onUpdate,
         ctx,
       ) => {
-        const { sessionId, turnId, query, includeTools, toolCallId, offset = 0, limit } = params;
+        const sessionId = params.sessionId || sideSessionId || currentSessionId;
+        if (!sessionId) throw new Error('sessionId is required.');
+        const { turnId, query, includeTools, toolCallId, offset = 0, limit } = params;
         if (turnId && (params.turns !== undefined || params.before))
           throw new Error('Use turnId without turns or before.');
         if (query !== undefined && (!query.trim() || Array.from(query).length > 200))

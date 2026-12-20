@@ -24,9 +24,17 @@ export const LONG_LINE_THRESHOLD_CHARS = 2_000;
 export const READABLE_CHUNK_CODE_POINTS = 240;
 export const PREVIEW_HEAD_BYTES = 2_048;
 
-const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
-const callDigest = (id: string) => sha256(id).slice(0, 12);
-const safeSegment = (id: string) => (/^[a-zA-Z0-9_-]+$/.test(id) ? id : `_${sha256(id)}`);
+const hasUnpairedSurrogate = (text: string) => /[\uD800-\uDFFF]/u.test(text);
+
+function contentDigest(text: string) {
+  // 保持已有 UTF-8 摘要可用，孤立代理码元则按原始 UTF-16 码元区分。
+  const hash = createHash('sha256');
+  if (!hasUnpairedSurrogate(text)) return hash.update(text, 'utf8').digest('hex');
+  return hash.update('utf16le:').update(Buffer.from(text, 'utf16le')).digest('hex');
+}
+
+const callDigest = (id: string) => contentDigest(id).slice(0, 12);
+const safeSegment = (id: string) => (/^[a-zA-Z0-9_-]+$/.test(id) ? id : `_${contentDigest(id)}`);
 
 export function sessionArtifactsDir(sessionId: string): string {
   return join(
@@ -248,7 +256,7 @@ export function externalizeLargeToolOutput(input: {
   if (!oversizedDetails && (keepShort || (originalBytes <= maxBytes && tokens <= maxTokens)))
     return unchanged;
 
-  const contentSha256 = sha256(text);
+  const contentSha256 = contentDigest(text);
   const directory = sessionArtifactsDir(sessionId);
   const base = join(directory, `${callDigest(toolCallId)}-${contentSha256}`);
   const ref: ExternalizedOutputRef = {
@@ -264,7 +272,7 @@ export function externalizeLargeToolOutput(input: {
   try {
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     writeAtomic(ref.rawPath, bytes);
-    if (hasLongLine(text)) {
+    if (hasUnpairedSurrogate(text) || hasLongLine(text)) {
       const readable = `${base}.readable.v1.jsonl`;
       writeAtomic(readable, chunkedJsonl(text, ref));
       ref.readableJsonlPath = readable;
@@ -380,7 +388,7 @@ export function loadExternalizedOutput(
       if (offset !== header.original_bytes) return invalid;
       text = chunks.map((chunk) => chunk.text).join('');
     }
-    if (sha256(text) !== contentSha256) return invalid;
+    if (contentDigest(text) !== contentSha256) return invalid;
     return { text, contentSha256, verified: true } as const;
   } catch {
     return invalid;

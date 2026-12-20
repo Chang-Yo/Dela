@@ -7,6 +7,7 @@ import { estimateTextTokens } from '../token-estimate';
 import { estimateMessageTokens, TOOL_RESULT_SOFT_WATERMARK_BYTES } from './budget';
 import {
   appendHostContextAppendix,
+  appendixTokenBudget,
   coveredUserRequests,
   generateCheckpointSummary,
   type HostContext,
@@ -201,6 +202,7 @@ export class BackgroundCompactor {
       signal,
     });
     const summaryWithAppendix = appendHostContextAppendix(summary, {
+      maxAppendixTokens: appendixTokenBudget(input.budgets),
       sessionId: this.options.sessionId,
       recentUserRequests,
       activeTasks: input.activeTasks,
@@ -236,6 +238,7 @@ export class BackgroundCompactor {
     const summaryWithAppendix = options?.hostContext
       ? appendHostContextAppendix(artifact.summaryWithAppendix, {
           ...options.hostContext,
+          maxAppendixTokens: budgets && appendixTokenBudget(budgets),
           recentUserRequests: [],
         })
       : artifact.summaryWithAppendix;

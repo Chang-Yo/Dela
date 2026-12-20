@@ -92,26 +92,65 @@ export interface HostContext {
   ptcStoreKeys?: readonly string[];
 }
 
+export const appendixTokenBudget = (budgets: CompactionBudgets) =>
+  Math.min(480, Math.max(120, Math.floor(budgets.summaryBudget * 0.75)));
+
 export function appendHostContextAppendix(
   summary: string,
-  input: HostContext & { recentUserRequests: readonly string[] },
+  input: HostContext & {
+    recentUserRequests: readonly string[];
+    maxAppendixTokens?: number;
+  },
 ): string {
-  const { sessionId, activeTasks, loadedSkills, ptcStoreKeys } = input;
+  const { sessionId, maxAppendixTokens: limit = Infinity } = input;
   const prior = extractCarryForwardUserRequests(summary, []);
-  const context = JSON.stringify({
-    recentUserRequests: lastRequests([...prior, ...input.recentUserRequests]),
-    activeTasks: activeTasks?.length ? activeTasks : undefined,
-    loadedSkills: loadedSkills?.length ? loadedSkills : undefined,
-    ptcStoreKeys: ptcStoreKeys?.length ? ptcStoreKeys : undefined,
-  }).replaceAll('<', '\\u003c');
-  return [
-    withoutAppendix(summary),
-    '',
-    appendixStart,
-    context,
-    `Earlier turns and externalized tool outputs remain searchable via session_read with sessionId ${JSON.stringify(sessionId)} (supports query, turnId, includeTools, and toolCallId).`,
-    appendixEnd,
-  ].join('\n');
+  const requests = lastRequests([...prior, ...input.recentUserRequests]);
+  const activeTasks = input.activeTasks?.slice() ?? [];
+  const loadedSkills = input.loadedSkills?.slice() ?? [];
+  const ptcStoreKeys = input.ptcStoreKeys?.slice() ?? [];
+  const body = withoutAppendix(summary);
+  const render = (recentUserRequests: string[]) => {
+    const context = JSON.stringify({
+      recentUserRequests,
+      activeTasks: activeTasks.length ? activeTasks : undefined,
+      loadedSkills: loadedSkills.length ? loadedSkills : undefined,
+      ptcStoreKeys: ptcStoreKeys.length ? ptcStoreKeys : undefined,
+    }).replaceAll('<', '\\u003c');
+    return [
+      appendixStart,
+      context,
+      `Use session_read with sessionId ${JSON.stringify(sessionId)} for earlier turns and tool outputs.`,
+      appendixEnd,
+    ].join('\n');
+  };
+  // 预算包括附录在请求中再次转义的开销。优先保留当前任务和查回入口。
+  const cost = (items: string[]) => estimateJsonTextTokens(render(items));
+  if (cost([]) > limit) {
+    for (const [index, task] of activeTasks.entries()) {
+      activeTasks[index] = { ...task, label: shortenJsonText(task.label, 12) };
+    }
+  }
+  for (const items of [ptcStoreKeys, loadedSkills, activeTasks]) {
+    while (items.length && cost([]) > limit) items.pop();
+  }
+  if (cost([]) > limit) return body;
+  let snippets = requests;
+  if (cost(snippets) > limit) {
+    snippets = [];
+    for (let i = requests.length - 1; i >= 0; i--) {
+      const request = requests[i]!;
+      const used = cost(snippets);
+      const room = limit - used;
+      const share = room < 10 ? room : Math.floor(room / (i + 1));
+      const size = (text: string) => cost([text, ...snippets]) - used;
+      if (size(request) <= share) snippets.unshift(request);
+      else {
+        const text = sliceTextTokens(request, share, 'head', (part) => size(part + '…'));
+        if (text.trim()) snippets.unshift(text + '…');
+      }
+    }
+  }
+  return body + '\n\n' + render(snippets);
 }
 
 export interface CheckpointRequest extends Context {

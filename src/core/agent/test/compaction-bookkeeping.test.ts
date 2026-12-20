@@ -1,7 +1,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { AssistantMessage, ToolResultMessage } from '@earendil-works/pi-ai';
+import type { AssistantMessage, Message, ToolResultMessage } from '@earendil-works/pi-ai';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { provideTestHostPorts } from '../../test/host-mock';
 import { externalizeLargeToolOutput } from '../../harness';
@@ -240,6 +240,72 @@ it('并行工具分别结束，子调用在父步骤内更新，历史摘要不�
     { id: 'q' },
   ]);
 });
+
+it.each(['sequential', 'parallel'])(
+  '同编号工具按开始顺序更新独立的实时卡片和历史结果，执行方式 %s',
+  async (mode) => {
+    const { session } = await ensureLive(insertSession(null));
+    const id = 'call_0';
+    const calls = ['a', 'b'].map((path) => ({ ...call, id, arguments: { path } }));
+    const output = (text: string): ToolResultMessage => ({
+      ...result,
+      nestedCalls: undefined,
+      toolCallId: id,
+      content: [{ type: 'text', text }],
+    });
+    const messages: Message[] = [
+      { role: 'user', content: 'old', timestamp: 1 },
+      { ...request, content: [{ ...call, id }] },
+      output('previous'),
+      { role: 'user', content: 'new', timestamp: 2 },
+      { ...request, content: mode === 'parallel' ? calls : calls.slice(0, 1) },
+    ];
+    const stream = createReplyStream(session, () => messages);
+    const start = (index: number) =>
+      stream.trackTool({
+        type: 'tool_execution_start',
+        toolCallId: id,
+        toolName: call.name,
+        args: calls[index]!.arguments,
+      });
+    const finish = (text: string) =>
+      stream.trackTool({
+        type: 'tool_execution_end',
+        toolCallId: id,
+        toolName: call.name,
+        isError: false,
+        result: output(text),
+      });
+    start(0);
+    if (mode === 'parallel') start(1);
+    finish('first');
+    messages.push(output('first'));
+    if (mode === 'sequential') {
+      messages.push({ ...request, content: calls.slice(1) });
+      start(1);
+    }
+    expect(stream.activeTool).toBe(call.name);
+    stream.trackTool({
+      type: 'tool_execution_update',
+      toolName: call.name,
+      toolCallId: id,
+      args: calls[1]!.arguments,
+      partialResult: output('pending'),
+    });
+    const snapshot = stream.snapshot();
+    expect(snapshot[1]?.toolResults).toMatchObject([{ input: {}, output: { text: 'previous' } }]);
+    const cards = (second: string) => [
+      { id, input: { path: 'a' }, output: { text: 'first' } },
+      { id, input: { path: 'b' }, output: { text: second } },
+    ];
+    expect(snapshot.at(-1)?.toolResults).toMatchObject(cards('pending'));
+    finish('second');
+    expect(stream.activeTool).toBeUndefined();
+    expect(stream.snapshot().at(-1)?.toolResults).toMatchObject(cards('second'));
+    messages.push(output('second'));
+    expect(projectMessages(messages).at(-1)?.toolResults).toMatchObject(cards('second'));
+  },
+);
 
 it('历史记录从 Pi 的嵌套调用和工具保存的明细还原子步骤', () => {
   const children = (message: ToolResultMessage) =>

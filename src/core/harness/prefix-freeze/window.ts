@@ -169,9 +169,10 @@ export class PrefixWindowManager {
   project<T extends { role: string; content?: unknown; timestamp?: number }>(
     messages: readonly T[],
     plan: { planId: number; deferredCatalogMessage: string; trailingNotices: readonly string[] },
+    preview = false,
   ): T[] {
-    // Pi 每次请求都克隆对话。窗口内只追加消息，分支切换和压缩会清空这些位置。
-    const staged = this.staged;
+    // 预估后 Pi 还会插入系统消息，只有正式请求才能固定通知的位置。
+    const staged = preview ? { ...this.staged } : this.staged;
     if (staged?.id === plan.planId && plan.trailingNotices.length && !staged.notice) {
       const index = messages.findLastIndex((m) => m.role === 'user' || m.role === 'custom');
       if (index >= 0) staged.notice = { index, lines: plan.trailingNotices };
