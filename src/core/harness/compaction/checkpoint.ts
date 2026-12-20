@@ -2,6 +2,7 @@ import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { AssistantMessage, Context, Tool, Usage } from '@earendil-works/pi-ai';
 import type { ProjectedSessionEntry, SessionEntry } from '@earendil-works/pi-coding-agent';
 import compactionPrompt from '../../agent/prompts/compaction.md?raw';
+import summaryPrefix from '../../agent/prompts/summary-prefix.md?raw';
 import {
   cleanUserMessage,
   messageMetadata,
@@ -20,6 +21,34 @@ const appendixStart = '<dela-context-appendix version="1">';
 const appendixEnd = '</dela-context-appendix>';
 const headings = (text: string) => text.match(/^## .+$/gm) ?? [];
 const requiredHeadings = headings(compactionPrompt);
+
+export function summaryMessage(summary: string, timestamp: number) {
+  return {
+    role: 'user' as const,
+    content: `${summaryPrefix.trim()}\n\n<summary>\n${summary}\n</summary>`,
+    timestamp,
+  };
+}
+
+export function preTurnBoundaries(entries: readonly ProjectedSessionEntry[]) {
+  const boundaries: number[] = [];
+  let ordinaryCount = 0;
+  let summaryCount = 0;
+  for (const [index, { sourceEntry }] of entries.entries()) {
+    if (sourceEntry.type === 'compaction' || sourceEntry.type === 'branch_summary') {
+      summaryCount++;
+      continue;
+    }
+    if (sourceEntry.type !== 'message' || sourceEntry.message.role === 'system') continue;
+    const { role } = sourceEntry.message;
+    const priorItems = ordinaryCount + summaryCount;
+    if (priorItems >= 2 && (role === 'user' || role === 'assistant')) boundaries.push(index);
+    ordinaryCount++;
+  }
+  if (ordinaryCount === 0 || ordinaryCount + summaryCount < 2) return [];
+  boundaries.push(entries.length);
+  return boundaries;
+}
 
 function withoutAppendix(text: string) {
   return text.split(appendixStart, 1)[0]!.trim();
@@ -151,6 +180,27 @@ export function appendHostContextAppendix(
     }
   }
   return body + '\n\n' + render(snippets);
+}
+
+export function shortenCheckpointSummary(
+  summary: string,
+  budgets: CompactionBudgets,
+  overhead: number,
+  host: HostContext,
+) {
+  const room = budgets.hardLine - overhead;
+  const appendix = appendHostContextAppendix('', {
+    ...host,
+    recentUserRequests: [],
+    maxAppendixTokens: Math.min(appendixTokenBudget(budgets), Math.floor(room / 2)),
+  });
+  const body = sliceTextTokens(
+    summary,
+    room - estimateJsonTextTokens(appendix),
+    'head',
+    estimateJsonTextTokens,
+  ).trim();
+  return body ? body + appendix : '';
 }
 
 export interface CheckpointRequest extends Context {
