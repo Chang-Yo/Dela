@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { toUSVString } from 'node:util';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { Api, Model, Tool, ToolResultMessage } from '@earendil-works/pi-ai';
 import type {
@@ -101,18 +102,35 @@ function projectContext(files: ReturnType<HarnessOptions['getAgentsFiles']>) {
 function wireToolResults(payload: JsonObject) {
   const objects = (value: unknown): JsonObject[] =>
     Array.isArray(value) ? value.filter(isJsonObject) : [];
-  const results: { id?: string; setText(text: string): boolean }[] = [];
+  const textBlocks = (content: unknown) =>
+    objects(content).filter(
+      (block) =>
+        (block.type === 'text' || block.type === 'input_text') && typeof block.text === 'string',
+    );
+  const results: { matchesText(rawText: string): boolean; setText(text: string): boolean }[] = [];
 
-  function add(target: JsonObject, id: unknown, field = 'content') {
+  function add(target: JsonObject, field = 'content') {
     results.push({
-      id: typeof id === 'string' ? id : undefined,
+      matchesText(rawText) {
+        const content = target[field];
+        if (typeof content !== 'string' && !Array.isArray(content)) return false;
+        const wireText =
+          typeof content === 'string'
+            ? content
+            : textBlocks(content)
+                .map((block) => block.text)
+                .join('\n');
+        const matches = (text: string) =>
+          wireText === text ||
+          wireText === text + '\n(tool image omitted: model does not support images)' ||
+          wireText === text + '\n(image attached after the tool results)';
+        return matches(rawText) || matches(toUSVString(rawText));
+      },
       setText(text) {
         const content = target[field];
         let replacement: unknown = text;
         if (Array.isArray(content)) {
-          const [first, ...rest] = objects(content).filter(
-            (block) => block.type === 'text' || block.type === 'input_text',
-          );
+          const [first, ...rest] = textBlocks(content);
           if (!first) return false;
           replacement = content
             .filter((block) => !rest.includes(block))
@@ -126,18 +144,18 @@ function wireToolResults(payload: JsonObject) {
   }
 
   for (const message of objects(payload.messages)) {
-    if (message.role === 'tool') add(message, message.tool_call_id);
+    if (message.role === 'tool') add(message);
     if (message.role !== 'user') continue;
-    for (const block of objects(message.content))
-      if (block.type === 'tool_result') add(block, block.tool_use_id);
+    for (const block of objects(message.content)) if (block.type === 'tool_result') add(block);
   }
   for (const item of objects(payload.input))
-    if (item.type === 'function_call_output') add(item, item.call_id, 'output');
+    if (item.type === 'function_call_output' || item.type === 'custom_tool_call_output')
+      add(item, 'output');
   for (const message of objects(payload.contents)) {
     for (const { functionResponse } of objects(message.parts)) {
       if (!isJsonObject(functionResponse)) continue;
-      const { id, response } = functionResponse;
-      if (isJsonObject(response)) add(response, id, 'error' in response ? 'error' : 'output');
+      const { response } = functionResponse;
+      if (isJsonObject(response)) add(response, 'error' in response ? 'error' : 'output');
     }
   }
   return results;
@@ -460,27 +478,58 @@ export class SessionHarness {
     if (tokens <= hardLine || !isJsonObject(payload)) return tokens;
     const results = wireToolResults(payload);
     if (!results.length) return tokens;
+
+    // Pi 会在下一条助手或用户消息前补齐缺失的结果，切换模型还可能改写或省略编号。
+    const toolResults: { index: number; message: ToolResultMessage; wireIndex: number }[] = [];
+    let pendingCalls: string[] = [];
+    let answered = new Set<string>();
+    let wireIndex = 0;
+    function flushOrphans() {
+      for (const callId of pendingCalls) if (!answered.has(callId)) wireIndex++;
+      pendingCalls = [];
+      answered = new Set();
+    }
+    for (const [index, message] of messages.entries()) {
+      if (message.role === 'assistant') {
+        flushOrphans();
+        if (message.stopReason !== 'error' && message.stopReason !== 'aborted')
+          pendingCalls = message.content.flatMap((block) =>
+            block.type === 'toolCall' ? [block.id] : [],
+          );
+      } else if (message.role === 'user') {
+        flushOrphans();
+      } else if (message.role === 'toolResult') {
+        answered.add(message.toolCallId);
+        toolResults.push({ index, message, wireIndex: wireIndex++ });
+      }
+    }
+
     // 先缩短本次新增的结果。只有仍超限时，才改动模型已经收到的前缀。
+    const claimed = new Set<number>();
     for (const compactHistory of [false, true]) {
-      let resultIndex = 0;
-      for (const [index, message] of messages.entries()) {
-        if (message.role !== 'toolResult') continue;
-        const result = results[resultIndex++];
+      for (const { index, message, wireIndex: predicted } of toolResults) {
         const confirmed = index < this.confirmedMessages;
-        if (!result || confirmed !== compactHistory || !isJsonObject(message.details)) continue;
-        // Responses 只发送复合编号 call_id|item_id 的前半段，查回原文仍需完整编号。
-        const id = Array.isArray(payload.input)
-          ? message.toolCallId.split('|')[0]
-          : message.toolCallId;
-        if (result.id !== undefined && result.id !== id) continue;
+        if (confirmed !== compactHistory || !isJsonObject(message.details)) continue;
         const { budgetNotice, externalizedOutput } = message.details;
-        let text: string;
+        let replacement: string;
         if (isJsonObject(budgetNotice))
-          text = JSON.stringify({ budgetExhausted: true, nextOffset: budgetNotice.nextOffset });
+          replacement = JSON.stringify({
+            budgetExhausted: true,
+            nextOffset: budgetNotice.nextOffset,
+          });
         else if (isJsonObject(externalizedOutput) && externalizedOutput.complete !== false)
-          text = `[Externalized; session_read ${message.toolCallId}]`;
+          replacement = `[Externalized; session_read ${message.toolCallId}]`;
         else continue;
-        if (!result.setText(text)) continue;
+        const rawText = message.content
+          .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+          .join('\n');
+        const slotIndex =
+          !claimed.has(predicted) && results[predicted]?.matchesText(rawText)
+            ? predicted
+            : results.findIndex((result, k) => !claimed.has(k) && result.matchesText(rawText));
+        if (slotIndex < 0) continue;
+        claimed.add(slotIndex);
+        if (!results[slotIndex]!.setText(replacement)) continue;
         tokens = count();
         if (tokens <= hardLine) return tokens;
       }

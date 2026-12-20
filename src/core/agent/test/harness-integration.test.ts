@@ -9,7 +9,13 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fauxAssistantMessage, fauxText, fauxToolCall, type Message } from '@earendil-works/pi-ai';
+import {
+  fauxAssistantMessage,
+  fauxText,
+  fauxToolCall,
+  type Api,
+  type Message,
+} from '@earendil-works/pi-ai';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
@@ -523,49 +529,46 @@ it('8K 窗口连续四轮读文件保留首轮预览，超限时只缩短请求�
   expect(saved).toMatchObject({ message: { content: [{ type: 'text', text: preview }] } });
 });
 
-it.each([
-  'openai-completions',
-  'openai-responses',
-  'anthropic-messages',
-  'google-generative-ai',
-] as const)('8K 窗口按 %s 组装后的请求先缩短新预览，保留图片', async (api) => {
+async function toolResultHistory(api: Api, modelId = 'mock-' + api) {
   model.provider.modelConfigs = {
     'mock-model': { contextWindow: 8192, maxOutputTokens: 2048, vision: true },
   };
   const { session } = await ensureLive(insertSession(null));
-  const target = { ...session.model!, id: 'mock-' + api, api };
-  await session.setModel(target);
+  const source = { ...session.model!, id: modelId, api };
+  await session.setModel(source);
   const runner = session.extensionRunner;
   const data = readFileSync('assets/credits/aletheiar/avatar.png', 'base64');
-  const previous = '旧'.repeat(240);
-  const recent = '新'.repeat(240);
   const history: Message[] = [
     { role: 'system', content: 'test', timestamp: 1 },
     { role: 'user', content: 'read', timestamp: 1 },
   ];
   const followUp = { role: 'user' as const, content: 'check', timestamp: 3 };
-  function addResult(id: string, preview?: string, image = false) {
-    const call = fauxToolCall('read', { path: 'sample' }, { id });
-    const text = fauxText(preview ?? 'ok');
-    history.push(
-      {
-        ...fauxAssistantMessage(call, { stopReason: 'toolUse' }),
-        api,
-        provider: target.provider,
-        model: target.id,
-      },
-      {
+  function addCalls(
+    ...calls: { id: string; text?: string; externalized?: boolean; image?: boolean }[]
+  ) {
+    const blocks = calls.map(({ id }) => fauxToolCall('read', { path: 'sample' }, { id }));
+    history.push({
+      ...fauxAssistantMessage(blocks, { stopReason: 'toolUse' }),
+      api,
+      provider: source.provider,
+      model: source.id,
+    });
+    for (const { id, text, externalized, image } of calls) {
+      if (text === undefined) continue;
+      const block = fauxText(text);
+      history.push({
         role: 'toolResult',
         toolCallId: id,
         toolName: 'read',
         timestamp: 2,
-        isError: image && api === 'google-generative-ai',
-        details: preview ? { externalizedOutput: { complete: true } } : {},
-        content: image ? [text, { type: 'image', mimeType: 'image/png', data }] : [text],
-      },
-    );
+        isError: !!image && api === 'google-generative-ai',
+        details: externalized ? { externalizedOutput: { complete: true } } : {},
+        content: image ? [block, { type: 'image', mimeType: 'image/png', data }] : [block],
+      });
+    }
   }
   async function send(padding = 0) {
+    const target = session.model!;
     const context = await runner.emitContext([
       ...history,
       { ...followUp, content: followUp.content + '查'.repeat(padding) },
@@ -573,15 +576,16 @@ it.each([
     const messages = await session.agent.convertToLlm(context);
     let before = 0;
     let fitted: unknown;
+    const requestIndex = model.server.requests.length;
     // 只检查 Pi 实际发出的请求，用本地 400 结束调用，避免模拟四套响应流。
     model.server.enqueue({ kind: 'status', status: 400 });
     const response = await session.modelRuntime.complete(
       target,
       { messages },
       {
-        onPayload: async (payload) => {
+        onPayload: async (payload: unknown) => {
           before = estimatePayloadTokens(payload);
-          if (api === 'anthropic-messages')
+          if (target.api === 'anthropic-messages')
             await runner.emitBeforeProviderRequest(structuredClone(payload));
           fitted = await runner.emitBeforeProviderRequest(payload);
           return fitted;
@@ -590,15 +594,31 @@ it.each([
     );
     expect(fitted, response.errorMessage).toBeDefined();
     const after = estimatePayloadTokens(fitted);
-    return { before, after, body: JSON.stringify(model.server.requests.at(-1)!.body) };
+    const payload = model.server.requests[requestIndex]?.body;
+    expect(payload, response.errorMessage).toBeDefined();
+    return { before, after, body: JSON.stringify(payload), payload };
   }
+  return { session, history, followUp, addCalls, send, data };
+}
 
-  addResult('old', previous);
+it.each([
+  'openai-completions',
+  'openai-responses',
+  'anthropic-messages',
+  'google-generative-ai',
+] as const)('8K 窗口按 %s 组装后的请求先缩短新预览，保留图片', async (api) => {
+  const { session, history, followUp, addCalls, send, data } = await toolResultHistory(api);
+  const previous = '旧'.repeat(240);
+  const recent = '新'.repeat(240);
+  addCalls({ id: 'old', text: previous, externalized: true });
   // Gemini 省略调用编号，多次调用时中间消息足以误报超限。
   if (api === 'google-generative-ai')
-    for (let i = 0; i < 8; i++) addResult('call_' + String(i).padStart(24, '0'));
+    for (let i = 0; i < 8; i++) addCalls({ id: 'call_' + String(i).padStart(24, '0'), text: 'ok' });
   const base = await send();
-  await runner.emitMessageEnd({ type: 'message_end', message: fauxAssistantMessage('ok') });
+  await session.extensionRunner.emitMessageEnd({
+    type: 'message_end',
+    message: fauxAssistantMessage('ok'),
+  });
   for (const size of [5740, 5836]) {
     const padding = size - base.before;
     const within = await send(padding);
@@ -608,7 +628,7 @@ it.each([
 
   history.push(followUp);
   const id = api === 'openai-responses' ? 'call_new|fc_new' : 'call_new';
-  addResult(id, recent, true);
+  addCalls({ id, text: recent, externalized: true, image: true });
   const mixed = await send();
   const over = await send(5858 - mixed.before);
   expect(over.before).toBe(5858);
@@ -623,6 +643,63 @@ it.each([
   expect(both.body).not.toContain(previous);
   expect(both.body).toContain(data);
 });
+
+it.each([
+  ['anthropic-messages', 'call_old|fc_old'],
+  ['openai-completions', 'call_long|fc_' + 'x'.repeat(400)],
+] as const)('从 Responses 切换到 %s 后缩短预览仍能按原编号查回', async (api, id) => {
+  const { session, addCalls, send } = await toolResultHistory('openai-responses');
+  const preview = '旧'.repeat(320);
+  addCalls({ id, text: preview, externalized: true });
+  await session.setModel({ ...session.model!, id: 'mock-' + api, api });
+  const base = await send();
+  expect(base.body).toContain(preview);
+  expect(base.body).not.toContain(id);
+  const over = await send(5936 - base.before);
+  expect(over.before).toBe(5936);
+  expect(over.after).toBeLessThanOrEqual(5836);
+  expect(estimatePayloadTokens(over.payload)).toBeLessThanOrEqual(5836);
+  expect(over.body).toContain('session_read ' + id);
+  expect(over.body).not.toContain(preview);
+});
+
+it.each(['user', 'assistant'] as const)(
+  'Gemini 2.5 在 %s 前补齐未应答调用后只缩短可查回的预览',
+  async (role) => {
+    const { history, followUp, addCalls, send } = await toolResultHistory(
+      'google-generative-ai',
+      'gemini-2.5-pro',
+    );
+    const ordinary = 'ORDINARY_KEEP_INTACT_' + '原'.repeat(240);
+    addCalls({ id: 'unanswered' });
+    if (role === 'user') history.push(followUp);
+    // 两份结果的文字相同时，只有算上 Pi 补入的占位才能区分它们。
+    addCalls(
+      { id: 'ordinary', text: ordinary },
+      {
+        id: 'recoverable',
+        text: role === 'user' ? '新'.repeat(240) : ordinary,
+        externalized: true,
+      },
+    );
+    const base = await send();
+    const over = await send(5842 - base.before);
+    expect(over.before).toBe(5842);
+    expect(over.after).toBeLessThanOrEqual(5836);
+    expect(estimatePayloadTokens(over.payload)).toBeLessThanOrEqual(5836);
+    const { contents } = over.payload as {
+      contents: { parts: { functionResponse?: unknown }[] }[];
+    };
+    const responses = contents.flatMap(({ parts }) =>
+      parts.flatMap(({ functionResponse }) => (functionResponse ? [functionResponse] : [])),
+    );
+    expect(responses).toEqual([
+      { name: 'read', response: { error: 'No result provided' } },
+      { name: 'read', response: { output: ordinary } },
+      { name: 'read', response: { output: '[Externalized; session_read recoverable]' } },
+    ]);
+  },
+);
 
 it.each([
   [8192, 'parallel', 'text'],
