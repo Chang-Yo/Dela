@@ -123,12 +123,25 @@ function chunkedJsonl(text: string, ref: ExternalizedOutputRef) {
 
 const recoveryStart = 'Recover exact slices with session_read';
 
+export function externalizedReadId(toolCallId: string, contentSha256?: unknown): string {
+  const digest =
+    typeof contentSha256 === 'string' && /^[a-f0-9]{16,64}$/.test(contentSha256)
+      ? contentSha256.slice(0, 16)
+      : undefined;
+  if (!digest) return toolCallId || 'sha256:unknown';
+  return !toolCallId || toolCallId.length > 48 ? `sha256:${digest}` : `${toolCallId}#${digest}`;
+}
+
 function recoveryText(sessionId: string, toolCallId: string, rawPath?: string, maxTokens?: number) {
   const recommendedLimit = maxTokens
     ? Math.min(16_000, Math.max(256, Math.floor(maxTokens * 0.6)))
     : 16_000;
   const hint = `${recoveryStart} ({ "sessionId": ${JSON.stringify(sessionId)}, "toolCallId": ${JSON.stringify(toolCallId)}, "offset": 0, "limit": ${recommendedLimit} }).`;
   return rawPath ? `${hint}\nRaw file: ${rawPath}` : hint;
+}
+
+function compactRecoveryText(originalBytes: number, readId: string) {
+  return `[Externalized ${originalBytes}B; session_read toolCallId=${JSON.stringify(readId)}]`;
 }
 
 export function projectOutputHint(
@@ -147,9 +160,18 @@ export function projectOutputHint(
   if (!isJsonObject(details.externalizedOutput)) return message;
   const first = content[0];
   if (first?.type !== 'text') return message;
+  const { complete, contentSha256, originalBytes } = details.externalizedOutput;
+  const readId = externalizedReadId(toolCallId, contentSha256);
   const start = first.text.lastIndexOf('\n' + recoveryStart);
-  if (start < 0) return message;
-  const { complete, contentSha256 } = details.externalizedOutput;
+  if (start < 0) {
+    if (
+      typeof originalBytes !== 'number' ||
+      first.text !== compactRecoveryText(originalBytes, toolCallId)
+    )
+      return message;
+    const text = compactRecoveryText(originalBytes, readId);
+    return { ...message, content: [{ ...first, text }, ...content.slice(1)] };
+  }
   const rawPath =
     isLocalReadable &&
     complete &&
@@ -157,7 +179,7 @@ export function projectOutputHint(
     /^[a-f0-9]{64}$/.test(contentSha256)
       ? join(sessionArtifactsDir(sessionId), `${callDigest(toolCallId)}-${contentSha256}.txt`)
       : undefined;
-  const hint = recoveryText(sessionId, toolCallId, rawPath, maxTokens);
+  const hint = recoveryText(sessionId, readId, rawPath, maxTokens);
   if (first.text.endsWith(hint)) return message;
   return {
     ...message,
@@ -260,9 +282,10 @@ export function externalizeLargeToolOutput(input: {
   const status = ref.complete
     ? `Externalized ${originalBytes} bytes (sha256:${contentSha256.slice(0, 16)}) to preserve context window`
     : `WARNING: Could not save the complete tool output (${originalBytes} bytes). Only the preview may be available.`;
+  const readId = externalizedReadId(toolCallId, contentSha256);
   const recoveryHint = recoveryText(
     sessionId,
-    toolCallId,
+    readId,
     ref.complete && input.isLocalReadable !== false ? ref.rawPath : undefined,
     maxTokens,
   );
@@ -277,7 +300,7 @@ export function externalizeLargeToolOutput(input: {
     suffix;
   if (estimateJsonTextTokens(preview) > previewLimit)
     preview = ref.complete
-      ? `[Externalized ${originalBytes}B; session_read toolCallId=${JSON.stringify(toolCallId)}]`
+      ? compactRecoveryText(originalBytes, readId)
       : `[WARNING: Could not save ${originalBytes}B]`;
   return {
     externalized: true,

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -413,6 +414,26 @@ describe('session_search / session_read', () => {
     expect(last.nextOffset).toBeNull();
     expect(first.text + last.text).toBe(output);
     expect((await read('missing', 0)).found).toBe(false);
+  });
+
+  it('按摘要前缀或完整摘要读取压缩前的输出，带调用编号时两者都须匹配', async () => {
+    const digest = createHash('sha256').update(output).digest('hex');
+    const read = (toolCallId: string) =>
+      call('tools', 'session_read', {
+        sessionId: 's5',
+        toolCallId,
+        offset: 35_000,
+        limit: 12,
+      });
+    for (const toolCallId of ['sha256:' + digest, 'big#' + digest.slice(0, 32)])
+      expect(await read(toolCallId)).toMatchObject({
+        toolCallId,
+        contentSha256: digest,
+        verified: true,
+        text: 'ExactMarker📄',
+      });
+    expect(await read('raw#' + digest)).toMatchObject({ found: false });
+    expect(await read('big#' + '0'.repeat(16))).toMatchObject({ found: false });
   });
 
   it('小窗口下历史、工具预览、搜索和未外置的工具输出都按完整 JSON 限制大小', async () => {

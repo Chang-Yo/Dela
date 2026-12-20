@@ -4,6 +4,7 @@ import type { TaskNoticeDetails } from '../protocol/agent';
 import { isJsonObject } from '../config-files';
 import { estimatePayloadTokens } from '../harness/compaction/budget';
 import {
+  externalizedReadId,
   loadExternalizedOutput,
   readExternalizedOutput,
   sliceToolOutput,
@@ -35,6 +36,7 @@ const READ_LIMIT = 20_000;
 
 interface TurnTool {
   toolCallId: string;
+  readId?: string;
   name: string;
   input: string;
   output: string;
@@ -42,7 +44,7 @@ interface TurnTool {
   contentSha256?: string;
 }
 
-type TurnTools = Map<string, Map<string, TurnTool>>;
+type TurnTools = Map<string, TurnTool[]>;
 
 function outputDigest({ details }: ToolResultMessage) {
   if (!isJsonObject(details) || !isJsonObject(details.externalizedOutput)) return undefined;
@@ -114,12 +116,12 @@ function collectTurns(
     if (message.role === 'assistant') current.last = message;
     if (!tools || (message.role !== 'assistant' && message.role !== 'toolResult')) continue;
     const { turnId } = current.turn;
-    const calls = tools.get(turnId) ?? new Map<string, TurnTool>();
+    const calls = tools.get(turnId) ?? [];
     tools.set(turnId, calls);
     if (message.role === 'assistant') {
       for (const block of message.content) {
         if (block.type !== 'toolCall') continue;
-        calls.set(block.id, {
+        calls.push({
           toolCallId: block.id,
           name: block.name,
           input: JSON.stringify(block.arguments),
@@ -128,14 +130,26 @@ function collectTurns(
       }
     } else {
       const { toolCallId, toolName } = message;
-      calls.set(toolCallId, {
-        toolCallId,
-        name: toolName,
-        input: calls.get(toolCallId)?.input ?? '',
-        output: textOf(message.content),
-        isError: message.isError,
-        contentSha256: outputDigest(message),
-      });
+      let call = calls.findLast(
+        (item) => item.toolCallId === toolCallId && item.isError === undefined,
+      );
+      if (!call) {
+        call = { toolCallId, name: toolName, input: '', output: '' };
+        calls.push(call);
+      }
+      call.output = textOf(message.content);
+      call.isError = message.isError;
+      call.contentSha256 = outputDigest(message);
+    }
+  }
+  if (tools) {
+    const calls = Array.from(tools.values()).flat();
+    const counts = new Map<string, number>();
+    for (const { toolCallId } of calls) counts.set(toolCallId, (counts.get(toolCallId) ?? 0) + 1);
+    for (const call of calls) {
+      const { toolCallId, contentSha256 } = call;
+      if (contentSha256 && (!toolCallId || toolCallId.length > 48 || counts.get(toolCallId)! > 1))
+        call.readId = externalizedReadId(toolCallId, contentSha256);
     }
   }
   return turns.map(({ turn, last }) => {
@@ -222,7 +236,7 @@ function searchTurns(
     if (userIndex >= 0) matchedIn.push('user');
     if (replyIndex >= 0) matchedIn.push('reply');
     const toolMatches = [];
-    for (const { toolCallId, name, input, output, contentSha256 } of tools.get(turnId)?.values() ??
+    for (const { toolCallId, readId, name, input, output, contentSha256 } of tools.get(turnId) ??
       []) {
       let text = [name, input, output].join('\n');
       let index = text.toLowerCase().indexOf(keyword);
@@ -233,7 +247,8 @@ function searchTurns(
           index = text.toLowerCase().indexOf(keyword);
         }
       }
-      if (index >= 0) toolMatches.push({ toolCallId, name, snippet: snippet(text, index) });
+      if (index >= 0)
+        toolMatches.push({ toolCallId: readId ?? toolCallId, name, snippet: snippet(text, index) });
     }
     if (toolMatches.length) matchedIn.push('tool');
     if (matchedIn.length)
@@ -374,17 +389,26 @@ Use query for keyword matches across turns and tools. Use toolCallId with offset
         const outOfRoom = 'Not enough context for session_read. Retry after compaction.';
         if (toolCallId) {
           const info = { sessionId, title, toolCallId, offset };
+          const selector = /^(?:sha256:|(.+)#)([a-f0-9]{16,64})$/s.exec(toolCallId);
+          const rawId = selector ? selector[1] : toolCallId;
           for (const entry of branch.toReversed()) {
             if (
               entry.type !== 'message' ||
               entry.message.role !== 'toolResult' ||
-              entry.message.toolCallId !== toolCallId
+              (rawId !== undefined && entry.message.toolCallId !== rawId)
             )
               continue;
             const expectedSha256 = outputDigest(entry.message);
+            if (selector && !expectedSha256?.startsWith(selector[2]!)) continue;
             const externalized = expectedSha256 !== undefined;
             const saved = externalized
-              ? readExternalizedOutput({ sessionId, toolCallId, expectedSha256, offset, limit })
+              ? readExternalizedOutput({
+                  sessionId,
+                  toolCallId: entry.message.toolCallId,
+                  expectedSha256,
+                  offset,
+                  limit,
+                })
               : undefined;
             const output = saved?.verified
               ? saved
@@ -438,8 +462,7 @@ Use query for keyword matches across turns and tools. Use toolCallId with offset
           if (!fits(shorter)) throw new Error(outOfRoom);
           return json(shorter);
         }
-        const calls =
-          turnId && includeTools ? Array.from(tools.get(turnId)?.values() ?? []) : undefined;
+        const calls = turnId && includeTools ? (tools.get(turnId) ?? []) : undefined;
         let size = Math.min(READ_LIMIT, maxTokens * 4);
         let count = calls?.length ?? params.turns ?? 10;
         while (size > 0) {
@@ -452,8 +475,9 @@ Use query for keyword matches across turns and tools. Use toolCallId with offset
           if (calls) {
             const previews = calls
               .slice(0, count)
-              .map(({ input, output, contentSha256, ...call }) => ({
+              .map(({ input, output, contentSha256, readId, ...call }) => ({
                 ...call,
+                toolCallId: readId ?? call.toolCallId,
                 externalized: contentSha256 !== undefined,
                 inputPreview: cut(input, Math.min(size, 512)),
                 outputPreview: cut(output, Math.min(size, 1_024)),

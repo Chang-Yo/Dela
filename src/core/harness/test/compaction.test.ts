@@ -27,7 +27,9 @@ import {
   sanitizeConversationPairs,
 } from '../compaction/history-reduction';
 import {
+  externalizedReadId,
   externalizeLargeToolOutput,
+  projectOutputHint,
   readExternalizedOutput,
   sessionArtifactsDir,
 } from '../compaction/output-externalizer';
@@ -400,6 +402,33 @@ describe('输出外置', () => {
   provideTestHostPorts({ paths: { userData: () => root } });
   afterAll(() => rmSync(root, { recursive: true, force: true }));
 
+  it('恢复编号只在原编号非空且不超过 48 个字符时保留原编号', () => {
+    const id = 'x'.repeat(48);
+    const digest = 'a'.repeat(16);
+    expect(externalizedReadId(id, digest)).toBe(id + '#' + digest);
+    expect(externalizedReadId(id + 'x', digest)).toBe('sha256:' + digest);
+    expect(externalizedReadId('', digest)).toBe('sha256:' + digest);
+    expect(externalizedReadId(id, 'invalid')).toBe(id);
+    expect(externalizedReadId('')).toBe('sha256:unknown');
+  });
+
+  it('旧会话的短提示也补上摘要，原记录保留原样', () => {
+    const original = '[Externalized 24000B; session_read toolCallId=""]';
+    const message = {
+      ...result('', original),
+      details: {
+        externalizedOutput: { complete: true, originalBytes: 24000, contentSha256: 'a'.repeat(64) },
+      },
+    };
+    expect(projectOutputHint(message, 'legacy').content).toEqual([
+      {
+        type: 'text',
+        text: '[Externalized 24000B; session_read toolCallId="sha256:aaaaaaaaaaaaaaaa"]',
+      },
+    ]);
+    expect(message.content).toEqual([{ type: 'text', text: original }]);
+  });
+
   it('COMP-06 120 KiB 单行 JSON 按码点分块，乱序重组后逐页读回，篡改头部会校验失败', () => {
     const ids = { sessionId: 'long', toolCallId: 'read/1' };
     const data = 'a'.repeat(229) + '📄汉'.repeat(8_000);
@@ -494,7 +523,7 @@ describe('输出外置', () => {
       if (preview.type !== 'text') throw new Error('Expected preview');
       expect(estimateJsonTextTokens(preview.text)).toBeLessThanOrEqual(limit);
       expect(preview.text).toContain('session_read');
-      expect(preview.text).toContain(ids.toolCallId);
+      expect(preview.text).toContain(ids.toolCallId + '#' + saved.ref!.contentSha256.slice(0, 16));
       expect(readExternalizedOutput(ids)).toMatchObject({ verified: true, text });
     },
   );

@@ -40,6 +40,39 @@ export function computeCompactionBudgets(
 }
 
 export function estimatePayloadTokens(value: unknown): number {
+  // Gemini 的钩子收到 SDK 参数，模型名和本地控制选项不会写入请求正文。
+  if (
+    isJsonObject(value) &&
+    typeof value.model === 'string' &&
+    Array.isArray(value.contents) &&
+    isJsonObject(value.config)
+  ) {
+    const {
+      systemInstruction,
+      tools,
+      toolConfig,
+      safetySettings,
+      cachedContent,
+      labels,
+      automaticContinuation: _continuation,
+      abortSignal: _signal,
+      httpOptions: _http,
+      ...generationConfig
+    } = value.config;
+    value = {
+      contents: value.contents,
+      systemInstruction:
+        typeof systemInstruction === 'string'
+          ? { role: 'user', parts: [{ text: systemInstruction }] }
+          : systemInstruction,
+      tools,
+      toolConfig,
+      safetySettings,
+      cachedContent,
+      labels,
+      generationConfig,
+    };
+  }
   let images = 0;
   const text = JSON.stringify(value, (_key, item: unknown) => {
     if (!isJsonObject(item)) return item;

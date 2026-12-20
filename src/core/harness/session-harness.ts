@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
-import { toUSVString } from 'node:util';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { Api, Model, Tool, ToolResultMessage } from '@earendil-works/pi-ai';
 import type {
   AgentSession,
   BeforeAgentStartEvent,
   ExtensionAPI,
+  ProjectedSessionEntry,
   SessionBeforeCompactEvent,
   SessionEntry,
   SessionManager,
@@ -13,10 +13,11 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import { connectedMcpTools, hasEnabledMcpServers, mcpToolDescriptors } from '../capabilities/mcp';
 import summaryPrefix from '../agent/prompts/summary-prefix.md?raw';
+import { cleanUserMessage } from '../agent/session/message-meta';
 import { MINIMAL_TOOLS } from '../capabilities/tools';
 import { isJsonObject, type JsonObject } from '../config-files';
 import { errorMessage } from '../protocol/contract';
-import { BackgroundCompactor } from './compaction/background-compactor';
+import { BackgroundCompactor, prepareBackgroundCut } from './compaction/background-compactor';
 import {
   computeCompactionBudgets,
   estimateMessageTokens,
@@ -30,7 +31,11 @@ import {
   type HostContext,
   type Summarize,
 } from './compaction/checkpoint';
-import { DEFAULT_TOOL_OUTPUT_MAX_BYTES, projectOutputHint } from './compaction/output-externalizer';
+import {
+  DEFAULT_TOOL_OUTPUT_MAX_BYTES,
+  externalizedReadId,
+  projectOutputHint,
+} from './compaction/output-externalizer';
 import type { HarnessToolDescriptor } from './contracts';
 import { PrefixWindowManager } from './prefix-freeze/window';
 import { branchStore, createRunCodeTool } from './ptc/run-code-tool';
@@ -99,6 +104,61 @@ function projectContext(files: ReturnType<HarnessOptions['getAgentsFiles']>) {
   return `<project_context>\nProject-specific instructions and guidelines:\n\n${instructions.join('\n\n')}\n</project_context>`;
 }
 
+function compactToolText(message: ToolResultMessage) {
+  if (!isJsonObject(message.details)) return;
+  const { budgetNotice, externalizedOutput } = message.details;
+  if (isJsonObject(budgetNotice))
+    return JSON.stringify({ budgetExhausted: true, nextOffset: budgetNotice.nextOffset });
+  if (isJsonObject(externalizedOutput) && externalizedOutput.complete !== false)
+    return `[Externalized; session_read ${externalizedReadId(message.toolCallId, externalizedOutput.contentSha256)}]`;
+}
+
+function shortenToolDeclarations(tools: Tool[]) {
+  // 小窗口只介绍一次工具，保留用法、输出上限和副作用。
+  for (const tool of tools) {
+    if (tool.name === 'run_code')
+      tool.description = tool.description.replace(/^  \/\/ [^\n]*\n/gm, '');
+    if (!BUILTIN_TOOL_NAMES.includes(tool.name)) continue;
+    tool.description = smallWindowDescriptions[tool.name] ?? tool.description;
+    tool.parameters = JSON.parse(
+      JSON.stringify(tool.parameters, (key, value) =>
+        key === 'description' && typeof value === 'string' ? undefined : value,
+      ),
+    );
+  }
+}
+
+function minimumMessageTokens(message: AgentMessage): number {
+  const { role } = message;
+  if (role === 'system') return 0;
+  if (role === 'toolResult') {
+    const stub = compactToolText(message);
+    const images = message.content.filter((block) => block.type === 'image');
+    const original = message.content
+      .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+      .join('\n');
+    const content =
+      stub && estimatePayloadTokens(stub) < estimatePayloadTokens(original) ? stub : original;
+    return estimatePayloadTokens({
+      role: 'tool',
+      // Responses 的条目编号只属于调用，结果只引用分隔符前的 call_id。
+      tool_call_id: message.toolCallId.split('|', 1)[0],
+      content,
+      images: images.length ? images : undefined,
+    });
+  }
+  if (role === 'assistant') {
+    if (message.stopReason === 'error' || message.stopReason === 'aborted') return 0;
+    const [first] = message.content;
+    const content =
+      first?.type === 'text' && message.content.length === 1 ? first.text : message.content;
+    return estimatePayloadTokens({ role, content });
+  }
+  if (role === 'user' || role === 'custom')
+    return estimatePayloadTokens({ role: 'user', content: message.content });
+  return estimateMessageTokens(message);
+}
+
 function wireToolResults(payload: JsonObject) {
   const objects = (value: unknown): JsonObject[] =>
     Array.isArray(value) ? value.filter(isJsonObject) : [];
@@ -107,6 +167,7 @@ function wireToolResults(payload: JsonObject) {
       (block) =>
         (block.type === 'text' || block.type === 'input_text') && typeof block.text === 'string',
     );
+  const calls: ({ kind: 'id'; id: unknown } | { kind: 'responses'; callId: unknown })[] = [];
   const results: { matchesText(rawText: string): boolean; setText(text: string): boolean }[] = [];
 
   function add(target: JsonObject, field = 'content') {
@@ -124,7 +185,15 @@ function wireToolResults(payload: JsonObject) {
           wireText === text ||
           wireText === text + '\n(tool image omitted: model does not support images)' ||
           wireText === text + '\n(image attached after the tool results)';
-        return matches(rawText) || matches(toUSVString(rawText));
+        return (
+          matches(rawText) ||
+          matches(
+            rawText.replace(
+              /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,
+              '',
+            ),
+          )
+        );
       },
       setText(text) {
         const content = target[field];
@@ -144,21 +213,30 @@ function wireToolResults(payload: JsonObject) {
   }
 
   for (const message of objects(payload.messages)) {
+    if (message.role === 'assistant') {
+      for (const call of objects(message.tool_calls)) calls.push({ kind: 'id', id: call.id });
+      for (const block of objects(message.content))
+        if (block.type === 'tool_use') calls.push({ kind: 'id', id: block.id });
+    }
     if (message.role === 'tool') add(message);
     if (message.role !== 'user') continue;
     for (const block of objects(message.content)) if (block.type === 'tool_result') add(block);
   }
-  for (const item of objects(payload.input))
+  for (const item of objects(payload.input)) {
+    if (item.type === 'function_call' || item.type === 'custom_tool_call')
+      calls.push({ kind: 'responses', callId: item.call_id });
     if (item.type === 'function_call_output' || item.type === 'custom_tool_call_output')
       add(item, 'output');
+  }
   for (const message of objects(payload.contents)) {
-    for (const { functionResponse } of objects(message.parts)) {
+    for (const { functionCall, functionResponse } of objects(message.parts)) {
+      if (isJsonObject(functionCall)) calls.push({ kind: 'id', id: functionCall.id });
       if (!isJsonObject(functionResponse)) continue;
       const { response } = functionResponse;
       if (isJsonObject(response)) add(response, 'error' in response ? 'error' : 'output');
     }
   }
-  return results;
+  return { calls, results };
 }
 
 export class SessionHarness {
@@ -188,6 +266,7 @@ export class SessionHarness {
     tools: Tool[];
     pendingMessages?: readonly AgentMessage[];
     inputTokens?: number;
+    overheadTokens?: number;
   };
   private frozenInlineSignatures = new Map<string, string>();
   readonly customTools: SessionTool[];
@@ -476,11 +555,13 @@ export class SessionHarness {
     const { hardLine } = this.budgets;
     let tokens = count();
     if (tokens <= hardLine || !isJsonObject(payload)) return tokens;
-    const results = wireToolResults(payload);
+    const { calls, results } = wireToolResults(payload);
     if (!results.length) return tokens;
 
     // Pi 会在下一条助手或用户消息前补齐缺失的结果，切换模型还可能改写或省略编号。
     const toolResults: { index: number; message: ToolResultMessage; wireIndex: number }[] = [];
+    const effectiveIdByRawId = new Map<string, string>();
+    let wireCallCursor = 0;
     let pendingCalls: string[] = [];
     let answered = new Set<string>();
     let wireIndex = 0;
@@ -492,14 +573,24 @@ export class SessionHarness {
     for (const [index, message] of messages.entries()) {
       if (message.role === 'assistant') {
         flushOrphans();
-        if (message.stopReason !== 'error' && message.stopReason !== 'aborted')
-          pendingCalls = message.content.flatMap((block) =>
-            block.type === 'toolCall' ? [block.id] : [],
-          );
+        if (message.stopReason === 'error' || message.stopReason === 'aborted') continue;
+        for (const block of message.content) {
+          if (block.type !== 'toolCall') continue;
+          const rawId = block.id;
+          const wireCall = calls[wireCallCursor++];
+          let effectiveId = rawId;
+          if (wireCall?.kind === 'id' && typeof wireCall.id === 'string') effectiveId = wireCall.id;
+          else if (wireCall?.kind === 'responses' && typeof wireCall.callId === 'string') {
+            const separator = rawId.indexOf('|');
+            effectiveId = wireCall.callId + (separator < 0 ? '' : rawId.slice(separator));
+          }
+          effectiveIdByRawId.set(rawId, effectiveId);
+          pendingCalls.push(effectiveId);
+        }
       } else if (message.role === 'user') {
         flushOrphans();
       } else if (message.role === 'toolResult') {
-        answered.add(message.toolCallId);
+        answered.add(effectiveIdByRawId.get(message.toolCallId) ?? message.toolCallId);
         toolResults.push({ index, message, wireIndex: wireIndex++ });
       }
     }
@@ -509,27 +600,16 @@ export class SessionHarness {
     for (const compactHistory of [false, true]) {
       for (const { index, message, wireIndex: predicted } of toolResults) {
         const confirmed = index < this.confirmedMessages;
-        if (confirmed !== compactHistory || !isJsonObject(message.details)) continue;
-        const { budgetNotice, externalizedOutput } = message.details;
-        let replacement: string;
-        if (isJsonObject(budgetNotice))
-          replacement = JSON.stringify({
-            budgetExhausted: true,
-            nextOffset: budgetNotice.nextOffset,
-          });
-        else if (isJsonObject(externalizedOutput) && externalizedOutput.complete !== false)
-          replacement = `[Externalized; session_read ${message.toolCallId}]`;
-        else continue;
+        if (confirmed !== compactHistory || claimed.has(predicted)) continue;
+        const replacement = compactToolText(message);
+        if (!replacement) continue;
         const rawText = message.content
           .flatMap((block) => (block.type === 'text' ? [block.text] : []))
           .join('\n');
-        const slotIndex =
-          !claimed.has(predicted) && results[predicted]?.matchesText(rawText)
-            ? predicted
-            : results.findIndex((result, k) => !claimed.has(k) && result.matchesText(rawText));
-        if (slotIndex < 0) continue;
-        claimed.add(slotIndex);
-        if (!results[slotIndex]!.setText(replacement)) continue;
+        const slot = results[predicted];
+        if (!slot?.matchesText(rawText)) continue;
+        claimed.add(predicted);
+        if (!slot.setText(replacement)) continue;
         tokens = count();
         if (tokens <= hardLine) return tokens;
       }
@@ -545,10 +625,13 @@ export class SessionHarness {
     const initial = planToolSearch(descriptors, this.modelContext, { ptcActive: this.ptcActive });
     for (const { definition } of initial.inlineTools) this.register(definition);
     this.registerDeferred(initial.deferredTools);
-    api.on('before_agent_start', async ({ systemPromptOptions }) => {
+    api.on('before_agent_start', async (event, ctx) => {
       this.resetToolBudget();
       const current = await this.discoverMcp({ waitForDiscovery: false });
-      this.plan(current.descriptors, systemPromptOptions);
+      this.applyReadyCompaction();
+      if (this.session.messages.length)
+        await this.compactBeforeTurn(event, current.descriptors, ctx.signal);
+      this.plan(current.descriptors, event.systemPromptOptions);
     });
     api.on('context', ({ messages }) => ({ messages: this.project(messages) }));
     api.on('context_with_system', ({ messages }) => {
@@ -570,20 +653,7 @@ export class SessionHarness {
         if (turn.skillCatalog) sections.available_skills = turn.skillCatalog;
       }
       const tools = this.session.agent.state.tools.map(toToolDeclaration);
-      if (this.smallWindow) {
-        // 工具只介绍一次，保留用法、输出上限和副作用。
-        for (const tool of tools) {
-          if (tool.name === 'run_code')
-            tool.description = tool.description.replace(/^  \/\/ [^\n]*\n/gm, '');
-          if (!BUILTIN_TOOL_NAMES.includes(tool.name)) continue;
-          tool.description = smallWindowDescriptions[tool.name] ?? tool.description;
-          tool.parameters = JSON.parse(
-            JSON.stringify(tool.parameters, (key, value) =>
-              key === 'description' && typeof value === 'string' ? undefined : value,
-            ),
-          );
-        }
-      }
+      if (this.smallWindow) shortenToolDeclarations(tools);
       system.toolsAdded = tools;
       const systemPrompt = getSystemMessageText(system);
       const nonSystemMessages = messages.filter((message) => message.role !== 'system');
@@ -599,6 +669,17 @@ export class SessionHarness {
       this.resetToolBudget();
       if (!this.lastRequest) return;
       const { pendingMessages } = this.lastRequest;
+      if (isJsonObject(payload)) {
+        const prefix = { ...payload };
+        for (const key of ['messages', 'input', 'contents']) {
+          const items = payload[key];
+          if (Array.isArray(items))
+            prefix[key] = items.filter(
+              (item) => isJsonObject(item) && (item.role === 'system' || item.role === 'developer'),
+            );
+        }
+        this.lastRequest.overheadTokens = estimatePayloadTokens(prefix);
+      }
       const wireTokens = () => estimatePayloadTokens(payload);
       this.lastRequest.inputTokens = pendingMessages
         ? this.fitToolResults(pendingMessages, wireTokens, payload)
@@ -756,6 +837,109 @@ export class SessionHarness {
     };
   }
 
+  private async summarizePrefix(
+    branchEntries: SessionEntry[],
+    covered: ProjectedSessionEntry[],
+    messages: AgentMessage[],
+    signal: AbortSignal,
+    customInstructions?: string,
+  ) {
+    const previous = messages.findLast((message) => message.role === 'compactionSummary');
+    const recentUserRequests = coveredUserRequests(previous?.summary, branchEntries, covered);
+    const result = await generateCheckpointSummary({
+      messages,
+      budgets: this.budgets,
+      customInstructions,
+      summarize: this.summarize,
+      signal,
+    });
+    const summary = appendHostContextAppendix(result.summary, {
+      ...this.hostContext(branchEntries),
+      recentUserRequests,
+    });
+    return { summary, usage: result.usage };
+  }
+
+  private async compactBeforeTurn(
+    event: BeforeAgentStartEvent,
+    descriptors: HarnessToolDescriptor[],
+    signal?: AbortSignal,
+  ) {
+    const { sessionManager, agent, messages } = this.session;
+    const budgets = this.budgets;
+    const overheadTokens =
+      (this.window.snapshot && this.lastRequest?.overheadTokens) ??
+      this.estimateNextWindowOverheadTokens(descriptors);
+    const incoming =
+      'message' in event
+        ? event.message
+        : cleanUserMessage({
+            role: 'user',
+            content: [{ type: 'text', text: event.prompt }, ...(event.images ?? [])],
+            timestamp: Date.now(),
+          });
+    const incomingTokens = minimumMessageTokens(incoming);
+    const tokensBefore = this.project(messages).reduce(
+      (sum, message) => sum + minimumMessageTokens(message),
+      overheadTokens,
+    );
+    if (tokensBefore + incomingTokens <= budgets.hardLine) return;
+
+    const branch = sessionManager.getBranch();
+    const tailBudget =
+      budgets.hardLine - overheadTokens - incomingTokens - budgets.summaryBudget - 256;
+    const cut = prepareBackgroundCut(branch, {
+      ...budgets,
+      keepRecentTokens: Math.max(256, Math.min(budgets.keepRecentTokens, tailBudget)),
+    });
+    const { entries } = sessionManager.buildSessionProjection();
+    let count = 0;
+    const second = entries.findIndex(
+      ({ sourceEntry }) =>
+        sourceEntry.type === 'message' && sourceEntry.message.role !== 'system' && ++count === 2,
+    );
+    if (second < 0) return;
+
+    // 后台切点可能多留一整轮。只在用户或助手消息前截断，避免拆开工具调用和结果。
+    let kept = entries.length;
+    let tailTokens = 0;
+    for (let i = entries.length - 1; i > second; i--) {
+      const { sourceEntry, messages: recent } = entries[i]!;
+      for (const message of recent) tailTokens += minimumMessageTokens(message);
+      if (tailTokens > tailBudget) break;
+      if (
+        sourceEntry.type !== 'message' ||
+        (sourceEntry.message.role !== 'user' && sourceEntry.message.role !== 'assistant')
+      )
+        continue;
+      kept = i;
+      if (!cut || sourceEntry.id === cut.firstKeptEntryId) break;
+    }
+    const covered = entries.slice(0, kept);
+    const prefix = covered
+      .flatMap((entry) => entry.messages)
+      .filter((message) => message.role !== 'system');
+    this.background.cancel();
+    // Pi 在准备本轮时已标记为忙，此时调用 session.compact() 会等待本轮自身结束。
+    const result = await this.summarizePrefix(
+      branch,
+      covered,
+      prefix,
+      signal ?? new AbortController().signal,
+    ).catch(() => undefined);
+    if (!result) return;
+    sessionManager.appendCompaction(
+      result.summary,
+      entries[kept]?.sourceEntry.id ?? null,
+      tokensBefore,
+      { harnessCheckpoint: true, preTurnOverflow: true },
+      true,
+      result.usage,
+    );
+    agent.state.messages = sessionManager.buildSessionProjection().messages;
+    this.reset('compaction');
+  }
+
   private async checkpoint({
     branchEntries,
     preparation,
@@ -789,30 +973,21 @@ export class SessionHarness {
       }
     }
     this.background.cancel();
-    const { previousSummary, firstKeptEntryId, tokensBefore } = preparation;
+    const { firstKeptEntryId, tokensBefore } = preparation;
     const messages = [...preparation.messagesToSummarize, ...preparation.turnPrefixMessages];
     const projection = this.options.sessionManager.buildSessionProjection();
     const kept = projection.entries.findIndex((entry) => entry.sourceEntry.id === firstKeptEntryId);
-    const recentUserRequests = coveredUserRequests(
-      previousSummary,
-      branchEntries,
-      projection.entries.slice(0, kept),
-    );
     const previous = projection.messages.findLast(
       (message) => message.role === 'compactionSummary',
     );
     if (previous) messages.unshift(previous);
-    const result = await generateCheckpointSummary({
+    const { summary, usage } = await this.summarizePrefix(
+      branchEntries,
+      projection.entries.slice(0, kept),
       messages,
-      budgets: this.budgets,
-      customInstructions,
-      summarize: this.summarize,
       signal,
-    });
-    const summary = appendHostContextAppendix(result.summary, {
-      ...this.hostContext(branchEntries),
-      recentUserRequests,
-    });
+      customInstructions,
+    );
     const estimatedTokensAfter = projection.entries
       .slice(kept)
       .flatMap((entry) => entry.messages)
@@ -822,16 +997,20 @@ export class SessionHarness {
       firstKeptEntryId,
       tokensBefore,
       estimatedTokensAfter,
-      usage: result.usage,
+      usage,
       details: { harnessCheckpoint: true },
     };
   }
 
-  private estimateNextWindowOverheadTokens(descriptors = this.lastMcpDescriptors): number {
+  private estimateNextWindowOverheadTokens(
+    descriptors: HarnessToolDescriptor[],
+    includeSummary = false,
+  ): number {
     const { plan, gateways } = this.planWindowTools(descriptors);
     const tools = [...plan.inlineTools.map(({ definition }) => definition), ...gateways]
       .filter((tool) => tool.exposure !== 'hidden')
       .map(({ name, description, parameters }) => ({ name, description, parameters }));
+    if (this.smallWindow) shortenToolDeclarations(tools);
     const base =
       this.lastRequest?.basePrompt ??
       [
@@ -846,6 +1025,8 @@ export class SessionHarness {
       .filter(Boolean)
       .join('\n\n');
     const prefix = estimateProjectedFootprint({ systemPrompt, tools, messages: [] });
+    // 轮前估算已经包含投影里的目录和摘要前言，只有待采纳的摘要还需要预留它们。
+    if (!includeSummary) return prefix.inputTokens;
     return (
       prefix.inputTokens +
       estimateTextTokens(renderDeferredToolCatalog(plan.deferredTools)) +
@@ -862,7 +1043,10 @@ export class SessionHarness {
       estimateTextTokens(summaryPrefix);
     return {
       hostContext: this.hostContext(entries),
-      overheadTokens: Math.max(oldOverheadTokens, this.estimateNextWindowOverheadTokens()),
+      overheadTokens: Math.max(
+        oldOverheadTokens,
+        this.estimateNextWindowOverheadTokens(this.lastMcpDescriptors, true),
+      ),
     };
   }
 
@@ -885,7 +1069,11 @@ export class SessionHarness {
   }
 
   adoptReadyCompaction() {
-    if (!this.session.isIdle || !this.background.ready) return;
+    if (this.session.isIdle) return this.applyReadyCompaction();
+  }
+
+  private applyReadyCompaction() {
+    if (!this.background.ready) return;
     const { sessionManager, agent } = this.session;
     const entries = sessionManager.getBranch();
     const ready = this.background.tryAdoptReady(
