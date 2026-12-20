@@ -308,7 +308,7 @@ function RunCodeView({ result, failed }: { result: AgentToolResult; failed: bool
       )}
       {result.children?.length ? (
         <div className="space-y-1">
-          {result.children.map((child) => {
+          {result.children.map((child, index) => {
             const entry = toolEntry(child.name);
             const details = child.output?.details;
             const state =
@@ -337,7 +337,7 @@ function RunCodeView({ result, failed }: { result: AgentToolResult; failed: bool
             const preview = outputText(child);
             return (
               <ToolStep
-                key={child.id}
+                key={`${child.id}:${index}`}
                 icon={entry.icon}
                 label={
                   status === 'running'

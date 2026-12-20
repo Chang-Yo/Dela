@@ -241,12 +241,16 @@ it('并行工具分别结束，子调用在父步骤内更新，历史摘要不�
   ]);
 });
 
-it.each(['sequential', 'parallel'])(
-  '同编号工具按开始顺序更新独立的实时卡片和历史结果，执行方式 %s',
+it.each(['sequential', 'parallel', 'identical'])(
+  '同编号工具的实时输出与历史结果只显示在对应的卡片上，执行方式 %s',
   async (mode) => {
     const { session } = await ensureLive(insertSession(null));
     const id = 'call_0';
-    const calls = ['a', 'b'].map((path) => ({ ...call, id, arguments: { path } }));
+    const calls = ['A', mode === 'identical' ? 'A' : 'B'].map((path) => ({
+      ...call,
+      id,
+      arguments: { path },
+    }));
     const output = (text: string): ToolResultMessage => ({
       ...result,
       nestedCalls: undefined,
@@ -258,7 +262,7 @@ it.each(['sequential', 'parallel'])(
       { ...request, content: [{ ...call, id }] },
       output('previous'),
       { role: 'user', content: 'new', timestamp: 2 },
-      { ...request, content: mode === 'parallel' ? calls : calls.slice(0, 1) },
+      { ...request, content: mode === 'sequential' ? calls.slice(0, 1) : calls },
     ];
     const stream = createReplyStream(session, () => messages);
     const start = (index: number) =>
@@ -276,36 +280,111 @@ it.each(['sequential', 'parallel'])(
         isError: false,
         result: output(text),
       });
-    start(0);
-    if (mode === 'parallel') start(1);
-    finish('first');
-    messages.push(output('first'));
-    if (mode === 'sequential') {
-      messages.push({ ...request, content: calls.slice(1) });
-      start(1);
+    const update = (path: string) =>
+      stream.trackTool({
+        type: 'tool_execution_update',
+        toolName: call.name,
+        toolCallId: id,
+        args: { path },
+        partialResult: output('partial-' + path),
+      });
+    function checkCards(...expected: (string | undefined)[]) {
+      const cards = stream.snapshot().at(-1)!.toolResults!;
+      expect(cards.map((step) => step.input)).toEqual(
+        calls.slice(0, expected.length).map((item) => item.arguments),
+      );
+      expect(cards.map((step) => step.output?.text)).toEqual(expected);
+      expect(cards.map((step) => step.finishedAt !== undefined)).toEqual(
+        expected.map((text) => !!text?.startsWith('end-')),
+      );
     }
-    expect(stream.activeTool).toBe(call.name);
-    stream.trackTool({
-      type: 'tool_execution_update',
-      toolName: call.name,
-      toolCallId: id,
-      args: calls[1]!.arguments,
-      partialResult: output('pending'),
-    });
-    const snapshot = stream.snapshot();
-    expect(snapshot[1]?.toolResults).toMatchObject([{ input: {}, output: { text: 'previous' } }]);
-    const cards = (second: string) => [
-      { id, input: { path: 'a' }, output: { text: 'first' } },
-      { id, input: { path: 'b' }, output: { text: second } },
-    ];
-    expect(snapshot.at(-1)?.toolResults).toMatchObject(cards('pending'));
-    finish('second');
+    start(0);
+    if (mode === 'sequential') {
+      finish('end-A');
+      checkCards('end-A');
+      messages.push(output('end-A'), { ...request, content: calls.slice(1) });
+      start(1);
+      update('B');
+      checkCards('end-A', 'partial-B');
+      finish('end-B');
+      checkCards('end-A', 'end-B');
+    } else {
+      start(1);
+      checkCards(undefined, undefined);
+      update('B');
+      const partialB = mode === 'parallel' ? 'partial-B' : undefined;
+      checkCards(undefined, partialB);
+      finish('end-B');
+      expect(stream.activeTool).toBe(call.name);
+      checkCards(undefined, partialB);
+      update('A');
+      const partialA = mode === 'parallel' ? 'partial-A' : undefined;
+      checkCards(partialA, partialB);
+      finish('end-A');
+      checkCards(partialA, partialB);
+      messages.push(output('end-A'));
+      checkCards('end-A', partialB);
+    }
     expect(stream.activeTool).toBeUndefined();
-    expect(stream.snapshot().at(-1)?.toolResults).toMatchObject(cards('second'));
-    messages.push(output('second'));
-    expect(projectMessages(messages).at(-1)?.toolResults).toMatchObject(cards('second'));
+    messages.push(output('end-B'));
+    checkCards('end-A', 'end-B');
+    expect(stream.snapshot()[1]?.toolResults).toMatchObject([
+      { input: {}, output: { text: 'previous' } },
+    ]);
+    expect(
+      projectMessages(messages)
+        .at(-1)
+        ?.toolResults?.map((step) => step.output?.text),
+    ).toEqual(['end-A', 'end-B']);
   },
 );
+
+it('重号子调用等待父工具按序交付结果，临时输出不会覆盖最终结果', async () => {
+  const { session } = await ensureLive(insertSession(null));
+  const messages: Message[] = [request];
+  const stream = createReplyStream(session, () => messages);
+  const parent = { toolCallId: call.id, toolName: call.name };
+  const child = { parentToolCallId: call.id, toolCallId: 'p/1', toolName: 'read' };
+  const paths = ['A', 'B'];
+  const outputs = () =>
+    stream.snapshot()[0]!.toolResults![0]!.children!.map((step) => step.output?.text);
+  stream.trackTool({ type: 'tool_execution_start', ...parent, args: {} });
+  for (const path of paths)
+    stream.trackTool({ type: 'tool_execution_start', ...child, args: { path } });
+  stream.trackTool({
+    type: 'tool_execution_update',
+    ...child,
+    args: { path: 'B' },
+    partialResult: { content: [{ type: 'text', text: 'partial-B' }] },
+  });
+  expect(outputs()).toEqual([undefined, 'partial-B']);
+  for (const text of ['end-B', 'end-A']) {
+    stream.trackTool({
+      type: 'tool_execution_end',
+      ...child,
+      isError: false,
+      result: { content: [{ type: 'text', text }] },
+    });
+    expect(outputs()).toEqual([undefined, 'partial-B']);
+  }
+  expect(stream.activeTool).toBe(call.name);
+  stream.trackTool({ type: 'tool_execution_end', ...parent, isError: false, result: {} });
+  messages.push({
+    ...result,
+    nestedCalls: undefined,
+    details: {
+      ptc: {
+        childCalls: paths.map((path) => ({
+          id: child.toolCallId,
+          name: child.toolName,
+          args: { path },
+          outputPreview: 'end-' + path,
+        })),
+      },
+    },
+  });
+  expect(outputs()).toEqual(['end-A', 'end-B']);
+});
 
 it('历史记录从 Pi 的嵌套调用和工具保存的明细还原子步骤', () => {
   const children = (message: ToolResultMessage) =>

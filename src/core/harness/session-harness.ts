@@ -313,6 +313,7 @@ export class SessionHarness {
   private lastMcpDescriptors: HarnessToolDescriptor[] = [];
   private lastPrompt?: BeforeAgentStartEvent['systemPromptOptions'];
   private baseSystemPrompt?: string;
+  private pi!: typeof import('@earendil-works/pi-ai');
   private estimateAssembledWireTokens!: Awaited<ReturnType<typeof loadWireEstimator>>;
   private lastRequest?: {
     systemPrompt: string;
@@ -695,8 +696,8 @@ export class SessionHarness {
     this.api = api;
     this.estimateAssembledWireTokens = await loadWireEstimator(this.model.api);
     const { shortHash } = await import('@earendil-works/pi-ai/utils/hash');
-    const { getCurrentSystemMessage, getSystemMessageText, toToolDeclaration } =
-      await import('@earendil-works/pi-ai');
+    this.pi = await import('@earendil-works/pi-ai');
+    const { getCurrentSystemMessage, getSystemMessageText, toToolDeclaration } = this.pi;
     const activeTools = () => {
       const tools = this.session.agent.state.tools.map(toToolDeclaration);
       if (this.smallWindow) shortenToolDeclarations(tools);
@@ -970,7 +971,7 @@ export class SessionHarness {
             timestamp: Date.now(),
           });
     const projected = this.project([...messages, incoming], true).map(shortenPreview);
-    const beforeWireTokens = this.wireTokens(current, projected);
+    const beforeWireTokens = await this.measureRealWireTokens(current, projected);
     if (beforeWireTokens <= budgets.hardLine) return;
 
     const { entries } = sessionManager.buildSessionProjection();
@@ -986,7 +987,7 @@ export class SessionHarness {
     boundaries.push(entries.length);
     const next = this.nextWindow(descriptors, event);
     const measure = (summary: string, kept: number) =>
-      this.wireTokens(next, [
+      this.measureRealWireTokens(next, [
         summaryMessage(summary, 0),
         ...next.messages,
         ...entries
@@ -999,20 +1000,20 @@ export class SessionHarness {
           ),
         incoming,
       ]);
-    const overhead = measure('', entries.length);
+    const overhead = await measure('', entries.length);
     if (overhead >= budgets.hardLine) return;
 
     // 只在用户或助手消息前截断，保留能装下的最近历史和完整工具调用。
-    function findCut(start: number, summary: string, limit: number) {
+    async function findCut(start: number, summary: string, limit: number) {
       let end = boundaries.length - 1;
       while (start < end) {
         const middle = Math.floor((start + end) / 2);
-        if (measure(summary, boundaries[middle]!) <= limit) end = middle;
+        if ((await measure(summary, boundaries[middle]!)) <= limit) end = middle;
         else start = middle + 1;
       }
       return start;
     }
-    let cut = findCut(
+    let cut = await findCut(
       0,
       '',
       Math.min(
@@ -1034,10 +1035,10 @@ export class SessionHarness {
       );
       if (!result || signal.aborted) return;
       let { summary } = result;
-      let afterWireTokens = measure(summary, kept);
+      let afterWireTokens = await measure(summary, kept);
       if (afterWireTokens > budgets.hardLine && kept < entries.length) {
         // 切点前移后必须重新摘要，否则新覆盖的消息会从模型上下文消失。
-        cut = findCut(cut + 1, summary, budgets.hardLine);
+        cut = await findCut(cut + 1, summary, budgets.hardLine);
         continue;
       }
       if (afterWireTokens > budgets.hardLine) {
@@ -1055,13 +1056,15 @@ export class SessionHarness {
         ).trim();
         if (!body) return;
         summary = body + appendix;
-        afterWireTokens = measure(summary, kept);
+        afterWireTokens = await measure(summary, kept);
       }
       if (afterWireTokens > budgets.hardLine || afterWireTokens >= beforeWireTokens) return;
+      const tokensBefore = await this.measureRealWireTokens(current, projected.slice(0, -1));
+      if (signal.aborted) return;
       sessionManager.appendCompaction(
         summary,
         entries[kept]?.sourceEntry.id ?? null,
-        this.wireTokens(current, projected.slice(0, -1)),
+        tokensBefore,
         { harnessCheckpoint: true, preTurnOverflow: true },
         true,
         result.usage,
@@ -1167,7 +1170,7 @@ export class SessionHarness {
     const { plan, gateways } = this.planWindowTools(descriptors);
     const tools = [...plan.inlineTools.map(({ definition }) => definition), ...gateways]
       .filter((tool) => tool.exposure !== 'hidden')
-      .map(({ name, description, parameters }) => ({ name, description, parameters }));
+      .map(this.pi.toToolDeclaration);
     if (this.smallWindow) shortenToolDeclarations(tools);
     const base = event
       ? this.renderBasePrompt(
@@ -1189,10 +1192,48 @@ export class SessionHarness {
     return { systemPrompt, tools, messages };
   }
 
+  private async measureRealWireTokens(
+    prefix: { systemPrompt: string; tools: Tool[] },
+    messages: AgentMessage[],
+  ): Promise<number> {
+    const { agent, modelRuntime, sessionId, thinkingLevel, settingsManager } = this.session;
+    const provider = modelRuntime.getProvider(this.model.provider);
+    if (!provider) return this.wireTokens(prefix, messages);
+    const history = await agent.convertToLlm(
+      messages.filter((message) => message.role !== 'system'),
+    );
+    const context = this.pi.normalizeContext({ ...prefix, messages: history });
+    // 直接让 Pi 组装请求，跳过凭据解析，在任何网络操作之前停下。
+    const stop = new Error('Payload measured');
+    let captured: unknown;
+    const stream = provider.streamSimple(this.model, context, {
+      reasoning: thinkingLevel === 'off' ? undefined : thinkingLevel,
+      thinkingBudgets: settingsManager.getThinkingBudgets(),
+      sessionId,
+      transport: 'sse',
+      disableContinuation: true,
+      maxRetries: 0,
+      apiKey: 'measure-key',
+      fetch: () => Promise.reject(stop),
+      onPayload(payload) {
+        captured = payload;
+        throw stop;
+      },
+    });
+    await stream.result().catch(() => undefined);
+    if (captured === undefined) return this.wireTokens(prefix, messages);
+    const tokens = estimatePayloadTokens(captured);
+    return isJsonObject(captured) && reconcileOutputTokens(captured, this.model, tokens)
+      ? estimatePayloadTokens(captured)
+      : tokens;
+  }
+
   private wireTokens(prefix: { systemPrompt: string; tools: Tool[] }, messages: AgentMessage[]) {
     return this.estimateAssembledWireTokens({
       model: this.model,
       sessionId: this.session.sessionId,
+      thinkingLevel: this.session.thinkingLevel,
+      thinkingBudgets: this.session.settingsManager.getThinkingBudgets(),
       systemPrompt: prefix.systemPrompt,
       tools: prefix.tools,
       messages,

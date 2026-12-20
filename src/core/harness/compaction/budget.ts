@@ -1,5 +1,12 @@
-import type { AgentMessage } from '@earendil-works/pi-agent-core';
-import type { Api, ImageContent, Model, TextContent, Tool } from '@earendil-works/pi-ai';
+import type { AgentMessage, ThinkingLevel } from '@earendil-works/pi-agent-core';
+import type {
+  Api,
+  ImageContent,
+  Model,
+  TextContent,
+  ThinkingBudgets,
+  Tool,
+} from '@earendil-works/pi-ai';
 import { isJsonObject } from '../../config-files';
 import type { CompactionBudgets } from '../contracts';
 import { estimateTextTokens } from '../token-estimate';
@@ -41,6 +48,16 @@ export function computeCompactionBudgets(
 }
 
 export function estimatePayloadTokens(value: unknown): number {
+  // Anthropic SDK 把 betas 移入请求头。
+  if (
+    isJsonObject(value) &&
+    typeof value.max_tokens === 'number' &&
+    Array.isArray(value.messages) &&
+    Array.isArray(value.betas)
+  ) {
+    const { betas: _betas, ...body } = value;
+    value = body;
+  }
   // Gemini 的钩子收到 SDK 参数，模型名和本地控制选项不会写入请求正文。
   if (
     isJsonObject(value) &&
@@ -126,23 +143,62 @@ export function responsesToolCallProviders(api: string) {
 }
 
 interface WireInput {
-  model: {
-    id: string;
-    api: string;
-    provider: string;
-    maxTokens: number;
-    input?: readonly string[];
-  };
+  model: Model<Api>;
   systemPrompt: string;
-  tools: readonly { name: string; description: string; parameters: unknown }[];
+  tools: readonly Tool[];
   messages: readonly AgentMessage[];
   sessionId?: string;
+  thinkingLevel?: ThinkingLevel;
+  thinkingBudgets?: ThinkingBudgets;
+}
+
+// Pi 在 Anthropic 不接受某个关键字时回退到普通工具声明。
+const unsupportedAnthropicKeywords = new Set([
+  'minimum',
+  'maximum',
+  'exclusiveMinimum',
+  'exclusiveMaximum',
+  'multipleOf',
+  'maxItems',
+  'uniqueItems',
+  'minContains',
+  'maxContains',
+  'minProperties',
+  'maxProperties',
+]);
+const anthropicFormats = new Set([
+  'date-time',
+  'time',
+  'date',
+  'duration',
+  'email',
+  'hostname',
+  'uri',
+  'ipv4',
+  'ipv6',
+  'uuid',
+]);
+function unsupportedAnthropicKeyword(key: string, value: unknown) {
+  if (key === 'minItems') return value !== 0 && value !== 1;
+  if (key === 'format') return typeof value !== 'string' || !anthropicFormats.has(value);
+  return unsupportedAnthropicKeywords.has(key);
 }
 
 // 桌面主进程以 CommonJS 加载，Pi 只提供 ESM。按当前接口加载一次，复用 Pi 的历史转换。
 export async function loadWireEstimator(api: Api) {
   const { convertToLlm } = await import('@earendil-works/pi-coding-agent');
-  const { normalizeContext } = await import('@earendil-works/pi-ai');
+  const { normalizeContext, clampThinkingLevel } = await import('@earendil-works/pi-ai');
+  const {
+    resolveJsonSchemaStrictSampling,
+    getJsonSchemaToolParameters,
+    prefersJsonSchemaStrictSampling,
+  } = await import('@earendil-works/pi-ai/api/constrained-sampling');
+  const { hasExceededStrictToolLimits } =
+    await import('@earendil-works/pi-ai/api/strict-tool-limits');
+  const { adjustMaxTokensForThinking, clampMaxTokensToContext, clampThinkingBudgetToAnswerRoom } =
+    await import('@earendil-works/pi-ai/api/simple-options');
+  const { clampOpenAIPromptCacheKey } =
+    await import('@earendil-works/pi-ai/api/openai-prompt-cache');
   const { sanitizeSurrogates } = await import('@earendil-works/pi-ai/utils/sanitize-unicode');
   const google =
     api === 'google-generative-ai' || api === 'google-vertex'
@@ -164,21 +220,34 @@ export async function loadWireEstimator(api: Api) {
       : undefined;
 
   return function estimateAssembledWireTokens({
-    model: targetModel,
+    model,
     systemPrompt,
     tools,
     messages,
     sessionId,
+    thinkingLevel = 'off',
+    thinkingBudgets,
   }: WireInput): number {
-    const model = { ...targetModel, input: targetModel.input ?? ['text'] } as Model<Api>;
     const history = convertToLlm(messages.filter((message) => message.role !== 'system'));
-    const declarations = tools.slice() as Tool[];
+    const declarations = tools.slice();
     const context = normalizeContext({ systemPrompt, tools: declarations, messages: history });
     const base = { model: model.id, stream: true };
+    const level = thinkingLevel === 'off' ? 'off' : clampThinkingLevel(model, thinkingLevel);
+    const effort = level === 'off' ? undefined : (model.thinkingLevelMap?.[level] ?? level);
     if (google) {
       const target = model as Model<'google-generative-ai' | 'google-vertex'>;
       const strict = google.supportsGoogleStrictToolSampling(target);
       const mode = google.resolveGoogleFunctionCallingMode(declarations, undefined, strict);
+      let thinkingConfig;
+      if (model.reasoning && level !== 'off') {
+        const resolved = google.resolveGoogleThinkingLevel(target, level);
+        thinkingConfig = google.usesGoogleThinkingLevel(target)
+          ? { includeThoughts: true, thinkingLevel: google.toGoogleThinkingLevel(resolved) }
+          : {
+              includeThoughts: true,
+              thinkingBudget: google.getGoogleBudget(target, resolved, thinkingBudgets),
+            };
+      } else if (model.reasoning) thinkingConfig = google.getDisabledGoogleThinkingConfig(target);
       return estimatePayloadTokens({
         model: model.id,
         contents: google.convertMessages(target, context),
@@ -187,21 +256,25 @@ export async function loadWireEstimator(api: Api) {
           tools: google.convertTools(declarations, false, strict),
           toolConfig: mode ? { functionCallingConfig: { mode } } : undefined,
           maxOutputTokens: model.maxTokens,
-          thinkingConfig: model.reasoning
-            ? google.getDisabledGoogleThinkingConfig(target)
-            : undefined,
+          thinkingConfig,
         },
       });
     }
     if (responses) {
       const { compat } = model as Model<'openai-responses'>;
+      const configurationUpdateEffort = compat?.supportsMidConvoEffort ? effort : undefined;
       const { input, requestTools } = responses.prepareResponsesPrompt(
         model,
         context,
         responsesToolCallProviders(api),
         {
+          configurationUpdateEffort,
+          supportsMidConvoSystemMessages: compat?.supportsMidConvoSystemMessages,
+          supportsAdditionalTools: compat?.supportsAdditionalTools,
+          supportsToolSearch: compat?.supportsToolSearch,
           toolOptions: {
             supportsStrictMode: compat?.supportsStrictMode ?? api === 'azure-openai-responses',
+            supportsOpenAIGrammarTools: compat?.supportsOpenAIGrammarTools,
           },
         },
       );
@@ -209,7 +282,21 @@ export async function loadWireEstimator(api: Api) {
         ...base,
         input,
         store: false,
-        prompt_cache_key: compat?.promptCacheKeyMode === 'disabled' ? undefined : sessionId,
+        prompt_cache_key:
+          compat?.promptCacheKeyMode === 'disabled'
+            ? undefined
+            : clampOpenAIPromptCacheKey(sessionId),
+        reasoning: effort
+          ? { effort: configurationUpdateEffort ? 'medium' : effort, summary: 'auto' }
+          : model.reasoning &&
+              model.provider !== 'github-copilot' &&
+              model.thinkingLevelMap?.off !== null
+            ? { effort: model.thinkingLevelMap?.off ?? 'none' }
+            : undefined,
+        include:
+          effort || (model.reasoning && model.provider === 'xai')
+            ? ['reasoning.encrypted_content']
+            : undefined,
         tools: requestTools.length ? requestTools : undefined,
         max_output_tokens:
           compat?.supportsMaxOutputTokens === false ? undefined : Math.max(16, model.maxTokens),
@@ -218,9 +305,25 @@ export async function loadWireEstimator(api: Api) {
     if (completions) {
       const target = model as Model<'openai-completions'>;
       const compat = target.compat ?? {};
-      const strict = compat.supportsStrictMode ? false : undefined;
+      const supportsStrict = compat.supportsStrictMode ?? false;
+      const openRouter =
+        compat.thinkingFormat === undefined
+          ? model.provider === 'openrouter' || model.baseUrl.includes('openrouter.ai')
+          : compat.thinkingFormat === 'openrouter';
+      const cacheKey =
+        compat.promptCacheKeyMode === 'enabled' ||
+        (compat.promptCacheKeyMode !== 'disabled' && model.baseUrl.includes('api.openai.com'));
       return estimatePayloadTokens({
         ...base,
+        prompt_cache_key: cacheKey ? clampOpenAIPromptCacheKey(sessionId) : undefined,
+        reasoning_effort:
+          model.reasoning && !openRouter && compat.supportsReasoningEffort !== false
+            ? (effort ?? model.thinkingLevelMap?.off ?? undefined)
+            : undefined,
+        reasoning:
+          model.reasoning && openRouter && (effort || model.thinkingLevelMap?.off !== null)
+            ? { effort: effort ?? model.thinkingLevelMap?.off ?? 'none' }
+            : undefined,
         messages: completions.convertMessages(
           target,
           context,
@@ -231,15 +334,54 @@ export async function loadWireEstimator(api: Api) {
         store: compat.supportsStore === false ? undefined : false,
         [compat.maxTokensField ?? 'max_completion_tokens']: model.maxTokens,
         tools: tools.length
-          ? tools.map(({ name, description, parameters }) => ({
-              type: 'function',
-              function: { name, description, parameters, strict },
-            }))
+          ? tools.map((tool) => {
+              const strict = resolveJsonSchemaStrictSampling(tool, supportsStrict);
+              return {
+                type: 'function',
+                function: {
+                  name: tool.name,
+                  description: tool.description,
+                  parameters: getJsonSchemaToolParameters(tool, strict),
+                  strict: supportsStrict ? (strict ?? false) : undefined,
+                },
+              };
+            })
           : undefined,
       });
     }
     if (anthropic) {
       const { compat } = model as Model<'anthropic-messages'>;
+      const disablePreferredStrict = hasExceededStrictToolLimits(sessionId);
+      let thinking;
+      let outputConfig;
+      if (model.reasoning && thinkingLevel !== 'off') {
+        const display = 'summarized';
+        if (compat?.forceAdaptiveThinking) {
+          thinking = { type: 'adaptive', display };
+          const fallback =
+            thinkingLevel === 'medium'
+              ? 'medium'
+              : thinkingLevel === 'minimal' || thinkingLevel === 'low'
+                ? 'low'
+                : 'high';
+          outputConfig = { effort: model.thinkingLevelMap?.[thinkingLevel] ?? fallback };
+        } else {
+          const max = clampMaxTokensToContext(model, context, model.maxTokens);
+          const { thinkingBudget } = adjustMaxTokensForThinking(
+            max,
+            model.maxTokens,
+            thinkingLevel,
+            thinkingBudgets,
+          );
+          thinking = {
+            type: 'enabled',
+            budget_tokens: clampThinkingBudgetToAnswerRoom(thinkingBudget, max) || 1024,
+            display,
+          };
+        }
+      } else if (model.reasoning && model.thinkingLevelMap?.off !== null) {
+        thinking = { type: 'disabled' };
+      }
       const conversation = anthropic.transformMessages(history, model, (id) =>
         id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64),
       );
@@ -307,21 +449,44 @@ export async function loadWireEstimator(api: Api) {
         ...base,
         messages: sent,
         max_tokens: model.maxTokens,
+        thinking,
+        output_config: outputConfig,
         system: systemPrompt
           ? [{ type: 'text', text: sanitizeSurrogates(systemPrompt), cache_control: cache }]
           : undefined,
         tools: declarations.length
-          ? declarations.map(({ name, description, parameters }, index) => ({
-              name,
-              description,
-              eager_input_streaming:
-                compat?.supportsEagerToolInputStreaming === false ? undefined : true,
-              input_schema: { type: 'object', properties: {}, required: [], ...parameters },
-              cache_control:
-                index === declarations.length - 1 && compat?.supportsCacheControlOnTools !== false
-                  ? cache
-                  : undefined,
-            }))
+          ? declarations.map((tool, index) => {
+              const strict =
+                disablePreferredStrict && prefersJsonSchemaStrictSampling(tool)
+                  ? undefined
+                  : resolveJsonSchemaStrictSampling(
+                      tool,
+                      compat?.supportsStrictTools ?? false,
+                      unsupportedAnthropicKeyword,
+                    );
+              const schema = getJsonSchemaToolParameters(tool, strict) as Record<string, unknown>;
+              return {
+                name: tool.name,
+                description: tool.description,
+                eager_input_streaming:
+                  compat?.supportsEagerToolInputStreaming === false ? undefined : true,
+                strict,
+                input_schema: {
+                  ...(strict && schema),
+                  type: 'object',
+                  properties: schema.properties ?? {},
+                  required: schema.required ?? [],
+                  additionalProperties: schema.additionalProperties,
+                  $schema: schema.$schema,
+                  $defs: schema.$defs,
+                  definitions: schema.definitions,
+                },
+                cache_control:
+                  index === declarations.length - 1 && compat?.supportsCacheControlOnTools !== false
+                    ? cache
+                    : undefined,
+              };
+            })
           : undefined,
       });
     }

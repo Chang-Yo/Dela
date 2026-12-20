@@ -1,5 +1,6 @@
 // Pi 的消息与会话状态映射为界面的 WorkspaceChat。
 import { existsSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
 import type {
   AgentSession,
   AgentSessionEvent,
@@ -191,6 +192,7 @@ export function projectMessages(
         step.finishedAt = message.timestamp;
         if (
           !step.children?.length ||
+          step.children.some((child) => child.finishedAt === undefined) ||
           (isRecord(message.details) && isRecord(message.details.ptc))
         ) {
           const children = recordedChildren(message);
@@ -199,7 +201,7 @@ export function projectMessages(
             for (const child of step.children ?? []) enqueue(streamed, child.id, child);
             step.children = children.map((child) => {
               const liveChild = streamed.get(child.id)?.shift();
-              return liveChild?.output
+              return liveChild?.finishedAt !== undefined && liveChild.output
                 ? { ...liveChild, output: { ...liveChild.output, details: child.output?.details } }
                 : child;
             });
@@ -306,10 +308,12 @@ export function liveMessages(session: AgentSession): AgentMessage[] {
 /** 流式更新只重新投影最后一轮，保留本轮已有的多次回复和工具结果。 */
 export function createReplyStream(session: AgentSession, read = () => liveMessages(session)) {
   const steps = new Map<string, AgentToolResult[]>();
-  const runningTools = new Set<AgentToolResult>();
-  const children = new Map<string, { parent: AgentToolResult; step: AgentChildToolResult }[]>();
-  const unfinished = (step: AgentToolResult) => step.finishedAt === undefined;
-  const childFor = (id: string) => children.get(id)?.find(({ step }) => unfinished(step));
+  let runningTools: {
+    step: AgentToolResult;
+    parent?: AgentToolResult;
+    parentToolCallId?: string;
+    active: boolean;
+  }[] = [];
   let streamedAt = 0;
   let leaf: string | null | undefined;
   let lastMessage: AgentMessage | undefined;
@@ -326,7 +330,7 @@ export function createReplyStream(session: AgentSession, read = () => liveMessag
 
   return {
     get activeTool() {
-      return [...runningTools].at(-1)?.name;
+      return runningTools.findLast((run) => run.active)?.step.name;
     },
     trackTool(event: AgentSessionEvent) {
       if (event.type === 'tool_execution_start') {
@@ -336,31 +340,47 @@ export function createReplyStream(session: AgentSession, read = () => liveMessag
           input: event.args,
           startedAt: Date.now(),
         };
-        if (event.parentToolCallId !== undefined) {
-          // Pi 将多层子调用按开始顺序记录在最外层工具下。
-          const parent =
-            steps.get(event.parentToolCallId)?.find(unfinished) ??
-            childFor(event.parentToolCallId)?.parent;
-          if (!parent) return;
-          (parent.children ??= []).push(step);
-          enqueue(children, step.id, { parent, step });
+        const { parentToolCallId } = event;
+        let parent: AgentToolResult | undefined;
+        if (parentToolCallId !== undefined) {
+          // Pi 把多层子调用记在最外层工具下。父编号重号时等有序结果确定归属。
+          const owners = runningTools.filter((run) => run.step.id === parentToolCallId);
+          if (owners.length === 1) {
+            const owner = owners[0]!;
+            parent = owner.parent ?? owner.step;
+            (parent.children ??= []).push(step);
+          }
         } else {
           enqueue(steps, step.id, step);
         }
-        runningTools.add(step);
+        runningTools.push({ step, parent, parentToolCallId, active: true });
         return;
       }
       if (event.type !== 'tool_execution_update' && event.type !== 'tool_execution_end') return;
-      const step =
-        event.parentToolCallId !== undefined
-          ? childFor(event.toolCallId)?.step
-          : steps.get(event.toolCallId)?.find(unfinished);
-      if (!step) return;
+      const candidates = runningTools.filter(
+        (run) =>
+          run.step.id === event.toolCallId && run.parentToolCallId === event.parentToolCallId,
+      );
       if (event.type === 'tool_execution_update') {
-        step.output = toolOutput(event.partialResult ?? {});
+        const matches =
+          candidates.length === 1
+            ? candidates
+            : candidates.filter(
+                ({ step }) =>
+                  step.name === event.toolName && isDeepStrictEqual(step.input, event.args),
+              );
+        if (matches.length === 1) matches[0]!.step.output = toolOutput(event.partialResult ?? {});
         return;
       }
-      runningTools.delete(step);
+      const group = candidates.filter(({ step }) => step.name === event.toolName);
+      const ended = group.find((run) => run.active);
+      if (!ended) return;
+      // 结束事件没有参数。重号并行时只扣减运行数量，等 Pi 按调用顺序交付结果。
+      ended.active = false;
+      if (group.some((run) => run.active)) return;
+      runningTools = runningTools.filter((run) => !group.includes(run));
+      if (group.length > 1) return;
+      const { step } = ended;
       step.output = {
         ...toolOutput(event.result ?? {}),
         ...(event.isError ? { isError: true } : {}),

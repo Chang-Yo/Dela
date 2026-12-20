@@ -18,8 +18,10 @@ import {
   getSystemMessageText,
   type Api,
   type Message,
+  type Model,
 } from '@earendil-works/pi-ai';
-import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
+import { getBuiltinModel } from '@earendil-works/pi-ai/providers/all';
+import type { AgentSession, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import * as mcp from '../../capabilities/mcp';
@@ -34,7 +36,7 @@ import {
   estimatePayloadTokens,
   loadWireEstimator,
 } from '../../harness/compaction/budget';
-import { estimateTextTokens } from '../../harness/token-estimate';
+import { countAsciiAndNonAscii, estimateTextTokens } from '../../harness/token-estimate';
 import { provideTestHostPorts } from '../../test/host-mock';
 import { askInput, reply, startMockModel, stopMockModel } from '../../test/mock-model';
 import * as environment from '../environment';
@@ -1052,12 +1054,7 @@ it.each([
   expect(over.body).not.toContain(preview);
 });
 
-it.each([
-  ['openai-completions', 'mock-completions'],
-  ['anthropic-messages', 'mock-anthropic'],
-  ['google-generative-ai', 'gemini-2.5-pro'],
-  ['google-generative-ai', 'gemini-3-pro-preview'],
-] as const)('Responses 的 412 字符调用编号切换到 %s %s 后仍能从短提示恢复全文', async (api, id) => {
+async function externalizedResponsesHistory(answer?: string) {
   const { sessionId, session, send } = await toolResultHistory('openai-responses');
   const item = {
     type: 'function_call',
@@ -1071,7 +1068,18 @@ it.each([
     kind: 'sse',
     frames: [{ data: { type: 'response.output_item.done', output_index: 0, item } }, completed],
   });
-  model.server.enqueue({ kind: 'sse', frames: [completed] });
+  const message = {
+    type: 'message',
+    id: 'msg_1',
+    role: 'assistant',
+    content: [{ type: 'output_text', text: answer }],
+  };
+  model.server.enqueue({
+    kind: 'sse',
+    frames: answer
+      ? [{ data: { type: 'response.output_item.done', output_index: 0, item: message } }, completed]
+      : [completed],
+  });
   await session.prompt('generate');
   const saved = session.messages.find((message) => message.role === 'toolResult')!;
   expect(saved).toMatchObject({
@@ -1082,6 +1090,16 @@ it.each([
   expect(preview).toMatch(/^A+.*A+\nRecover/s);
   const selector = recoveryHint(preview).toolCallId;
   expect(selector).toMatch(/^sha256:[a-f0-9]{16}$/);
+  return { sessionId, session, send, selector };
+}
+
+it.each([
+  ['openai-completions', 'mock-completions'],
+  ['anthropic-messages', 'mock-anthropic'],
+  ['google-generative-ai', 'gemini-2.5-pro'],
+  ['google-generative-ai', 'gemini-3-pro-preview'],
+] as const)('Responses 的 412 字符调用编号切换到 %s %s 后仍能从短提示恢复全文', async (api, id) => {
+  const { sessionId, session, send, selector } = await externalizedResponsesHistory();
   await session.setModel({ ...session.model!, api, id });
   const base = await send(0, session.messages);
   expect(base.body).toContain('AAAAA');
@@ -1106,6 +1124,138 @@ it.each([
   expect(summarize).not.toHaveBeenCalled();
   expect(JSON.stringify(request(-1))).toContain('[Externalized; session_read ' + selector + ']');
   expect(estimatePayloadTokens(request(-1))).toBeLessThanOrEqual(5836);
+});
+
+const sonnet = getBuiltinModel('anthropic', 'claude-sonnet-4-6');
+const nova = getBuiltinModel('openrouter', 'amazon/nova-lite-v1');
+
+async function setLocalModel(session: AgentSession, target: Model<Api>) {
+  await session.setModel({
+    ...target,
+    provider: session.model!.provider,
+    baseUrl: model.server.baseUrl,
+    contextWindow: 8192,
+    maxTokens: 2048,
+  });
+  if (target.reasoning) session.setThinkingLevel('high');
+}
+
+async function expectCompactedRequest(session: AgentSession, prompt: string) {
+  const dispatched = vi.spyOn(session.modelRuntime, 'streamSimple');
+  const summarize = vi
+    .spyOn(session.modelRuntime, 'completeSimple')
+    .mockResolvedValue(fauxAssistantMessage('进展'.repeat(80)));
+  const previous = model.server.requests.length;
+  model.server.enqueue({ kind: 'status', status: 400 });
+  await session.prompt(prompt);
+  expect(summarize).toHaveBeenCalled();
+  expect(
+    session.sessionManager.getBranch().find((entry) => entry.type === 'compaction'),
+  ).toMatchObject({
+    fromHook: true,
+    details: { preTurnOverflow: true },
+  });
+  expect(model.server.requests).toHaveLength(previous + 1);
+  const payload = request(-1);
+  expect(JSON.stringify(payload)).toContain('进展');
+  expect(JSON.stringify(payload)).toContain(prompt);
+  const tokens = estimatePayloadTokens(payload);
+  expect(tokens).toBeLessThanOrEqual(5836);
+  const [target, { messages }] = dispatched.mock.calls.at(-1)!;
+  const system = getCurrentSystemMessage(messages)!;
+  const tools = system.toolsAdded!;
+  expect(tools.filter((tool) => tool.constrainedSampling).map((tool) => tool.name)).toEqual(
+    expect.arrayContaining(['read', 'bash', 'edit', 'write']),
+  );
+  const estimate = await loadWireEstimator(target.api);
+  expect(
+    estimate({
+      model: target,
+      tools,
+      messages,
+      systemPrompt: getSystemMessageText(system),
+      sessionId: session.sessionId,
+      thinkingLevel: session.thinkingLevel,
+      thinkingBudgets: session.settingsManager.getThinkingBudgets(),
+    }),
+  ).toBe(tokens);
+  return payload;
+}
+
+it.each([
+  { target: sonnet, before: 6103, after: 5936 },
+  { target: nova, before: 6053, after: 5886 },
+] as const)(
+  '切换到 $target.id 后严格工具预览缩短仍超限时先压缩',
+  async ({ target, before, after }) => {
+    const { session, selector } = await externalizedResponsesHistory('答'.repeat(1300));
+    await setLocalModel(session, target);
+    const sample = async (prompt: string) => {
+      const context = await session.extensionRunner.emitContext([
+        ...session.messages,
+        { role: 'user', content: [fauxText(prompt)], timestamp: 3 },
+      ]);
+      const messages = await session.agent.convertToLlm(context);
+      model.server.enqueue({ kind: 'status', status: 400 });
+      let beforeShortening = '';
+      await session.modelRuntime.completeSimple(
+        session.model!,
+        { messages },
+        {
+          reasoning: session.thinkingLevel === 'off' ? undefined : session.thinkingLevel,
+          sessionId: session.sessionId,
+          onPayload(payload) {
+            beforeShortening = JSON.stringify(payload);
+            return session.extensionRunner.emitBeforeProviderRequest(payload);
+          },
+        },
+      );
+      return beforeShortening;
+    };
+    const base = await sample('check');
+    // 对齐四个 ASCII 字符的取整边界，避免系统提示中的路径长度改变校准值。
+    const { ascii } = countAsciiAndNonAscii(base);
+    const incoming =
+      'check' + 'x'.repeat((4 - (ascii % 4)) % 4) + '查'.repeat(before - estimateTextTokens(base));
+    expect(estimateTextTokens(await sample(incoming))).toBe(before);
+    expect(JSON.stringify(request(-1))).toContain('[Externalized; session_read ' + selector + ']');
+    expect(estimatePayloadTokens(request(-1))).toBe(after);
+    const payload = await expectCompactedRequest(session, incoming);
+    if (target.api === 'anthropic-messages') {
+      expect(payload).toMatchObject({
+        thinking: { type: 'adaptive' },
+        output_config: { effort: 'high' },
+      });
+    }
+    const strictTools = ['read', 'bash', 'edit', 'write'].map((name) => {
+      const tool = expect.objectContaining({ name, strict: true });
+      return target.api === 'anthropic-messages'
+        ? tool
+        : expect.objectContaining({ function: tool });
+    });
+    expect(payload.tools).toEqual(expect.arrayContaining(strictTools));
+  },
+);
+
+it.each([
+  getBuiltinModel('google', 'gemini-3-flash-preview'),
+  sonnet,
+  nova,
+  getBuiltinModel('openai', 'gpt-4.1'),
+  getBuiltinModel('google', 'gemini-2.5-pro'),
+  getBuiltinModel('openai', 'gpt-5'),
+  getBuiltinModel('groq', 'openai/gpt-oss-120b'),
+  getBuiltinModel('anthropic', 'claude-haiku-4-5'),
+])('$id 压缩后按原工具声明和思考设置复核 8K 窗口', async (target) => {
+  model.provider.modelConfigs = { 'mock-model': { contextWindow: 8192, maxOutputTokens: 2048 } };
+  const { session } = await ensureLive(insertSession(null));
+  model.server.enqueue(reply('答'.repeat(100)));
+  await session.prompt('问'.repeat(1000));
+  await setLocalModel(session, target);
+  const payload = await expectCompactedRequest(session, '查'.repeat(2100));
+  if (target.id === 'gemini-3-flash-preview') {
+    expect(payload).toMatchObject({ toolConfig: { functionCallingConfig: { mode: 'VALIDATED' } } });
+  }
 });
 
 it('同一轮复用调用编号时，提示、搜索和工具列表都能分别找回两份原文', async () => {
