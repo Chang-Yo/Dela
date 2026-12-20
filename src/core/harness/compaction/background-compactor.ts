@@ -34,9 +34,10 @@ type Adoption =
   | { adopted: true; artifact: ReadyCompactionArtifact; retainedTailCount: number }
   | { adopted: false; reason: string };
 
-interface AdoptionOptions {
+export interface AdoptionOptions {
   overheadTokens?: number;
   hostContext?: HostContext;
+  measureAdoptedTokens?(summaryWithAppendix: string, tailEntries: readonly SessionEntry[]): number;
 }
 
 type BackgroundState =
@@ -244,11 +245,13 @@ export class BackgroundCompactor {
       : artifact.summaryWithAppendix;
     const summaryTokens = estimateTextTokens(summaryWithAppendix);
     const tail = currentBranchEntries.slice(kept);
-    const estimatedTokensAfter = tail.reduce(
-      (sum, entry) => sum + entryTokens(entry),
-      summaryTokens,
-    );
-    if (budgets && estimatedTokensAfter + (options?.overheadTokens ?? 0) > budgets.hardLine)
+    const estimatedTokensAfter =
+      options?.measureAdoptedTokens?.(summaryWithAppendix, tail) ??
+      tail.reduce(
+        (sum, entry) => sum + entryTokens(entry),
+        summaryTokens + (options?.overheadTokens ?? 0),
+      );
+    if (budgets && estimatedTokensAfter > budgets.hardLine)
       return { adopted: false, reason: 'exceeds_budget' };
     if (summaryTokens >= coveredTokens) return { adopted: false, reason: 'no_token_reduction' };
     return {

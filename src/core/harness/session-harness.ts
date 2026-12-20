@@ -17,7 +17,7 @@ import { cleanUserMessage } from '../agent/session/message-meta';
 import { MINIMAL_TOOLS } from '../capabilities/tools';
 import { isJsonObject, type JsonObject } from '../config-files';
 import { errorMessage } from '../protocol/contract';
-import { BackgroundCompactor } from './compaction/background-compactor';
+import { type AdoptionOptions, BackgroundCompactor } from './compaction/background-compactor';
 import {
   computeCompactionBudgets,
   responsesToolCallProviders,
@@ -158,7 +158,12 @@ function summaryMessage(summary: string, timestamp: number) {
   };
 }
 
-function reconcileOutputTokens(payload: JsonObject, model: Model<Api>, inputTokens: number) {
+function reconcileOutputTokens(
+  payload: JsonObject,
+  model: Model<Api>,
+  inputTokens: number,
+  requestedMaxOutput = model.maxTokens,
+) {
   const { contextWindow, maxTokens, api } = model;
   const { lMax } = computeCompactionBudgets(contextWindow, maxTokens);
   const margin =
@@ -194,8 +199,7 @@ function reconcileOutputTokens(payload: JsonObject, model: Model<Api>, inputToke
   const current = target[key];
   if (typeof current !== 'number') return false;
   // Pi 组装前固定预留 4096，短窗口和缩短预览后的请求需要按实际余量重算。
-  const desired = Math.max(minimum, Math.min(maxTokens, available - margin));
-  const limit = current < desired || current > Math.max(minimum, available) ? desired : current;
+  const limit = Math.max(minimum, Math.min(requestedMaxOutput, available - margin));
   if (limit !== current) target[key] = limit;
   const thinking = payload.thinking;
   if (
@@ -304,6 +308,16 @@ export class SessionHarness {
       maxTokens: request.maxOutputTokens,
       signal,
       maxRetries: 1,
+      onPayload: (payload) => {
+        if (isJsonObject(payload))
+          reconcileOutputTokens(
+            payload,
+            this.model,
+            estimatePayloadTokens(payload),
+            request.maxOutputTokens,
+          );
+        return payload;
+      },
     });
   private model: Model<Api>;
   private session!: AgentSession;
@@ -954,6 +968,14 @@ export class SessionHarness {
     return { summary, body: result.summary, usage: result.usage };
   }
 
+  private projectTail(entries: readonly ProjectedSessionEntry[]) {
+    return entries
+      .flatMap((entry) => entry.messages)
+      .map((message) =>
+        message.role === 'toolResult' ? this.projectToolResult(message) : message,
+      );
+  }
+
   private async compactBeforeTurn(
     event: BeforeAgentStartEvent,
     descriptors: HarnessToolDescriptor[],
@@ -976,28 +998,27 @@ export class SessionHarness {
 
     const { entries } = sessionManager.buildSessionProjection();
     const boundaries: number[] = [];
-    let count = 0;
+    let ordinaryCount = 0;
+    let summaryCount = 0;
     for (const [index, { sourceEntry }] of entries.entries()) {
+      if (sourceEntry.type === 'compaction' || sourceEntry.type === 'branch_summary') {
+        summaryCount++;
+        continue;
+      }
       if (sourceEntry.type !== 'message' || sourceEntry.message.role === 'system') continue;
       const { role } = sourceEntry.message;
-      if (count >= 2 && (role === 'user' || role === 'assistant')) boundaries.push(index);
-      count++;
+      const priorItems = ordinaryCount + summaryCount;
+      if (priorItems >= 2 && (role === 'user' || role === 'assistant')) boundaries.push(index);
+      ordinaryCount++;
     }
-    if (count < 2) return;
+    if (ordinaryCount === 0 || ordinaryCount + summaryCount < 2) return;
     boundaries.push(entries.length);
     const next = this.nextWindow(descriptors, event);
     const measure = (summary: string, kept: number) =>
       this.measureRealWireTokens(next, [
         summaryMessage(summary, 0),
         ...next.messages,
-        ...entries
-          .slice(kept)
-          .flatMap((entry) => entry.messages)
-          .map((message) =>
-            message.role === 'toolResult'
-              ? shortenPreview(this.projectToolResult(message))
-              : message,
-          ),
+        ...this.projectTail(entries.slice(kept)).map(shortenPreview),
         incoming,
       ]);
     const overhead = await measure('', entries.length);
@@ -1240,22 +1261,16 @@ export class SessionHarness {
     });
   }
 
-  private adoptionOptions(entries: readonly SessionEntry[]) {
+  private adoptionOptions(entries: readonly SessionEntry[]): AdoptionOptions {
     this.lastMcpDescriptors = connectedMcpTools().descriptors;
     const next = this.nextWindow(this.lastMcpDescriptors);
-    const summary = summaryMessage('', 0);
-    const nextOverhead = this.wireTokens(next, [summary, ...next.messages]);
-    const previous = this.lastRequest;
-    const catalog = this.turn?.deferredCatalogMessage;
-    const oldOverhead = previous
-      ? this.wireTokens(previous, [
-          summary,
-          ...(catalog ? [{ role: 'user' as const, content: catalog, timestamp: 0 }] : []),
-        ])
-      : 0;
     return {
       hostContext: this.hostContext(entries),
-      overheadTokens: Math.max(oldOverhead, nextOverhead),
+      measureAdoptedTokens: (summary, tailEntries) => {
+        const projection = this.options.sessionManager.buildSessionProjection();
+        const tail = this.projectTail(projection.entries.slice(-tailEntries.length));
+        return this.wireTokens(next, [summaryMessage(summary, 0), ...next.messages, ...tail]);
+      },
     };
   }
 

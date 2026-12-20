@@ -636,6 +636,26 @@ describe('摘要历史和附录', () => {
     ).toEqual([assistant('正文', 'paired'), paired, user('下一轮')]);
   });
 
+  it('独立摘要按调用顺序保留同一回复内两个同编号工具的参数和结果', async () => {
+    const calls: AssistantMessage = {
+      ...assistant(''),
+      stopReason: 'toolUse',
+      content: ['A', 'B'].map((path) => ({ ...call('call_0'), arguments: { path } })),
+    };
+    const summarize = vi.fn<Summarize>().mockResolvedValue({ text: 'done' });
+    await generateCheckpointSummary({
+      messages: [calls, result('call_0', 'end-A'), result('call_0', 'end-B')],
+      budgets,
+      summarize,
+      signal: new AbortController().signal,
+    });
+    const [request] = summarize.mock.calls[0]!;
+    expect(request.mode).toBe('isolated');
+    expect(request.messages[0]!.content).toMatch(
+      /<conversation>.*path="A".*path="B".*end-A.*end-B.*<\/conversation>/s,
+    );
+  });
+
   it('四档历史逐步去除图片、旧输出和最小中间组，保留 PTC 事实和用户原文', () => {
     const first = user([
       { type: 'text', text: '首问' },
@@ -663,7 +683,7 @@ describe('摘要历史和附录', () => {
       content: [{ text: expect.stringMatching(/session_read.*结论/s) }],
       details: { ptc: { retainedFacts: ['结论'] } },
     });
-    expect(all![5]).toEqual(result('c'));
+    expect(all!.slice(4, 7)).toEqual([assistant('', 'b', 'c'), result('b'), result('c')]);
     const budget = tokens(all!) - tokens([assistant('完成')]) - 1;
     const [, , mid, min] = buildCompactionCandidates(history, budget);
     expect(mid).toEqual([...all!.slice(0, 4), ...all!.slice(8)]);

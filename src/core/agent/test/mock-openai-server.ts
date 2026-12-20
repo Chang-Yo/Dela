@@ -3,12 +3,13 @@ import type { AddressInfo } from 'node:net';
 import titlePrompt from '../prompts/title.md?raw';
 
 export interface SseFrame {
+  event?: string;
   data: unknown;
   delayMs?: number;
 }
 
 export type ScriptedResponse =
-  | { kind: 'sse'; frames: SseFrame[] }
+  | { kind: 'sse'; frames: SseFrame[]; sendDone?: boolean }
   | { kind: 'status'; status: number; json?: unknown };
 
 export interface RecordedRequest {
@@ -175,11 +176,12 @@ export class MockOpenAiServer {
     for (const frame of scripted.frames) {
       if (frame.delayMs) await this.delay(frame.delayMs);
       if (this.closed || response.destroyed || response.writableEnded) return;
+      if (frame.event) response.write(`event: ${frame.event}\n`);
       response.write(
         `data: ${typeof frame.data === 'string' ? frame.data : JSON.stringify(frame.data)}\n\n`,
       );
     }
-    response.write('data: [DONE]\n\n');
+    if (scripted.sendDone !== false) response.write('data: [DONE]\n\n');
     response.end();
   }
 }

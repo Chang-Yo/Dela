@@ -21,26 +21,26 @@ export function sanitizeConversationPairs(messages: readonly AgentMessage[]): Ag
       repaired.push(message);
       continue;
     }
-    const results = new Map<string, ToolResultMessage>();
+    const results = new Map<string, ToolResultMessage[]>();
     while (messages[i + 1]?.role === 'toolResult') {
       const result = messages[++i] as ToolResultMessage;
-      if (!results.has(result.toolCallId)) results.set(result.toolCallId, result);
+      const queue = results.get(result.toolCallId);
+      if (queue) queue.push(result);
+      else results.set(result.toolCallId, [result]);
     }
-    const paired = new Set<string>();
+    const paired: ToolResultMessage[] = [];
     const content = message.content.filter((block) => {
       if (block.type !== 'toolCall') return true;
-      if (!results.has(block.id) || paired.has(block.id)) return false;
-      paired.add(block.id);
+      const result = results.get(block.id)?.shift();
+      if (!result) return false;
+      paired.push(result);
       return true;
     });
-    if (!paired.size && !content.some((block) => block.type === 'text' && block.text.trim()))
+    if (!paired.length && !content.some((block) => block.type === 'text' && block.text.trim()))
       continue;
     const stopReason =
-      !paired.size && message.stopReason === 'toolUse' ? 'stop' : message.stopReason;
-    repaired.push({ ...message, content, stopReason });
-    for (const [id, result] of results) {
-      if (paired.has(id)) repaired.push(result);
-    }
+      !paired.length && message.stopReason === 'toolUse' ? 'stop' : message.stopReason;
+    repaired.push({ ...message, content, stopReason }, ...paired);
   }
   return repaired;
 }

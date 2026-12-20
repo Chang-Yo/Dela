@@ -236,7 +236,7 @@ export async function generateCheckpointSummary(input: {
       return { summary: cleaned, schemaStatus, mode: request.mode, usage: result.usage };
     } catch (error) {
       signal.throwIfAborted();
-      if (error === incomplete) throw error;
+      if (error === incomplete && request.mode !== 'shared_prefix') throw error;
       lastError = error;
     }
   };

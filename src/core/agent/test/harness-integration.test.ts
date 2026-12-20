@@ -115,6 +115,8 @@ function request(index: number) {
   return model.server.requests.at(index)!.body as {
     max_completion_tokens?: number;
     max_tokens?: number;
+    max_output_tokens?: number;
+    generationConfig?: { maxOutputTokens: number };
     tools: { function: { name: string } }[];
     messages: { role: string; content: string | { type: string; text?: string }[] | null }[];
   };
@@ -1140,23 +1142,132 @@ async function setLocalModel(session: AgentSession, target: Model<Api>) {
   if (target.reasoning) session.setThinkingLevel('high');
 }
 
+function enqueueModelReply(api: Api, text: string) {
+  if (api === 'anthropic-messages') {
+    const events = [
+      { type: 'message_start', message: { id: 'msg_1', usage: {} } },
+      { type: 'content_block_start', index: 0, content_block: { type: 'text', text } },
+      { type: 'content_block_stop', index: 0 },
+      { type: 'message_delta', delta: { stop_reason: 'end_turn' } },
+      { type: 'message_stop' },
+    ];
+    model.server.enqueue({
+      kind: 'sse',
+      sendDone: false,
+      frames: events.map((data) => ({ event: data.type, data })),
+    });
+  } else if (api === 'google-generative-ai') {
+    const candidate = { content: { role: 'model', parts: [{ text }] }, finishReason: 'STOP' };
+    model.server.enqueue({
+      kind: 'sse',
+      sendDone: false,
+      frames: [{ data: { candidates: [candidate] } }],
+    });
+  } else if (api === 'openai-responses') {
+    const item = {
+      type: 'message',
+      id: 'msg_1',
+      role: 'assistant',
+      content: [{ type: 'output_text', text }],
+    };
+    model.server.enqueue({
+      kind: 'sse',
+      frames: [
+        { data: { type: 'response.output_item.done', output_index: 0, item } },
+        { data: { type: 'response.completed', response: { status: 'completed' } } },
+      ],
+    });
+  } else model.server.enqueue(reply(text));
+}
+
+function outputLimit(payload: ReturnType<typeof request>) {
+  return (
+    payload.max_completion_tokens ??
+    payload.max_tokens ??
+    payload.max_output_tokens ??
+    payload.generationConfig?.maxOutputTokens
+  );
+}
+
+async function sessionWithLongReply(retained: string) {
+  model.provider.modelConfigs = { 'mock-model': { contextWindow: 8192, maxOutputTokens: 2048 } };
+  const live = await ensureLive(insertSession(null));
+  model.server.enqueue(reply('early answer'));
+  await live.session.prompt('问'.repeat(820));
+  const answer = reply(retained);
+  answer.frames.push(mockFrames.usageFrame(3000, retained.length));
+  model.server.enqueue(answer);
+  await live.session.prompt('continue');
+  return live;
+}
+
+it.each([
+  sonnet,
+  nova,
+  getBuiltinModel('google', 'gemini-3-flash-preview'),
+  getBuiltinModel('openai', 'gpt-4.1'),
+  getBuiltinModel('google', 'gemini-2.5-pro'),
+])('切换到 $id 后按 8K 窗口分别恢复轮前摘要和主请求的输出额度', async (target) => {
+  model.provider.modelConfigs = { 'mock-model': { contextWindow: 8192, maxOutputTokens: 2048 } };
+  const { session } = await ensureLive(insertSession(null));
+  model.server.enqueue(reply('a'.repeat(6400)));
+  await session.prompt('q'.repeat(8000));
+  await setLocalModel(session, target);
+  await expectCompactedRequest(session, '查'.repeat(1000));
+  const checkpointTokens = estimatePayloadTokens(request(-2));
+  expect(checkpointTokens).toBeGreaterThanOrEqual(3875);
+  expect(checkpointTokens).toBeLessThan(4100);
+});
+
+it.each([sonnet, nova])('$id 采纳后台摘要后仅剩一条长回复时仍可在轮前压缩', async (target) => {
+  const retained = '答'.repeat(1900);
+  const { session, harness } = await sessionWithLongReply(retained);
+  await setLocalModel(session, target);
+  enqueueModelReply(target.api, 'earlier checkpoint');
+  expect(harness.maybeStartBackgroundCompaction()).toBe(true);
+  await vi.waitFor(() => expect(harness.adoptReadyCompaction()).toBeGreaterThan(0));
+  expect(session.messages.filter((m) => m.role !== 'system').map((m) => m.role)).toEqual([
+    'compactionSummary',
+    'assistant',
+  ]);
+  await expectCompactedRequest(session, '查'.repeat(2100));
+  const checkpoint = JSON.stringify(request(-2));
+  expect(checkpoint).toContain('earlier checkpoint');
+  expect(checkpoint).toContain(retained);
+});
+
+it('历史只剩摘要时，即使新请求超限也不重复压缩摘要', async () => {
+  model.provider.modelConfigs = { 'mock-model': { contextWindow: 8192, maxOutputTokens: 2048 } };
+  const { session } = await ensureLive(insertSession(null));
+  const summary = '旧'.repeat(2000);
+  session.sessionManager.appendCompaction(summary, null, 6000);
+  session.agent.state.messages = session.sessionManager.buildSessionProjection().messages;
+  const answer = reply('done');
+  answer.frames.push(mockFrames.usageFrame(4500, 10));
+  model.server.enqueue(answer);
+  await session.prompt('查'.repeat(1800));
+  expect(model.server.requests).toHaveLength(1);
+  expect(estimatePayloadTokens(request(0))).toBeGreaterThan(5836);
+  expect(JSON.stringify(request(0))).toContain(summary);
+});
+
 async function expectCompactedRequest(session: AgentSession, prompt: string) {
   const dispatched = vi.spyOn(session.modelRuntime, 'streamSimple');
-  const summarize = vi
-    .spyOn(session.modelRuntime, 'completeSimple')
-    .mockResolvedValue(fauxAssistantMessage('进展'.repeat(80)));
   const previous = model.server.requests.length;
-  model.server.enqueue({ kind: 'status', status: 400 });
+  enqueueModelReply(session.model!.api, '进展'.repeat(80));
+  enqueueModelReply(session.model!.api, 'done');
   await session.prompt(prompt);
-  expect(summarize).toHaveBeenCalled();
   expect(
-    session.sessionManager.getBranch().find((entry) => entry.type === 'compaction'),
+    session.sessionManager.getBranch().findLast((entry) => entry.type === 'compaction'),
   ).toMatchObject({
     fromHook: true,
     details: { preTurnOverflow: true },
   });
-  expect(model.server.requests).toHaveLength(previous + 1);
+  expect(model.server.requests).toHaveLength(previous + 2);
+  expect(outputLimit(request(-2))).toBe(221);
   const payload = request(-1);
+  expect(outputLimit(payload)).toBe(2048);
+  expect(session.messages.at(-1)).toMatchObject({ role: 'assistant', stopReason: 'stop' });
   expect(JSON.stringify(payload)).toContain('进展');
   expect(JSON.stringify(payload)).toContain(prompt);
   const tokens = estimatePayloadTokens(payload);
@@ -1987,6 +2098,50 @@ it('远端完整正文可直接加载，只收到文件头时按原路径读取�
     session.dispose();
   }
 }, 30_000);
+
+it.each([false, true])(
+  '8K 后台摘要截断后改用独立请求，按新窗口核算尾部是否超限 %s',
+  async (oversized) => {
+    const retained = '答'.repeat(oversized ? 2000 : 1900);
+    const { session, harness } = await sessionWithLongReply(retained);
+    const adopt = vi.spyOn(BackgroundCompactor.prototype, 'tryAdoptReady');
+    model.server.enqueue({
+      kind: 'sse',
+      frames: [mockFrames.textDelta('truncated'), mockFrames.finishFrame('length')],
+    });
+    model.server.enqueue(reply('ready checkpoint' + '进展'.repeat(88)));
+    expect(harness.maybeStartBackgroundCompaction()).toBe(true);
+    const tokens = await vi.waitFor(() => {
+      const adopted = harness.adoptReadyCompaction();
+      expect(adopt).toHaveBeenCalled();
+      return adopted;
+    });
+    const shared = request(2);
+    const sharedTokens = estimatePayloadTokens(shared);
+    expect(shared.tools).toEqual(request(1).tools);
+    expect(sharedTokens).toBeGreaterThanOrEqual(4500);
+    expect(sharedTokens).toBeLessThanOrEqual(4620);
+    expect(outputLimit(shared)).toBe(221);
+    expect(outputLimit(request(3))).toBe(221);
+    expect(JSON.stringify(request(3))).toContain('<conversation>');
+    expect(estimatePayloadTokens(request(3))).toBeLessThan(sharedTokens);
+    if (oversized) {
+      expect(adopt).toHaveReturnedWith({ adopted: false, reason: 'exceeds_budget' });
+      return;
+    }
+    expect(adopt).toHaveReturnedWith(expect.objectContaining({ adopted: true }));
+    expect(tokens).toBeGreaterThanOrEqual(5760);
+    expect(tokens).toBeLessThanOrEqual(5810);
+    model.server.enqueue(reply('done'));
+    await session.prompt('next');
+    expect(model.server.requests).toHaveLength(5);
+    const sent = request(-1);
+    expect(JSON.stringify(sent)).toContain('ready checkpoint');
+    expect(sent.messages.map(textContent)).toContain(retained);
+    expect(estimatePayloadTokens({ ...sent, messages: sent.messages.slice(0, -1) })).toBe(tokens);
+    expect(estimatePayloadTokens(sent)).toBeLessThanOrEqual(5836);
+  },
+);
 
 it('直接开始新一轮时采纳已就绪的后台摘要，保留最近的问题和新输入', async () => {
   model.provider.modelConfigs = { 'mock-model': { contextWindow: 65536, maxOutputTokens: 4096 } };
