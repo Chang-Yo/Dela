@@ -13,7 +13,7 @@ import type {
 import { connectedMcpTools, hasEnabledMcpServers, mcpToolDescriptors } from '../capabilities/mcp';
 import summaryPrefix from '../agent/prompts/summary-prefix.md?raw';
 import { MINIMAL_TOOLS } from '../capabilities/tools';
-import { isJsonObject } from '../config-files';
+import { isJsonObject, type JsonObject } from '../config-files';
 import { errorMessage } from '../protocol/contract';
 import { BackgroundCompactor } from './compaction/background-compactor';
 import {
@@ -98,6 +98,51 @@ function projectContext(files: ReturnType<HarnessOptions['getAgentsFiles']>) {
   return `<project_context>\nProject-specific instructions and guidelines:\n\n${instructions.join('\n\n')}\n</project_context>`;
 }
 
+function wireToolResults(payload: JsonObject) {
+  const objects = (value: unknown): JsonObject[] =>
+    Array.isArray(value) ? value.filter(isJsonObject) : [];
+  const results: { id?: string; setText(text: string): boolean }[] = [];
+
+  function add(target: JsonObject, id: unknown, field = 'content') {
+    results.push({
+      id: typeof id === 'string' ? id : undefined,
+      setText(text) {
+        const content = target[field];
+        let replacement: unknown = text;
+        if (Array.isArray(content)) {
+          const [first, ...rest] = objects(content).filter(
+            (block) => block.type === 'text' || block.type === 'input_text',
+          );
+          if (!first) return false;
+          replacement = content
+            .filter((block) => !rest.includes(block))
+            .map((block) => (block === first ? { ...first, text } : block));
+        } else if (typeof content !== 'string') return false;
+        if (estimatePayloadTokens(replacement) >= estimatePayloadTokens(content)) return false;
+        target[field] = replacement;
+        return true;
+      },
+    });
+  }
+
+  for (const message of objects(payload.messages)) {
+    if (message.role === 'tool') add(message, message.tool_call_id);
+    if (message.role !== 'user') continue;
+    for (const block of objects(message.content))
+      if (block.type === 'tool_result') add(block, block.tool_use_id);
+  }
+  for (const item of objects(payload.input))
+    if (item.type === 'function_call_output') add(item, item.call_id, 'output');
+  for (const message of objects(payload.contents)) {
+    for (const { functionResponse } of objects(message.parts)) {
+      if (!isJsonObject(functionResponse)) continue;
+      const { id, response } = functionResponse;
+      if (isJsonObject(response)) add(response, id, 'error' in response ? 'error' : 'output');
+    }
+  }
+  return results;
+}
+
 export class SessionHarness {
   private readonly receipts = new SessionSkillReceipts();
   private readonly window = new PrefixWindowManager();
@@ -123,8 +168,7 @@ export class SessionHarness {
     systemPrompt: string;
     basePrompt: string;
     tools: Tool[];
-    messageCount: number;
-    pendingMessages?: AgentMessage[];
+    pendingMessages?: readonly AgentMessage[];
     inputTokens?: number;
   };
   private frozenInlineSignatures = new Map<string, string>();
@@ -410,19 +454,25 @@ export class SessionHarness {
     });
   }
 
-  private fitToolResults(messages: AgentMessage[], wireTokens: () => number, outgoing?: unknown[]) {
+  private fitToolResults(messages: readonly AgentMessage[], count: () => number, payload: unknown) {
     const { hardLine } = this.budgets;
-    let tokens = wireTokens();
-    if (tokens <= hardLine) return tokens;
-    const results = outgoing?.filter(isJsonObject).filter((message) => message.role === 'tool');
+    let tokens = count();
+    if (tokens <= hardLine || !isJsonObject(payload)) return tokens;
+    const results = wireToolResults(payload);
+    if (!results.length) return tokens;
     // 先缩短本次新增的结果。只有仍超限时，才改动模型已经收到的前缀。
     for (const compactHistory of [false, true]) {
       let resultIndex = 0;
       for (const [index, message] of messages.entries()) {
         if (message.role !== 'toolResult') continue;
-        const result = results?.[resultIndex++];
+        const result = results[resultIndex++];
         const confirmed = index < this.confirmedMessages;
-        if (confirmed !== compactHistory || !isJsonObject(message.details)) continue;
+        if (!result || confirmed !== compactHistory || !isJsonObject(message.details)) continue;
+        // Responses 只发送复合编号 call_id|item_id 的前半段，查回原文仍需完整编号。
+        const id = Array.isArray(payload.input)
+          ? message.toolCallId.split('|')[0]
+          : message.toolCallId;
+        if (result.id !== undefined && result.id !== id) continue;
         const { budgetNotice, externalizedOutput } = message.details;
         let text: string;
         if (isJsonObject(budgetNotice))
@@ -430,17 +480,8 @@ export class SessionHarness {
         else if (isJsonObject(externalizedOutput) && externalizedOutput.complete !== false)
           text = `[Externalized; session_read ${message.toolCallId}]`;
         else continue;
-        const content: ToolResultMessage['content'] = [
-          { type: 'text', text },
-          ...message.content.filter((block) => block.type === 'image'),
-        ];
-        if (estimatePayloadTokens(content) >= estimatePayloadTokens(message.content)) continue;
-        if (results) {
-          if (result?.tool_call_id !== message.toolCallId || typeof result.content !== 'string')
-            continue;
-          result.content = text;
-        } else messages[index] = { ...message, content };
-        tokens = wireTokens();
+        if (!result.setText(text)) continue;
+        tokens = count();
         if (tokens <= hardLine) return tokens;
       }
     }
@@ -449,7 +490,6 @@ export class SessionHarness {
 
   async registerExtension(api: ExtensionAPI) {
     this.api = api;
-    const { convertToLlm } = await import('@earendil-works/pi-coding-agent');
     const { getCurrentSystemMessage, getSystemMessageText, toToolDeclaration } =
       await import('@earendil-works/pi-ai');
     const { descriptors } = await this.discoverMcp({ waitForDiscovery: true });
@@ -502,37 +542,19 @@ export class SessionHarness {
         systemPrompt,
         basePrompt: basePrompt ?? systemPrompt,
         tools,
-        messageCount: nonSystemMessages.length,
+        pendingMessages: nonSystemMessages,
       };
-      // Chat Completions 会把参数再次编码为 JSON 字符串，组装完才能算准。
-      if (this.model.api === 'openai-completions')
-        this.lastRequest.pendingMessages = nonSystemMessages;
-      else {
-        // convertToLlm 保留标准消息的本地调用记录和用量，只计入模型可见字段。
-        this.fitToolResults(nonSystemMessages, () =>
-          estimatePayloadTokens({
-            system: systemPrompt,
-            tools,
-            messages: convertToLlm(nonSystemMessages).map((message) =>
-              message.role === 'toolResult'
-                ? { role: 'tool', tool_call_id: message.toolCallId, content: message.content }
-                : { role: message.role, content: message.content },
-            ),
-          }),
-        );
-      }
       return { messages: [system, ...nonSystemMessages] };
     });
     api.on('before_provider_request', ({ payload }) => {
       this.resetToolBudget();
       if (!this.lastRequest) return;
       const { pendingMessages } = this.lastRequest;
-      delete this.lastRequest.pendingMessages;
       const wireTokens = () => estimatePayloadTokens(payload);
-      this.lastRequest.inputTokens =
-        pendingMessages && isJsonObject(payload) && Array.isArray(payload.messages)
-          ? this.fitToolResults(pendingMessages, wireTokens, payload.messages)
-          : wireTokens();
+      this.lastRequest.inputTokens = pendingMessages
+        ? this.fitToolResults(pendingMessages, wireTokens, payload)
+        : wireTokens();
+      return payload;
     });
     api.on('message_end', ({ message }) => {
       if (message.role === 'toolResult') {
@@ -542,12 +564,15 @@ export class SessionHarness {
         return;
       }
       if (message.role !== 'assistant') return;
-      if (
-        this.lastRequest &&
-        message.stopReason !== 'error' &&
-        (message.stopReason !== 'aborted' || message.content.length > 0)
-      )
-        this.confirmedMessages = this.lastRequest.messageCount;
+      // Anthropic 重试时可能重新组装同一批消息，直到回复结束才释放它们。
+      if (this.lastRequest?.pendingMessages) {
+        if (
+          message.stopReason !== 'error' &&
+          (message.stopReason !== 'aborted' || message.content.length > 0)
+        )
+          this.confirmedMessages = this.lastRequest.pendingMessages.length;
+        delete this.lastRequest.pendingMessages;
+      }
       for (const block of message.content) {
         if (block.type !== 'toolCall') continue;
         this.pendingToolResults++;

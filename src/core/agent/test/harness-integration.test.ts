@@ -9,6 +9,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fauxAssistantMessage, fauxText, fauxToolCall, type Message } from '@earendil-works/pi-ai';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
@@ -520,6 +521,107 @@ it('8K 窗口连续四轮读文件保留首轮预览，超限时只缩短请求�
     .getBranch()
     .find((entry) => entry.type === 'message' && entry.message.role === 'toolResult');
   expect(saved).toMatchObject({ message: { content: [{ type: 'text', text: preview }] } });
+});
+
+it.each([
+  'openai-completions',
+  'openai-responses',
+  'anthropic-messages',
+  'google-generative-ai',
+] as const)('8K 窗口按 %s 组装后的请求先缩短新预览，保留图片', async (api) => {
+  model.provider.modelConfigs = {
+    'mock-model': { contextWindow: 8192, maxOutputTokens: 2048, vision: true },
+  };
+  const { session } = await ensureLive(insertSession(null));
+  const target = { ...session.model!, id: 'mock-' + api, api };
+  await session.setModel(target);
+  const runner = session.extensionRunner;
+  const data = readFileSync('assets/credits/aletheiar/avatar.png', 'base64');
+  const previous = '旧'.repeat(240);
+  const recent = '新'.repeat(240);
+  const history: Message[] = [
+    { role: 'system', content: 'test', timestamp: 1 },
+    { role: 'user', content: 'read', timestamp: 1 },
+  ];
+  const followUp = { role: 'user' as const, content: 'check', timestamp: 3 };
+  function addResult(id: string, preview?: string, image = false) {
+    const call = fauxToolCall('read', { path: 'sample' }, { id });
+    const text = fauxText(preview ?? 'ok');
+    history.push(
+      {
+        ...fauxAssistantMessage(call, { stopReason: 'toolUse' }),
+        api,
+        provider: target.provider,
+        model: target.id,
+      },
+      {
+        role: 'toolResult',
+        toolCallId: id,
+        toolName: 'read',
+        timestamp: 2,
+        isError: image && api === 'google-generative-ai',
+        details: preview ? { externalizedOutput: { complete: true } } : {},
+        content: image ? [text, { type: 'image', mimeType: 'image/png', data }] : [text],
+      },
+    );
+  }
+  async function send(padding = 0) {
+    const context = await runner.emitContext([
+      ...history,
+      { ...followUp, content: followUp.content + '查'.repeat(padding) },
+    ]);
+    const messages = await session.agent.convertToLlm(context);
+    let before = 0;
+    let fitted: unknown;
+    // 只检查 Pi 实际发出的请求，用本地 400 结束调用，避免模拟四套响应流。
+    model.server.enqueue({ kind: 'status', status: 400 });
+    const response = await session.modelRuntime.complete(
+      target,
+      { messages },
+      {
+        onPayload: async (payload) => {
+          before = estimatePayloadTokens(payload);
+          if (api === 'anthropic-messages')
+            await runner.emitBeforeProviderRequest(structuredClone(payload));
+          fitted = await runner.emitBeforeProviderRequest(payload);
+          return fitted;
+        },
+      },
+    );
+    expect(fitted, response.errorMessage).toBeDefined();
+    const after = estimatePayloadTokens(fitted);
+    return { before, after, body: JSON.stringify(model.server.requests.at(-1)!.body) };
+  }
+
+  addResult('old', previous);
+  // Gemini 省略调用编号，多次调用时中间消息足以误报超限。
+  if (api === 'google-generative-ai')
+    for (let i = 0; i < 8; i++) addResult('call_' + String(i).padStart(24, '0'));
+  const base = await send();
+  await runner.emitMessageEnd({ type: 'message_end', message: fauxAssistantMessage('ok') });
+  for (const size of [5740, 5836]) {
+    const padding = size - base.before;
+    const within = await send(padding);
+    expect(within.after).toBe(size);
+    expect(within.body.replace('查'.repeat(padding), '')).toBe(base.body);
+  }
+
+  history.push(followUp);
+  const id = api === 'openai-responses' ? 'call_new|fc_new' : 'call_new';
+  addResult(id, recent, true);
+  const mixed = await send();
+  const over = await send(5858 - mixed.before);
+  expect(over.before).toBe(5858);
+  expect(over.after).toBeLessThanOrEqual(5836);
+  expect(over.body).toContain(previous);
+  expect(over.body).toContain('session_read ' + id);
+  expect(over.body).not.toContain(recent);
+  expect(over.body).toContain(data);
+
+  const both = await send(6100 - mixed.before);
+  expect(both.after).toBeLessThanOrEqual(5836);
+  expect(both.body).not.toContain(previous);
+  expect(both.body).toContain(data);
 });
 
 it.each([
