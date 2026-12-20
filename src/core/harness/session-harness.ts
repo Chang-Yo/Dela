@@ -48,6 +48,16 @@ import { createMcpInvokeTool, createToolSearchTool } from './tool-search/tools';
 
 export const BUILTIN_TOOL_NAMES = ['read', 'bash', 'edit', 'write', 'grep', 'find', 'ls'];
 
+const smallWindowDescriptions: Record<string, string> = {
+  read: 'Read relative or absolute paths. Text up to 2000 lines or 50 KB, 1-based line offset and line limit. Attaches jpg/png/gif/webp/bmp.',
+  bash: 'Run Bash in cwd. Timeout in seconds. Returns last 2000 lines or 50 KB of stdout/stderr, plus full file path if truncated.',
+  edit: 'Replace unique, non-overlapping exact matches in one file. Merge nearby edits.',
+  write: 'Create or overwrite a file, creating missing parent directories.',
+  grep: 'Search files respecting .gitignore. Returns paths and line numbers, 100 matches or 50 KB, 500 chars per line.',
+  find: 'Glob files respecting .gitignore. Returns up to 1000 relative paths or 50 KB.',
+  ls: 'List sorted entries including dotfiles, / suffix for directories. Up to 500 entries or 50 KB.',
+};
+
 export type SessionTool = ToolDefinition & Pick<HarnessToolDescriptor, 'requiredSkill'>;
 
 interface HarnessOptions extends Pick<
@@ -92,6 +102,7 @@ export class SessionHarness {
   private readonly receipts = new SessionSkillReceipts();
   private readonly window = new PrefixWindowManager();
   private readonly registered = new Map<string, ToolDefinition>();
+  private confirmedMessages = 0;
   private turnOutputTokens = 0;
   private pendingToolResults = 0;
   private readonly background: BackgroundCompactor;
@@ -112,6 +123,8 @@ export class SessionHarness {
     systemPrompt: string;
     basePrompt: string;
     tools: Tool[];
+    messageCount: number;
+    pendingMessages?: AgentMessage[];
     inputTokens?: number;
   };
   private frozenInlineSignatures = new Map<string, string>();
@@ -166,7 +179,7 @@ export class SessionHarness {
     let maxTokens = maxToolOutputTokens;
     if (used !== undefined && !this.session.isIdle) {
       // Pi 并行执行时先启动全部调用，再交付结果。未完成的调用各留一份额度。
-      const remaining = hardLine - used - this.turnOutputTokens - 128;
+      const remaining = hardLine - used - this.turnOutputTokens - 192;
       const share = Math.floor(remaining / Math.max(1, this.pendingToolResults)) - 48;
       maxTokens = Math.max(0, Math.min(maxToolOutputTokens, share));
     }
@@ -397,8 +410,46 @@ export class SessionHarness {
     });
   }
 
+  private fitToolResults(messages: AgentMessage[], wireTokens: () => number, outgoing?: unknown[]) {
+    const { hardLine } = this.budgets;
+    let tokens = wireTokens();
+    if (tokens <= hardLine) return tokens;
+    const results = outgoing?.filter(isJsonObject).filter((message) => message.role === 'tool');
+    // 先缩短本次新增的结果。只有仍超限时，才改动模型已经收到的前缀。
+    for (const compactHistory of [false, true]) {
+      let resultIndex = 0;
+      for (const [index, message] of messages.entries()) {
+        if (message.role !== 'toolResult') continue;
+        const result = results?.[resultIndex++];
+        const confirmed = index < this.confirmedMessages;
+        if (confirmed !== compactHistory || !isJsonObject(message.details)) continue;
+        const { budgetNotice, externalizedOutput } = message.details;
+        let text: string;
+        if (isJsonObject(budgetNotice))
+          text = JSON.stringify({ budgetExhausted: true, nextOffset: budgetNotice.nextOffset });
+        else if (isJsonObject(externalizedOutput) && externalizedOutput.complete !== false)
+          text = `[Externalized; session_read ${message.toolCallId}]`;
+        else continue;
+        const content: ToolResultMessage['content'] = [
+          { type: 'text', text },
+          ...message.content.filter((block) => block.type === 'image'),
+        ];
+        if (estimatePayloadTokens(content) >= estimatePayloadTokens(message.content)) continue;
+        if (results) {
+          if (result?.tool_call_id !== message.toolCallId || typeof result.content !== 'string')
+            continue;
+          result.content = text;
+        } else messages[index] = { ...message, content };
+        tokens = wireTokens();
+        if (tokens <= hardLine) return tokens;
+      }
+    }
+    return tokens;
+  }
+
   async registerExtension(api: ExtensionAPI) {
     this.api = api;
+    const { convertToLlm } = await import('@earendil-works/pi-coding-agent');
     const { getCurrentSystemMessage, getSystemMessageText, toToolDeclaration } =
       await import('@earendil-works/pi-ai');
     const { descriptors } = await this.discoverMcp({ waitForDiscovery: true });
@@ -419,6 +470,7 @@ export class SessionHarness {
       if (system.sections) {
         const sections = system.sections;
         sections.docs = null;
+        if (this.smallWindow) delete sections.tools;
         const preamble = this.options.getSystemPreamble();
         if (preamble) sections.preamble = preamble;
         // 压缩后的第一次续写仍可能带着旧窗口的系统段落。
@@ -430,12 +482,12 @@ export class SessionHarness {
       }
       const tools = this.session.agent.state.tools.map(toToolDeclaration);
       if (this.smallWindow) {
-        // 内置工具的用法已写在工具说明中，保留 read 的行号起点约定。
+        // 工具只介绍一次，保留用法、输出上限和副作用。
         for (const tool of tools) {
+          if (tool.name === 'run_code')
+            tool.description = tool.description.replace(/^  \/\/ [^\n]*\n/gm, '');
           if (!BUILTIN_TOOL_NAMES.includes(tool.name)) continue;
-          if (tool.name === 'read')
-            tool.description =
-              'Read a relative or absolute path. Images (jpg, png, gif, webp, bmp) are attached. Text is limited to 2000 lines or 50 KB. Continue with a 1-based line offset and a line limit.';
+          tool.description = smallWindowDescriptions[tool.name] ?? tool.description;
           tool.parameters = JSON.parse(
             JSON.stringify(tool.parameters, (key, value) =>
               key === 'description' && typeof value === 'string' ? undefined : value,
@@ -445,34 +497,42 @@ export class SessionHarness {
       }
       system.toolsAdded = tools;
       const systemPrompt = getSystemMessageText(system);
-      this.lastRequest = { systemPrompt, basePrompt: basePrompt ?? systemPrompt, tools };
       const nonSystemMessages = messages.filter((message) => message.role !== 'system');
-      const payload = { system: systemPrompt, tools, messages: nonSystemMessages };
-      const { hardLine } = this.budgets;
-      if (estimatePayloadTokens(payload) > hardLine) {
-        for (const [index, message] of nonSystemMessages.entries()) {
-          if (message.role !== 'toolResult' || !isJsonObject(message.details)) continue;
-          const { budgetNotice, externalizedOutput } = message.details;
-          let text: string;
-          if (isJsonObject(budgetNotice))
-            text = JSON.stringify({ budgetExhausted: true, nextOffset: budgetNotice.nextOffset });
-          else if (isJsonObject(externalizedOutput) && externalizedOutput.complete !== false)
-            text = `[Externalized; session_read ${message.toolCallId}]`;
-          else continue;
-          const content: ToolResultMessage['content'] = [
-            { type: 'text', text },
-            ...message.content.filter((block) => block.type === 'image'),
-          ];
-          if (estimatePayloadTokens(content) >= estimatePayloadTokens(message.content)) continue;
-          nonSystemMessages[index] = { ...message, content };
-          if (estimatePayloadTokens(payload) <= hardLine) break;
-        }
+      this.lastRequest = {
+        systemPrompt,
+        basePrompt: basePrompt ?? systemPrompt,
+        tools,
+        messageCount: nonSystemMessages.length,
+      };
+      // Chat Completions 会把参数再次编码为 JSON 字符串，组装完才能算准。
+      if (this.model.api === 'openai-completions')
+        this.lastRequest.pendingMessages = nonSystemMessages;
+      else {
+        // convertToLlm 保留标准消息的本地调用记录和用量，只计入模型可见字段。
+        this.fitToolResults(nonSystemMessages, () =>
+          estimatePayloadTokens({
+            system: systemPrompt,
+            tools,
+            messages: convertToLlm(nonSystemMessages).map((message) =>
+              message.role === 'toolResult'
+                ? { role: 'tool', tool_call_id: message.toolCallId, content: message.content }
+                : { role: message.role, content: message.content },
+            ),
+          }),
+        );
       }
       return { messages: [system, ...nonSystemMessages] };
     });
     api.on('before_provider_request', ({ payload }) => {
       this.resetToolBudget();
-      if (this.lastRequest) this.lastRequest.inputTokens = estimatePayloadTokens(payload);
+      if (!this.lastRequest) return;
+      const { pendingMessages } = this.lastRequest;
+      delete this.lastRequest.pendingMessages;
+      const wireTokens = () => estimatePayloadTokens(payload);
+      this.lastRequest.inputTokens =
+        pendingMessages && isJsonObject(payload) && Array.isArray(payload.messages)
+          ? this.fitToolResults(pendingMessages, wireTokens, payload.messages)
+          : wireTokens();
     });
     api.on('message_end', ({ message }) => {
       if (message.role === 'toolResult') {
@@ -482,6 +542,12 @@ export class SessionHarness {
         return;
       }
       if (message.role !== 'assistant') return;
+      if (
+        this.lastRequest &&
+        message.stopReason !== 'error' &&
+        (message.stopReason !== 'aborted' || message.content.length > 0)
+      )
+        this.confirmedMessages = this.lastRequest.messageCount;
       for (const block of message.content) {
         if (block.type !== 'toolCall') continue;
         this.pendingToolResults++;
@@ -588,6 +654,7 @@ export class SessionHarness {
 
   private reset(reason: 'compaction' | 'model' | 'tree') {
     this.window.resetWindow(reason);
+    this.confirmedMessages = 0;
     this.turn = undefined;
     this.lastRequest = undefined;
     this.resetToolBudget();

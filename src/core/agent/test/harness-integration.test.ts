@@ -475,6 +475,53 @@ it('8K 窗口带 30 KB PNG 仍能直接返回短结果并按编号读取', async
   );
 });
 
+it('8K 窗口连续四轮读文件保留首轮预览，超限时只缩短请求中的副本', async () => {
+  model.provider.modelConfigs = { 'mock-model': { contextWindow: 8192, maxOutputTokens: 2048 } };
+  const { hardLine } = computeCompactionBudgets(8192, 2048);
+  const id = insertSession(null);
+  const { session, cwd } = await ensureLive(id);
+  const text = 'data '.repeat(200);
+  writeFileSync(join(cwd, 'sample.txt'), text);
+  const toolCallId = 'call_run_code_123456789012345';
+  enqueueCall(
+    'run_code',
+    { code: 'await tools.read({path: "sample.txt"}); return "查".repeat(70000)' },
+    toolCallId,
+  );
+  model.server.enqueue(reply('generated'));
+  await session.prompt('generate');
+  const first = request(1);
+  const preview = textContent(first.messages.at(-1)!);
+  expect(preview.length).toBeGreaterThanOrEqual(400);
+  expect(preview).toContain('session_read');
+  for (let turn = 1; turn <= 4; turn++) {
+    enqueueCall('read', { path: 'sample.txt' }, 'read-' + turn);
+    model.server.enqueue(reply('done'));
+    await session.prompt('read ' + turn);
+    expect(textContent(request(-1).messages.at(-1)!)).toBe(text);
+  }
+  expect(model.server.requests).toHaveLength(10);
+  for (let i = 2; i < model.server.requests.length; i++) {
+    const current = request(i);
+    expect(estimatePayloadTokens(current)).toBeLessThanOrEqual(hardLine);
+    expect(current.tools).toEqual(first.tools);
+    expect(JSON.stringify(current.messages.slice(0, first.messages.length))).toBe(
+      JSON.stringify(first.messages),
+    );
+  }
+  model.server.enqueue(reply('done'));
+  await session.prompt('查'.repeat(hardLine - estimatePayloadTokens(request(-1)) + 40));
+  const next = request(-1);
+  const stub = textContent(next.messages.find((message) => message.role === 'tool')!);
+  expect(estimatePayloadTokens(next)).toBeLessThanOrEqual(hardLine);
+  expect(stub.length).toBeLessThan(preview.length);
+  expect(stub).toContain(toolCallId);
+  const saved = session.sessionManager
+    .getBranch()
+    .find((entry) => entry.type === 'message' && entry.message.role === 'toolResult');
+  expect(saved).toMatchObject({ message: { content: [{ type: 'text', text: preview }] } });
+});
+
 it.each([
   [8192, 'parallel', 'text'],
   [8192, 'sequential', 'text'],
@@ -496,10 +543,11 @@ it.each([
     const sessionId = insertSession(null);
     const { session } = await ensureLive(sessionId);
     session.agent.toolExecution = mode;
-    enqueueCall('run_code', { code: "return '查📄\"\\n'.repeat(16000)" }, 'large');
+    const toolCallId = input === 'imageLongIds' ? 'call_run_code_123456789012345' : 'large';
+    enqueueCall('run_code', { code: "return '查📄\"\\n'.repeat(16000)" }, toolCallId);
     const reads = Array.from({ length: 9 }, (_, offset) => ({
       id: input === 'imageLongIds' ? 'call_' + String(offset).padStart(24, '0') : 'read-' + offset,
-      args: { sessionId, toolCallId: 'large', offset, limit: 64000 },
+      args: { sessionId, toolCallId, offset, limit: 64000 },
     }));
     enqueueCalls('session_read', reads);
     model.server.enqueue(reply('done'));
@@ -508,20 +556,15 @@ it.each([
       images: png ? [stageChatMedia('image.png', png)] : [],
     });
     const next = request(2);
-    if (input === 'imageLongIds') {
-      const preview = textContent(request(1).messages.at(-1)!);
-      const stub = textContent(next.messages.find((message) => message.role === 'tool')!);
-      expect(stub.length).toBeLessThan(preview.length);
-      expect(stub).toContain('large');
-      const saved = session.sessionManager
-        .getBranch()
-        .find((entry) => entry.type === 'message' && entry.message.role === 'toolResult');
-      expect(saved).toMatchObject({ message: { content: [{ type: 'text', text: preview }] } });
-    }
-    if (png) expect(JSON.stringify(next)).toContain(png.toString('base64'));
-    expect(estimatePayloadTokens(next)).toBeLessThanOrEqual(
-      computeCompactionBudgets(contextWindow, 2048).hardLine,
+    const { hardLine } = computeCompactionBudgets(contextWindow, 2048);
+    if (contextWindow === 8192) expect(hardLine).toBe(5836);
+    for (const { body } of model.server.requests)
+      expect(estimatePayloadTokens(body)).toBeLessThanOrEqual(hardLine);
+    expect(request(1).messages.at(-1)).toMatchObject({ role: 'tool', tool_call_id: toolCallId });
+    expect(next.messages.find((message) => message.role === 'tool')).toEqual(
+      request(1).messages.at(-1),
     );
+    if (png) expect(JSON.stringify(next)).toContain(png.toString('base64'));
     const results = next.messages.slice(-9);
     expect(results).toMatchObject(reads.map(({ id }) => ({ role: 'tool', tool_call_id: id })));
     const pages = results.map((message) => JSON.parse(textContent(message)));
