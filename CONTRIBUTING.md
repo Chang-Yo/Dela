@@ -75,6 +75,21 @@ pnpm dev
 
 macOS 本地验证不找签名身份、不发布：先运行 `CSC_IDENTITY_AUTO_DISCOVERY=false pnpm package:dist --mac --arm64 -c.electronDist=node_modules/electron/dist`，再用 `scripts/verify-macos-package.ts` 与 `--smoke-test` 检查 `.app`。这些检查不代表正式签名应用、全部账号业务或全部模型调用已验收。
 
+### 独立调试 Harness
+
+安装依赖后运行 `pnpm dev:harness`。它使用和桌面相同的 Agent 协议、Pi 执行循环、文件工具和会话存储，运行时只启动 Node。安装阶段仍沿用根项目。模型由本机随机端口的模拟服务响应，只监听 `127.0.0.1`，只有预设问题会触发工具。无需密钥。请使用虚构数据。
+
+- `pnpm dev:harness --demo` 在两个独立进程里演示编辑、工具搜索、脚本批量调用、普通调用、停用、重开、取消与继续。每次使用新的 `.tools/harness/demo-*` 目录并自动导出统计。无交互终端且无参数时也运行演示。
+- 交互模式下输入 `/edit`，观察第一次编辑被拒绝、读取笔记、再次编辑成功。输入 `/tools`、`/direct` 和 `/revoked` 观察模拟工具的两种调用方式及停用结果。`/exit` 退出。管道输入请指定 `--interactive`。
+- `pnpm dev:harness --resume` 继续最近的交互会话。用 `/recall` 回顾上次修改，再用 `/editAgain` 复核重开后的读取要求。`/slow` 在收到首段回复后自动取消，`/resume` 验证下一轮仍可回答。
+- `pnpm dev:harness --debug` 在本机随机调试端口等待连接。可在 `src/core/agent/session/run.ts` 和 `src/core/harness/session-harness.ts` 设置断点。
+
+交互资料在 `.tools/harness/dev`，包括原始会话和笔记。用 `/stats` 看统计，`/export` 把按次记录 CSV 和含统计的 JSON 写入 `.tools/harness/exports`。退出后可用 `pnpm dev:harness --stats` 或 `pnpm dev:harness --export`。不要分享整个调试目录。
+
+桌面端默认关闭工具诊断。仅在调试时为桌面进程设置 `DELA_TOOL_LOG=1`，重启生效。用 `pnpm dev:harness --desktop --stats` 查看，或用 `--desktop --export` 导出。取消环境变量并重启可停止记录。桌面日志位于 `~/.dela/diagnostics`，最多两份，每份 2 MiB，关闭后原有日志保留。导出文件另存，按需自行清理。
+
+统计按工具和主、子调用分别计算。P50 和 P95 表示一半和 95% 的调用在相应时间内结束，主调用已包含等待子调用的时间。权限未知表示没有观察到明确的授权判断。日志记录时间、耗时、结果、权限、固定错误码和本机代号，不记录工具参数、结果正文、文件路径或凭据。外部工具名和调用标识使用本机代号。导出仍会反映使用时间和频率，分享前请检查。
+
 ## 本地测试
 
 提交前应至少运行与改动相关的检查。完整检查如下：

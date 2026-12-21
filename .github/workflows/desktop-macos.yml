@@ -52,6 +52,7 @@ jobs:
         run: |
           pnpm build:bundle
           pnpm test
+          pnpm dev:harness --demo
       - name: Smoke test Electron and runtime
         run: |
           node scripts/ci-smoke.ts "Electron and native dependencies" pnpm smoke

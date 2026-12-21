@@ -95,7 +95,8 @@ function offeredProviders(runtime: Runtime) {
 
 export async function llmCatalog(): Promise<LlmCatalogProvider[]> {
   const runtime = await modelRuntime();
-  void runtime.refresh({ allowNetwork: true }).catch(() => undefined);
+  if (!hostPorts().offlineModelCatalog)
+    void runtime.refresh({ allowNetwork: true }).catch(() => undefined);
   const { getSupportedThinkingLevels } = await import('@earendil-works/pi-ai');
   return offeredProviders(runtime).map(({ provider, models }) => ({
     id: provider.id,
@@ -190,11 +191,12 @@ async function modelRuntime() {
     authPath: join(piAgentDir(), 'auth.json'),
     modelsPath: join(piAgentDir(), 'models.json'),
     // 不等网络：先用随包目录与上次缓存，pi.dev 的更新在后台拉取（4 小时一次）。
-    allowModelNetwork: true,
+    allowModelNetwork: !hostPorts().offlineModelCatalog,
     refreshOnCreate: false,
   }).then(async (runtime) => {
     await runtime.refresh({ allowNetwork: false });
-    void runtime.refresh({ allowNetwork: true }).catch(() => undefined);
+    if (!hostPorts().offlineModelCatalog)
+      void runtime.refresh({ allowNetwork: true }).catch(() => undefined);
     return runtime;
   });
   return runtimePromise;

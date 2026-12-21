@@ -8,6 +8,7 @@ export type ClientHandle = object;
 
 export interface HostPorts {
   recordTool?(event: ToolTelemetry): void;
+  offlineModelCatalog?: boolean;
   paths: Paths;
   secrets: SecretStore;
   notifier: Notifier;
