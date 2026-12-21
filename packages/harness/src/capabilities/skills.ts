@@ -20,6 +20,30 @@ export function registerBuiltinSkill(skill: BuiltinSkill): void {
   registeredSkills.push(skill);
 }
 
+const appSkills = new Map<string, { signal: AbortSignal; app: { id: string; label: string } }>();
+export function registerAppSkill(
+  directory: string,
+  signal: AbortSignal,
+  app: { id: string; label: string },
+) {
+  const path = resolve(directory);
+  if (signal.aborted) throw new Error('应用已停用');
+  appSkills.set(path, { signal, app });
+  signal.addEventListener(
+    'abort',
+    () => {
+      if (appSkills.get(path)?.signal === signal) appSkills.delete(path);
+    },
+    { once: true },
+  );
+}
+export function appSkillDirectories() {
+  return [...appSkills.keys()];
+}
+export function appSkillOwner(filePath: string) {
+  return appSkills.get(dirname(resolve(filePath)));
+}
+
 const SKILL_ENTRY_FILE = 'SKILL.md';
 
 export function builtinSkillsDirectory(): string {
@@ -96,11 +120,20 @@ async function globalSkills(): Promise<SkillView[]> {
   const disabled = readDisabledSkills();
   const skills: SkillView[] = [];
   const builtin = new Map(registeredSkills.map((skill) => [skill.name, skill]));
-  for (const skill of await discoverSkills(globalSkillDirectories())) {
+  for (const skill of await discoverSkills([
+    ...globalSkillDirectories(),
+    ...appSkillDirectories(),
+  ])) {
     const { name, filePath: path } = skill;
-    const origin: SkillOrigin = isRegisteredBuiltinSkill(name, path) ? 'builtin' : 'user';
+    const owner = appSkillOwner(path);
+    const origin: SkillOrigin = owner
+      ? 'app'
+      : isRegisteredBuiltinSkill(name, path)
+        ? 'builtin'
+        : 'user';
     skills.push({
       id: path,
+      ...(owner && { group: owner.app }),
       name,
       description:
         (origin === 'builtin' ? builtin.get(name)?.settingsDescription : undefined) ??

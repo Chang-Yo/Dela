@@ -17,7 +17,7 @@ export type McpEditState = { mode: 'create' } | { mode: 'edit'; server: McpServe
 const codeAreaClass = 'min-h-20 resize-y py-2 font-mono text-xs';
 const transports = ['stdio', 'http'] as const;
 const transportLabels = { stdio: '本地命令', http: '远程地址' };
-const secretHint = '填写的值以明文保存在本机的 ~/.dela/mcp.json 中。';
+const secretHint = '请求头和环境变量在本机加密保存。请勿把密钥写在地址或命令参数中。';
 
 export function McpFormDialog({
   editing,

@@ -27,6 +27,11 @@ const testPorts: HostPorts = {
     bundled: (name) => resolve(bundledInRepo[name]),
     bash: () => 'bash',
   },
+  configSecrets: {
+    write: (key, value) => void secrets.set(key, value),
+    read: (key) => secrets.get(key) ?? null,
+    remove: (key) => void secrets.delete(key),
+  },
   secrets: {
     write: (namespace, plaintext) => void secrets.set(namespace, plaintext),
     read: (namespace) => secrets.get(namespace) ?? null,

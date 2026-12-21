@@ -6,9 +6,9 @@ import { providerIdSchema } from '@dela/platform/protocol/agent';
 import {
   isJsonObject,
   readConfigFile,
-  sectionOf,
+  readServiceEntry,
   uniqueKey,
-  updateConfigFile,
+  updateServices,
   type JsonObject,
 } from '@dela/platform/config-files';
 
@@ -55,7 +55,10 @@ export function loadLlmConfig(): StoredLlmConfig {
   if (!isJsonObject(section)) return { providers: [] };
   return {
     providers: Object.entries(section).flatMap(([id, value]) => {
-      const entry = providerEntrySchema.safeParse(value);
+      const data = readServiceEntry(PROVIDERS_KEY, id, value);
+      const entry = providerEntrySchema.safeParse(
+        data === undefined && isJsonObject(value) ? { ...value, enabled: false, apiKey: '' } : data,
+      );
       if (!entry.success || !providerIdSchema.safeParse(id).success) return [];
       const { vendor, models, ...rest } = entry.data;
       return [
@@ -99,15 +102,12 @@ function putProvider(section: JsonObject, provider: StoredLlmProvider): void {
 }
 
 export function writeLlmProvider(provider: StoredLlmProvider): void {
-  updateConfigFile('config.json', (config) =>
-    putProvider(sectionOf(config, PROVIDERS_KEY), provider),
-  );
+  updateServices(PROVIDERS_KEY, (section) => putProvider(section, provider));
 }
 
 export function addLlmProvider(provider: Omit<StoredLlmProvider, 'id'>): StoredLlmProvider {
   let added: StoredLlmProvider | undefined;
-  updateConfigFile('config.json', (config) => {
-    const section = sectionOf(config, PROVIDERS_KEY);
+  updateServices(PROVIDERS_KEY, (section) => {
     const id = uniqueKey(section, provider.piProvider ?? brandOf(provider.baseUrl));
     added = { ...provider, id };
     putProvider(section, added);
@@ -116,7 +116,7 @@ export function addLlmProvider(provider: Omit<StoredLlmProvider, 'id'>): StoredL
 }
 
 export function deleteLlmProvider(id: string): void {
-  updateConfigFile('config.json', (config) => {
-    delete sectionOf(config, PROVIDERS_KEY)[id];
+  updateServices(PROVIDERS_KEY, (section) => {
+    delete section[id];
   });
 }

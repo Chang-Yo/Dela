@@ -880,13 +880,19 @@ function ProviderDetail({
               setApiKey(event.target.value);
               invalidateDetection();
             }}
-            placeholder={creating ? 'sk-…' : '已保存，留空保持不变'}
+            placeholder={
+              creating
+                ? 'sk-…'
+                : provider?.missingKey
+                  ? '密钥不可用，请重新填写'
+                  : '已保存，留空保持不变'
+            }
             required={creating}
             type="password"
             value={apiKey}
           />
           <p className="text-xs leading-relaxed text-ink-3">
-            密钥以明文保存在本机的 ~/.dela/config.json 中。留空即沿用已保存的密钥。
+            保存后密钥在本机加密存储。同一服务留空可沿用原密钥，更换域名或端口需重新填写。
           </p>
         </div>
         <div className="grid gap-2 text-sm">

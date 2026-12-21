@@ -1,5 +1,6 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { hostPorts } from '@dela/platform/ports';
 import { configFilePath } from '@dela/platform/config-files';
 import { deleteLlmProvider, loadLlmConfig } from '../llm-config';
 import {
@@ -71,7 +72,7 @@ it('detects actual model output over the same streaming API as chat', async () =
   }
 });
 
-it('reuses the stored key for a model probe at any address', async () => {
+it('requires an explicit key before probing a model on another origin', async () => {
   const created = await saveLlmProvider(input);
   const fetcher = vi.fn().mockRejectedValue(new TypeError('network'));
   vi.stubGlobal('fetch', fetcher);
@@ -81,7 +82,11 @@ it('reuses the stored key for a model probe at any address', async () => {
     model: 'deepseek-v4-pro',
   });
   expect(result.ok).toBe(false);
-  expect(fetcher.mock.calls[0]![1]!.headers).toEqual({ Authorization: 'Bearer test-only' });
+  expect(fetcher).not.toHaveBeenCalled();
+  await expect(
+    saveLlmProvider({ ...input, baseUrl: 'https://other.example', id: created.id, apiKey: '' }),
+  ).rejects.toThrow('重新填写');
+  expect(stored()[0]?.baseUrl).toBe(input.baseUrl);
 });
 
 const input = {
@@ -218,7 +223,7 @@ describe('verifyLlm', () => {
       headers: { 'Content-Type': 'application/json' },
     });
 
-  it('reuses the stored key of a saved provider when apiKey is omitted, at whatever address is given', async () => {
+  it('reuses the stored key for discovery only on the saved origin', async () => {
     const created = await saveLlmProvider(input);
     const fetcher = vi
       .fn()
@@ -235,9 +240,8 @@ describe('verifyLlm', () => {
     expect(fetcher.mock.calls[0]![1]!.headers).toEqual({ Authorization: 'Bearer test-only' });
     fetcher.mockClear();
     const elsewhere = await verifyLlm({ id: created.id, baseUrl: 'https://gateway.internal/v1' });
-    expect(elsewhere.ok).toBe(true);
-    expect(fetcher.mock.calls[0]![0]).toBe('https://gateway.internal/v1/models');
-    expect(fetcher.mock.calls[0]![1]!.headers).toEqual({ Authorization: 'Bearer test-only' });
+    expect(elsewhere.ok).toBe(false);
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it('allows verification at a new endpoint with an explicit key', async () => {
@@ -307,4 +311,45 @@ describe('verifyLlm', () => {
     expect(result.ok).toBe(false);
     expect(result.message).toContain('/v1');
   });
+});
+
+it('迁移旧密钥前验证写入结果，地址变更时单独停用并允许重新填写', async () => {
+  const legacy = JSON.stringify({
+    providers: {
+      school: {
+        name: 'school',
+        baseUrl: 'https://school.invalid',
+        apiKey: 'test-only',
+        models: {},
+      },
+    },
+  });
+  writeFileSync(configPath, legacy);
+  expect(stored()[0]?.apiKey).toBe('test-only');
+  const read = vi.spyOn(hostPorts().configSecrets!, 'read').mockReturnValueOnce(null);
+  expect(() => setLlmProviderEnabled('school', false)).toThrow('读回');
+  read.mockRestore();
+  expect(readFileSync(configPath, 'utf8')).toBe(legacy);
+  setLlmProviderEnabled('school', false);
+  const text = readFileSync(configPath, 'utf8');
+  expect(text).not.toContain('test-only');
+  expect(stored()[0]?.apiKey).toBe('test-only');
+  writeFileSync(configPath, text.replace('school.invalid', 'other.invalid'));
+  expect(stored()[0]).toMatchObject({ apiKey: '', enabled: false });
+  expect(() => setLlmProviderEnabled('school', true)).toThrow('密钥');
+  await saveLlmProvider({
+    name: 'other',
+    baseUrl: 'https://ok.invalid',
+    apiKey: 'second',
+    models: ['m'],
+  });
+  expect(usableLlmProviders().map((item) => item.name)).toEqual(['other']);
+  await saveLlmProvider({
+    id: 'school',
+    name: 'school',
+    baseUrl: 'https://other.invalid',
+    apiKey: 'fresh',
+    models: ['m'],
+  });
+  expect(stored()[0]?.apiKey).toBe('fresh');
 });

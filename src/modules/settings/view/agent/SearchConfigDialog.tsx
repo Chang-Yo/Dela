@@ -449,7 +449,15 @@ function EntryForm({
             >
               <Input
                 autoComplete="off"
-                onChange={(event) => setUrl(event.target.value)}
+                onChange={(event) => {
+                  setUrl(event.target.value);
+                  if (
+                    draft.provider === 'custom' &&
+                    draft.headers &&
+                    headers === headersText(draft.headers)
+                  )
+                    setHeaders('');
+                }}
                 placeholder="https://example.com/search?q={query}"
                 required
                 spellCheck={false}

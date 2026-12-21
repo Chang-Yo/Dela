@@ -15,8 +15,8 @@ import type {
 import {
   isJsonObject,
   readConfigFile,
-  sectionOf,
-  updateConfigFile,
+  readServiceEntry,
+  updateServices,
 } from '@dela/platform/config-files';
 import {
   forgetMcpLogin,
@@ -71,8 +71,18 @@ export const mcpServerPatchSchema = z.object({
   headers: variablesField.optional(),
 });
 
+interface AppServer {
+  transport: 'app';
+  name: string;
+  id: string;
+  enabled: true;
+  app: string;
+  version: string;
+  open: (sdk: McpSdk) => McpTransport;
+}
+
 interface ManagedServer {
-  config: McpServerConfig;
+  config: McpServerConfig | AppServer;
   client: McpClient | null;
   status: McpServerView['status'];
   error: string | null;
@@ -85,10 +95,38 @@ interface ManagedServer {
 /** 内存态（id → 运行视图事实）；配置事实始终以 mcp.json 为准，读前先同步。 */
 const servers = new Map<string, ManagedServer>();
 
+export function registerAppMcp(options: Pick<AppServer, 'name' | 'app' | 'version' | 'open'>) {
+  const id = '\0app:' + options.name;
+  if (servers.has(id)) throw new Error('重复的应用工具服务');
+  const entry: ManagedServer = {
+    config: { transport: 'app', ...options, id, enabled: true },
+    status: 'disconnected',
+    client: null,
+    error: null,
+    tools: [],
+    connecting: null,
+  };
+  servers.set(id, entry);
+  return () => {
+    if (servers.get(id) !== entry) return;
+    servers.delete(id);
+    void closeConnection(entry);
+  };
+}
+
+export function appToolOwner(name: string) {
+  for (const { config, tools } of servers.values()) {
+    if (config.transport === 'app' && tools.some((tool) => tool.name === name))
+      return { id: config.app, version: config.version };
+  }
+  return undefined;
+}
+
 const SERVERS_KEY = 'mcpServers';
 
 function configOf(name: string, value: unknown): McpServerConfig | null {
-  if (!isJsonObject(value) || nameField.safeParse(name).data !== name) return null;
+  if (!isJsonObject(value) || name.includes('\0') || nameField.safeParse(name).data !== name)
+    return null;
   const type = value.type === undefined ? ('command' in value ? 'stdio' : 'http') : value.type;
   const transport = type === 'streamable-http' ? 'http' : type;
   const input = mcpServerInputSchema.safeParse({ ...value, name, transport });
@@ -99,13 +137,18 @@ function configOf(name: string, value: unknown): McpServerConfig | null {
 function readMcpConfigs(): McpServerConfig[] {
   const section = readConfigFile('mcp.json')[SERVERS_KEY];
   if (!isJsonObject(section)) return [];
-  return Object.entries(section).flatMap(([name, value]) => configOf(name, value) ?? []);
+  return Object.entries(section).flatMap(([name, value]) => {
+    const data = readServiceEntry(SERVERS_KEY, name, value);
+    if (data !== undefined) return configOf(name, data) ?? [];
+    if (!isJsonObject(value)) return [];
+    const config = configOf(name, { ...value, disabled: true, env: {}, headers: {} });
+    return config ? { ...config, missingCredential: true } : [];
+  });
 }
 
 /** 改名时 previousName 是原来的键；这一项里 Dela 不认识的字段原样保留。 */
 function writeMcpServer(config: McpServerConfig, previousName = config.name): void {
-  updateConfigFile('mcp.json', (file) => {
-    const section = sectionOf(file, SERVERS_KEY);
+  updateServices(SERVERS_KEY, (section) => {
     const previous = section[previousName];
     const kept = isJsonObject(previous)
       ? Object.fromEntries(
@@ -155,6 +198,7 @@ async function createTransport(
   client: McpClient,
 ): Promise<McpTransport> {
   const { config } = entry;
+  if (config.transport === 'app') return config.open(sdk);
   if (config.transport === 'http') {
     const url = new URL(expandEnv(config.url));
     const headers = expandValues(config.headers);
@@ -231,7 +275,8 @@ function syncFromConfigs(): void {
   const configs = new Map(readMcpConfigs().map((config) => [config.id, config]));
   // magpie 也能改文件。地址、凭据或启用状态变了，旧工具不能继续使用原来的连接。
   for (const [id, entry] of servers) {
-    if (isDeepStrictEqual(entry.config, configs.get(id))) continue;
+    if (entry.config.transport === 'app' || isDeepStrictEqual(entry.config, configs.get(id)))
+      continue;
     servers.delete(id);
     void closeConnection(entry);
   }
@@ -272,8 +317,9 @@ function defineTools(
     [...servers.values()].flatMap((other) => other.tools.map(({ name }) => name)),
   );
   // Dela 允许 a-b 与 a_b 并存。重名的双方都交给 Pi 加后缀，避免连接先后决定名字。
-  const sharedNamespace = [...servers.keys()].some(
-    (id) => id !== server && sdk.mcpNamespace(id) === sdk.mcpNamespace(server),
+  const sharedNamespace = [...servers.values()].some(
+    ({ config }) =>
+      config.name !== server && sdk.mcpNamespace(config.name) === sdk.mcpNamespace(server),
   );
   const nameCounts = new Map<string, number>();
   for (const tool of tools) {
@@ -321,6 +367,7 @@ function defineTools(
               throw new Error('MCP 需要登录，请前往设置授权。');
             throw error;
           });
+        if (entry.client !== client) throw new Error(`MCP server ${server} is unavailable.`);
         const blocks = await sdk.toMcpModelContent(server, result);
         if (result.isError && !blocks.some((block) => block.type === 'text' && block.text))
           blocks.push({ type: 'text', text: `MCP tool ${server}/${tool.name} failed.` });
@@ -358,7 +405,7 @@ function connectServer(entry: ManagedServer): Promise<void> {
         if (entry.client !== client) return;
         entry.client = null;
         entry.tools = [];
-        entry.status = 'error';
+        entry.status = entry.config.transport === 'app' ? 'disconnected' : 'error';
         entry.error = '连接已断开';
       });
       const tools = await client.listTools({ timeoutMs: CONNECT_TIMEOUT_MS });
@@ -380,6 +427,7 @@ function connectServer(entry: ManagedServer): Promise<void> {
 }
 
 function serverView(entry: ManagedServer): McpServerView {
+  if (entry.config.transport === 'app') throw new Error('请在应用页管理此服务');
   return {
     id: entry.config.id,
     name: entry.config.name,
@@ -389,13 +437,17 @@ function serverView(entry: ManagedServer): McpServerView {
     hasLogin: entry.config.transport === 'http' && hasMcpLogin(entry.config.id),
     hasHeaders: entry.config.transport === 'http' && Object.keys(entry.config.headers).length > 0,
     toolCount: entry.config.enabled && entry.status === 'connected' ? entry.tools.length : null,
-    error: entry.config.enabled ? entry.error : null,
+    error: entry.config.missingCredential
+      ? '凭据不可用，请重新填写'
+      : entry.config.enabled
+        ? entry.error
+        : null,
   };
 }
 
 function findServer(id: string): ManagedServer {
   const entry = servers.get(id);
-  if (!entry) throw new Error('MCP 服务器不存在');
+  if (!entry || entry.config.transport === 'app') throw new Error('MCP 服务器不存在');
   return entry;
 }
 
@@ -404,13 +456,16 @@ export async function mcpTools(waitForDiscovery = true): Promise<ToolDefinition[
   return descriptors.map(({ definition }) => definition);
 }
 
-export function hasEnabledMcpServers(): boolean {
-  return [...servers.values()].some((entry) => entry.config.enabled);
+export function hasEnabledMcpServers(includeApps = true): boolean {
+  return [...servers.values()].some(
+    (entry) => entry.config.enabled && (includeApps || entry.config.transport !== 'app'),
+  );
 }
 
 export async function mcpToolDescriptors(options?: {
   waitForDiscovery?: boolean;
   waitForConnecting?: boolean;
+  includeApps?: boolean;
 }): Promise<{ descriptors: HarnessToolDescriptor[]; serverNames: string[] }> {
   try {
     syncFromConfigs();
@@ -420,7 +475,11 @@ export async function mcpToolDescriptors(options?: {
   }
   const pending = [];
   for (const entry of servers.values()) {
-    if (!entry.config.enabled) continue;
+    if (
+      !entry.config.enabled ||
+      (options?.includeApps === false && entry.config.transport === 'app')
+    )
+      continue;
     if (entry.connecting) pending.push(entry.connecting);
     else if (entry.status === 'disconnected') pending.push(connectServer(entry));
   }
@@ -440,14 +499,15 @@ export async function mcpToolDescriptors(options?: {
       clearTimeout(timer);
     }
   }
-  return connectedMcpTools();
+  return connectedMcpTools(options?.includeApps);
 }
 
-export function connectedMcpTools() {
+export function connectedMcpTools(includeApps = true) {
   const descriptors: HarnessToolDescriptor[] = [];
   const serverNames: string[] = [];
   for (const { config, status, tools } of servers.values()) {
-    if (!config.enabled || status !== 'connected') continue;
+    if (!config.enabled || status !== 'connected' || (!includeApps && config.transport === 'app'))
+      continue;
     serverNames.push(config.name);
     for (const definition of tools)
       descriptors.push({
@@ -484,7 +544,10 @@ export async function mcpExtension(api: ExtensionAPI): Promise<void> {
 
 export function listMcpServers(): McpServerView[] {
   syncFromConfigs();
-  return [...servers.values()].map(serverView).sort((a, b) => a.name.localeCompare(b.name));
+  return [...servers.values()]
+    .filter((e) => e.config.transport !== 'app')
+    .map(serverView)
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function addMcpServer(input: McpServerInput): Promise<McpServerView[]> {
@@ -502,6 +565,11 @@ export async function updateMcpServer(id: string, patch: McpServerPatch): Promis
   const configs = readMcpConfigs();
   const previous = configs.find((config) => config.id === id);
   if (!previous) throw new Error('MCP 服务器不存在');
+  if (
+    previous.missingCredential &&
+    (previous.transport === 'http' ? patch.headers : patch.env) === undefined
+  )
+    throw new Error('凭据不可用，请重新填写或移除后重新添加');
   const name = patch.name ?? previous.name;
   if (name !== previous.name && configs.some((config) => config.name === name))
     throw new Error(`已有同名服务器：${name}`);
@@ -518,7 +586,12 @@ export async function updateMcpServer(id: string, patch: McpServerPatch): Promis
           enabled,
           command: patch.command ?? previous.command,
           args: patch.args ?? previous.args,
-          env: patch.env ?? previous.env,
+          env:
+            patch.env ??
+            ((patch.command !== undefined && patch.command !== previous.command) ||
+            (patch.args !== undefined && !isDeepStrictEqual(patch.args, previous.args))
+              ? {}
+              : previous.env),
         }
       : {
           ...previous,
@@ -543,8 +616,8 @@ export async function updateMcpServer(id: string, patch: McpServerPatch): Promis
 
 export async function removeMcpServer(id: string): Promise<McpServerView[]> {
   if (!readMcpConfigs().some((config) => config.id === id)) throw new Error('MCP 服务器不存在');
-  updateConfigFile('mcp.json', (file) => {
-    delete sectionOf(file, SERVERS_KEY)[id];
+  updateServices(SERVERS_KEY, (section) => {
+    delete section[id];
   });
   forgetMcpLogin(id);
   syncFromConfigs();

@@ -6,6 +6,7 @@ import type { RemoteTarget } from './remote/transport';
 export type ClientHandle = object;
 
 export interface ToolTelemetry {
+  app?: { id: string; version: string };
   toolName: string;
   toolCallId: string;
   parentToolCallId?: string;
@@ -22,6 +23,8 @@ export interface HostPorts {
   offlineModelCatalog?: boolean;
   paths: Paths;
   secrets: SecretStore;
+  /** 桌面配置密钥由系统钥匙串保护。独立服务器使用自己的配置文件。 */
+  configSecrets?: SecretStore;
   notifier: Notifier;
   broadcaster: ClientBroadcaster;
   imageCodec: ImageCodec;

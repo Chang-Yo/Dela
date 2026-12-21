@@ -40,6 +40,15 @@ const callId = z.string().regex(/^call_[a-f0-9]{16}$/);
 const record = z.object({
   timeMs: z.int().nonnegative(),
   tool: builtin.or(z.string().regex(/^external_[a-f0-9]{16}$/)),
+  app: z
+    .string()
+    .regex(/^app_[a-f0-9]{16}$/)
+    .optional(),
+  version: z
+    .string()
+    .max(42)
+    .regex(/^\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?$/)
+    .optional(),
   scope: z.enum(['parent', 'child']),
   callId,
   parentId: callId.nullable(),
@@ -77,6 +86,7 @@ export function createToolLog(directory: string) {
       const row = record.parse({
         timeMs: Date.now(),
         tool: builtin.safeParse(event.toolName).data ?? `external_${hash(event.toolName)}`,
+        ...(event.app && { app: 'app_' + hash('app', event.app.id), version: event.app.version }),
         scope: parent === undefined ? 'parent' : 'child',
         callId: id(event.toolCallId),
         parentId: parent === undefined ? null : id(parent),
@@ -119,13 +129,13 @@ function readEvents(directory: string) {
 function summarize(events: ToolRecord[]) {
   const groups = new Map<string, ToolRecord[]>();
   for (const event of events) {
-    const key = event.scope + ':' + event.tool;
+    const key = [event.scope, event.tool, event.app, event.version].join(':');
     const group = groups.get(key);
     if (group) group.push(event);
     else groups.set(key, [event]);
   }
   return [...groups.values()].map((rows) => {
-    const { tool, scope } = rows[0]!;
+    const { tool, scope, app, version } = rows[0]!;
     const times = rows.map((row) => row.durationMs).sort((a, b) => a - b);
     const percentile = (p: number) => times[Math.ceil(times.length * p) - 1]!;
     const errorCodes: Record<string, number> = {};
@@ -133,6 +143,7 @@ function summarize(events: ToolRecord[]) {
       if (code) errorCodes[code] = (errorCodes[code] ?? 0) + 1;
     return {
       tool,
+      ...(app && { app, version }),
       scope,
       calls: rows.length,
       failures: rows.filter((row) => row.status === 'error').length,

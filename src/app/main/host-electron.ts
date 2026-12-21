@@ -19,6 +19,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
+import { readCredential, writeCredential, removeCredential } from '@dela/platform/data/credentials';
 import { createToolLog } from '@dela/harness/diagnostics';
 import { randomUUID } from 'node:crypto';
 import {
@@ -138,6 +139,7 @@ export const electronPorts: HostPorts = {
           : join(app.getAppPath(), bundledInRepo[name]),
     bash: locateBash,
   },
+  configSecrets: { read: readCredential, write: writeCredential, remove: removeCredential },
   secrets: {
     write: writeSealed,
     read: readSealed,

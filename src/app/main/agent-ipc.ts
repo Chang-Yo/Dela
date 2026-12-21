@@ -127,6 +127,7 @@ const capabilities = implement(capabilitiesContract, {
   uploadSkillToRemote: ({ id, remotePath, overwrite }) =>
     changingCatalog(async () => {
       const found = await findSkill(id);
+      if (found.origin === 'app') throw new Error('应用技能只能在本机使用');
       const skillName = z
         .string()
         .trim()

@@ -4,7 +4,7 @@ import { providerIdSchema } from './agent';
 import { defineContract } from './contract';
 
 /** Skill 来处：builtin 为 Dela 写入 ~/.dela/skills 的内置技能，user 为本机用户目录，project 为本地项目目录。 */
-export type SkillOrigin = 'builtin' | 'user' | 'project';
+export type SkillOrigin = 'builtin' | 'app' | 'user' | 'project';
 
 /** 已发现的 Skill（同名时项目覆盖全局）。 */
 export interface SkillView {
@@ -31,7 +31,12 @@ export type McpTransportConfig =
   | { transport: 'http'; url: string; headers: Record<string, string> };
 
 /** MCP 服务器配置：只存在主进程，保存在 ~/.dela/mcp.json，id 就是名字。 */
-export type McpServerConfig = { id: string; name: string; enabled: boolean } & McpTransportConfig;
+export type McpServerConfig = {
+  id: string;
+  name: string;
+  enabled: boolean;
+  missingCredential?: boolean;
+} & McpTransportConfig;
 
 export type McpServerInput = { name: string } & McpTransportConfig;
 

@@ -12,6 +12,7 @@ export interface LlmModelSettings {
 }
 
 export interface LlmProviderView {
+  missingKey?: boolean;
   id: string;
   name: string;
   baseUrl: string;

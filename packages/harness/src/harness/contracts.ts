@@ -25,11 +25,12 @@ export interface SkillCatalogItem {
   name: string;
   key: string;
   description: string;
-  origin: 'builtin' | 'user' | 'project' | 'remote';
+  origin: 'builtin' | 'app' | 'user' | 'project' | 'remote';
   filePath: string;
   baseDir: string;
   disableModelInvocation?: boolean;
   protected?: boolean;
+  ownerSignal?: AbortSignal;
 }
 
 export interface SkillUsageStats {

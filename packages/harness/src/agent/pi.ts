@@ -20,7 +20,12 @@ import {
 } from '@dela/platform/protocol/llm-models';
 import { hostPorts } from '@dela/platform/ports';
 import { discoverSkills } from '../capabilities/discovery';
-import { isGlobalSkillDisabled, isRegisteredBuiltinSkill } from '../capabilities/skills';
+import {
+  appSkillDirectories,
+  appSkillOwner,
+  isGlobalSkillDisabled,
+  isRegisteredBuiltinSkill,
+} from '../capabilities/skills';
 import {
   BUILTIN_TOOL_NAMES,
   SessionHarness,
@@ -323,8 +328,12 @@ export async function openPiSession(input: OpenSessionInput) {
   const getLiveSkills = () => {
     const names = input.getDisabledSkills?.() ?? input.disabledSkills;
     const paths = input.getDisabledSkillPaths?.() ?? input.disabledSkillPaths;
-    return context.skills.filter((item) =>
-      item.origin === 'project' ? !paths?.has(item.filePath) : !isGlobalSkillDisabled(names, item),
+    return context.skills.filter(
+      (item) =>
+        !item.ownerSignal?.aborted &&
+        (item.origin === 'project'
+          ? !paths?.has(item.filePath)
+          : !isGlobalSkillDisabled(names, item)),
     );
   };
   const harness = new SessionHarness({
@@ -525,19 +534,28 @@ export async function openPiSession(input: OpenSessionInput) {
                 (dir) => isInside(skill.filePath, dir) || resolve(dir) === resolve(skill.filePath),
               )),
         );
-      const skills = await discoverSkills(
-        input.noDefaultSkills ? [] : input.globalSkillDirs,
-        additional,
-      );
+      const directories = input.noDefaultSkills
+        ? []
+        : [...input.globalSkillDirs, ...appSkillDirectories()];
+      const skills = await discoverSkills(directories, additional);
       next = {
         skills: skills.map((skill): SkillCatalogItem => {
           const filePath = resolve(skill.filePath);
-          const origin = isRegisteredBuiltinSkill(skill.name, filePath)
-            ? 'builtin'
-            : input.globalSkillDirs.some((dir) => isInside(filePath, dir))
-              ? 'user'
-              : 'project';
-          return { ...skill, filePath, key: normalizeSkillKey(skill.name), origin };
+          const owner = appSkillOwner(filePath);
+          const origin = owner
+            ? 'app'
+            : isRegisteredBuiltinSkill(skill.name, filePath)
+              ? 'builtin'
+              : directories.some((dir) => isInside(filePath, dir))
+                ? 'user'
+                : 'project';
+          return {
+            ...skill,
+            filePath,
+            key: normalizeSkillKey(skill.name),
+            origin,
+            ownerSignal: owner?.signal,
+          };
         }),
         agentsFiles: loader.getAgentsFiles().agentsFiles,
       };

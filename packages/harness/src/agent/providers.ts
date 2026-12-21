@@ -85,6 +85,7 @@ function viewOf(provider: StoredLlmProvider): LlmProviderView {
       : {}),
     piProvider: provider.piProvider,
     enabled: provider.enabled,
+    ...(!provider.apiKey ? { missingKey: true } : {}),
   };
 }
 
@@ -163,6 +164,13 @@ export async function saveLlmProvider(input: unknown): Promise<LlmProviderView> 
   if (parsed.id) {
     const existing = config.providers.find(({ id }) => id === parsed.id);
     if (!existing) throw new Error('要编辑的提供商不存在');
+    if (!parsed.apiKey && !existing.apiKey) throw new Error('密钥不可用，请重新填写 API Key');
+    if (
+      !parsed.apiKey &&
+      (existing.piProvider !== piProvider ||
+        new URL(baseUrl).origin !== new URL(existing.baseUrl).origin)
+    )
+      throw new Error('更换服务地址需要重新填写 API Key');
     provider = existing;
     Object.assign(provider, {
       name: parsed.name,
@@ -208,6 +216,7 @@ export async function saveLlmProvider(input: unknown): Promise<LlmProviderView> 
 export function setLlmProviderEnabled(id: string, enabled: boolean): void {
   const provider = loadLlmConfig().providers.find((item) => item.id === id);
   if (!provider) throw new Error('提供商不存在');
+  if (!provider.apiKey) throw new Error('密钥不可用，请重新填写 API Key');
   writeLlmProvider({ ...provider, enabled });
 }
 
@@ -249,10 +258,20 @@ function parseModelList(payload: unknown): string[] | null {
 
 const VERIFY_TIMEOUT = 15000;
 
-function verificationKey(input: { id?: string; apiKey?: string }): string {
+function verificationKey(input: {
+  id?: string;
+  apiKey?: string;
+  baseUrl?: string;
+  piProvider?: string | null;
+}): string {
   const key = input.apiKey?.trim();
   if (key || !input.id) return key ?? '';
-  return loadLlmConfig().providers.find(({ id }) => id === input.id)?.apiKey ?? '';
+  const existing = loadLlmConfig().providers.find(({ id }) => id === input.id);
+  if (!existing) return '';
+  if (input.piProvider && input.piProvider !== existing.piProvider) return '';
+  if (input.baseUrl && new URL(input.baseUrl).origin !== new URL(existing.baseUrl).origin)
+    return '';
+  return existing.apiKey;
 }
 
 export async function verifyLlm(input: {

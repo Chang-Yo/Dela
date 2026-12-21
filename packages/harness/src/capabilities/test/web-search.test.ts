@@ -47,7 +47,7 @@ import {
   webSearchEntryInputSchema,
 } from '../web-search';
 import { provideTestHostPorts } from '../../test/host-mock';
-import { configFilePath } from '@dela/platform/config-files';
+import { configFilePath, updateConfigFile } from '@dela/platform/config-files';
 
 provideTestHostPorts({ database: () => database as never });
 
@@ -84,8 +84,13 @@ it('新建即选中，更新已有条目不改选中', () => {
   expect(JSON.parse(readFileSync(configFilePath('config.json'), 'utf8')).webSearch).toEqual({
     selected: 'brave',
     services: {
-      brave: { name: 'Brave', provider: 'brave', apiKey: 'BSA-1' },
-      deepseek: { name: '学校账号', provider: 'deepseek', apiKey: 'sk-2', useForFetch: true },
+      brave: { name: 'Brave', provider: 'brave', delaSecret: expect.any(String) },
+      deepseek: {
+        name: '学校账号',
+        provider: 'deepseek',
+        delaSecret: expect.any(String),
+        useForFetch: true,
+      },
     },
   });
 });
@@ -178,4 +183,18 @@ it('自定义端点不含 {query} 时仍按 SearXNG 追加参数', async () => {
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it('换机后仍能编辑或删除失效的搜索服务，重新填写前不会发起请求', () => {
+  updateConfigFile('config.json', (cfg) => {
+    cfg.webSearch = {
+      selected: 'brave',
+      services: { brave: { name: 'B', provider: 'brave', delaSecret: 'unknown' } },
+    };
+  });
+  expect(listWebSearchEntries()[0]).toMatchObject({ id: 'brave', apiKey: '' });
+  expect(listWebSearchOptions().entries).toEqual([]);
+  expect(readWebSearchConfig()).toBeNull();
+  saveWebSearchEntry({ id: 'brave', name: 'B', provider: 'brave', apiKey: 'fresh' });
+  expect(readWebSearchConfig()).toMatchObject({ apiKey: 'fresh' });
 });

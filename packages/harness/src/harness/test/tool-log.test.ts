@@ -93,3 +93,21 @@ it('日志只保留两份，写入失败不影响工具执行', () => {
   writeFileSync(blocked, '');
   expect(() => createToolLog(blocked)(event)).not.toThrow();
 });
+
+it('按应用和版本分组，导出时只显示本机代号和版本，不保留真实名称', () => {
+  const root = tempDir();
+  const log = createToolLog(root);
+  for (const version of ['1.0.0', '1.0.0', '2.1.0-beta.1']) {
+    log({ ...event, app: { id: 'school.private', version }, toolName: 'mcp__private__read' });
+  }
+  const file = exportToolLog(root, root);
+  const data = readFileSync(file.json, 'utf8');
+  const csv = readFileSync(file.csv, 'utf8');
+  expect(data + csv).not.toContain('private');
+  const { events, stats } = JSON.parse(data);
+  expect(stats).toMatchObject([
+    { app: expect.stringMatching(/^app_/), version: '1.0.0', calls: 2 },
+    { app: events[0].app, version: '2.1.0-beta.1', calls: 1 },
+  ]);
+  expect(csv).toContain(events[0].app + ',2.1.0-beta.1');
+});

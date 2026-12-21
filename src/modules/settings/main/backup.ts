@@ -101,7 +101,7 @@ export async function exportUserData(window: BrowserWindow | null): Promise<Back
       skipped.push('技能');
     }
   }
-  // 模型服务与 MCP 配置是 ~/.dela 下的明文 JSON，含 API Key，与 Skill 并列放一层。
+  // 配置只复制原文件。不要在导出时解密凭据，手写配置和旧配置可能仍有明文。
   for (const name of ['config.json', 'mcp.json'] as const) {
     if (!existsSync(configFilePath(name))) continue;
     try {

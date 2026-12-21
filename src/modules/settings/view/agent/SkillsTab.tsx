@@ -28,9 +28,10 @@ import {
 import { capabilitiesClient } from '../../../chat/view';
 import { errorMessage } from '@dela/platform/contract';
 
-const ORIGINS = ['builtin', 'user', 'project'] as const;
+const ORIGINS = ['builtin', 'app', 'user', 'project'] as const;
 const ORIGIN_LABELS: Record<SkillOrigin, string> = {
   builtin: '内置',
+  app: '应用',
   user: '本机',
   project: '项目',
 };
@@ -40,6 +41,7 @@ const FILTER_LABELS: Record<'all' | SkillOrigin, string> = {
 };
 const ORIGIN_DESCRIPTIONS: Record<SkillOrigin, string> = {
   builtin: '随 Dela 安装，写在 ~/.dela/skills',
+  app: '随应用启用，仅供本机 Agent 使用',
   user: '~/.dela/skills 与 ~/.agents/skills 里你自己放的',
   project: '项目里的 .agents/skills',
 };
@@ -222,15 +224,17 @@ export function SkillsTab() {
                   >
                     <FolderOpen />
                   </Button>
-                  <Button
-                    aria-label={`上传 ${skill.name} 到远端项目`}
-                    onClick={() => setUploading(skill)}
-                    size="icon-sm"
-                    title="上传到远端项目"
-                    variant="ghost"
-                  >
-                    <CloudUpload />
-                  </Button>
+                  {skill.origin !== 'app' && (
+                    <Button
+                      aria-label={`上传 ${skill.name} 到远端项目`}
+                      onClick={() => setUploading(skill)}
+                      size="icon-sm"
+                      title="上传到远端项目"
+                      variant="ghost"
+                    >
+                      <CloudUpload />
+                    </Button>
+                  )}
                   <Switch
                     checked={skill.enabled}
                     disabled={busy}

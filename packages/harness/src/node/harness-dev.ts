@@ -26,7 +26,7 @@ function stats() {
   for (const row of rows) {
     console.log(
       row.scope === 'child' ? '子调用' : '主调用',
-      row.tool,
+      row.app ? row.app + '@' + row.version + ' ' + row.tool : row.tool,
       `${row.calls} 次 · P50/P95 ${row.p50Ms}/${row.p95Ms} ms · 失败 ${row.failures} · 取消 ${row.cancelled}`,
       `· 权限允许/拒绝/未知 ${row.allowed}/${row.denied}/${row.permissionUnknown}`,
       Object.entries(row.errorCodes)

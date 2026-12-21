@@ -37,7 +37,10 @@ function key(call: Call) {
   return JSON.stringify([call.parentToolCallId || null, call.toolCallId, call.toolName]);
 }
 
-export function createToolTelemetry(sessionId: string) {
+export function createToolTelemetry(
+  sessionId: string,
+  owner?: (tool: string) => ToolTelemetry['app'],
+) {
   const { recordTool } = hostPorts();
   if (!recordTool) return;
   // Pi 在校验阶段立即返回被拦截的调用，已放行的同号调用可能稍后才结束。
@@ -76,6 +79,7 @@ export function createToolTelemetry(sessionId: string) {
       try {
         recordTool({
           sessionId,
+          app: owner?.(call.toolName),
           toolName: /^[a-zA-Z0-9_.:-]{1,128}$/.test(call.toolName) ? call.toolName : 'unknown',
           toolCallId: call.toolCallId,
           parentToolCallId: call.parentToolCallId,

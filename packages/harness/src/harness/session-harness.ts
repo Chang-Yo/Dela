@@ -12,7 +12,12 @@ import type {
   ToolCallEvent,
   ToolDefinition,
 } from '@earendil-works/pi-coding-agent';
-import { connectedMcpTools, hasEnabledMcpServers, mcpToolDescriptors } from '../capabilities/mcp';
+import {
+  appToolOwner,
+  connectedMcpTools,
+  hasEnabledMcpServers,
+  mcpToolDescriptors,
+} from '../capabilities/mcp';
 import { cleanUserMessage } from '../agent/session/message-meta';
 import { MINIMAL_TOOLS } from '../capabilities/tools';
 import { errorMessage } from '@dela/platform/contract';
@@ -121,7 +126,7 @@ export class SessionHarness {
   compactionFailure?: Error;
 
   constructor(private readonly options: HarnessOptions) {
-    this.telemetry = createToolTelemetry(options.sessionId);
+    this.telemetry = createToolTelemetry(options.sessionId, appToolOwner);
     this.invoke = createMcpInvokeTool({
       observeTool: this.telemetry?.finish,
       resolveDeferredTool: async (name) => ({
@@ -295,7 +300,10 @@ export class SessionHarness {
   }
 
   private async discoverMcp(options: Parameters<typeof mcpToolDescriptors>[0]) {
-    const result = await mcpToolDescriptors(options);
+    const result = await mcpToolDescriptors({
+      ...options,
+      includeApps: this.options.isLocalReadable !== false,
+    });
     this.lastMcpDescriptors = result.descriptors;
     return result;
   }
@@ -359,7 +367,10 @@ export class SessionHarness {
     const tools = [...this.liveBaseTools, ...descriptors];
     const plan = planToolSearch(tools, this.modelContext, { ptcActive });
     const hadSearch = frozen?.has('tool_search');
-    const needsSearch = plan.deferred || hasEnabledMcpServers() || descriptors.length > 0;
+    const needsSearch =
+      plan.deferred ||
+      hasEnabledMcpServers(this.options.isLocalReadable !== false) ||
+      descriptors.length > 0;
     const gateways = [this.skill];
     if (ptcActive) {
       const existing =
@@ -862,7 +873,7 @@ export class SessionHarness {
   }
 
   private adoptionOptions(entries: readonly SessionEntry[]): AdoptionOptions {
-    this.lastMcpDescriptors = connectedMcpTools().descriptors;
+    this.lastMcpDescriptors = connectedMcpTools(this.options.isLocalReadable !== false).descriptors;
     const next = this.nextWindow(this.lastMcpDescriptors);
     return {
       hostContext: this.hostContext(entries),

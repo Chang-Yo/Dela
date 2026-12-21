@@ -29,7 +29,7 @@ import {
   signOutMcpServer,
   updateMcpServer,
 } from '../mcp';
-import { configFilePath, updateConfigFile } from '@dela/platform/config-files';
+import { configFilePath, updateConfigFile, readServiceEntry } from '@dela/platform/config-files';
 import { McpClient, type Tool } from '@earendil-works/pi-mcp';
 import type { ExtensionAPI, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { loadPi, openPiSession } from '../../agent/pi';
@@ -564,7 +564,10 @@ describe('Streamable HTTP', () => {
     expect(view?.hasHeaders).toBe(true);
     expect(JSON.stringify(view)).not.toContain('fixture');
     await updateMcpServer('remote', { url, enabled: false });
-    expect(storedConfigs().remote?.headers).toEqual(headers);
+    expect(storedConfigs().remote).not.toHaveProperty('headers');
+    expect(readServiceEntry('mcpServers', 'remote', storedConfigs().remote)).toMatchObject({
+      headers,
+    });
     sentTokens.length = 0;
     const [other] = await updateMcpServer('remote', { url: origin + '/other', enabled: true });
     expect(other).toMatchObject({ status: 'needs-auth', hasHeaders: false });
@@ -572,7 +575,9 @@ describe('Streamable HTTP', () => {
     expect(sentTokens).toEqual([undefined]);
     const replacement = { authorization: 'Bearer t' };
     await updateMcpServer('remote', { url, headers: replacement });
-    expect(storedConfigs().remote?.headers).toEqual(replacement);
+    expect(readServiceEntry('mcpServers', 'remote', storedConfigs().remote)).toMatchObject({
+      headers: replacement,
+    });
     const [cleared] = await updateMcpServer('remote', mcpServerPatchSchema.parse({ headers: {} }));
     expect(cleared).toMatchObject({ status: 'needs-auth', hasHeaders: false });
     expect((await signInMcpServer('remote', authorize))[0]?.status).toBe('connected');
@@ -616,13 +621,11 @@ describe('Streamable HTTP', () => {
     await expect(call(echo!, { message: 'hi' })).resolves.toMatchObject({
       content: [{ type: 'text', text: 'http:hi' }],
     });
-    expect(storedConfigs().remote).toMatchObject({
-      type: 'http',
-      headers: { Authorization: 'Bearer t' },
-    });
+    expect(storedConfigs().remote).toMatchObject({ type: 'http', delaSecret: expect.any(String) });
+    expect(JSON.stringify(storedConfigs())).not.toContain('Bearer t');
   }, 20000);
 
-  it('连接时展开环境变量，文件里保留原样；变量未设置时报错', async () => {
+  it('连接时展开环境变量，加密内容保留占位符，变量未设置时报错', async () => {
     vi.stubEnv('DELA_MCP_TOKEN', 't');
     const [view] = await addMcpServer({
       name: 'env-remote',
@@ -631,8 +634,10 @@ describe('Streamable HTTP', () => {
       headers: { Authorization: 'Bearer ${DELA_MCP_TOKEN}' },
     });
     expect(view).toMatchObject({ status: 'connected' });
-    expect(storedConfigs()['env-remote']?.headers).toEqual({
-      Authorization: 'Bearer ${DELA_MCP_TOKEN}',
+    expect(
+      readServiceEntry('mcpServers', 'env-remote', storedConfigs()['env-remote']),
+    ).toMatchObject({
+      headers: { Authorization: 'Bearer ${DELA_MCP_TOKEN}' },
     });
 
     vi.unstubAllEnvs();
@@ -642,4 +647,18 @@ describe('Streamable HTTP', () => {
       error: '环境变量 DELA_MCP_TOKEN 未设置',
     });
   }, 20000);
+});
+
+it('配置里引用的凭据丢失时保持停用，禁止只切开关覆盖原引用', async () => {
+  updateConfigFile('mcp.json', (cfg) => {
+    cfg.mcpServers = { lost: { command: 'old', delaSecret: 'unknown' } };
+  });
+  expect(listMcpServers()[0]).toMatchObject({
+    id: 'lost',
+    enabled: false,
+    error: expect.stringContaining('凭据'),
+  });
+  await expect(updateMcpServer('lost', { enabled: true })).rejects.toThrow('凭据');
+  expect(storedConfigs().lost).toMatchObject({ delaSecret: 'unknown' });
+  expect(await removeMcpServer('lost')).toEqual([]);
 });

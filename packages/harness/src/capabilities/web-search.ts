@@ -8,9 +8,9 @@ import { providerIdSchema } from '@dela/platform/protocol/agent';
 import {
   isJsonObject,
   readConfigFile,
-  sectionOf,
+  readServiceEntry,
   uniqueKey,
-  updateConfigFile,
+  updateServices,
   type JsonObject,
 } from '@dela/platform/config-files';
 import { loadLlmConfig } from '../agent/llm-config';
@@ -52,13 +52,13 @@ const webSearchEntrySchema = z.discriminatedUnion('provider', [
     id: entryId,
     name: nameSchema,
     provider: z.literal('brave'),
-    apiKey: z.string().trim().min(1).max(256),
+    apiKey: z.string().trim().max(256),
   }),
   z.object({
     id: entryId,
     name: nameSchema,
     provider: z.literal('google'),
-    apiKey: z.string().trim().min(1).max(256),
+    apiKey: z.string().trim().max(256),
     cx: z.string().trim().min(1).max(128),
   }),
   z.object({
@@ -73,7 +73,7 @@ const webSearchEntrySchema = z.discriminatedUnion('provider', [
     id: entryId,
     name: nameSchema,
     provider: z.literal('deepseek'),
-    apiKey: z.string().trim().min(1).max(256),
+    apiKey: z.string().trim().max(256),
     useForFetch: z.boolean(),
   }),
 ]);
@@ -119,27 +119,32 @@ export const webSearchEntryInputSchema = z.discriminatedUnion('provider', [
 
 interface Registry {
   providers: WebSearchEntry[];
+  unavailable: Set<string>;
   selectedId: string | null;
 }
 
 /** 文件里 services 的键是条目 id；写错的单项跳过，改哪项只写哪项。 */
 function readRegistry(): Registry {
   const section = readConfigFile('config.json')[SECTION_KEY];
-  if (!isJsonObject(section)) return { providers: [], selectedId: null };
+  const unavailable = new Set<string>();
+  if (!isJsonObject(section)) return { providers: [], unavailable, selectedId: null };
   const services = isJsonObject(section.services) ? section.services : {};
   const providers = Object.entries(services).flatMap(([id, value]) => {
-    const entry = webSearchEntrySchema.safeParse(isJsonObject(value) ? { ...value, id } : null);
-    return entry.success ? [entry.data] : [];
+    if (!isJsonObject(value)) return [];
+    const data = readServiceEntry(SECTION_KEY, id, value);
+    if (data === undefined) unavailable.add(id);
+    const fields = isJsonObject(data) ? data : { ...value, apiKey: '', headers: undefined };
+    const entry = webSearchEntrySchema.safeParse({ ...fields, id });
+    if (!entry.success) return [];
+    if ('apiKey' in entry.data && !entry.data.apiKey && !unavailable.has(id)) return [];
+    return [entry.data];
   });
-  const selected = providers.find(({ id }) => id === section.selected);
-  return { providers, selectedId: selected?.id ?? null };
+  const selected = providers.find(({ id }) => id === section.selected && !unavailable.has(id));
+  return { providers, unavailable, selectedId: selected?.id ?? null };
 }
 
 function updateWebSearch(update: (section: JsonObject, services: JsonObject) => void): void {
-  updateConfigFile('config.json', (config) => {
-    const section = sectionOf(config, SECTION_KEY);
-    update(section, sectionOf(section, 'services'));
-  });
+  updateServices(SECTION_KEY, (services, section) => update(section, services));
 }
 
 export function listWebSearchEntries(): WebSearchEntry[] {
@@ -177,7 +182,10 @@ export function saveWebSearchEntry(
 export function removeWebSearchEntry(id: string): WebSearchEntry[] {
   const registry = readRegistry();
   const providers = registry.providers.filter((item) => item.id !== id);
-  const selectedId = registry.selectedId === id ? (providers[0]?.id ?? null) : registry.selectedId;
+  const selectedId =
+    registry.selectedId === id
+      ? (providers.find((item) => !registry.unavailable.has(item.id))?.id ?? null)
+      : registry.selectedId;
   updateWebSearch((section, services) => {
     delete services[id];
     section.selected = selectedId;
@@ -190,9 +198,11 @@ export function listWebSearchOptions(): {
   entries: WebSearchEntrySummary[];
   selectedId: string | null;
 } {
-  const { providers, selectedId } = readRegistry();
+  const { providers, selectedId, unavailable } = readRegistry();
   return {
-    entries: providers.map(({ id, name, provider }) => ({ id, name, provider })),
+    entries: providers
+      .filter((item) => !unavailable.has(item.id))
+      .map(({ id, name, provider }) => ({ id, name, provider })),
     selectedId:
       !readDisabledTools().has('web_search') && providers.some(({ id }) => id === selectedId)
         ? selectedId
@@ -202,7 +212,9 @@ export function listWebSearchOptions(): {
 
 /** 选择当前使用哪条配置并确保 web_search 开启；null 关闭联网搜索（web_fetch 仍走本地抓取）。 */
 export function selectWebSearchEntry(id: string | null): void {
-  if (id !== null && !readRegistry().providers.some((item) => item.id === id))
+  const registry = readRegistry();
+  if (id !== null && registry.unavailable.has(id)) throw new Error('凭据不可用，请重新填写');
+  if (id !== null && !registry.providers.some((item) => item.id === id))
     throw new Error('搜索服务配置不存在，可能已被删除');
   updateWebSearch((section) => {
     section.selected = id;
