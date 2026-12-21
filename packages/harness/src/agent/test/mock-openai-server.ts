@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import titlePrompt from '../prompts/title.md?raw';
@@ -68,6 +69,12 @@ const usageFrame = (input: number, output: number): SseFrame => ({
 
 export const mockFrames = { textDelta, reasoningDelta, toolCallDelta, finishFrame, usageFrame };
 
+// 系统临时端口可能落在 Fetch 禁用的范围，见 https://fetch.spec.whatwg.org/#port-blocking
+const blockedPorts = new Set([
+  1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669,
+  6679, 6697, 10080,
+]);
+
 export class MockOpenAiServer {
   readonly requests: RecordedRequest[] = [];
   readonly titleRequests: RecordedRequest[] = [];
@@ -89,10 +96,15 @@ export class MockOpenAiServer {
 
   static async start(): Promise<MockOpenAiServer> {
     const instance = new MockOpenAiServer();
-    await new Promise<void>((resolve) => {
-      instance.server.listen(0, '127.0.0.1', resolve);
-    });
-    return instance;
+    await once(instance.server.listen(0, '127.0.0.1'), 'listening');
+    const { port } = instance.server.address() as AddressInfo;
+    if (!blockedPorts.has(port)) return instance;
+    // 取到新端口再释放旧端口，避免系统重复分配同一个。
+    try {
+      return await MockOpenAiServer.start();
+    } finally {
+      await instance.close();
+    }
   }
 
   get baseUrl(): string {
@@ -104,8 +116,7 @@ export class MockOpenAiServer {
     this.queue.push(response);
   }
 
-  /** 每用例独立捕获：共享 requests 数组的按位切片存在跨用例竞态窗口，需要精确归属的
-   *  断言（如逐请求校验字段）改用监听器只收本用例运行期间到达的请求。 */
+  // 监听期间只收当前用例的请求，避免并发请求混入。
   onRequest(listener: (request: RecordedRequest) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
