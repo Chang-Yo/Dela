@@ -133,7 +133,7 @@ async function main() {
     );
     const { sessionId, cwd } = chat;
     assert(sessionId && cwd && cwd === join(root, 'chat-sessions', sessionId));
-    const note = join(cwd, 'note.txt');
+    const note = join(cwd, 'notes.md');
     if (!reopen && !existsSync(note)) writeFileSync(note, notes[0], { flag: 'wx' });
     console.log('Dela Harness · Node · 本机模拟模型', sessionId, '历史消息', chat.messages.length);
 

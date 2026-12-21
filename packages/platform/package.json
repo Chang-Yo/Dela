@@ -33,6 +33,7 @@
     "./remote/context": "./src/remote/context.ts",
     "./remote/events": "./src/remote/events.ts",
     "./remote/helper": "./src/remote/helper.ts",
+    "./remote/install": "./src/remote/install.ts",
     "./remote/harness": "./src/remote/harness.ts",
     "./remote/operations": "./src/remote/operations.ts",
     "./remote/transport": "./src/remote/transport.ts",

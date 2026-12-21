@@ -1,85 +1,110 @@
 // 专用 Linux 回环环境，SSH 两端均使用临时密钥。真正执行的是干净目录里的安装包。
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  readlinkSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { textRevision, writeLocalText } from '@dela/platform/data/text';
 import { expect, it, vi } from 'vitest';
 import { connectRemoteHarness } from '@dela/platform/remote/harness';
 import { runEventSchema } from '@dela/platform/protocol/agent';
-import { shellQuote } from '@dela/platform/remote/transport';
+import { prepareRemoteHarness, type RemoteMetric } from '@dela/platform/remote/install';
 import { notes, prompts, startHarnessModel } from '../node/harness-model';
 
 it('SSH 订阅者离开后仍执行，重连看到同一份状态和结果，本机只写索引', async () => {
   const root = process.env.DELA_HARNESS_INSTALL!;
   const ssh = process.env.DELA_HARNESS_TEST_SSH!;
   const project = join(root, 'project');
-  const data = join(root, 'private');
   const indexDirectory = join(root, 'local');
-  const config = join(data, 'home/.dela');
-  const executable = join(root, 'attach');
-  const cli = join(root, 'node_modules/@dela/harness/dist/cli.cjs');
+  const archive = join(import.meta.dirname, '../../../../.build/remote-harness/runtime.tgz');
+  const file = join(project, 'notes.md');
   mkdirSync(project);
-  mkdirSync(config, { recursive: true, mode: 0o700 });
-  writeFileSync(join(project, 'note.txt'), notes[0]);
-  writeFileSync(
-    executable,
-    `#!/bin/sh\nexec ${shellQuote(process.execPath)} ${shellQuote(cli)} "$@"\n`,
-    { mode: 0o700 },
-  );
+  writeFileSync(file, notes[0]);
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
   const model = await startHarnessModel(() => gate);
-  writeFileSync(
-    join(config, 'config.json'),
-    JSON.stringify({
-      providers: {
-        demo: {
-          name: 'Test',
-          baseUrl: model.baseUrl,
-          apiKey: 'local-only',
-          models: { 'mock-model': {} },
-        },
-      },
-    }),
-  );
-  const daemon = spawn(process.execPath, [cli, 'serve', '--data', data, '--project', project], {
-    cwd: root,
-    stdio: ['ignore', 'pipe', 'inherit'],
-  });
-  const exit = once(daemon, 'exit');
+  const metrics: RemoteMetric[] = [];
+  let data = '';
   const events: string[] = [];
   const statuses: string[] = [];
   const clients = new Set<Awaited<ReturnType<typeof connectRemoteHarness>>>();
-  async function connect() {
-    const client = await connectRemoteHarness({
+  async function connect(bundle = archive) {
+    const result = await prepareRemoteHarness({
       target: { host: '127.0.0.1', port: 38459, keyPath: join(ssh, 'test') },
       knownHosts: join(ssh, 'known_hosts'),
-      executable,
-      data,
+      project,
+      archive: bundle,
+      record: (metric) => metrics.push(metric),
       indexDirectory,
       onEvent(channel, payload) {
         events.push(channel);
         if (channel === 'agent:run-event') statuses.push(runEventSchema.parse(payload).status);
       },
     });
+    data = result.data;
+    const client = result.client;
     clients.add(client);
     return client;
   }
   try {
-    await Promise.race([
-      once(daemon.stdout, 'data'),
-      exit.then(() => {
-        throw new Error('服务启动失败');
-      }),
-    ]);
+    // 消费独立构建的浏览器包，运行中的服务和 Node 安装包均不依赖编辑器。
+    const { createDocumentDrafts } = await import(
+      pathToFileURL(join(import.meta.dirname, '../../../editor/dist/index.js')).href
+    );
+    let resumeSave!: () => void;
+    const allowSave = new Promise<void>((resolve) => {
+      resumeSave = resolve;
+    });
+    const drafts = createDocumentDrafts({
+      read: async () => {
+        const text = readFileSync(file, 'utf8');
+        return { title: 'notes.md', format: 'markdown', text, revision: textRevision(text) };
+      },
+      saveNote: async ({ text, revision }: { text: string; revision: string }) => {
+        await allowSave;
+        return writeLocalText(file, text, revision);
+      },
+    });
+    const editor = drafts.getState();
+    await editor.load(file);
+    editor.edit(file, '学生的未保存草稿');
     const first = await connect();
-    const chat = await first.create();
+    expect(first.configured).toBe(false);
+    const noModel = await first.create();
+    const input = { text: prompts.edit, attachments: [], context: [], comments: [] };
+    await expect(first.ask(noModel.sessionId!, input)).rejects.toThrow('服务器未配置可用模型');
+    expect(model.requests).toHaveLength(0);
+    const config = join(data, 'home/.dela');
+    mkdirSync(config, { recursive: true, mode: 0o700 });
+    writeFileSync(
+      join(config, 'config.json'),
+      JSON.stringify({
+        providers: {
+          demo: {
+            name: 'Test',
+            baseUrl: model.baseUrl,
+            apiKey: 'local-only',
+            models: { 'mock-model': {} },
+          },
+        },
+      }),
+    );
+    const changed = join(root, 'incompatible.tgz');
+    writeFileSync(changed, 'bad upgrade');
+    await expect(connect(changed)).rejects.toThrow('旧版本');
+    const pid = readFileSync(join(data, 'agent.pid'), 'utf8');
+    const chat = await first.open(noModel.sessionId!);
     const id = chat.sessionId!;
     expect(chat.cwd).toBe(project);
     const index = join(indexDirectory, first.projectId, id + '.json');
-    const input = { text: prompts.edit, attachments: [], context: [], comments: [] };
     const lostReply = expect(first.ask(id, input)).rejects.toThrow('断开');
     await vi.waitFor(() => expect(model.requests).toHaveLength(1), { timeout: 10000 });
     await vi.waitFor(() => expect(statuses).toContain('running'));
@@ -93,9 +118,16 @@ it('SSH 订阅者离开后仍执行，重连看到同一份状态和结果，本
     expect(JSON.parse(readFileSync(index, 'utf8')).status).toBe('running');
     await expect(other.open(id)).rejects.toThrow('重新连接');
     release();
-    await vi.waitFor(() => expect(readFileSync(join(project, 'note.txt'), 'utf8')).toBe(notes[1]), {
+    await vi.waitFor(() => expect(readFileSync(file, 'utf8')).toBe(notes[1]), {
       timeout: 15000,
     });
+    resumeSave();
+    expect(await editor.save(file)).toBe(false);
+    expect(drafts.getState().drafts[file]).toMatchObject({
+      text: '学生的未保存草稿',
+      error: expect.stringContaining('外部修改'),
+    });
+    expect((await editor.readVersion(file)).text).toBe(notes[1]);
     const last = await connect();
     await vi.waitFor(
       async () => {
@@ -107,7 +139,13 @@ it('SSH 订阅者离开后仍执行，重连看到同一份状态和结果，本
     );
     expect((await last.list()).map((session) => session.id)).toEqual([id]);
     expect(model.requests).toHaveLength(4);
-    expect(readdirSync(indexDirectory, { recursive: true })).toHaveLength(2);
+    expect(readdirSync(indexDirectory, { recursive: true })).toHaveLength(3);
+    expect(readFileSync(join(indexDirectory, 'project-id'), 'utf8')).toBe(first.projectId);
+    expect(readFileSync(join(data, 'agent.pid'), 'utf8')).toBe(pid);
+    expect(metrics.map((m) => m.stage)).toEqual(
+      expect.arrayContaining(['install', 'upgrade', 'reuse', 'start', 'reconnect']),
+    );
+    expect(JSON.stringify(metrics)).not.toContain('local-only');
     expect(JSON.parse(readFileSync(index, 'utf8'))).toEqual({
       projectId: last.projectId,
       sessionId: id,
@@ -120,11 +158,22 @@ it('SSH 订阅者离开后仍执行，重连看到同一份状态和结果，本
     await last.cancel(id);
     expect((await slow).running).toBe(false);
     expect(statuses).toContain('stopped');
+    // 即使机器上的目录名相同，本机记录的编号不同也不能继续使用该会话。
+    writeFileSync(join(indexDirectory, 'project-id'), randomUUID());
+    await expect(connect()).rejects.toThrow('身份不符');
+    expect((await last.open(id)).sessionId).toBe(id);
+    expect(metrics.at(-1)?.error).toBe('identity');
   } finally {
     release();
     for (const client of clients) await client.close();
-    daemon.kill();
-    await exit;
+    if (data && existsSync(join(data, 'agent.pid'))) {
+      const pid = Number(readFileSync(join(data, 'agent.pid'), 'utf8'));
+      if (readlinkSync('/proc/' + pid + '/exe').startsWith(join(data, '../../versions') + '/'))
+        process.kill(pid, 'SIGTERM');
+      await vi.waitFor(() => expect(existsSync(join(data, 'agent.sock'))).toBe(false), {
+        timeout: 5000,
+      });
+    }
     await model.close();
   }
-}, 60000);
+}, 240000);

@@ -60,6 +60,8 @@ jobs:
           node scripts/ci-smoke.ts "Desktop behavior" pnpm smoke:desktop
           node scripts/ci-smoke.ts "Workspace behavior" pnpm smoke:workspace
           node scripts/ci-smoke.ts "Shuiyuan snapshot upgrade" node scripts/run-ts-smoke.ts shuiyuan-upgrade-smoke
+      - name: Prepare Linux agent
+        run: pnpm build:remote-harness
       - name: Fetch remote rg
         run: pnpm fetch:remote-rg
       - name: Package application directory

@@ -17,6 +17,9 @@ import { locateSsh, shellQuote, sshBaseArguments, type RemoteTarget } from './tr
 const handshake = z.object({
   protocolVersion: z.literal(AGENT_PROTOCOL_VERSION),
   projectId: z.uuid(),
+  projectPath: z.string().optional(),
+  build: z.string().optional(),
+  configured: z.boolean().default(false),
 });
 const frame = z.union([
   z.object({ channel: z.string(), payload: z.unknown() }),
@@ -34,6 +37,7 @@ export async function connectRemoteHarness(options: {
   data: string;
   indexDirectory: string;
   knownHosts?: string;
+  expected?: { projectPath: string; build: string; projectId?: string };
   onEvent?: (channel: string, payload: unknown) => void;
   onDisconnect?: () => void;
 }) {
@@ -132,9 +136,21 @@ export async function connectRemoteHarness(options: {
   }
 
   const timeout = setTimeout(close, 20000);
+  let configured = false;
   try {
     const result = await call('handshake', { protocolVersion: AGENT_PROTOCOL_VERSION });
-    projectId = handshake.parse(result).projectId;
+    const info = handshake.parse(result);
+    const expected = options.expected;
+    if (
+      expected &&
+      (info.projectPath !== expected.projectPath ||
+        (expected.projectId && info.projectId !== expected.projectId))
+    )
+      throw new Error('远程项目身份不符，已停止连接');
+    if (expected && info.build !== expected.build)
+      throw new Error('远程进程版本不同，请先确认已有任务完成并停止旧进程');
+    configured = info.configured;
+    projectId = info.projectId;
   } catch (error) {
     close();
     throw error;
@@ -143,6 +159,7 @@ export async function connectRemoteHarness(options: {
   }
   return {
     projectId,
+    configured,
     close,
     async list() {
       return agentContract.procedures['list-sessions'].output.parse(

@@ -34,8 +34,8 @@
     "test:remote": "vitest run --config vitest.remote.config.ts",
     "check": "pnpm format:check && pnpm lint && pnpm build && pnpm test",
     "postinstall": "install-electron && node scripts/fix-native-permissions.ts",
-    "package:dir": "pnpm build:helper --all && node scripts/prepare-runtime.ts && pnpm fetch:remote-rg && pnpm build && electron-builder --dir --publish never",
-    "package:dist": "pnpm build:helper --all && node scripts/prepare-runtime.ts && pnpm fetch:remote-rg && pnpm build && electron-builder --publish never",
+    "package:dir": "pnpm build:helper --all && pnpm build:remote-harness && node scripts/prepare-runtime.ts && pnpm fetch:remote-rg && pnpm build && electron-builder --dir --publish never",
+    "package:dist": "pnpm build:helper --all && pnpm build:remote-harness && node scripts/prepare-runtime.ts && pnpm fetch:remote-rg && pnpm build && electron-builder --publish never",
     "smoke": "electron . --smoke-test",
     "smoke:skills": "pnpm build:skills && node scripts/run-ts-smoke.ts skills-smoke",
     "smoke:runtime": "node scripts/run-ts-smoke.ts runtime-smoke",
@@ -46,6 +46,7 @@
     "smoke:shuiyuan": "electron scripts/shuiyuan-smoke.cjs && electron scripts/shuiyuan-auth-smoke.cjs && node scripts/run-ts-smoke.ts shuiyuan-upgrade-smoke",
     "smoke:remote": "node scripts/run-ts-smoke.ts remote-smoke",
     "prepare:runtime": "node scripts/prepare-runtime.ts",
+    "build:remote-harness": "pnpm build:harness && node packages/harness/build-remote.ts",
     "build:harness": "pnpm --filter @dela/harness build",
     "dev:editor": "pnpm --filter @dela/editor dev",
     "build:editor": "pnpm --filter @dela/editor build"

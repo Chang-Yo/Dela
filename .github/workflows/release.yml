@@ -57,6 +57,8 @@ jobs:
         run: pnpm check
       - name: Smoke test Electron
         run: pnpm smoke
+      - name: Prepare Linux agent
+        run: pnpm build:remote-harness
       - name: Fetch remote rg
         run: pnpm fetch:remote-rg
       - name: Sign and notarize
@@ -225,6 +227,7 @@ jobs:
         run: pnpm smoke
       - name: Prepare bundled runtime
         run: |
+          pnpm build:remote-harness
           node scripts/prepare-runtime.ts
           node scripts/fetch-remote-rg.ts
       - name: Build installer

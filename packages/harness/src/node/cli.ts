@@ -6,6 +6,28 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { startHarness } from './index';
+import { usableLlmProviders } from '../agent/providers';
+import { createRunCodeTool } from '../harness/ptc/run-code-tool';
+import { workspaceChatSchema } from '@dela/platform/protocol/agent';
+
+// 在安装暂存区验证原生库与真正的工具执行环境，不能在用户数据库上试运行。
+async function selfTest(data: string) {
+  const runtime = await startHarness({ data, offline: true });
+  try {
+    const code = createRunCodeTool({ inlineTools: [], getLiveTools: async () => [] });
+    const result = await code.execute(
+      'check',
+      { code: 'return 42' },
+      undefined,
+      undefined,
+      undefined!,
+    );
+    const first = result.content[0];
+    if (first?.type !== 'text' || first.text !== '42') throw new Error('QuickJS 自检失败');
+  } finally {
+    await runtime.close();
+  }
+}
 
 const request = z.object({
   id: z.number().int().positive(),
@@ -28,6 +50,7 @@ function send(socket: Socket, message: unknown) {
 }
 
 async function serve(data: string, project: string, path: string) {
+  const projectPath = realpathSync(project);
   const clients = new Set<Socket>();
   const subscribed = new Set<Socket>();
   const server = createServer({ pauseOnConnect: true }, (socket) => {
@@ -87,13 +110,25 @@ async function serve(data: string, project: string, path: string) {
         subscribed.add(socket);
         send(socket, {
           id,
-          result: { protocolVersion: runtime.version, projectId: runtime.projectId },
+          result: {
+            protocolVersion: runtime.version,
+            projectId: runtime.projectId,
+            projectPath,
+            build: process.env.DELA_HARNESS_BUILD,
+            configured: usableLlmProviders().length > 0,
+          },
         });
         return;
       }
       if (!subscribed.has(socket)) throw new Error('请先完成协议版本握手');
       if (method === 'list-sessions' || method === 'create-session') {
         if (input.projectId !== runtime.projectId) throw new Error('项目标识不符');
+      }
+      if (method === 'ask') {
+        const sessionId = z.uuid().parse(input.sessionId);
+        const chat = workspaceChatSchema.parse(await runtime.call('open-session', { sessionId }));
+        if (!chat.configured || chat.modelUnavailable)
+          throw new Error('服务器未配置可用模型，请检查该项目的模型配置');
       }
       // ask 的生命周期归运行进程所有。即使对端离开，也必须等到写回、收尾完成。
       const result = await runtime.call(method, input);
@@ -126,19 +161,22 @@ async function main() {
   if (
     !values.data ||
     positionals.length !== 1 ||
-    !((command === 'serve' && values.project) || (command === 'attach' && !values.project))
+    !(
+      (command === 'serve' && values.project) ||
+      ((command === 'attach' || command === 'self-test') && !values.project)
+    )
   )
     throw new Error('dela-harness serve --data DIR --project DIR | dela-harness attach --data DIR');
   if (process.platform !== 'linux') throw new Error('远程进程试点仅支持 Linux');
   process.umask(0o077);
   const dir = resolve(values.data);
-  if (command === 'serve') mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (command !== 'attach') mkdirSync(dir, { recursive: true, mode: 0o700 });
   const stat = lstatSync(dir);
   if (!stat.isDirectory() || stat.uid !== process.getuid?.() || stat.mode & 0o077)
     throw new Error('数据目录须由当前用户独占，权限为 0700');
   const data = realpathSync(dir);
   const path = join(data, 'agent.sock');
-  if (Buffer.byteLength(path) > 107) throw new Error('数据目录路径过长');
+  if (command !== 'self-test' && Buffer.byteLength(path) > 107) throw new Error('数据目录路径过长');
   if (command === 'attach') {
     const socket = createConnection(path);
     await once(socket, 'connect');
@@ -151,6 +189,7 @@ async function main() {
   process.env.HOME = join(data, 'home');
   process.env.PI_CODING_AGENT_DIR = join(data, 'pi');
   process.env.PI_OFFLINE = '1';
+  if (command === 'self-test') return selfTest(data);
   await serve(data, values.project!, path);
 }
 

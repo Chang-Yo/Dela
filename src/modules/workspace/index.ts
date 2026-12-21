@@ -1,5 +1,6 @@
 // 工作区：项目与资料条目、本地与远程目录树、文件读写和工作台布局；其他模块可提供预览协议。
 import { defineModule } from '../../app/module';
+import { remoteAgent } from './main/remote-agent';
 import { moments, createMoment } from './main/moments';
 import { invalidateSessions } from '@dela/harness/runs';
 import { registerResourceResolver } from '@dela/harness/resources';
@@ -185,6 +186,7 @@ export const workspaceModule = defineModule({
       const { target, root } = remoteTargetOf(projectId);
       await openRemoteFile(target, remotePathIn(root, path));
     },
+    remoteAgent,
     remotePorts: (projectId) => remotePortsState(remoteTargetOf(projectId).target),
     openRemotePort: async ({ projectId, port }) => ({
       localPort: await openRemotePort(remoteTargetOf(projectId).target, port),

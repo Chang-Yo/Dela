@@ -10,6 +10,7 @@
     "scripts/**/*.ts",
     "*.config.ts",
     "packages/*/vite.config.ts",
+    "packages/harness/build-remote.ts",
     "packages/harness/src/modules.d.ts"
   ]
 }

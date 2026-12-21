@@ -8,8 +8,12 @@ permissions:
 
 jobs:
   harness:
-    name: Standalone Harness and SSH reconnect (Linux)
-    runs-on: ubuntu-24.04
+    name: Standalone Harness, Editor and SSH reconnect (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
@@ -22,8 +26,11 @@ jobs:
       - uses: pnpm/action-setup@v6
         with:
           cache: true
-      - run: pnpm --filter @dela/harness... install --frozen-lockfile
-      - run: pnpm --filter @dela/harness... typecheck
+      - run: pnpm --filter @dela/harness... --filter @dela/editor... install --frozen-lockfile
+      - run: pnpm --filter @dela/harness... --filter @dela/editor... typecheck
+      - run: pnpm smoke:editor
+      - run: pnpm --filter @dela/editor exec vitest run src/test
+      - run: pnpm build:remote-harness
       - name: Install the packed runtime and disconnect real SSH clients
         shell: bash
         run: |
@@ -44,7 +51,9 @@ jobs:
           DisableForwarding yes
           PermitTTY no
           PermitUserRC no
+          SetEnv HOME=$keys/home
           EOF
+          mkdir -m 700 "$keys/home"
           /usr/sbin/sshd -D -e -f "$keys/config" &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT

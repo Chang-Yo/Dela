@@ -17,6 +17,8 @@ export function targetKey(target: RemoteTarget): string {
 }
 
 interface ExecOptions {
+  strictHostKey?: boolean;
+  knownHosts?: string;
   stdin?: Buffer | string;
   onStdinProgress?: (sent: number, total: number) => void;
   signal?: AbortSignal;
@@ -113,8 +115,14 @@ export function sshBaseArguments(
   return args;
 }
 
-function sshArguments(target: RemoteTarget, command: string): string[] {
-  return [...sshBaseArguments(target), target.host, command];
+function sshArguments(target: RemoteTarget, command: string, options: ExecOptions): string[] {
+  return [
+    ...sshBaseArguments(target, { knownHosts: options.knownHosts }),
+    ...(options.strictHostKey ? ['-o', 'StrictHostKeyChecking=yes'] : []),
+    '--',
+    target.host,
+    command,
+  ];
 }
 
 export function exec(
@@ -123,7 +131,7 @@ export function exec(
   options: ExecOptions = {},
 ): Promise<ExecResult> {
   return new Promise((resolve, reject) => {
-    const child = spawn(locateSsh(), sshArguments(target, command), {
+    const child = spawn(locateSsh(), sshArguments(target, command, options), {
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'],
     });

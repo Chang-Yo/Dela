@@ -65,3 +65,12 @@ it('resolves chat and PDF moments, creates without overwriting, appends and list
   expect((await moments(source)).notes).toEqual(notes);
   expect((await moments({ projectId })).notes).toEqual(notes);
 });
+
+it('拒绝使用旧版本覆盖远程笔记，并能取回完整的新版本', async () => {
+  const file = path + '/notes.md';
+  await helperSession(target).writeFile(file, '第一版');
+  const original = await readRemoteDocument(projectId, target, file);
+  await helperSession(target).writeFile(file, 'Agent 第二版');
+  await expect(saveRemoteDocument(target, file, '学生草稿', original.revision!)).rejects.toThrow();
+  expect((await readRemoteDocument(projectId, target, file)).text).toBe('Agent 第二版');
+});

@@ -8,9 +8,9 @@ import {
 
 export const notes = ['待整理', '已整理', '已复核'] as const;
 export const prompts = {
-  edit: '把 note.txt 的状态从待整理改为已整理。',
+  edit: '把 notes.md 的状态从待整理改为已整理。',
   recall: '上一次你把笔记改成了什么状态？',
-  editAgain: '把 note.txt 的状态从已整理改为已复核。',
+  editAgain: '把 notes.md 的状态从已整理改为已复核。',
   slow: '慢慢回答，等我取消。',
   resume: '上一轮已取消，现在还能回答吗？',
   tools: '搜索图书馆借阅记录，用脚本查询 7 条。',
@@ -61,20 +61,20 @@ function respond(body: unknown): ScriptedResponse {
   if (prompt === prompts.edit || prompt === prompts.editAgain) {
     const [oldText, newText] =
       prompt === prompts.edit ? [notes[0], notes[1]] : [notes[1], notes[2]];
-    const path = 'note.txt';
+    const path = 'notes.md';
     if (!results.length || (results.length === 2 && last.includes(oldText)))
       return call('edit', { path, edits: [{ oldText, newText }] });
     if (results.length === 1 && last.includes("File hasn't been read yet"))
       return call('read', { path });
     return reply(
       last.includes('Successfully replaced')
-        ? `note.txt 已改为「${newText}」。`
+        ? `notes.md 已改为「${newText}」。`
         : '没有完成笔记修改，请检查工具结果。',
     );
   }
   if (prompt === prompts.recall) {
     const previous = messages.findLast(
-      (message) => message.role === 'assistant' && message.content.startsWith('note.txt 已改为'),
+      (message) => message.role === 'assistant' && message.content.startsWith('notes.md 已改为'),
     );
     return reply(previous ? `根据会话记录，${previous.content}` : '会话记录里没有笔记修改结果。');
   }

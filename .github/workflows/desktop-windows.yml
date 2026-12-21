@@ -59,6 +59,7 @@ jobs:
           path: out
       - name: Prepare bundled runtime
         run: |
+          pnpm build:remote-harness
           pnpm prepare:runtime
           pnpm fetch:remote-rg
       - name: Smoke test runtime

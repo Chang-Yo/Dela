@@ -8,6 +8,7 @@ import { provideHostPorts, type BundledResource, type HostPorts } from '@dela/pl
 const scratch = mkdtempSync(join(tmpdir(), 'dela-test-'));
 const secrets = new Map<string, string>();
 const bundledInRepo: Record<BundledResource, string> = {
+  'remote-harness': '.build/remote-harness',
   'dela-helper': 'vendor/dela-helper',
   'remote-rg': '.build/remote-rg',
   openssh: 'vendor/openssh',

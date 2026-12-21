@@ -1,6 +1,21 @@
 # 独立运行 Dela Harness
 
-V4.2 提供开发者试点。桌面和 Linux 服务共用 [agentProtocol](../packages/harness/src/agent/protocol.ts)、同一套 Pi 工具和会话数据库代码。当前桌面远程项目仍使用原有的 SSH 文件功能。本文的新进程需要单独启动，工作台切换和旧会话迁移留给下一阶段。
+V4.3 桌面和 Linux 服务共用 [agentProtocol](../packages/harness/src/agent/protocol.ts)、Pi 工具和会话数据库代码。远程项目栏提供单独的试点入口。浏览文件仍走原来的 SSH 文件通道，普通聊天和旧会话保持原样。
+
+## 先试用独立编辑器
+
+运行 `pnpm dev:editor`，打开终端中的本机地址。编辑 `notes.md`，保存后停掉进程并重启。内容保存在 `packages/editor/.tools/notes.md`。该入口只读写这份样例，无需启动桌面或配置模型。`pnpm smoke:editor` 会将编辑器打包，在仓库外安装并验证类型、样式和草稿读取。
+
+桌面和样例都使用 [TextDocument](../packages/editor/src/TextDocument.tsx)。使用 `@dela/editor` 时单独引入 `@dela/editor/style.css`，通过 `EditorProvider` 传入 [createDocumentDrafts](../packages/editor/src/drafts.ts) 返回的草稿状态。宿主读取时提供版本，保存时比较版本。文件被改过会保留草稿，可查看文件版本或复制草稿。明确重新载入才会丢弃草稿。PDF、Office 和标签页仍由桌面负责。
+
+## 从桌面连接 Linux 项目
+
+1. 使用已核实 SSH 主机指纹的独立低权限账号。项目须是主目录以外的目录或主目录的子目录，不能包含安装目录。支持 Linux x64 和 arm64 的 glibc 环境。使用文件副本试验，进程拥有该账号的文件与网络权限。
+2. 开发环境先执行 `pnpm build:remote-harness`，桌面发行包已经包含运行依赖。在远程项目文件树上方选择「远程 Agent」，核对路径后点「连接并按需安装」。首次安装由本机从 npm 下载并校验对应架构的 Node，通过 SSH 传至 `~/.dela-agent`。服务器无需安装 npm。暂存目录内验证 SQLite、Pi 和 QuickJS 后才启动该版本。
+3. 根据窗口提示在服务器单独配置模型，限制配置权限为 0600。点「刷新」后新建任务。关闭窗口或断开 SSH 不会取消任务，仍会写文件并消耗额度。重新连接可选择会话、刷新结果或停止正在执行的任务。出现连接错误时先检查已有任务，避免重复提交。
+4. 连接会核对协议、运行包版本、项目路径和项目编号。已运行的旧进程不会被替换。确认任务结束并核实对应的服务进程后，用 SIGTERM 正常停止旧进程，再连接即可安装新版本。安装自检失败会保留原有版本和项目数据。进程崩溃恢复、完整工作台切换和老会话迁移另行处理。
+
+连接记录在本机 `~/.dela/diagnostics/remote.jsonl`，只包含时间、阶段、耗时及错误类别。工具统计保留在远端项目数据目录的 `diagnostics` 中。本机的远程会话索引不提供离线阅读。
 
 ## 验证安装包
 
@@ -13,9 +28,9 @@ pnpm smoke:harness
 
 第二条命令会创建临时目录，只装刚打出的包和生产依赖，打开真实 SQLite，使用本机模拟模型跑两轮任务。预期看到“已重开会话、恢复子调用、撤销工具、取消并继续”和导出 13 条记录。调试时可用 `pnpm dev:harness --debug`。
 
-Linux CI 在同一任务里启动只监听回环地址的临时 SSH 服务。连接和服务器分别用临时密钥。测试会等两个客户端都退出才让模拟模型继续回答，随后从第三条连接检查文件修改、历史、取消和本机索引。见 [CI 配置](../.github/workflows/test.yml)和[远程测试](../packages/harness/src/test/daemon.remote.test.ts)。
+Linux CI 使用临时 SSH 服务从空目录部署运行包，并让独立编辑器与远程任务修改同一份笔记。连接和服务器分别用临时密钥。测试会等两个客户端都退出才让模拟模型继续回答，随后从第三条连接检查文件修改、草稿冲突、历史、取消和本机索引。见 [CI 配置](../.github/workflows/test.yml)和[远程测试](../packages/harness/src/test/daemon.remote.test.ts)。
 
-## Linux 单项目试点
+## 手动调试单项目进程
 
 在仓库根目录执行以下命令生成安装包。
 
@@ -24,7 +39,7 @@ pnpm build:harness
 pnpm --filter @dela/harness pack --pack-destination .tools
 ```
 
-把生成的 `.tgz` 单独复制到可信 Linux x64 服务器上的空目录。在该目录中用同版本 Node 安装，保留 `node_modules`。先用模拟模型检查服务器上的 SQLite、Pi 和 QuickJS。
+把生成的压缩包复制到可信 Linux 服务器上的空目录。在该目录中用同版本 Node 安装，保留 `node_modules`。先用模拟模型检查服务器上的 SQLite、Pi 和 QuickJS。
 
 ```sh
 npm install ./dela-harness-4.2.0-dev.0.tgz

@@ -30,14 +30,17 @@ function bindProject(root: string, directory: string) {
   if (data === path || data.startsWith(path + sep) || path.startsWith(data + sep) || path === sep)
     throw new Error('项目和数据目录不能互相包含');
   const file = join(root, 'project.json');
+  const expected = process.env.DELA_EXPECTED_PROJECT;
   if (!existsSync(file)) {
+    if (expected) throw new Error('已绑定项目不存在');
     if (existsSync(join(root, 'dela.db'))) throw new Error('请为远程项目使用独立数据目录');
     writeFileSync(file, JSON.stringify({ id: randomUUID(), path }), { flag: 'wx', mode: 0o600 });
   }
   const stored = z
     .object({ id: z.uuid(), path: z.string() })
     .parse(JSON.parse(readFileSync(file, 'utf8')));
-  if (stored.path !== path) throw new Error('数据目录已绑定到其他项目');
+  if (stored.path !== path || (expected && stored.id !== expected))
+    throw new Error('数据目录已绑定到其他项目');
   return { ...stored, name: basename(path) };
 }
 
