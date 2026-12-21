@@ -14,7 +14,10 @@ export function useCourses() {
     queryKey: [...classroomKey, 'courses'],
     queryFn: async () => {
       try {
-        return await classroomClient.courses();
+        const { courses, warning } = await classroomClient.courses();
+        if (warning)
+          showToast({ variant: 'warning', title: warning, description: '请稍后刷新课程重试' });
+        return courses;
       } catch (error) {
         showToast({ variant: 'error', title: '课程加载失败', description: errorMessage(error) });
         throw error;

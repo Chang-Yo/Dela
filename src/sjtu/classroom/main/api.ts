@@ -1,7 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import type { WebContents } from 'electron';
 import { z } from 'zod';
-import type { ClassroomVideo, VideoCourse, VideoTranscript } from '../contract';
+import type { ClassroomVideo, VideoCourse, VideoCourseList, VideoTranscript } from '../contract';
 import { CampusAuthError, fetchCampusScript, requestCampusScript } from '../../campus/runtime';
 import { parseTranscript } from './transcript';
 
@@ -283,7 +283,7 @@ async function exchangeResmgrCode(code: string): Promise<void> {
 
 class ResmgrUnavailableError extends Error {}
 
-/** 旁听接口要求 jwt-token；拿不到凭据时静默视作没有旁听课程（没连 Canvas 的账号本来也没有）。 */
+/** 没有门户凭据且未连接 Canvas 时跳过旁听，已连接时的登录失败由课程列表报告。 */
 async function ensureResmgrToken(): Promise<boolean> {
   if (resmgrToken) return true;
   const loadCanvasToken =
@@ -291,12 +291,9 @@ async function ensureResmgrToken(): Promise<boolean> {
       ? (await import('../../canvas/runtime')).loadCanvasToken
       : (await import('../../canvas')).loadCanvasToken;
   if (!loadCanvasToken()) return false;
-  try {
-    await loginWithCanvas();
-  } catch {
-    return false;
-  }
-  return resmgrToken !== null;
+  await loginWithCanvas();
+  if (!resmgrToken) throw loginError();
+  return true;
 }
 
 async function resmgrJson(path: string, body?: unknown): Promise<unknown> {
@@ -402,8 +399,8 @@ const RESMGR_PAGE_SIZE = 100;
 const RESMGR_MAX_PAGES = 20;
 
 /** 已批准的旁听课程（applyStatus=1）；resourceId 是后续视频/画面查询的资源 id，名字优先取资源名。 */
-async function listAuditedCourses(): Promise<VideoCourse[]> {
-  if (!(await ensureResmgrToken())) return [];
+async function listAuditedCourses(termId: number): Promise<VideoCourse[] | null> {
+  if (!(await ensureResmgrToken())) return null;
   const courses = new Map<number, VideoCourse>();
   for (let pageNo = 1; ; pageNo++) {
     if (pageNo > RESMGR_MAX_PAGES) throw new Error('交大视频旁听课程分页超出预期');
@@ -419,6 +416,7 @@ async function listAuditedCourses(): Promise<VideoCourse[]> {
     for (const raw of items) {
       const item = z
         .object({
+          acteId: id,
           applyStatus: z.coerce.number(),
           subjCode: z.string().nullish(),
           subjName: z.string(),
@@ -428,8 +426,7 @@ async function listAuditedCourses(): Promise<VideoCourse[]> {
         })
         .safeParse(raw);
       if (!item.success) throw new Error('交大视频旁听课程数据格式已变化');
-      // 只收已批准的申请：申请中/被拒的课程没有可播放的录像资源。
-      if (item.data.applyStatus !== 1) continue;
+      if (item.data.acteId !== termId || item.data.applyStatus !== 1) continue;
       for (const resource of item.data.auditCourseResources ?? []) {
         if (!resource.resourceId) continue;
         courses.set(resource.resourceId, {
@@ -447,7 +444,7 @@ async function listAuditedCourses(): Promise<VideoCourse[]> {
   return [...courses.values()];
 }
 
-export async function listCourses(): Promise<VideoCourse[]> {
+export async function listCourses(): Promise<VideoCourseList> {
   await checkVideoLogin();
   const termResponse = await requestJson(`${BASE}/list/termYear`);
   const terms = z
@@ -461,13 +458,30 @@ export async function listCourses(): Promise<VideoCourse[]> {
     )
     .safeParse(Array.isArray(termResponse) ? termResponse : unwrap(termResponse));
   if (!terms.success) throw new Error('交大视频学期数据格式已变化');
-  // 列表按新→旧排列（2026-12 实测）；官方前端取 currentTerm 标记。标记缺失时用日期区间兜底，
-  // 不回退到列表末尾——那是第一个学期，会把第一学期的课程误当成当前学期。
+  // 列表末尾是最早的学期，缺少当前学期标记时改用日期区间。
   const now = Date.now();
   const term =
     terms.data.find((value) => value.currentTerm) ??
     terms.data.find((value) => value.acteBeginDate <= now && now <= value.acteEndDate);
-  if (!term) return [];
+  if (!term) return { courses: [] };
+  const [enrolled, audited] = await Promise.allSettled([
+    listEnrolledCourses(term),
+    listAuditedCourses(term.id),
+  ]);
+  if (enrolled.status === 'rejected') {
+    if (audited.status === 'rejected' || audited.value === null) throw enrolled.reason;
+    return { courses: audited.value, warning: '普通课程加载失败' };
+  }
+  if (audited.status === 'rejected')
+    return { courses: enrolled.value, warning: '旁听课程加载失败' };
+  return { courses: [...enrolled.value, ...(audited.value ?? [])] };
+}
+
+async function listEnrolledCourses(term: {
+  id: number;
+  acteBeginDate: number;
+  acteEndDate: number;
+}): Promise<VideoCourse[]> {
   const records = (
     await allPages('myself/curriculum', {
       acteId: String(term.id),
@@ -507,12 +521,7 @@ export async function listCourses(): Promise<VideoCourse[]> {
         name: course.data.subjName,
       });
   }
-  // 旁听课程只在资源门户里（老师邮件批准的申请），课表和点播列表都查不到；凭据不可用时保持原列表。
-  const audited = await listAuditedCourses().catch((error: unknown) => {
-    if (error instanceof ResmgrUnavailableError) return [];
-    throw error;
-  });
-  return [...courses.values(), ...audited];
+  return [...courses.values()];
 }
 
 /** 旁听课程的全部录像：走门户 detail 接口，用 refId 作为后续画面查询的 id。 */

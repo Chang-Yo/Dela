@@ -8,6 +8,10 @@ export interface VideoCourse {
   /** 旁听课程（老师在 Canvas 里批准加入的申请，只在资源门户可见）；选课课程没有该标记。 */
   audited?: boolean;
 }
+export interface VideoCourseList {
+  courses: VideoCourse[];
+  warning?: string;
+}
 export interface ClassroomVideo {
   id: number;
   start: string;
@@ -52,7 +56,7 @@ export const classroomContract = defineContract(
       input: z.undefined(),
       output: z.custom<{ ok: true } | { ok: false; error: string }>(),
     },
-    courses: { input: z.undefined(), output: z.custom<VideoCourse[]>() },
+    courses: { input: z.undefined(), output: z.custom<VideoCourseList>() },
     videos: {
       input: z.object({ courseId: id, audited }),
       output: z.custom<ClassroomVideo[]>(),

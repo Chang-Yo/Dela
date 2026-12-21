@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const server = vi.hoisted(() => ({
   replies: [] as unknown[],
+  repliesByPath: new Map<string, unknown[]>(),
   urls: [] as string[],
   statuses: [] as number[],
   headers: [] as Array<Record<string, string>>,
@@ -27,7 +28,8 @@ vi.mock('electron', () => ({
             statusCode: server.statuses.shift() ?? 200,
           });
           request.emit('response', response);
-          response.emit('data', Buffer.from(JSON.stringify(server.replies.shift())));
+          const replies = server.repliesByPath.get(new URL(url).pathname) ?? server.replies;
+          response.emit('data', Buffer.from(JSON.stringify(replies.shift())));
           response.emit('end');
         });
       return request;
@@ -57,6 +59,7 @@ import {
 
 beforeEach(() => {
   server.replies = [];
+  server.repliesByPath.clear();
   server.urls = [];
   server.statuses = [];
   server.headers = [];
@@ -120,7 +123,7 @@ it('shares simultaneous identity checks without caching the login result across 
 it('retries a temporary API failure but does not retry an expired session', async () => {
   server.replies = [null, identity, []];
   server.statuses = [503, 200, 200];
-  expect(await listCourses()).toEqual([]);
+  expect(await listCourses()).toEqual({ courses: [] });
   expect(server.urls[0]).toBe(server.urls[1]);
   server.replies = [null];
   server.statuses = [401];
@@ -159,10 +162,12 @@ it.each([[{ status: 200, result: [term] }], [[term]]])(
       },
       { ok: true, data: { records: [], pageCount: 0 } },
     ];
-    expect(await listCourses()).toEqual([
-      { id: 9000, code: 'CS3313', name: '计算理论' },
-      { id: 9419, code: 'CS2106', name: '大模型' },
-    ]);
+    expect(await listCourses()).toEqual({
+      courses: [
+        { id: 9000, code: 'CS3313', name: '计算理论' },
+        { id: 9419, code: 'CS2106', name: '大模型' },
+      ],
+    });
     const url = new URL(server.urls[3]!);
     expect(url.searchParams.get('acteId')).toBe('11');
     expect(url.searchParams.get('courBeginTime')).toBe('2026-09-14 00:00:00');
@@ -198,7 +203,7 @@ describe.each(['courses', 'videos'] as const)('%s empty pages', (kind) => {
         data: { records, rowCount: 0, pageCount: 0 },
       });
     const expectedRequests = server.replies.length;
-    await expect(load()).resolves.toEqual([]);
+    await expect(load()).resolves.toEqual(kind === 'courses' ? { courses: [] } : []);
     expect(server.urls).toHaveLength(expectedRequests);
     const url = new URL(server.urls.at(-1)!);
     expect(url.pathname).toContain(
@@ -264,10 +269,12 @@ describe('on-demand course list', () => {
         pageCount: 1,
       },
     });
-    await expect(listCourses()).resolves.toEqual([
-      { id: 9000, code: 'PHYS', name: '大学物理' },
-      { id: 9001, code: 'PHYS', name: '大学物理' },
-    ]);
+    await expect(listCourses()).resolves.toEqual({
+      courses: [
+        { id: 9000, code: 'PHYS', name: '大学物理' },
+        { id: 9001, code: 'PHYS', name: '大学物理' },
+      ],
+    });
   });
 
   it.each([
@@ -352,7 +359,9 @@ describe('current-term filtering', () => {
       },
       { ok: true, data: { records: [], pageCount: 0 } },
     ];
-    await expect(listCourses()).resolves.toEqual([{ id: 9000, code: 'PHYS', name: '大学物理' }]);
+    await expect(listCourses()).resolves.toEqual({
+      courses: [{ id: 9000, code: 'PHYS', name: '大学物理' }],
+    });
     const curriculum = new URL(server.urls[2]!);
     expect(curriculum.searchParams.get('acteId')).toBe('11');
     expect(curriculum.searchParams.get('courBeginTime')).toBe(
@@ -370,7 +379,7 @@ describe('current-term filtering', () => {
         { id: 10, acteBeginDate: now - 700 * 86_400_000, acteEndDate: now - 600 * 86_400_000 },
       ],
     ];
-    await expect(listCourses()).resolves.toEqual([]);
+    await expect(listCourses()).resolves.toEqual({ courses: [] });
     expect(server.urls).toHaveLength(2);
   });
 
@@ -391,7 +400,9 @@ describe('current-term filtering', () => {
       },
       { ok: true, data: { records: [], pageCount: 0 } },
     ];
-    await expect(listCourses()).resolves.toEqual([{ id: 9000, code: 'CS3313', name: '计算理论' }]);
+    await expect(listCourses()).resolves.toEqual({
+      courses: [{ id: 9000, code: 'CS3313', name: '计算理论' }],
+    });
   });
 
   it('rejects term data without date bounds instead of silently picking another term', async () => {
@@ -410,18 +421,21 @@ describe('audited (旁听) courses', () => {
   const enrolled = { acteId: 11, teclId: 9000, subjCode: 'CS3313', subjName: '计算理论' };
   const enrolledCourse = { id: 9000, code: 'CS3313', name: '计算理论' };
   const approved = {
+    acteId: 11,
     applyStatus: 1,
     subjCode: 'MA008',
     subjName: '机器学习',
     auditCourseResources: [{ resourceId: 7777, courseName: '机器学习' }],
   };
   const pending = {
+    acteId: 11,
     applyStatus: 0,
     subjCode: 'PENDING',
     subjName: '申请中的课程',
     auditCourseResources: [{ resourceId: 7778 }],
   };
   const approvedByNameOnly = {
+    acteId: '11',
     applyStatus: '1',
     subjCode: 'PHYS',
     subjName: '大学物理',
@@ -447,60 +461,79 @@ describe('audited (旁听) courses', () => {
     return await import('../api');
   }
 
-  it('merges approved audited courses and sends the captured jwt-token', async () => {
-    canvas.token = 'token';
-    loginCapturingToken(
-      () => 'https://v.sjtu.edu.cn/jy-application-resourcemanage-ui/?jwt_token=portal-token',
-    );
-    const api = await freshApi();
-    server.replies = [
-      identity,
-      [term],
-      { ok: true, data: { records: [enrolled], pageCount: 1 } },
-      { ok: true, data: { records: [], pageCount: 0 } },
-      identity,
-      auditEnvelope([approved, pending, approvedByNameOnly]),
-    ];
-    await expect(api.listCourses()).resolves.toEqual([enrolledCourse, ...auditedCourses]);
-    expect(canvas.login).toHaveBeenCalledOnce();
-    expect(server.urls.at(-1)).toBe('https://v.sjtu.edu.cn/jy-application-resmgr/audit-course/my');
-    expect(server.headers.at(-1)?.['jwt-token']).toBe('portal-token');
-    expect(server.headers.at(-1)?.['Origin']).toBe('https://v.sjtu.edu.cn');
-  });
+  const auditPath = '/jy-application-resmgr/audit-course/my';
+  const enrolledPage = { ok: true, data: { records: [enrolled], pageCount: 1 } };
+  const emptyPage = { ok: true, data: { records: [], pageCount: 0 } };
 
-  it('renews the portal credential once and retries when it is rejected', async () => {
+  function mockCourseSources(...auditReplies: unknown[]) {
     canvas.token = 'token';
     loginCapturingToken(
       (count) => `https://v.sjtu.edu.cn/jy-application-resourcemanage-ui/?jwt_token=token-${count}`,
     );
+    server.repliesByPath.set('/jy-application-resourcemanage/authority/me', [identity, identity]);
+    server.repliesByPath.set(auditPath, auditReplies);
+    server.replies = [[term], enrolledPage, emptyPage];
+  }
+
+  it('merges only current-term approved audited courses and sends the captured jwt-token', async () => {
+    const previous = { ...approved, acteId: 10, auditCourseResources: [{ resourceId: 7780 }] };
+    const next = { ...approved, acteId: 12, auditCourseResources: [{ resourceId: 7781 }] };
+    mockCourseSources(auditEnvelope([previous, approved, pending, approvedByNameOnly, next]));
     const api = await freshApi();
-    server.replies = [
-      identity,
-      [term],
-      { ok: true, data: { records: [enrolled], pageCount: 1 } },
-      { ok: true, data: { records: [], pageCount: 0 } },
-      identity,
+    await expect(api.listCourses()).resolves.toEqual({
+      courses: [enrolledCourse, ...auditedCourses],
+    });
+    expect(canvas.login).toHaveBeenCalledOnce();
+    const index = server.urls.indexOf(`https://v.sjtu.edu.cn${auditPath}`);
+    expect(server.headers[index]?.['jwt-token']).toBe('token-1');
+    expect(server.headers[index]?.['Origin']).toBe('https://v.sjtu.edu.cn');
+  });
+
+  it('renews the portal credential once and retries when it is rejected', async () => {
+    mockCourseSources(
       auditEnvelope([approved]),
-      identity,
-      [term],
-      { ok: true, data: { records: [enrolled], pageCount: 1 } },
-      { ok: true, data: { records: [], pageCount: 0 } },
       { code: '-1', message: '凭据已失效' },
-      identity,
       auditEnvelope([approved]),
-    ];
-    await expect(api.listCourses()).resolves.toEqual([
-      enrolledCourse,
-      ...auditedCourses.slice(0, 1),
-    ]);
-    await expect(api.listCourses()).resolves.toEqual([
-      enrolledCourse,
-      ...auditedCourses.slice(0, 1),
-    ]);
+    );
+    const api = await freshApi();
+    const expected = { courses: [enrolledCourse, auditedCourses[0]] };
+    await expect(api.listCourses()).resolves.toEqual(expected);
+    server.repliesByPath.set('/jy-application-resourcemanage/authority/me', [identity, identity]);
+    server.replies = [[term], enrolledPage, emptyPage];
+    await expect(api.listCourses()).resolves.toEqual(expected);
     expect(canvas.login).toHaveBeenCalledTimes(2);
-    expect(server.headers[5]?.['jwt-token']).toBe('token-1');
-    expect(server.headers[10]?.['jwt-token']).toBe('token-1');
-    expect(server.headers[12]?.['jwt-token']).toBe('token-2');
+    const portalHeaders = server.headers.filter((_, i) => server.urls[i]?.endsWith(auditPath));
+    expect(portalHeaders.map((headers) => headers['jwt-token'])).toEqual([
+      'token-1',
+      'token-1',
+      'token-2',
+    ]);
+  });
+
+  it('keeps audited courses and reports a failed enrolled source', async () => {
+    mockCourseSources(auditEnvelope([approved]));
+    server.replies = [[term], { ok: false }];
+    const api = await freshApi();
+    await expect(api.listCourses()).resolves.toEqual({
+      courses: [auditedCourses[0]],
+      warning: expect.any(String),
+    });
+  });
+
+  it('keeps enrolled courses and reports a malformed audit response', async () => {
+    mockCourseSources({ code: '0', data: null });
+    const api = await freshApi();
+    await expect(api.listCourses()).resolves.toEqual({
+      courses: [enrolledCourse],
+      warning: expect.any(String),
+    });
+  });
+
+  it('reports a load failure instead of an empty list when both sources fail', async () => {
+    mockCourseSources({ code: '0', data: null });
+    server.replies = [[term], { ok: false }];
+    const api = await freshApi();
+    await expect(api.listCourses()).rejects.toThrow('接口请求失败');
   });
 
   it('keeps the enrolled list when the portal credential is unavailable', async () => {
@@ -513,7 +546,10 @@ describe('audited (旁听) courses', () => {
       { ok: true, data: { records: [enrolled], pageCount: 1 } },
       { ok: true, data: { records: [], pageCount: 0 } },
     ];
-    await expect(api.listCourses()).resolves.toEqual([enrolledCourse]);
+    await expect(api.listCourses()).resolves.toEqual({
+      courses: [enrolledCourse],
+      warning: expect.any(String),
+    });
     expect(server.urls).toHaveLength(4);
   });
 

@@ -24,12 +24,11 @@ export const classroomCommands = {
   list_classroom_courses: tool(
     'List current-term classroom courses and return class IDs. Uses the campus login session. Audited (旁听) courses are included and marked audited: true.',
     z.object({ query, offset, limit }).strict(),
-    async ({ query, offset, limit }) =>
-      page(
-        (await listCourses()).filter((course) => match(`${course.name} ${course.code}`, query)),
-        offset,
-        limit,
-      ),
+    async ({ query, offset, limit }) => {
+      const { courses, warning } = await listCourses();
+      const matches = courses.filter((course) => match(`${course.name} ${course.code}`, query));
+      return { ...page(matches, offset, limit), warning };
+    },
   ),
   list_classroom_videos: tool(
     'List recordings and their IDs for a class. Pass audited: true for a course returned with audited: true.',
@@ -86,8 +85,9 @@ export const classroomCommands = {
       if (!isAbsolute(directory)) throw new Error('Use an absolute local directory.');
       if (!(await stat(directory)).isDirectory())
         throw new Error('Destination is not a directory.');
-      const course = (await listCourses()).find((course) => course.id === courseId);
-      if (!course) throw new Error('Course not found. Use list_classroom_courses.');
+      const { courses, warning } = await listCourses();
+      const course = courses.find((course) => course.id === courseId);
+      if (!course) throw new Error(warning ?? 'Course not found. Use list_classroom_courses.');
       const videos = await listVideos(courseId, audited ?? false);
       const selected = [...new Set(videoIds)].map((id) => {
         const video = videos.find((video) => video.id === id);
