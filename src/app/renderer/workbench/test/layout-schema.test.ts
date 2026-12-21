@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { GroupNode, LayoutNode } from '../../../../modules/workspace/contract';
-import { countNodes, createDefaultLayout, parseWorkbenchLayout } from '../layout-schema';
+import {
+  countNodes,
+  createDefaultLayout,
+  parseWorkbenchLayout,
+} from '@dela/workbench/layout-schema';
 
 const group = (id: string, tabs: string[] = [], active: string | null = null): GroupNode => ({
   type: 'group',

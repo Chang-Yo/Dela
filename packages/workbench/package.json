@@ -1,0 +1,59 @@
+{
+  "name": "@dela/workbench",
+  "version": "4.5.0-dev.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./style.css": "./dist/style.css"
+    }
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./style.css": "./src/style.css",
+    "./layout": "./src/layout.ts",
+    "./layout-schema": "./src/layout-schema.ts",
+    "./tab-dnd": "./src/tab-dnd.ts"
+  },
+  "peerDependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "dependencies": {
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "lucide-react": "1.90.0",
+    "radix-ui": "1.8.4",
+    "tailwind-merge": "3.7.3",
+    "zustand": "5.1.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@dela/platform": "workspace:*",
+    "@dela/ui": "workspace:*",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.0.2",
+    "vite": "8.4.2",
+    "@dela/editor": "workspace:*"
+  }
+}

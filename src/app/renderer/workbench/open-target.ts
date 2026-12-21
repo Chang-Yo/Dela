@@ -1,5 +1,5 @@
 import { previewable, useWorkbenchLayout } from './layout-store';
-import type { TabId } from '@dela/platform/protocol/workbench';
+import type { TabId } from '@dela/workbench/layout';
 
 export function openTarget(tabId: TabId, options: { aside?: boolean } = {}): void {
   useWorkbenchLayout.getState().openTab(tabId, undefined, {

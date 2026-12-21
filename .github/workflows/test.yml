@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   harness:
-    name: Standalone Harness, Editor and SSH reconnect (${{ matrix.runner }})
+    name: Standalone Harness, Editor, Workbench and SSH reconnect (${{ matrix.runner }})
     strategy:
       fail-fast: false
       matrix:
@@ -26,9 +26,10 @@ jobs:
       - uses: pnpm/action-setup@v6
         with:
           cache: true
-      - run: pnpm --filter @dela/harness... --filter @dela/editor... install --frozen-lockfile
-      - run: pnpm --filter @dela/harness... --filter @dela/editor... typecheck
+      - run: pnpm --filter @dela/harness... --filter @dela/editor... --filter @dela/workbench... install --frozen-lockfile
+      - run: pnpm --filter @dela/harness... --filter @dela/editor... --filter @dela/workbench... typecheck
       - run: pnpm smoke:editor
+      - run: pnpm smoke:workbench
       - run: pnpm --filter @dela/editor exec vitest run src/test
       - run: pnpm build:remote-harness
       - name: Install the packed runtime and disconnect real SSH clients
@@ -89,6 +90,8 @@ jobs:
         run: pnpm dev:harness --demo
       - name: Smoke test Electron
         run: pnpm smoke
+      - name: Edit and reopen local files with Agent disabled
+        run: pnpm smoke:no-agent
       - uses: actions/upload-artifact@v6
         with:
           name: windows-build

@@ -1,5 +1,5 @@
-import { tabKinds, type TabId } from '@dela/platform/protocol/workbench';
-import type { GroupNode } from '../../../modules/workspace/contract';
+import { tabKinds, type TabId } from './layout';
+import type { GroupNode } from './layout';
 
 export const tabDragType = 'application/x-dela-tab';
 
@@ -64,15 +64,4 @@ export function tabDropZone(x: number, y: number): EdgeZone | null {
   if (x < 1 / 3) return 'left';
   if (x > 2 / 3) return 'right';
   return y < 0.5 ? 'top' : 'bottom';
-}
-
-// dragover 阶段浏览器隐藏 DataTransfer 正文，内部拖拽身份从 dragstart 保存到 dragend。
-let currentTabDrag: TabDragPayload | null = null;
-
-export function setCurrentTabDrag(payload: TabDragPayload | null): void {
-  currentTabDrag = payload;
-}
-
-export function getCurrentTabDrag(): TabDragPayload | null {
-  return currentTabDrag;
 }

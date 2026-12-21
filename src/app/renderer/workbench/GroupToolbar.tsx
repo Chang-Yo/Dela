@@ -1,31 +1,11 @@
-import {
-  Ellipsis,
-  GapHorizontal,
-  Lock,
-  LockOpen,
-  Rows2,
-  SquarePen,
-  SquareTerminal,
-  X,
-} from 'lucide-react';
-import type { GroupNode } from '../../../modules/workspace/contract';
-import { Button } from '@dela/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@dela/ui/dropdown-menu';
+import { SquarePen, SquareTerminal } from 'lucide-react';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@dela/ui/dropdown-menu';
 import { useNavigationStore } from '../navigation/view';
 import { useWorkbenchLayout } from './layout-store';
+import type { GroupNode } from '@dela/workbench/layout';
 
-export function GroupToolbar({ group }: { group: GroupNode }) {
+export function DesktopGroupMenu({ group }: { group: GroupNode }) {
   const projectId = useWorkbenchLayout((s) => s.projectId);
-  const splitGroup = useWorkbenchLayout((s) => s.splitGroup);
-  const closeTabs = useWorkbenchLayout((s) => s.closeTabs);
-  const toggleGroupLock = useWorkbenchLayout((s) => s.toggleGroupLock);
-  const toggleLock = () => toggleGroupLock(group.id);
   const newSession = () => {
     void useNavigationStore.getState().newChat(projectId, group.id);
   };
@@ -33,67 +13,21 @@ export function GroupToolbar({ group }: { group: GroupNode }) {
     if (projectId) useNavigationStore.getState().newTerminal(projectId, group.id);
   };
   return (
-    <div className="flex shrink-0 items-center gap-0.5">
-      {group.locked && (
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          aria-label="解锁标签组"
-          title="标签组已锁定，点击解锁"
-          onClick={toggleLock}
-        >
-          <Lock />
-        </Button>
-      )}
-      {group.active && (
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          className="hover:bg-hover-strong @max-[220px]:hidden"
-          aria-label="向右分屏"
-          title="向右分屏"
-          onClick={() => splitGroup(group.id, 'vertical')}
-        >
-          <GapHorizontal />
-        </Button>
-      )}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button size="icon-xs" variant="ghost" aria-label="组操作" title="组操作">
-            <Ellipsis />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem
-            disabled={!group.active}
-            onSelect={() => splitGroup(group.id, 'horizontal')}
-          >
-            <Rows2 />
-            向下分屏
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={toggleLock}>
-            {group.locked ? <LockOpen /> : <Lock />}
-            {group.locked ? '解锁标签组' : '锁定标签组'}
-          </DropdownMenuItem>
-          <DropdownMenuItem disabled={!group.active} onSelect={() => closeTabs(group.id, 'all')}>
-            <X />
-            关闭全部标签
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={newSession}>
-            <SquarePen />
-            新增会话
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={!projectId}
-            onSelect={newTerminal}
-            title={projectId ? undefined : '通用工作台没有关联项目，无法打开终端'}
-          >
-            <SquareTerminal />
-            新增终端
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
+    <>
+      {' '}
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onSelect={newSession}>
+        <SquarePen />
+        新增会话
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        disabled={!projectId}
+        onSelect={newTerminal}
+        title={projectId ? undefined : '通用工作台没有关联项目，无法打开终端'}
+      >
+        <SquareTerminal />
+        新增终端
+      </DropdownMenuItem>
+    </>
   );
 }

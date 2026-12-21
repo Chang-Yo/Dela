@@ -5,7 +5,11 @@ export default defineConfig({
   build: {
     target: 'chrome152',
     outDir: 'out/preload',
-    lib: { entry: 'src/app/preload/index.ts', formats: ['cjs'], fileName: () => 'index.cjs' },
+    lib: {
+      entry: { index: 'src/app/preload/index.ts', editor: 'src/app/preload/editor.ts' },
+      formats: ['cjs'],
+      fileName: (_format, name) => name + '.cjs',
+    },
     rolldownOptions: { external: ['electron'] },
   },
 });

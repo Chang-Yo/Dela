@@ -35,8 +35,9 @@ const handlers = vi.hoisted(() => {
 });
 import { useSessions } from '../../../../modules/chat/view';
 import { useNavigationStore } from '../../navigation/view';
-import { GroupToolbar } from '../GroupToolbar';
-import { walkGroups } from '../layout-schema';
+import { DesktopGroupMenu } from '../GroupToolbar';
+import { Workbench } from '@dela/workbench';
+import { walkGroups } from '@dela/workbench/layout-schema';
 import { useWorkbenchLayout } from '../layout-store';
 
 const projectId = '00000000-0000-4000-8000-000000000001';
@@ -47,6 +48,13 @@ let root: Root;
 
 beforeEach(async () => {
   vi.useFakeTimers();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   handlers.creates.length = 0;
   useSessions.setState({ chats: {}, lists: {} });
@@ -69,7 +77,18 @@ beforeEach(async () => {
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
-  await act(async () => root.render(<GroupToolbar group={target} />));
+  await act(async () =>
+    root.render(
+      <Workbench
+        layout={useWorkbenchLayout}
+        titleOf={String}
+        iconOf={() => () => null}
+        renderTab={() => null}
+        empty={() => null}
+        groupMenu={(group) => <DesktopGroupMenu group={group} />}
+      />,
+    ),
+  );
 });
 
 afterEach(async () => {
@@ -89,7 +108,7 @@ const menuItem = (label: string) =>
     item.textContent?.includes(label),
   );
 const openMenu = async () => {
-  const trigger = container.querySelector('button[aria-label="组操作"]')!;
+  const trigger = container.querySelectorAll('button[aria-label="组操作"]')[1]!;
   await act(async () => trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
   await act(async () => {});
 };

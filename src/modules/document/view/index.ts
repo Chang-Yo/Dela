@@ -16,3 +16,5 @@ export { MarkdownPreview } from '@dela/editor/MarkdownPreview';
 export { TextEditor } from '@dela/editor/TextEditor';
 export { hasUnsavedText, useDocumentDrafts } from './drafts';
 export { MomentActions } from './MomentActions';
+
+export { StandalonePreview } from './StandalonePreview';

@@ -6,7 +6,7 @@ import { DesktopOnlyNotice } from '../../../ui/desktop-only-notice';
 import { EmptyState } from '../../../ui/empty-state';
 import { PanelHeader } from '@dela/ui/panel-header';
 import { PanelToggle } from '../../../ui/panel-toggle';
-import { Resizable, useResizableWidth } from '../../../ui/resizable';
+import { Resizable, useResizableWidth } from '@dela/ui/resizable';
 import { useViewportWidth } from '../../../ui/hooks/use-viewport-width';
 import { cn } from '@dela/ui/lib/cn';
 import { CourseList, CoursePicker } from './CourseList';

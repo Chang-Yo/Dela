@@ -27,7 +27,7 @@ import { reviewTabId } from './review/tab-id';
 import { SidechatPanel } from './SidechatPanel';
 import { openSidechat, useSidechats } from './sidechat-store';
 import { errorMessage } from '@dela/platform/contract';
-import type { TabId } from '@dela/platform/protocol/workbench';
+import type { TabId } from '@dela/workbench/layout';
 
 function parseChatTabId(tabId: string): string | null {
   if (!tabId.startsWith('chat:')) return null;

@@ -1,9 +1,9 @@
-import { useState, type RefObject } from 'react';
-import { useSelectionAction } from './loader';
+import { useContext, useState, type RefObject } from 'react';
+import { PdfActions, useSelectionAction } from './pdf-actions';
 import { SelectionFloat, type SelectionTarget } from '../../../ui/selection-float';
 import { CommentFloatAction } from '../../../ui/comment-float';
 import type { SelectionContext } from '@dela/platform/protocol/selection';
-import { MomentActions } from './MomentActions';
+
 import { HighlightButton } from './HighlightButton';
 import type { PdfSelection, PdfMarkTone, PdfMarkStyle } from './pdf-selection';
 
@@ -45,6 +45,7 @@ export function PdfSelectionActions({
     style: 'block',
   });
   const action = useSelectionAction(entryId);
+  const { MomentActions } = useContext(PdfActions);
   const [panel, setPanel] = useState<{
     id: string;
     quote: string;
@@ -70,16 +71,18 @@ export function PdfSelectionActions({
                 }}
               />
             )}
-            <MomentActions
-              open={menu?.target === target && menu.kind === 'moment'}
-              onOpenChange={(open) => setMenu(open ? { target, kind: 'moment' } : null)}
-              target={{ entryId }}
-              quote={target.quote}
-              source={`${title} · 第 ${target.range.startContainer.parentElement?.closest<HTMLElement>('[data-page-number]')?.dataset.pageNumber ?? 1} 页`}
-              editing={editing}
-              onEditingChange={setEditing}
-              onDone={close}
-            />
+            {MomentActions && (
+              <MomentActions
+                open={menu?.target === target && menu.kind === 'moment'}
+                onOpenChange={(open) => setMenu(open ? { target, kind: 'moment' } : null)}
+                target={{ entryId }}
+                quote={target.quote}
+                source={`${title} · 第 ${target.range.startContainer.parentElement?.closest<HTMLElement>('[data-page-number]')?.dataset.pageNumber ?? 1} 页`}
+                editing={editing}
+                onEditingChange={setEditing}
+                onDone={close}
+              />
+            )}
             {action && !editing && (
               <CommentFloatAction
                 disabled={!selection?.context || selection.text !== target.quote}

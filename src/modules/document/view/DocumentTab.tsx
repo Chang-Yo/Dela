@@ -18,7 +18,7 @@ import { documentScrollOf, documentViewKey, rememberDocumentView } from '@dela/e
 import { parseDocumentTabId } from './tab-id';
 import { Spinner } from '@dela/ui/spinner';
 import { errorMessage } from '@dela/platform/contract';
-import type { TabId } from '@dela/platform/protocol/workbench';
+import type { TabId } from '@dela/workbench/layout';
 import { DocumentToolbar, type DocumentToolbarSlots } from '@dela/editor/DocumentToolbar';
 import { parseRemoteNodeId } from '../../workspace/contract';
 import { MarkdownPreview } from '@dela/editor/MarkdownPreview';

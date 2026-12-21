@@ -1,10 +1,13 @@
+import { PdfActions } from './pdf-actions';
+import { MomentActions } from './MomentActions';
 import { EditorProvider } from '@dela/editor/host';
 import { workspaceClient } from '../../workspace/view';
 import { parseRemoteNodeId, noteAssetUrl } from '../../workspace/contract';
 import { useDocumentDrafts } from './drafts';
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
 import type { Navigate, SourceDocumentProps } from '../../../app/module';
-import type { DocumentContent, TabId } from '@dela/platform/protocol/workbench';
+import type { DocumentContent } from '@dela/platform/protocol/workbench';
+import type { TabId } from '@dela/workbench/layout';
 import type { ShortcutActionId } from '../../settings/contract';
 
 export interface LoadedDocument {
@@ -67,7 +70,9 @@ export function ContentLoaderProvider({
             }),
         }}
       >
-        {children}
+        <PdfActions.Provider value={{ MomentActions, selectionAction: loader.selectionAction }}>
+          {children}
+        </PdfActions.Provider>
       </EditorProvider>
     </ContentLoaderContext.Provider>
   );
@@ -77,9 +82,4 @@ export function useContentLoader(): ContentLoader {
   const loader = useContext(ContentLoaderContext);
   if (!loader) throw new Error('ContentLoaderProvider 未挂载');
   return loader;
-}
-
-export function useSelectionAction(entryId?: string) {
-  const loader = useContext(ContentLoaderContext);
-  return entryId && parseRemoteNodeId(entryId) ? undefined : loader?.selectionAction;
 }

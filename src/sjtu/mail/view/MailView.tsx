@@ -20,7 +20,7 @@ import { MailReader } from './MailReader';
 import { MailComposer, type MailComposerHandle } from './MailComposer';
 import { MailTrashList } from './MailTrashList';
 import { formatMailDate, formatFullDate, senderLabel } from './mail-format';
-import { Resizable } from '../../../ui/resizable';
+import { Resizable } from '@dela/ui/resizable';
 import { Button } from '@dela/ui/button';
 import { PanelHeader } from '@dela/ui/panel-header';
 import { cn } from '@dela/ui/lib/cn';

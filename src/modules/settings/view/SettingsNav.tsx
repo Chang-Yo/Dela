@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { settingsSectionLabels, type SettingsSectionId } from '../contract';
 import { cn } from '@dela/ui/lib/cn';
-import { useHorizontalWheel } from '../../../ui/hooks/use-horizontal-wheel';
+import { useHorizontalWheel } from '@dela/ui/hooks/use-horizontal-wheel';
 
 export type { SettingsSectionId };
 

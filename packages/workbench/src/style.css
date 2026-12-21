@@ -1,0 +1,6 @@
+@import 'tailwindcss' source(none);
+@import '@dela/ui/tokens.css';
+@import '@dela/ui/base.css';
+@source '../../ui/src';
+@source '../src';
+@source '../demo';

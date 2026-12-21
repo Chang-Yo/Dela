@@ -7,101 +7,42 @@ import {
   type KeyboardEvent,
 } from 'react';
 import { flushSync } from 'react-dom';
-import { Pin, X } from 'lucide-react';
-import { parseRemoteNodeId } from '../../../modules/remotes/contract';
-import { useWorkspaceStore, workspaceClient } from '../../../modules/workspace/view';
+import { FileText, Pin, X } from 'lucide-react';
 import { walkGroups } from './layout-schema';
-import type { GroupNode } from '../../../modules/workspace/contract';
+import type { GroupNode } from './layout';
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuTrigger,
-} from '../../../ui/context-menu';
+} from '@dela/ui/context-menu';
 import { cn } from '@dela/ui/lib/cn';
-import { useHorizontalWheel } from '../../../ui/hooks/use-horizontal-wheel';
-import { useWorkbenchLayout } from './layout-store';
-import { iconOf, useTabTitles } from './registry';
-import {
-  encodeTabDrag,
-  getCurrentTabDrag,
-  hasTabDrag,
-  parseTabDrag,
-  setCurrentTabDrag,
-  tabDragType,
-  tabMoveIndex,
-} from './tab-dnd';
+import { useHorizontalWheel } from '@dela/ui/hooks/use-horizontal-wheel';
+import { useWorkbenchLayout, useWorkbench } from './host';
+
+import { encodeTabDrag, hasTabDrag, parseTabDrag, tabDragType, tabMoveIndex } from './tab-dnd';
 import { GroupToolbar } from './GroupToolbar';
-import { useExplorerHidden } from './explorer-state';
+
 import { Button } from '@dela/ui/button';
 import { showToast } from '@dela/ui/toast';
 import { errorMessage } from '@dela/platform/contract';
-import type { TabId } from '@dela/platform/protocol/workbench';
+import type { TabId } from './layout';
+
+function FileIcon({ className }: { className?: string }) {
+  return <FileText className={className} />;
+}
 
 export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: boolean }) {
-  const titleOf = useTabTitles();
+  const { layout, titleOf, iconOf, files, explorerHidden, revealInFolder } = useWorkbench();
   const root = useWorkbenchLayout((s) => s.root);
-  const explorerHidden = useExplorerHidden();
+
   const groups = walkGroups(root);
-  const entries = useWorkspaceStore((s) => s.workspace.entries);
-  const byId = new Map(entries.map((entry) => [entry.id, entry]));
-  const projectRoots = entries.flatMap((entry) =>
-    entry.kind === 'project' && !entry.remoteId && entry.path
-      ? [entry.path.replace(/[\\/]+$/, '')]
-      : [],
-  );
-  // 项目根按最长前缀匹配：标签引用的条目不一定在镜像里，无法沿 parentId 上溯。
-  const projectRootOf = (path: string) => {
-    const normalize = (value: string) =>
-      (/^(?:[a-z]:[\\/]|\\\\)/i.test(value) ? value.toLowerCase() : value).replaceAll('\\', '/');
-    const target = normalize(path);
-    return (
-      projectRoots
-        .filter((base) => target.startsWith(`${normalize(base)}/`))
-        .sort((a, b) => b.length - a.length)[0] ?? null
-    );
-  };
-  const files = new Map<
-    TabId,
-    { path: string; relativePath: string | null; revealId: string | null }
-  >();
-  for (const node of groups)
-    for (const tab of node.tabs) {
-      if (!tab.startsWith('document:') || tab.startsWith('document:source:')) continue;
-      const id = tab.slice('document:'.length);
-      const remote = parseRemoteNodeId(id);
-      if (remote) {
-        const base = byId.get(remote.projectId)?.path?.replace(/[\\/]+$/, '') ?? null;
-        files.set(tab, {
-          path: remote.path,
-          relativePath:
-            base && remote.path.startsWith(`${base}/`) ? remote.path.slice(base.length + 1) : null,
-          revealId: null,
-        });
-        continue;
-      }
-      const entry = byId.get(id);
-      const path = entry?.path ?? (/[\\/]/.test(id) ? id : null);
-      if (!path) continue;
-      const base = projectRootOf(path);
-      files.set(tab, {
-        path,
-        relativePath: base ? path.slice(base.length + 1) : null,
-        revealId: entry?.id ?? path,
-      });
-    }
   const copyPath = (text: string) =>
     void navigator.clipboard
       .writeText(text)
       .catch((cause: unknown) =>
         showToast({ variant: 'error', title: '复制路径失败', description: errorMessage(cause) }),
-      );
-  const revealInFolder = (id: string) =>
-    void workspaceClient
-      .openLocal(id)
-      .catch((cause: unknown) =>
-        showToast({ variant: 'error', title: '定位失败', description: errorMessage(cause) }),
       );
   const openTab = useWorkbenchLayout((s) => s.openTab);
   const closeTab = useWorkbenchLayout((s) => s.closeTab);
@@ -156,7 +97,7 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
   };
   const finishDrag = useEffectEvent(() => {
     clearPreview();
-    setCurrentTabDrag(null);
+    layout.setState({ drag: null });
   });
   useEffect(() => {
     const tabs = tabRefs.current;
@@ -242,7 +183,7 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
     event.preventDefault();
     event.stopPropagation();
     event.dataTransfer.dropEffect = 'move';
-    const payload = getCurrentTabDrag();
+    const payload = layout.getState().drag;
     if (payload?.fromGroup !== group.id || !group.tabs.includes(payload.tabId)) {
       clearPreview();
       return;
@@ -262,7 +203,7 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
     event.preventDefault();
     event.stopPropagation();
     const payload = parseTabDrag(event.dataTransfer.getData(tabDragType));
-    setCurrentTabDrag(null);
+    layout.setState({ drag: null });
     if (!payload) {
       clearPreview();
       return;
@@ -303,12 +244,13 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
           const active = group.active === tab;
           const isPinned = group.pinned?.includes(tab) ?? false;
           const isPreview = group.preview === tab;
-          const Icon = iconOf(tab);
+          const Icon = iconOf?.(tab) ?? FileIcon;
           const title = titleOf(tab);
-          const file = files.get(tab);
-          const duplicates = file
-            ? [...files].filter(([key]) => key !== tab && titleOf(key) === title)
-            : [];
+          const file = files?.get(tab);
+          const duplicates =
+            file && files
+              ? [...files].filter(([key]) => key !== tab && titleOf(key) === title)
+              : [];
           let suffix = '';
           if (file && duplicates.length) {
             const parts = file.path.split(/[\\/]/).slice(0, -1);
@@ -352,14 +294,14 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
                   onDoubleClick={() => keepTab(tab, group.id)}
                   onKeyDown={(event) => onTabKeyDown(event, tab)}
                   onDragStart={(event) => {
-                    setCurrentTabDrag({ tabId: tab, fromGroup: group.id });
+                    layout.setState({ drag: { tabId: tab, fromGroup: group.id } });
                     event.dataTransfer.effectAllowed = 'move';
                     event.dataTransfer.setData(
                       tabDragType,
                       encodeTabDrag({ tabId: tab, fromGroup: group.id }),
                     );
                   }}
-                  onDragEnd={() => setCurrentTabDrag(null)}
+                  onDragEnd={() => layout.setState({ drag: null })}
                   onAuxClick={(event) => {
                     if (event.button !== 1) return;
                     // 固定标签防误触：中键不关闭（本地取向），关闭走右键菜单；但始终拦下中键自动滚动。
@@ -454,7 +396,7 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
                     >
                       复制相对路径
                     </ContextMenuItem>
-                    {file.revealId && (
+                    {file.revealId && revealInFolder && (
                       <ContextMenuItem onSelect={() => revealInFolder(file.revealId!)}>
                         在文件夹中显示
                       </ContextMenuItem>

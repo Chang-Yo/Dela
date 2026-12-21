@@ -49,7 +49,12 @@
     "build:remote-harness": "pnpm build:harness && node packages/harness/build-remote.ts",
     "build:harness": "pnpm --filter @dela/harness build",
     "dev:editor": "pnpm --filter @dela/editor dev",
-    "build:editor": "pnpm --filter @dela/editor build"
+    "build:editor": "pnpm --filter @dela/editor build",
+    "dev:workbench": "pnpm --filter @dela/workbench dev",
+    "build:workbench": "pnpm --filter @dela/workbench build",
+    "start:editor": "electron . --no-agent",
+    "smoke:no-agent": "electron scripts/editor-smoke.cjs",
+    "smoke:workbench": "pnpm build:workbench && node scripts/check-editor.ts --workbench"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "1.9.1",
@@ -86,6 +91,7 @@
     "@dela/markdown": "workspace:*",
     "@dela/platform": "workspace:*",
     "@dela/ui": "workspace:*",
+    "@dela/workbench": "workspace:*",
     "@lezer/highlight": "1.2.5",
     "@mdream/js": "2.2.1",
     "@pierre/diffs": "1.7.3",

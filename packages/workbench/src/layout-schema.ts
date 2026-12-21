@@ -1,27 +1,15 @@
-// 类型与校验 schema 的唯一事实来源是 modules/workspace/layout.ts；本文件是 renderer 侧的树操作适配层。
 import {
   ratioMax,
   ratioMin,
+  parseTerminalTabId,
   workbenchLayoutSchema,
   type GroupNode,
   type LayoutNode,
   type WorkbenchLayout,
-} from '../../../modules/workspace/contract';
-import { parseTerminalTabId } from '../../../modules/terminal/contract';
+} from './layout';
 
-export type {
-  GroupNode,
-  LayoutNode,
-  SplitNode,
-  SplitOrientation,
-  WorkbenchLayout,
-} from '../../../modules/workspace/contract';
-export {
-  maxLayoutNodes,
-  maxTabsPerGroup,
-  ratioMax,
-  ratioMin,
-} from '../../../modules/workspace/contract';
+export type { GroupNode, LayoutNode, SplitNode, SplitOrientation, WorkbenchLayout } from './layout';
+export { maxLayoutNodes, maxTabsPerGroup, ratioMax, ratioMin } from './layout';
 
 function normalizeGroup(group: GroupNode): GroupNode {
   // 旧版 terminal:{项目} 标签没有终端 id，升级后丢弃；终端会话本就不跨重启保留。

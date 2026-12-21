@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { AppShell } from './AppShell';
-import { ErrorBoundary } from './ErrorBoundary';
+import { ErrorBoundary } from '@dela/ui/error-boundary';
 import {
   CompletionOverlay,
   OnboardingFlow,
@@ -25,7 +25,7 @@ import {
   onAgentEvent,
 } from '../../../modules/chat/view';
 import { closeTabEverywhere, useWorkbenchLayout } from '../workbench/layout-store';
-import { walkGroups } from '../workbench/layout-schema';
+import { walkGroups } from '@dela/workbench/layout-schema';
 import { hasUnsavedText, useDocumentDrafts } from '../../../modules/document/view';
 import { RemoteAgentDialog } from '../workspace/remote-agent-dialog';
 import {

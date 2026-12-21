@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot } from 'react-dom/client';
 import { views } from '../views';
 import { useUpdateState } from '../../modules/update/view';
-import { ErrorBoundary } from './shell/ErrorBoundary';
+import { ErrorBoundary } from '@dela/ui/error-boundary';
 import App from './shell/App';
 import { connectQueryEvents } from './shell/query-events';
 import { saveWorkspace } from './shell/save-workspace';
@@ -12,7 +12,7 @@ import { useShortcuts } from './shell/shortcuts';
 import { onWorkspaceEvent, useWorkspaceStore } from '../../modules/workspace/view';
 import './styles/globals.css';
 import { useWorkbenchLayout } from './workbench/layout-store';
-import { walkGroups } from './workbench/layout-schema';
+import { walkGroups } from '@dela/workbench/layout-schema';
 import { useDocumentDrafts } from '../../modules/document/view';
 import { showToast } from '@dela/ui/toast';
 

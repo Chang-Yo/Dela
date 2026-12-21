@@ -11,14 +11,14 @@ import { ConfirmDialog } from '@dela/ui/dialog';
 import { EmptyState } from '../../../ui/empty-state';
 import { cn } from '@dela/ui/lib/cn';
 import { PanelHeader } from '@dela/ui/panel-header';
-import { Resizable, useResizableWidth } from '../../../ui/resizable';
+import { Resizable, useResizableWidth } from '@dela/ui/resizable';
 import { showToast } from '@dela/ui/toast';
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuTrigger,
-} from '../../../ui/context-menu';
+} from '@dela/ui/context-menu';
 import {
   DropdownMenu,
   DropdownMenuContent,

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { useRootFontSize } from './hooks/root-font-size';
+import { useRootFontSize } from '@dela/ui/lib/root-font-size';
 import { useFrameMessages } from './hooks/use-frame-messages';
 import { cn } from '@dela/ui/lib/cn';
 import { htmlFrameDocument, type HtmlFrameDocumentOptions } from './lib/html-frame-document';

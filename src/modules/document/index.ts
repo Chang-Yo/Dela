@@ -5,16 +5,19 @@ import { readHighlights, updateHighlights } from './main/highlights';
 
 export { classifyOfficeFile, officeZipMime } from './main/parse';
 
-export const documentModule = defineModule({
-  id: 'document',
-  ipc: implement(documentContract, {
-    highlights: readHighlights,
+export { previewFileResponse, rangePlan } from './main/preview';
+
+export function documentIpc(directory?: string) {
+  return implement(documentContract, {
+    highlights: (id) => readHighlights(id, directory),
     addHighlight: ({ documentId, highlight }) =>
-      updateHighlights(documentId, (marks) => [
-        ...marks.filter((mark) => mark.id !== highlight.id),
-        highlight,
-      ]),
+      updateHighlights(
+        documentId,
+        (marks) => [...marks.filter((mark) => mark.id !== highlight.id), highlight],
+        directory,
+      ),
     removeHighlight: ({ documentId, id }) =>
-      updateHighlights(documentId, (marks) => marks.filter((mark) => mark.id !== id)),
-  }),
-});
+      updateHighlights(documentId, (marks) => marks.filter((mark) => mark.id !== id), directory),
+  });
+}
+export const documentModule = defineModule({ id: 'document', ipc: documentIpc() });

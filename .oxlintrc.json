@@ -673,7 +673,13 @@
       }
     },
     {
-      "files": ["packages/editor/src/**", "packages/editor/demo/**", "packages/markdown/src/**"],
+      "files": [
+        "packages/editor/src/**",
+        "packages/editor/demo/**",
+        "packages/markdown/src/**",
+        "packages/workbench/src/**",
+        "packages/workbench/demo/**"
+      ],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -697,7 +703,7 @@
                   "**/packages/**",
                   "**/harness/**"
                 ],
-                "message": "Editor and Markdown use browser APIs, shared UI and shared contracts."
+                "message": "Editor, Markdown and Workbench use browser APIs, shared UI and shared contracts."
               }
             ]
           }

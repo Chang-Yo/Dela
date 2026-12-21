@@ -17,8 +17,8 @@ vi.mock('../layout-store', () => ({
     { getState: () => layout },
   ),
 }));
-vi.mock('../SplitNode', () => ({
-  SplitNodeView: () => (
+vi.mock('../DesktopTabs', () => ({
+  DesktopTabs: () => (
     <>
       <textarea />
       <div role="dialog">
@@ -27,7 +27,7 @@ vi.mock('../SplitNode', () => ({
     </>
   ),
 }));
-vi.mock('../TabGroup', () => ({ TabGroup: () => null }));
+
 import { Workbench } from '../Workbench';
 
 let container: HTMLDivElement;

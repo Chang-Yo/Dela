@@ -12,7 +12,7 @@ import { showToast } from '@dela/ui/toast';
 import type { NavTarget, NavTargets } from '../../module';
 import { pages, views } from '../../views';
 import { errorMessage } from '@dela/platform/contract';
-import type { TabId } from '@dela/platform/protocol/workbench';
+import type { TabId } from '@dela/workbench/layout';
 
 export type ShellView = 'home' | 'workbench';
 

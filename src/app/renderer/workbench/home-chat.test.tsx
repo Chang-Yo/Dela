@@ -27,8 +27,9 @@ const { api, dela, listeners } = vi.hoisted(() => {
 });
 import { useNavigationStore } from '../navigation/view';
 import { useWorkbenchLayout } from './layout-store';
-import { walkGroups } from './layout-schema';
-import { TabBar } from './TabBar';
+import { walkGroups } from '@dela/workbench/layout-schema';
+import { Workbench } from '@dela/workbench';
+import { useTabTitles, iconOf } from './registry';
 import { toasts } from '@dela/ui/toast';
 import {
   ChatHome,
@@ -182,15 +183,28 @@ it('标题晚于回答到达时，已打开的项目标签直接显示新标题'
   onTestFinished(() => {
     Element.prototype.scrollIntoView = scrollIntoView;
   });
+  useWorkbenchLayout.setState({
+    ready: true,
+    root: { type: 'group', id: 'g', tabs: ['chat:first'], active: 'chat:first' },
+    focus: 'g',
+  });
+  function Tabs() {
+    return (
+      <Workbench
+        layout={useWorkbenchLayout}
+        titleOf={useTabTitles()}
+        iconOf={iconOf}
+        renderTab={() => null}
+        empty={() => null}
+      />
+    );
+  }
   const session = { id: 'first', title: '帮我制定复习计划', createdAt: '', updatedAt: '' };
   useSessions.setState({ lists: { project: [session] } });
   await act(async () =>
     root.render(
       <QueryClientProvider client={queryClient}>
-        <TabBar
-          group={{ type: 'group', id: 'g', tabs: ['chat:first'], active: 'chat:first' }}
-          unfocused={false}
-        />
+        <Tabs />
       </QueryClientProvider>,
     ),
   );

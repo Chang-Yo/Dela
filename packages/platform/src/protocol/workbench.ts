@@ -24,8 +24,3 @@ export interface DocumentContent {
   updatedAt?: string | null;
   revision?: string;
 }
-
-export const tabKinds = ['chat', 'document', 'review', 'terminal'] as const;
-export type TabKind = (typeof tabKinds)[number];
-/** chat:{sessionId} | document:{sourceKey|entryId} | review:{...} | terminal:{projectId}:{terminalId} */
-export type TabId = `${TabKind}:${string}`;

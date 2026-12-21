@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import type { LayoutNode } from '../../../modules/workspace/contract';
-import { Resizable } from '../../../ui/resizable';
-import { useRootFontSize } from '../../../ui/hooks/root-font-size';
+import type { LayoutNode } from './layout';
+import { Resizable } from '@dela/ui/resizable';
+import { useRootFontSize } from '@dela/ui/lib/root-font-size';
 import { cn } from '@dela/ui/lib/cn';
-import { useWorkbenchLayout } from './layout-store';
+import { useWorkbenchLayout } from './host';
 import { TabGroup } from './TabGroup';
 
 // 单组宽度下限 240，避免正文被挤成窄条。
@@ -12,10 +12,9 @@ const GROUP_MIN_WIDTH = 240;
 interface SplitNodeProps {
   node: LayoutNode;
   path: number[];
-  onNewChat: () => void;
 }
 
-export function SplitNodeView({ node, path, onNewChat }: SplitNodeProps) {
+export function SplitNodeView({ node, path }: SplitNodeProps) {
   const setRatio = useWorkbenchLayout((s) => s.setRatio);
   const [dimension, setDimension] = useState(0);
   const fontSize = useRootFontSize();
@@ -32,7 +31,7 @@ export function SplitNodeView({ node, path, onNewChat }: SplitNodeProps) {
     return () => observer.disconnect();
   };
 
-  if (node.type === 'group') return <TabGroup group={node} onNewChat={onNewChat} />;
+  if (node.type === 'group') return <TabGroup group={node} />;
   // 11rem 为两级工具栏、状态栏、编辑器留白和约两行正文留出空间。
   const minimum = Math.min(vertical ? GROUP_MIN_WIDTH : 11 * fontSize, Math.max(1, dimension / 2));
   const maximum = Math.max(minimum, dimension - minimum);
@@ -51,7 +50,7 @@ export function SplitNodeView({ node, path, onNewChat }: SplitNodeProps) {
         className="flex min-h-0 min-w-0 flex-col overflow-hidden"
         style={{ flex: `${ratio} 1 0%` }}
       >
-        <SplitNodeView node={node.children[0]!} path={[...path, 0]} onNewChat={onNewChat} />
+        <SplitNodeView node={node.children[0]!} path={[...path, 0]} />
       </div>
       <Resizable
         label="调整分屏比例"
@@ -71,7 +70,7 @@ export function SplitNodeView({ node, path, onNewChat }: SplitNodeProps) {
           className="flex min-h-0 min-w-0 flex-col overflow-hidden"
           style={{ flex: `${(1 - ratio) / (node.children.length - 1)} 1 0%` }}
         >
-          <SplitNodeView node={child} path={[...path, index + 1]} onNewChat={onNewChat} />
+          <SplitNodeView node={child} path={[...path, index + 1]} />
         </div>
       ))}
     </div>

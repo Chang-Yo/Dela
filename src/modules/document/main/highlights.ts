@@ -4,16 +4,19 @@ import { join } from 'node:path';
 import { hostPorts } from '@dela/platform/ports';
 import { pdfHighlightSchema, type PdfHighlight } from '../contract';
 
-function highlightPath(documentId: string) {
+function highlightPath(documentId: string, directory: string) {
   return join(
-    hostPorts().paths.storage(),
+    directory,
     'document-highlights',
     `${createHash('sha256').update(documentId).digest('hex')}.json`,
   );
 }
 
-export function readHighlights(documentId: string): PdfHighlight[] {
-  const path = highlightPath(documentId);
+export function readHighlights(
+  documentId: string,
+  directory = hostPorts().paths.storage(),
+): PdfHighlight[] {
+  const path = highlightPath(documentId, directory);
   return existsSync(path)
     ? pdfHighlightSchema.array().parse(JSON.parse(readFileSync(path, 'utf8')))
     : [];
@@ -22,10 +25,11 @@ export function readHighlights(documentId: string): PdfHighlight[] {
 export function updateHighlights(
   documentId: string,
   update: (marks: PdfHighlight[]) => PdfHighlight[],
+  directory = hostPorts().paths.storage(),
 ) {
-  const marks = update(readHighlights(documentId));
-  const path = highlightPath(documentId);
-  mkdirSync(join(hostPorts().paths.storage(), 'document-highlights'), { recursive: true });
+  const marks = update(readHighlights(documentId, directory));
+  const path = highlightPath(documentId, directory);
+  mkdirSync(join(directory, 'document-highlights'), { recursive: true });
   writeFileSync(`${path}.tmp`, JSON.stringify(marks));
   renameSync(`${path}.tmp`, path);
   return marks;

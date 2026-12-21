@@ -53,6 +53,8 @@ for (const dir of [
   'packages/markdown/src',
   'packages/editor/src',
   'packages/editor/demo',
+  'packages/workbench/src',
+  'packages/workbench/demo',
 ])
   for (const path of sourceFiles(join(root, dir))) {
     const file = relative(root, path).replaceAll('\\', '/');
@@ -74,6 +76,7 @@ const compiler = await compile(readFileSync(entry, 'utf8'), {
 const candidates = new Scanner({
   sources: [
     { base: resolve(root, 'src/app/renderer'), pattern: '**/*', negated: false },
+    { base: resolve(root, 'packages/workbench/demo'), pattern: '**/*', negated: false },
     { base: resolve(root, 'packages/editor/demo'), pattern: '**/*', negated: false },
     ...compiler.sources,
   ],

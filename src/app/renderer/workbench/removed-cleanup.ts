@@ -1,8 +1,8 @@
 // 项目移除后的工作台清场：资料树移除与删除连接级联两条路径共用。
 import { useNavigationStore } from '../navigation/view';
 import { useWorkbenchLayout } from './layout-store';
-import { walkGroups } from './layout-schema';
-import type { TabId } from '@dela/platform/protocol/workbench';
+import { walkGroups } from '@dela/workbench/layout-schema';
+import type { TabId } from '@dela/workbench/layout';
 import { parseRemoteNodeId } from '../../../modules/workspace/contract';
 import { parseTerminalTabId } from '../../../modules/terminal/contract';
 

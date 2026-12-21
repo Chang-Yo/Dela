@@ -10,7 +10,7 @@ import { localPathsOf, workspaceClient, useWorkspaceStore } from '../../../modul
 import { showToast } from '@dela/ui/toast';
 import { errorMessage } from '@dela/platform/contract';
 import { parseRemoteNodeId } from '../../../modules/remotes/contract';
-import { walkGroups } from '../workbench/layout-schema';
+import { walkGroups } from '@dela/workbench/layout-schema';
 
 async function saveBeforeChange(id: string) {
   const item = useWorkspaceStore.getState().workspace.entries.find((entry) => entry.id === id);

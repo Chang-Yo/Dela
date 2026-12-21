@@ -1,38 +1,23 @@
 // 标签组：标签栏 + 内容宿主 + 边缘拖放分屏。
 // 同组只挂载活动标签；组内非活动标签状态由内容组件本地保留与否自决。
 import { Suspense, useEffect, useRef, useState, type DragEvent } from 'react';
-import type { GroupNode } from '../../../modules/workspace/contract';
-import { ErrorBoundary } from '../shell/ErrorBoundary';
+import type { GroupNode } from './layout';
+import { ErrorBoundary } from '@dela/ui/error-boundary';
 import { cn } from '@dela/ui/lib/cn';
-import { GroupEmptyState } from './GroupEmptyState';
-import { openFiles } from '../navigation/view';
-import { explorerFileDragType, localPathsOf } from '../../../modules/workspace/view';
-import { useWorkbenchLayout } from './layout-store';
-import { kindOf, registry, useTabTitles } from './registry';
+import { useWorkbenchLayout, useWorkbench } from './host';
+
 import { TabBar } from './TabBar';
-import {
-  getCurrentTabDrag,
-  hasTabDrag,
-  parseTabDrag,
-  setCurrentTabDrag,
-  tabDragType,
-  tabDropZone,
-  type EdgeZone,
-} from './tab-dnd';
-import { formatByName } from '@dela/platform/protocol/files';
-import type { TabId } from '@dela/platform/protocol/workbench';
+import { hasTabDrag, parseTabDrag, tabDragType, tabDropZone, type EdgeZone } from './tab-dnd';
+
+import type { TabId } from './layout';
 
 function TabSuspenseFallback() {
   return <div className="min-h-0 min-w-0 flex-1 bg-inset" />;
 }
 
 function GroupTabContent({ groupId, tabId }: { groupId: string; tabId: TabId }) {
-  const Component = registry[kindOf(tabId)].component;
-  return (
-    <Suspense fallback={<TabSuspenseFallback />}>
-      <Component key={`${groupId}:${tabId}`} groupId={groupId} tabId={tabId} />
-    </Suspense>
-  );
+  const { renderTab } = useWorkbench();
+  return <Suspense fallback={<TabSuspenseFallback />}>{renderTab({ tabId, groupId })}</Suspense>;
 }
 
 const dropPreviewClass: Record<EdgeZone | 'center', string> = {
@@ -43,7 +28,7 @@ const dropPreviewClass: Record<EdgeZone | 'center', string> = {
   center: 'top-0 left-0 h-full w-full',
 };
 
-export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: () => void }) {
+export function TabGroup({ group }: { group: GroupNode }) {
   const unfocused = useWorkbenchLayout((s) => s.focus !== group.id);
   const focusGroup = useWorkbenchLayout((s) => s.focusGroup);
   const moveTab = useWorkbenchLayout((s) => s.moveTab);
@@ -79,21 +64,14 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
     );
   };
 
-  const opensFiles = (event: DragEvent<HTMLElement>) => {
-    const data = event.dataTransfer;
-    if (data.types.includes(explorerFileDragType)) return true;
-    if (!data.types.includes('Files')) return false;
-    const target = event.target as HTMLElement;
-    if (group.active?.startsWith('chat:') && contentRef.current?.contains(target)) return false;
-    // Markdown 源码编辑器原有的图片拖入会插入图片引用。
-    return !(
-      target.closest('.cm-editor') &&
-      group.active &&
-      formatByName(group.active) === 'markdown' &&
-      data.items?.length &&
-      Array.from(data.items).every((item) => item.type.startsWith('image/'))
+  const { layout, titleOf, empty, drop } = useWorkbench();
+  const opensFiles = (event: DragEvent<HTMLElement>) =>
+    drop?.accepts(
+      event.dataTransfer,
+      event.target as HTMLElement,
+      group.active,
+      Boolean(contentRef.current?.contains(event.target as Node)),
     );
-  };
   const onDragOver = (event: DragEvent<HTMLElement>) => {
     if (opensFiles(event)) {
       event.preventDefault();
@@ -115,7 +93,7 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
     event.stopPropagation();
     event.dataTransfer.dropEffect = 'move';
     const zone = zoneAt(event);
-    const sameGroup = getCurrentTabDrag()?.fromGroup === group.id;
+    const sameGroup = layout.getState().drag?.fromGroup === group.id;
     if (sameGroup && (!zone || group.tabs.length === 1)) {
       clearDropPreview();
       return;
@@ -137,9 +115,7 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
       event.preventDefault();
       event.stopPropagation();
       clearDropPreview();
-      const ids = event.dataTransfer.getData(explorerFileDragType);
-      const paths = ids ? ids.split('\n') : localPathsOf(Array.from(event.dataTransfer.files));
-      void openFiles(paths, group.id);
+      drop?.open(event.dataTransfer, group.id);
       return;
     }
     if (!hasTabDrag(event.dataTransfer)) return;
@@ -149,7 +125,7 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
     const zone = zoneAt(event);
     clearDropPreview();
     const payload = parseTabDrag(event.dataTransfer.getData(tabDragType));
-    setCurrentTabDrag(null);
+    layout.setState({ drag: null });
     if (!payload) return;
     if (!zone && payload.fromGroup === group.id) return;
     if (zone) moveTabToEdge(payload.tabId, payload.fromGroup, group.id, zone);
@@ -157,7 +133,6 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
   };
 
   const active = group.active;
-  const titleOf = useTabTitles();
 
   return (
     <section
@@ -182,7 +157,7 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
             </ErrorBoundary>
           </div>
         ) : (
-          <GroupEmptyState locked={group.locked} onNewChat={onNewChat} />
+          empty(group)
         )}
         {/* 预览覆盖正文、不染组背景；半屏与实际二等分结果一致。 */}
         <div

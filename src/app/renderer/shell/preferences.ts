@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { z } from 'zod';
-import { useResizableWidth } from '../../../ui/resizable';
+import { useResizableWidth } from '@dela/ui/resizable';
 
 export type ProjectNavPreference = { pinned?: boolean; section?: string };
 

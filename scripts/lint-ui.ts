@@ -110,6 +110,7 @@ const errors: string[] = [];
 // 划词解释、聊天摘录都由工作台装配。两边可以共享渲染和数据类型，不能互相加载实现。
 for (const [dir, forbidden] of [
   ['src/modules/document', /(?:^|\/)(?:chat|agent|harness)(?:\/|$)/],
+  ['packages/workbench/src', /(?:^|\/)(?:chat|agent|harness|editor|document|terminal)(?:\/|$)/],
   ['packages/editor/src', /(?:^|\/)(?:chat|agent|harness)(?:\/|$)/],
   ['packages/markdown/src', /(?:^|\/)(?:chat|agent|harness|editor|document)(?:\/|$)/],
   ['src/modules/chat', /(?:^|\/)(?:editor|document)(?:\/|$)/],
@@ -136,6 +137,8 @@ for (const dir of [
   'packages/markdown/src',
   'packages/editor/src',
   'packages/editor/demo',
+  'packages/workbench/src',
+  'packages/workbench/demo',
 ])
   for (const file of readdirSync(join(root, dir), { recursive: true, encoding: 'utf8' }))
     if (

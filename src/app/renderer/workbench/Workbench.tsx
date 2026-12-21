@@ -4,8 +4,8 @@ import { type KeyboardEvent } from 'react';
 import type { KeybindingMap } from '../../../modules/settings/contract';
 import { digitFromEvent, matchShortcut } from '../../../modules/settings/contract';
 import { useWorkbenchLayout } from './layout-store';
-import { findGroup, walkGroups } from './layout-schema';
-import { SplitNodeView } from './SplitNode';
+import { findGroup, walkGroups } from '@dela/workbench/layout-schema';
+import { DesktopTabs } from './DesktopTabs';
 
 export function Workbench({
   bindings,
@@ -15,7 +15,6 @@ export function Workbench({
   onNewChat: () => void;
 }) {
   const ready = useWorkbenchLayout((s) => s.ready);
-  const root = useWorkbenchLayout((s) => s.root);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.nativeEvent.isComposing) return;
@@ -70,7 +69,7 @@ export function Workbench({
       onKeyDown={onKeyDown}
       className="relative flex min-h-0 flex-1 overflow-hidden bg-surface outline-none"
     >
-      <SplitNodeView node={root} path={[]} onNewChat={onNewChat} />
+      <DesktopTabs onNewChat={onNewChat} />
     </div>
   );
 }

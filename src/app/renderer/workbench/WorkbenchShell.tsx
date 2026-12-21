@@ -3,7 +3,7 @@ import { readLibrarySource } from '../../views';
 import { useEffect, type ReactNode } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
-import type { TabId } from '@dela/platform/protocol/workbench';
+import type { TabId } from '@dela/workbench/layout';
 import {
   ChatTabSourceProvider,
   type ChatTabSource,
@@ -26,7 +26,7 @@ import { closeTabEverywhere, useWorkbenchLayout } from './layout-store';
 import { useShortcuts } from '../shell/shortcuts';
 import { parseRemoteNodeId, remoteNodeId } from '../../../modules/remotes/contract';
 import { matchShortcut, acceleratorKeys } from '../../../modules/settings/contract';
-import { walkGroups } from './layout-schema';
+import { walkGroups } from '@dela/workbench/layout-schema';
 import { purgeRemovedEntries } from './removed-cleanup';
 import { Workbench } from './Workbench';
 import { EntryDialogs } from '../workspace/entry-dialogs';

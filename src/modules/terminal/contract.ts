@@ -1,20 +1,13 @@
 import { z } from 'zod';
 import { defineContract } from '@dela/platform/contract';
-import type { TabId } from '@dela/platform/protocol/workbench';
+import type { TabId } from '@dela/workbench/layout';
 
 /** 一个终端标签对应一个 PTY；项目 id 与终端 id 都随布局持久化。 */
 export function terminalTabId(projectId: string, terminalId: string): TabId {
   return `terminal:${projectId}:${terminalId}`;
 }
 
-export function parseTerminalTabId(
-  tabId: string,
-): { projectId: string; terminalId: string } | null {
-  if (!tabId.startsWith('terminal:')) return null;
-  const parts = tabId.slice('terminal:'.length).split(':');
-  if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
-  return { projectId: parts[0], terminalId: parts[1] };
-}
+export { parseTerminalTabId } from '@dela/workbench/layout';
 
 export interface TerminalSession {
   id: string;

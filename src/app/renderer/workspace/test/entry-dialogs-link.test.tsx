@@ -26,7 +26,7 @@ import { useWorkbenchLayout } from '../../workbench/layout-store';
 import { useTreeState } from '../../navigation/store';
 import { updateEntry, canMoveEntry } from '../entry-actions';
 import { purgeRemovedEntries } from '../../workbench/removed-cleanup';
-import type { TabId } from '@dela/platform/protocol/workbench';
+import type { TabId } from '@dela/workbench/layout';
 
 function entry(
   id: string,

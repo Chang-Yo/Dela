@@ -28,7 +28,7 @@ import { createClient, errorMessage } from '@dela/platform/contract';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { documentContract } from '../contract';
 import { selectionContext } from '@dela/platform/protocol/selection';
-import { useSelectionAction } from './loader';
+import { useSelectionAction } from './pdf-actions';
 import { PdfSelectionActions } from './PdfSelectionActions';
 import { DocumentOutline, type OutlineItem } from '@dela/editor/DocumentOutline';
 import { Popover, PopoverContent, PopoverTrigger } from '@dela/ui/popover';

@@ -4,7 +4,8 @@ import type { Schema } from '@dela/platform/ports';
 import type { QueryClient } from '@tanstack/react-query';
 import type { ComponentType } from 'react';
 import type { AgentToolResult } from '@dela/platform/protocol/agent';
-import type { DocumentContent, TabId } from '@dela/platform/protocol/workbench';
+import type { DocumentContent } from '@dela/platform/protocol/workbench';
+import type { TabId } from '@dela/workbench/layout';
 
 /** 页面所属的模块用接口合并登记自己的跳转参数。 */
 export interface NavTargets {}

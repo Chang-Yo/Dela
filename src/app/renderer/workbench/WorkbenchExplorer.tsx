@@ -23,7 +23,7 @@ import { Button } from '@dela/ui/button';
 import { PanelHeader } from '@dela/ui/panel-header';
 import { CollapsibleChevron } from '../../../ui/collapsible';
 import { SearchInput } from '../../../ui/search-input';
-import { Resizable } from '../../../ui/resizable';
+import { Resizable } from '@dela/ui/resizable';
 import {
   DropdownMenu,
   DropdownMenuContent,

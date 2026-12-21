@@ -4,27 +4,30 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import workbench from '../packages/workbench/package.json' with { type: 'json' };
 import editor from '../packages/editor/package.json' with { type: 'json' };
 
+const isWorkbench = process.argv.includes('--workbench');
+const target = isWorkbench ? workbench : editor;
 const pnpm = process.env.npm_execpath;
 assert(pnpm, '请使用 pnpm smoke:editor');
 const scratch = mkdtempSync(join(tmpdir(), 'dela-editor-'));
 const isolated = { cwd: scratch, stdio: 'inherit' } as const;
 try {
-  execFileSync(pnpm, ['--filter', '@dela/editor', 'pack', '--pack-destination', scratch], {
+  execFileSync(pnpm, ['--filter', target.name, 'pack', '--pack-destination', scratch], {
     stdio: 'inherit',
   });
   const tarball = readdirSync(scratch).find((name) => name.endsWith('.tgz'));
   assert(tarball);
-  const { devDependencies: dev } = editor;
+  const { devDependencies: dev } = target;
   writeFileSync(
     join(scratch, 'package.json'),
     JSON.stringify({
       type: 'module',
       private: true,
       dependencies: {
-        '@dela/editor': 'file:./' + tarball,
-        ...editor.peerDependencies,
+        [target.name]: 'file:./' + tarball,
+        ...target.peerDependencies,
         '@types/react': dev['@types/react'],
         '@types/node': dev['@types/node'],
         typescript: dev.typescript,
@@ -33,7 +36,21 @@ try {
   );
   writeFileSync(
     join(scratch, 'demo.ts'),
-    `import assert from 'node:assert/strict';
+    isWorkbench
+      ? `import assert from 'node:assert/strict';
+import {accessSync} from 'node:fs';
+import {createWorkbenchLayout,Workbench,walkGroups} from '@dela/workbench';
+assert.equal(typeof Workbench,'function');
+accessSync(new URL(import.meta.resolve('@dela/workbench/style.css')));
+const first=createWorkbenchLayout().useWorkbenchLayout;
+const second=createWorkbenchLayout().useWorkbenchLayout;
+await first.getState().init(null);
+first.getState().openTab('document:notes.md');
+first.getState().splitGroup('primary','vertical');
+assert.equal(walkGroups(first.getState().root).length,2);
+assert.equal(walkGroups(second.getState().root)[0].tabs.length,0);
+`
+      : `import assert from 'node:assert/strict';
 import {accessSync} from 'node:fs';
 import {createDocumentDrafts,TextDocument} from '@dela/editor';
 assert.equal(typeof TextDocument,'function');

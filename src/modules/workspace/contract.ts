@@ -1,12 +1,12 @@
 import type { DocumentContent } from '@dela/platform/protocol/workbench';
 import type { RemotePortsState } from '../remotes/contract';
 import { parseRemoteNodeId } from '../remotes/contract';
-import { workbenchLayoutSchema, type WorkbenchLayout } from './layout';
+import { workbenchLayoutSchema, type WorkbenchLayout } from '@dela/workbench/layout';
 import { z } from 'zod';
 import { defineContract } from '@dela/platform/contract';
 import { TEXT_FILE_MAX_BYTES, TEXT_FILE_MAX_MB } from '@dela/platform/protocol/files';
 
-export * from './layout';
+export * from '@dela/workbench/layout';
 export * from './note-files';
 export { parseRemoteNodeId } from '../remotes/contract';
 

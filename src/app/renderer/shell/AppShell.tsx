@@ -34,7 +34,7 @@ import {
   Sun,
   X,
 } from 'lucide-react';
-import { Resizable } from '../../../ui/resizable';
+import { Resizable } from '@dela/ui/resizable';
 import { useEditorSettings } from '../../../modules/document/view';
 import { FeedbackDialog, useFeedbackUpdates } from '../../../modules/settings/view';
 import { usePreferences } from './preferences';

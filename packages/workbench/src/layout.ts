@@ -1,6 +1,9 @@
 // 统一标签工作台的布局契约；zod schema 校验节点数上限、ratio 边界与组内标签去重。
 import { z } from 'zod';
-import { tabKinds, type TabId } from '@dela/platform/protocol/workbench';
+export const tabKinds = ['chat', 'document', 'review', 'terminal'] as const;
+export type TabKind = (typeof tabKinds)[number];
+/** chat:{sessionId} | document:{sourceKey|entryId} | review:{...} | terminal:{projectId}:{terminalId} */
+export type TabId = `${TabKind}:${string}`;
 
 export type SplitOrientation = 'vertical' | 'horizontal';
 
@@ -94,3 +97,12 @@ export const workbenchLayoutSchema: z.ZodType<WorkbenchLayout> = z
     if (!groups.has(layout.focus))
       ctx.addIssue({ code: 'custom', path: ['focus'], message: '焦点组不存在' });
   });
+
+export function parseTerminalTabId(
+  tabId: string,
+): { projectId: string; terminalId: string } | null {
+  if (!tabId.startsWith('terminal:')) return null;
+  const parts = tabId.slice('terminal:'.length).split(':');
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+  return { projectId: parts[0], terminalId: parts[1] };
+}

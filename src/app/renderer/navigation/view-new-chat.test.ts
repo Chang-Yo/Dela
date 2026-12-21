@@ -23,7 +23,7 @@ const creates = vi.hoisted(() => {
   return creates;
 });
 import { useSessions } from '../../../modules/chat/view';
-import { createDefaultLayout, walkGroups } from '../workbench/layout-schema';
+import { createDefaultLayout, walkGroups } from '@dela/workbench/layout-schema';
 import { useWorkbenchLayout } from '../workbench/layout-store';
 import { useNavigationStore } from './view';
 
