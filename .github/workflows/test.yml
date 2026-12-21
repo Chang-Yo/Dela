@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   harness:
-    name: Standalone Harness, Editor, Workbench and SSH reconnect (${{ matrix.runner }})
+    name: Standalone Harness, Editor, Workbench, Library and SSH reconnect (${{ matrix.runner }})
     strategy:
       fail-fast: false
       matrix:
@@ -26,10 +26,12 @@ jobs:
       - uses: pnpm/action-setup@v6
         with:
           cache: true
-      - run: pnpm --filter @dela/harness... --filter @dela/editor... --filter @dela/workbench... install --frozen-lockfile
-      - run: pnpm --filter @dela/harness... --filter @dela/editor... --filter @dela/workbench... typecheck
+      - run: pnpm --filter @dela/harness... --filter @dela/editor... --filter @dela/workbench... --filter @dela/library... install --frozen-lockfile
+      - run: pnpm --filter @dela/harness... --filter @dela/editor... --filter @dela/workbench... --filter @dela/library... typecheck
       - run: pnpm smoke:editor
       - run: pnpm smoke:workbench
+      - run: pnpm build:library
+      - run: pnpm --filter @dela/library test
       - run: pnpm --filter @dela/editor exec vitest run src/test
       - run: pnpm build:remote-harness
       - name: Install the packed runtime and disconnect real SSH clients
@@ -94,12 +96,24 @@ jobs:
         run: pnpm smoke
       - name: Edit and reopen local files with Agent disabled
         run: pnpm smoke:no-agent
+      - name: Save and read a project file with and without Library
+        run: |
+          pnpm smoke:library
+          pnpm smoke:no-library
       - uses: actions/upload-artifact@v6
         with:
           name: windows-build
           path: out/
           if-no-files-found: error
           retention-days: 1
+      - name: Build and run with Library physically removed
+        run: |
+          mkdir -p .tools
+          mv extensions/library .tools/removed-library
+          pnpm build
+          pnpm smoke:library --expect-absent
+          pnpm smoke:no-agent
+          mv .tools/removed-library extensions/library
       - name: Remove SJTU registrations
         run: node scripts/strip-sjtu.ts
       - name: Typecheck without SJTU
@@ -110,3 +124,5 @@ jobs:
         run: pnpm build:bundle
       - name: Smoke test without SJTU
         run: pnpm smoke
+      - name: Read local documents with personal files only
+        run: pnpm smoke:library --no-campus

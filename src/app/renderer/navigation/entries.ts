@@ -1,9 +1,9 @@
-import { Blocks, LibraryBig } from 'lucide-react';
-import { pages } from '../../views';
+import { Blocks } from 'lucide-react';
+import { library, pages } from '../../views';
 import { useApps } from '../../../modules/apps/view';
 import { usePreferences } from '../shell/preferences';
 
-export const sourcesEntry = { id: 'sources', label: '资料', icon: LibraryBig } as const;
+export const sourcesEntry = library?.nav;
 export function useNavigationEntries() {
   const { data: apps } = useApps();
   const hidden = usePreferences((s) => s.hiddenNavEntries);

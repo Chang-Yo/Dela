@@ -1,4 +1,5 @@
 // 项目移除后的工作台清场：资料树移除与删除连接级联两条路径共用。
+import { canRestoreTab } from '../../views';
 import { useNavigationStore } from '../navigation/view';
 import { useWorkbenchLayout } from './layout-store';
 import { walkGroups } from '@dela/workbench/layout-schema';
@@ -19,7 +20,8 @@ export function purgeRemovedEntries(liveIds: Set<string>): void {
       if (remote) return liveIds.has(remote.projectId);
       if (/^(?:[a-z]:[\\/]|\\\\|\/)/i.test(key)) return true;
     }
-    return tabId.startsWith('chat:') || tabId.startsWith('document:source:') || liveIds.has(key);
+    if (tabId.startsWith('document:source:')) return canRestoreTab(tabId);
+    return tabId.startsWith('chat:') || liveIds.has(key);
   };
   for (const group of walkGroups(layout.root))
     for (const tab of group.tabs) if (!keep(tab)) layout.closeTab(tab, group.id);

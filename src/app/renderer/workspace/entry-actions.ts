@@ -2,10 +2,10 @@
 // 经工作区契约写事实，并把路径变更同步到草稿、标签与文件树；UI 后续由接线方经回调决定。
 import type { QueryClient } from '@tanstack/react-query';
 import { type WorkspaceEntry, relocateWorkspacePath } from '../../../modules/workspace/contract';
-import { sources } from '../../views';
+import { library } from '../../views';
 import { useDocumentDrafts } from '../../../modules/document/view';
 import { useWorkbenchLayout } from '../workbench/layout-store';
-import { useTreeState, personalLibraryId } from '../navigation/store';
+import { useTreeState, workspaceRootId } from '../navigation/store';
 import { localPathsOf, workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import { showToast } from '@dela/ui/toast';
 import { errorMessage } from '@dela/platform/contract';
@@ -148,7 +148,7 @@ export async function changeEntries(
       } else await removeFileEntry(id);
       done++;
     }
-    if (action !== 'remove') useTreeState.getState().expand(parentId ?? personalLibraryId, true);
+    if (action !== 'remove') useTreeState.getState().expand(parentId ?? workspaceRootId, true);
   } catch (cause) {
     if (!done) throw cause;
     throw new Error(`已完成 ${done}/${ids.length} 项，操作中止。${errorMessage(cause)}`);
@@ -202,7 +202,7 @@ export function prefillNoteText(
   client: QueryClient,
 ): string {
   const sourceId = activeKey?.startsWith('source:') ? activeKey.slice(7) : null;
-  const name = sourceId ? sources.title(sourceId, client) : undefined;
+  const name = sourceId ? library?.title(sourceId, client) : undefined;
   const originalUrl = activeKey
     ? useDocumentDrafts.getState().drafts[activeKey]?.content.url
     : undefined;

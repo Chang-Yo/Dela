@@ -31,7 +31,7 @@ import { closeAllPortTunnels, closeRemoteOpens } from '../../modules/remotes';
 import { closeRemoteWatch } from '@dela/platform/remote/watch';
 import { registerSearchProvider } from '../../modules/search';
 import { registerModuleIpc } from './ipc';
-import { modules } from '../modules';
+import { libraryEnabled, modules } from '../modules';
 import {
   gcChatMedia,
   hasLiveSessions,
@@ -285,6 +285,7 @@ async function createWindow(): Promise<void> {
       nodeIntegration: false,
       sandbox: true,
       additionalArguments: [
+        ...(libraryEnabled ? [] : ['--no-library']),
         ...(app.isPackaged && process.argv.includes('--updated') ? ['--dela-updated'] : []),
       ],
     },

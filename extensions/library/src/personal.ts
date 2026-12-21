@@ -1,4 +1,4 @@
-import type { WorkspaceEntry } from '../../../modules/workspace/contract';
+import type { WorkspaceEntry } from '@dela/platform/protocol/workbench';
 
 function isInside(path: string, base: string): boolean {
   const windows = /^(?:[a-z]:[\\/]|\\\\)/i.test(base);
@@ -25,4 +25,24 @@ export function libraryEntriesOf(entries: WorkspaceEntry[], libraryRoot: string)
     queue.push(...(children.get(entry.id) ?? []));
   }
   return entries.filter((entry) => !hidden.has(entry.id));
+}
+
+export function personalRoot(directory: string) {
+  return directory + (directory.includes('\\') ? '\\' : '/') + 'workspace';
+}
+
+type FileReference = { key: string; title: string };
+// 同名候选只保留工作区文件，避免手动引用时指向另一份资料。
+export function mergeReferences(
+  local: FileReference[],
+  sourceFiles: { path: string; title: string }[],
+): FileReference[] {
+  const seen = new Set(local.map((ref) => ref.title));
+  const merged = [...local];
+  for (const file of sourceFiles) {
+    if (seen.has(file.title)) continue;
+    seen.add(file.title);
+    merged.push({ key: file.path, title: file.title });
+  }
+  return merged;
 }

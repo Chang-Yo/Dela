@@ -47,7 +47,7 @@ export type Store = WorkbenchLayout & {
   projectId: string | null;
   ready: boolean;
   pendingReveal: { tabs: TabId[]; projectId: string | null; keep: boolean } | null;
-  init(projectId: string | null): Promise<void>;
+  init(projectId: string | null, canRestore?: (tab: TabId) => boolean): Promise<void>;
   reveal(tabId: TabId, projectId: string | null, keep?: boolean): void;
   openTab(
     tabId: TabId,
@@ -235,7 +235,7 @@ export function createWorkbenchLayout(
       set({ pendingReveal: { tabs, projectId, keep } });
     },
 
-    init: async (projectId) => {
+    init: async (projectId, canRestore) => {
       // 同项目布局已在用（home↔工作台切换会重挂载宿主）：复用现态，不再置 ready=false 重走 IPC，免得切换瞬间空白。
       if (get().ready && get().projectId === projectId) return;
       flushPersist();
@@ -253,7 +253,9 @@ export function createWorkbenchLayout(
         }
       }
       if (token !== get().initToken) return;
-      const next = collapseEmptyGroups(parseWorkbenchLayout(saved) ?? createDefaultLayout());
+      const next = collapseEmptyGroups(
+        parseWorkbenchLayout(saved, canRestore) ?? createDefaultLayout(),
+      );
       set({ projectId, ...next, ready: true });
       const { pendingReveal } = get();
       if (pendingReveal) {

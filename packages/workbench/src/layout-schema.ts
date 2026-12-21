@@ -3,6 +3,7 @@ import {
   ratioMin,
   parseTerminalTabId,
   workbenchLayoutSchema,
+  type TabId,
   type GroupNode,
   type LayoutNode,
   type WorkbenchLayout,
@@ -11,10 +12,12 @@ import {
 export type { GroupNode, LayoutNode, SplitNode, SplitOrientation, WorkbenchLayout } from './layout';
 export { maxLayoutNodes, maxTabsPerGroup, ratioMax, ratioMin } from './layout';
 
-function normalizeGroup(group: GroupNode): GroupNode {
+function normalizeGroup(group: GroupNode, canRestore?: (tab: TabId) => boolean): GroupNode {
   // 旧版 terminal:{项目} 标签没有终端 id，升级后丢弃；终端会话本就不跨重启保留。
   const tabs = group.tabs.filter(
-    (tab) => !tab.startsWith('terminal:') || parseTerminalTabId(tab) !== null,
+    (tab) =>
+      (!tab.startsWith('terminal:') || parseTerminalTabId(tab) !== null) &&
+      (!canRestore || canRestore(tab)),
   );
   const pinned = [...new Set(group.pinned ?? [])].filter((tab) => tabs.includes(tab));
   const active = group.active && !tabs.includes(group.active) ? (tabs[0] ?? null) : group.active;
@@ -31,11 +34,15 @@ function normalizeGroup(group: GroupNode): GroupNode {
   };
 }
 
-export function parseWorkbenchLayout(value: unknown): WorkbenchLayout | null {
+export function parseWorkbenchLayout(
+  value: unknown,
+  canRestore?: (tab: TabId) => boolean,
+): WorkbenchLayout | null {
   const parsed = workbenchLayoutSchema.safeParse(value);
   if (!parsed.success) return null;
   let root = parsed.data.root;
-  for (const group of walkGroups(root)) root = updateGroup(root, group.id, normalizeGroup);
+  for (const group of walkGroups(root))
+    root = updateGroup(root, group.id, (node) => normalizeGroup(node, canRestore));
   return { ...parsed.data, root };
 }
 

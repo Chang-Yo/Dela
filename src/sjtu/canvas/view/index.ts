@@ -1,5 +1,6 @@
 import { ClipboardCheck, Megaphone } from 'lucide-react';
-import { defineView, type SourceDefinition } from '../../../app/module';
+import type { QueryClient } from '@tanstack/react-query';
+import { defineView } from '../../../app/module';
 import { CANVAS_SOURCE_PREFIX } from '../contract';
 import { CanvasCredential } from './CanvasCredential';
 import { CanvasLibrary } from './CanvasLibrary';
@@ -17,11 +18,11 @@ export const canvasView = defineView({
 
 export { canvasClient } from './use-canvas';
 
-const preview: SourceDefinition = {
+export const canvasLibrary = {
   prefix: CANVAS_SOURCE_PREFIX,
-  title: (sourceId, client) =>
+  title: (sourceId: string, client: QueryClient) =>
     cachedCanvasState(client).items.find((item) => item.sourceId === sourceId)?.name,
-  fromLink(url, client) {
+  fromLink(url: string, client: QueryClient) {
     const parsed = URL.parse(url);
     const file =
       parsed?.origin === 'https://oc.sjtu.edu.cn'
@@ -32,13 +33,8 @@ const preview: SourceDefinition = {
       ? sourceId
       : undefined;
   },
-  library: CanvasLibrary,
-  libraryPosition: 'before-files',
+  Section: CanvasLibrary,
   references: { queryKey: ['canvas', 'cachedFiles'], queryFn: () => canvasClient.cachedFiles() },
-};
-
-export const canvasLibrary = {
-  ...preview,
   read: canvasClient.preview,
   exportToProject: (sourceId: string, parentId: string) =>
     canvasClient.exportToProject({ sourceId, parentId }),

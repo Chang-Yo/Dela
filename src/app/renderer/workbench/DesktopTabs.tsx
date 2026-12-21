@@ -14,6 +14,7 @@ import { GroupEmptyState } from './GroupEmptyState';
 import { useWorkbenchLayout } from './layout-store';
 import { DesktopGroupMenu } from './GroupToolbar';
 import { iconOf, kindOf, registry, useTabTitles } from './registry';
+import { library } from '../../views';
 import { useExplorerHidden } from './explorer-state';
 
 const drop: WorkbenchProps['drop'] = {
@@ -39,6 +40,7 @@ const drop: WorkbenchProps['drop'] = {
 };
 export function DesktopTabs({ onNewChat }: { onNewChat: () => void }) {
   const titleOf = useTabTitles();
+  const projectId = useWorkbenchLayout((s) => s.projectId);
   const explorerHidden = useExplorerHidden();
   const groups = walkGroups(useWorkbenchLayout((s) => s.root));
   const entries = useWorkspaceStore((s) => s.workspace.entries);
@@ -106,7 +108,7 @@ export function DesktopTabs({ onNewChat }: { onNewChat: () => void }) {
       }}
       empty={(group) => <GroupEmptyState locked={group.locked} onNewChat={onNewChat} />}
       groupMenu={(group) => <DesktopGroupMenu group={group} />}
-      explorerHidden={explorerHidden}
+      explorerHidden={explorerHidden && (projectId !== null || !!library)}
       files={files}
       revealInFolder={revealInFolder}
       drop={drop}

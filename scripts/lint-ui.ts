@@ -1,5 +1,5 @@
 // 守住 src/ui 的组件约定（src/ui/README.md）：文件名、size 与 tone 取值、写法，外部网页只经 HtmlFrame。
-import { readdirSync, readFileSync } from 'node:fs';
+import { globSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
@@ -109,12 +109,15 @@ const errors: string[] = [];
 
 // 划词解释、聊天摘录都由工作台装配。两边可以共享渲染和数据类型，不能互相加载实现。
 for (const [dir, forbidden] of [
-  ['src/modules/document', /(?:^|\/)(?:chat|agent|harness)(?:\/|$)/],
-  ['packages/workbench/src', /(?:^|\/)(?:chat|agent|harness|editor|document|terminal)(?:\/|$)/],
-  ['packages/editor/src', /(?:^|\/)(?:chat|agent|harness)(?:\/|$)/],
-  ['packages/markdown/src', /(?:^|\/)(?:chat|agent|harness|editor|document)(?:\/|$)/],
-  ['src/modules/chat', /(?:^|\/)(?:editor|document)(?:\/|$)/],
-  ['packages/harness/src', /(?:^|\/)editor(?:\/|$)|modules\/document\//],
+  ['src/modules/document', /(?:^|\/)(?:library|chat|agent|harness)(?:\/|$)/],
+  [
+    'packages/workbench/src',
+    /(?:^|\/)(?:library|chat|agent|harness|editor|document|terminal)(?:\/|$)/,
+  ],
+  ['packages/editor/src', /(?:^|\/)(?:library|chat|agent|harness)(?:\/|$)/],
+  ['packages/markdown/src', /(?:^|\/)(?:library|chat|agent|harness|editor|document)(?:\/|$)/],
+  ['src/modules/chat', /(?:^|\/)(?:library|editor|document)(?:\/|$)/],
+  ['packages/harness/src', /(?:^|\/)(?:library|editor)(?:\/|$)|modules\/document\//],
 ] as const) {
   for (const file of readdirSync(join(root, dir), { recursive: true, encoding: 'utf8' })) {
     if (!/\.tsx?$/.test(file)) continue;
@@ -139,6 +142,7 @@ for (const dir of [
   'packages/editor/demo',
   'packages/workbench/src',
   'packages/workbench/demo',
+  ...globSync('extensions/*/{src,demo}', { cwd: root }),
 ])
   for (const file of readdirSync(join(root, dir), { recursive: true, encoding: 'utf8' }))
     if (

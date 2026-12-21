@@ -465,15 +465,17 @@ export function ProjectSessionNav({
           <MessageCirclePlus className={navIcon(generalChatActive)} strokeWidth={1.8} />
           <span className={hidden}>新对话</span>
         </button>
-        <button
-          aria-current={sourcesActive ? 'page' : undefined}
-          className={navRow(sourcesActive)}
-          onClick={onOpenSources}
-          type="button"
-        >
-          <sourcesEntry.icon className={navIcon(sourcesActive)} strokeWidth={1.8} />
-          <span className={hidden}>{sourcesEntry.label}</span>
-        </button>
+        {sourcesEntry && (
+          <button
+            aria-current={sourcesActive ? 'page' : undefined}
+            className={navRow(sourcesActive)}
+            onClick={onOpenSources}
+            type="button"
+          >
+            <sourcesEntry.icon className={navIcon(sourcesActive)} strokeWidth={1.8} />
+            <span className={hidden}>{sourcesEntry.label}</span>
+          </button>
+        )}
       </nav>
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden md:-mr-0.5 md:scrollbar-gutter-stable">
         <nav aria-label="功能入口" className="grid gap-px pt-1">

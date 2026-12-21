@@ -37,7 +37,6 @@ const loadDraft = useDocumentDrafts.getState().load;
 const loader: ContentLoader = {
   loadDocument: vi.fn(),
   openLink: vi.fn(),
-  navigate: vi.fn(),
 };
 
 beforeEach(() => {

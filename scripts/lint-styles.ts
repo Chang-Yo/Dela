@@ -1,7 +1,7 @@
 // 守住 tokens.css 的 token：禁用 token 体系之外的写法，并找出写了却不生成 CSS 的类名。
 import { compile } from '@tailwindcss/node';
 import { Scanner } from '@tailwindcss/oxide';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { globSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
@@ -55,6 +55,7 @@ for (const dir of [
   'packages/editor/demo',
   'packages/workbench/src',
   'packages/workbench/demo',
+  ...globSync('extensions/*/{src,demo}', { cwd: root }),
 ])
   for (const path of sourceFiles(join(root, dir))) {
     const file = relative(root, path).replaceAll('\\', '/');

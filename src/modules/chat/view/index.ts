@@ -20,7 +20,7 @@ export {
   type ReferenceSource,
 } from './chat-source';
 export { registerChatAttachmentCheck, saveChatDrafts, useChatDrafts } from './drafts';
-export { referenceEntryCandidates } from './reference-tokens';
+export { referenceCandidates } from './reference-tokens';
 export { reviewTabTitle } from './review/tab-id';
 export { runBadge, useRuns, useSessionRunStatus } from './runs';
 export { refreshSessionLists, updateSession, useSessions } from './sessions';

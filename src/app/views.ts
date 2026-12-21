@@ -1,16 +1,14 @@
 // 渲染端清单：外壳据此渲染模块的页面；去掉一行，对应页面随之消失。
-import type { DocumentContent } from '@dela/platform/protocol/workbench';
-import type { WorkspaceEntry } from '../modules/workspace/contract';
-import { canvasLibrary } from '../sjtu/canvas/view';
+import type { DocumentContent, WorkspaceEntry } from '@dela/platform/protocol/workbench';
+import type { ExplorerSectionProps } from '@dela/workbench';
 import type { QueryClient } from '@tanstack/react-query';
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import type {
   NavTarget,
   NavTargets,
   Navigate,
   PageDefinition,
   PageDrawer,
-  SourceDefinition,
   ViewDefinition,
 } from './module';
 import { appsView } from '../modules/apps/view';
@@ -19,7 +17,7 @@ import { notificationsView } from '../modules/notifications/view';
 import { todoView } from '../modules/todo/view';
 import { updateView } from '../modules/update/view';
 import { campusView } from '../sjtu/campus/view';
-import { canvasChatSuggestion, canvasView } from '../sjtu/canvas/view';
+import { canvasChatSuggestion, canvasLibrary, canvasView } from '../sjtu/canvas/view';
 import { jcourseView } from '../sjtu/jcourse/view';
 import { jwcView } from '../sjtu/jwc/view';
 import { mailChatSuggestion, mailView } from '../sjtu/mail/view';
@@ -68,37 +66,47 @@ export const pages = {
   nav: pageEntries.flatMap(([id, page]) => (page.nav ? [{ id, ...page.nav }] : [])),
 };
 
-type Library = SourceDefinition & {
-  read(id: string): Promise<DocumentContent>;
-  exportToProject(id: string, parentId: string): Promise<WorkspaceEntry>;
+const contributions = [canvasLibrary] as const;
+type FileReference = { key: string; title: string };
+type Candidate = { path: string; title: string };
+export type AttachLibrary = (sources: typeof contributions) => {
+  nav: {
+    id: 'sources';
+    label: string;
+    icon: ComponentType<{ className?: string; strokeWidth?: number }>;
+  };
+  Panel: ComponentType<ExplorerSectionProps & { children: ReactNode; rootId: string }>;
+  root(directory: string): string;
+  entries(entries: WorkspaceEntry[], root: string): WorkspaceEntry[];
+  references: { queryKey: readonly unknown[]; queryFn(): Promise<Candidate[]> }[];
+  mergeReferences(files: FileReference[], extra: Candidate[]): FileReference[];
+  of(id: string):
+    | {
+        read(id: string): Promise<DocumentContent>;
+        exportToProject(id: string, parentId: string): Promise<WorkspaceEntry>;
+      }
+    | undefined;
+  title(id: string, client: QueryClient): string | undefined;
+  fromLink(url: string, client: QueryClient): string | undefined;
 };
 
-const sourceList: Library[] = [canvasLibrary];
-function libraryFor(id: string) {
-  const library = sourceList.find((item) => id.startsWith(item.prefix));
-  if (!library) throw new Error('无法打开这条资料引用，请从项目文件或资料库中重新选择');
-  return library;
+const [attach] = Object.values(
+  import.meta.glob<AttachLibrary>('../../extensions/library/desktop.ts', {
+    eager: true,
+    import: 'default',
+  }),
+);
+export const library =
+  typeof window !== 'undefined' && window.dela?.library === false
+    ? undefined
+    : attach?.(contributions);
+
+export function canRestoreTab(tab: string) {
+  return (
+    !tab.startsWith('document:source:') ||
+    Boolean(library?.of(tab.slice('document:source:'.length)))
+  );
 }
-export function readLibrarySource(id: string) {
-  return libraryFor(id).read(id);
-}
-export function exportLibrarySource(id: string, parentId: string) {
-  return libraryFor(id).exportToProject(id, parentId);
-}
-export const sources = {
-  of: (sourceId: string): SourceDefinition | undefined =>
-    sourceList.find((source) => sourceId.startsWith(source.prefix)),
-  title: (sourceId: string, client: QueryClient) => sources.of(sourceId)?.title?.(sourceId, client),
-  fromLink: (url: string, client: QueryClient) =>
-    sourceList.map((source) => source.fromLink?.(url, client)).find((id) => id !== undefined),
-  libraries: (position: NonNullable<SourceDefinition['libraryPosition']>) =>
-    sourceList.flatMap((source) =>
-      source.library && (source.libraryPosition ?? 'after-files') === position
-        ? [{ key: source.prefix, Library: source.library }]
-        : [],
-    ),
-  references: sourceList.flatMap((source) => source.references ?? []),
-};
 
 export const chatSuggestions = [shuiyuanChatSuggestion, canvasChatSuggestion, mailChatSuggestion];
 export const chatReplyActions = views.flatMap((view) => view.chatReplyActions ?? []);

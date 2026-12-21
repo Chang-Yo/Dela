@@ -2,7 +2,7 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "lib": ["ES2023"],
-    "types": ["node"],
+    "types": ["node", "vite/types/importMeta.d.ts"],
     "tsBuildInfoFile": ".build/tsconfig.scripts.tsbuildinfo",
     "allowImportingTsExtensions": true
   },
@@ -13,6 +13,7 @@
     "*.config.ts",
     "packages/*/vite.config.ts",
     "packages/harness/build-remote.ts",
-    "packages/harness/src/modules.d.ts"
+    "packages/harness/src/modules.d.ts",
+    "extensions/*/vite.config.ts"
   ]
 }

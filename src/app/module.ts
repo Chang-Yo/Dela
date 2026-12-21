@@ -1,10 +1,8 @@
 // 模块与 app 之间唯一的中立文件：模块用它声明主进程与界面两侧，app 读取这些声明。
 import type { Implementation } from '@dela/platform/contract';
 import type { Schema } from '@dela/platform/ports';
-import type { QueryClient } from '@tanstack/react-query';
 import type { ComponentType } from 'react';
 import type { AgentToolResult } from '@dela/platform/protocol/agent';
-import type { DocumentContent } from '@dela/platform/protocol/workbench';
 import type { TabId } from '@dela/workbench/layout';
 
 /** 页面所属的模块用接口合并登记自己的跳转参数。 */
@@ -105,46 +103,6 @@ export interface ViewDefinition {
 
 /** 拿到这条回复的工具结果，自己决定显示什么，可以什么都不显示。 */
 export type ChatReplyActions = ComponentType<{ tools: readonly AgentToolResult[] }>;
-
-export interface LibraryProps {
-  query: string;
-  expanded: string[];
-  onExpand(id: string, open: boolean): void;
-  /** 当前标签的 key（source:<sourceId>）。 */
-  selected: string | null;
-  onOpen(key: string): void;
-  onOpenToSide(key: string): void;
-  onLink(key: string): void;
-}
-
-/** 工作台资料库的列表、预览和会话引用入口。 */
-export interface SourceDefinition {
-  prefix: string;
-  icon?: ComponentType<{ className?: string; strokeWidth?: number }>;
-  badge?: ComponentType<{ sourceId: string }>;
-  /** 预览标签里的正文；不提供时按内容格式通用预览。 */
-  document?: ComponentType<SourceDocumentProps>;
-  /** 标签页与「添加到项目」用的资料名；资料尚未同步时返回 undefined。 */
-  title?(sourceId: string, client: QueryClient): string | undefined;
-  /** 预览正文里的链接若指向已同步的资料，返回它的 sourceId，改在标签页打开。 */
-  fromLink?(url: string, client: QueryClient): string | undefined;
-  /** 资料页（通用工作台）里本模块的一组资料。 */
-  library?: ComponentType<LibraryProps>;
-  /** 相对“我的文件”的显示位置，默认排在其后。 */
-  libraryPosition?: 'before-files' | 'after-files';
-  /** 通用池会话的 @ 引用候选：path 为本地绝对路径，title 为展示路径。 */
-  references?: {
-    queryKey: readonly unknown[];
-    queryFn: () => Promise<Array<{ path: string; title: string }>>;
-  };
-}
-
-export interface SourceDocumentProps {
-  sourceId: string;
-  content: DocumentContent;
-  navigate: Navigate;
-  onReload: () => void;
-}
 
 export interface NoticeKind {
   label: string;

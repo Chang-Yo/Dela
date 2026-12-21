@@ -416,7 +416,7 @@ export function AppShell({
               >
                 <MessageCirclePlus strokeWidth={1.8} />
               </Button>
-              {[sourcesEntry, ...visibleEntries].map((item) => {
+              {(sourcesEntry ? [sourcesEntry, ...visibleEntries] : visibleEntries).map((item) => {
                 const Icon = item.icon;
                 const active = item.id === 'sources' ? sourcesActive : selected === item.id;
                 return (

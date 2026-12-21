@@ -35,3 +35,14 @@ export function useWorkbench() {
 export function useWorkbenchLayout<T>(pick: (state: Store) => T): T {
   return useStore(useWorkbench().layout, pick);
 }
+
+export interface ExplorerSectionProps {
+  query: string;
+  expanded: string[];
+  onExpand(id: string, open: boolean): void;
+  /** 当前标签的 key（source:<sourceId>）。 */
+  selected: string | null;
+  onOpen(key: string): void;
+  onOpenToSide(key: string): void;
+  onLink(key: string): void;
+}

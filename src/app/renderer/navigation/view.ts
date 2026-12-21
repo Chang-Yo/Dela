@@ -10,7 +10,7 @@ import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/v
 import { terminalTabId } from '../../../modules/terminal/contract';
 import { showToast } from '@dela/ui/toast';
 import type { NavTarget, NavTargets } from '../../module';
-import { pages, views } from '../../views';
+import { library, pages, views } from '../../views';
 import { errorMessage } from '@dela/platform/contract';
 import type { TabId } from '@dela/workbench/layout';
 
@@ -143,7 +143,11 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
           void get().newChat(next.projectId);
           return true;
         }
-        if (next.page === 'sources') return get().openDocument(`source:${next.sourceId}`);
+        if (next.page === 'sources') {
+          if (library?.of(next.sourceId)) return get().openDocument(`source:${next.sourceId}`);
+          showToast({ variant: 'error', title: '此资料来源未启用' });
+          return false;
+        }
         if (next.page === 'settings') return get().openSettings(next.section);
       }
       const view = typeof next === 'string' ? next : next.page;

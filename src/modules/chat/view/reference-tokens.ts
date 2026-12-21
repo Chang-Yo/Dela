@@ -137,20 +137,20 @@ function relativeTo(path: string, base: string): string | null {
   return matches && target.length > root.length ? target.slice(root.length) : null;
 }
 
-/** 项目候选覆盖 cwd 下的全部文件；通用池再并入资料根目录，两者都排除项目目录，title 相对各自的根。
+/** 项目候选覆盖 cwd 下的全部文件；通用池可并入额外目录，两者都排除项目目录，title 相对各自的根。
  *  title 冲突时先出现的保留。 */
 export function referenceCandidates(
   entries: WorkspaceEntry[],
   cwd: string | null,
   projectId: string | null,
-  workspaceRoot: string | null = null,
+  extraRoot: string | null = null,
 ): ChatReference[] {
   if (!cwd) return [];
   const general = projectId === null;
   const foreign = general
     ? entries.filter((entry) => entry.kind === 'project' && entry.path).map((entry) => entry.path!)
     : [];
-  const roots = general && workspaceRoot ? [cwd, workspaceRoot] : [cwd];
+  const roots = general && extraRoot ? [cwd, extraRoot] : [cwd];
   const seen = new Set<string>();
   const refs: ChatReference[] = [];
   for (const root of roots) {
@@ -165,38 +165,6 @@ export function referenceCandidates(
     }
   }
   return refs;
-}
-
-/** 通用池会话在 cwd 与资料根目录之外并入已下载课件候选：课件文件不在 workspace 镜像里。
- *  title 冲突时工作区文件优先。 */
-export function withCourseReferences(
-  local: ChatReference[],
-  courseFiles: { path: string; title: string }[],
-): ChatReference[] {
-  const seen = new Set(local.map((ref) => ref.title));
-  const merged = [...local];
-  for (const file of courseFiles) {
-    if (seen.has(file.title)) continue;
-    seen.add(file.title);
-    merged.push({ key: file.path, title: file.title });
-  }
-  return merged;
-}
-
-/** 远端会话的文件不在本地镜像里，用远端索引候选。 */
-export function referenceEntryCandidates(
-  entries: WorkspaceEntry[],
-  cwd: string | null,
-  projectId: string | null,
-  remote: string | null | undefined,
-  remoteEntries: ChatReference[],
-  courseFiles: { path: string; title: string }[],
-  workspaceRoot: string | null = null,
-): ChatReference[] {
-  if (remote) return remoteEntries;
-  const local = referenceCandidates(entries, cwd, projectId, workspaceRoot);
-  if (projectId !== null) return local;
-  return withCourseReferences(local, courseFiles);
 }
 
 export function savedReferenceOptions(

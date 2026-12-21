@@ -57,7 +57,12 @@
     "smoke:workbench": "pnpm build:workbench && node scripts/check-editor.ts --workbench",
     "build:sdk": "pnpm --filter @dela/sdk build",
     "build:app-host": "pnpm build:sdk && pnpm --filter @dela/app-host build",
-    "smoke:apps": "node scripts/run-ts-smoke.ts apps-smoke"
+    "smoke:apps": "node scripts/run-ts-smoke.ts apps-smoke",
+    "build:library": "pnpm --filter @dela/library build",
+    "dev:library": "pnpm --filter @dela/library dev",
+    "start:no-library": "electron . --no-library",
+    "smoke:no-library": "node scripts/run-ts-smoke.ts library-smoke --no-library",
+    "smoke:library": "node scripts/run-ts-smoke.ts library-smoke"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "1.9.1",

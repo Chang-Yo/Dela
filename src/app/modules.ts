@@ -14,13 +14,20 @@ import { updateModule } from '../modules/update';
 import { workspaceModule } from '../modules/workspace';
 import { academicsModule } from '../sjtu/academics';
 import { campusModule } from '../sjtu/campus';
-import { canvasModule } from '../sjtu/canvas';
+import { canvasModule, canvasLibraryModule } from '../sjtu/canvas';
 import { jcourseModule } from '../sjtu/jcourse';
 import { jwcModule } from '../sjtu/jwc';
 import { mailModule } from '../sjtu/mail';
 import { shuiyuanModule } from '../sjtu/shuiyuan';
 import { timetableModule } from '../sjtu/timetable';
 import { panModule } from '../sjtu/pan';
+
+const libraryModules: ModuleDefinition[] = [canvasLibraryModule];
+export const libraryEnabled =
+  !process.argv.includes('--no-library') &&
+  process.env.DELA_LIBRARY !== 'off' &&
+  Object.keys(import.meta.glob('../../extensions/library/package.json', { eager: true })).length !==
+    0;
 
 export const modules: ModuleDefinition[] = [
   workspaceModule,
@@ -39,6 +46,7 @@ export const modules: ModuleDefinition[] = [
   campusModule,
   academicsModule,
   canvasModule,
+  ...(libraryEnabled ? libraryModules : []),
   shuiyuanModule,
   jcourseModule,
   timetableModule,

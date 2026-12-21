@@ -3,6 +3,7 @@ import type { Bridge } from '@dela/platform/contract';
 export interface DelaApi {
   readonly bridge: Bridge;
   readonly platform: string;
+  readonly library?: boolean;
   /** 拖进窗口的文件在本机磁盘上的路径；没有本地路径时为空字符串。 */
   pathForFile(file: File): string;
   readonly version: string;

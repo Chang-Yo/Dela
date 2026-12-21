@@ -34,9 +34,10 @@ import {
   updateWorkspaceEntry,
   workspaceModule,
 } from '../src/modules/workspace';
+import { appsModule } from '../src/modules/apps';
 import { registerModuleIpc } from '../src/app/main/ipc';
 import { documentModule } from '../src/modules/document';
-import { canvasModule, exportCanvasSource } from '../src/sjtu/canvas';
+import { canvasModule, canvasLibraryModule, exportCanvasSource } from '../src/sjtu/canvas';
 import { registerAgentIpc } from '../src/app/main/agent-ipc';
 
 const profile = mkdtempSync(join(tmpdir(), 'dela-workspace-test-'));
@@ -165,6 +166,7 @@ app
     assert.equal(largePdf.format, 'pdf');
     assert.equal(largePdf.bytes, undefined);
     canvasModule.register?.();
+    canvasLibraryModule.register?.();
     registerPreviewProtocol();
     const preview = await net.fetch(second.previewUrl!);
     assert.equal(preview.status, 200);
@@ -289,6 +291,7 @@ app
     });
 
     const coreContracts = registerAgentIpc();
+    appsModule.register?.();
     documentModule.register?.();
     workspaceModule.register?.();
     ipcMain.handle('window:get-state', () => ({ maximized: false }));
@@ -373,7 +376,10 @@ app
     await invoke(
       `await window.dela.bridge.invoke('workspace:remove', ${JSON.stringify(movedFolder.id)});`,
     );
-    assert.equal((await readWorkspaceEntry(ref2.id)).format, 'markdown');
+    const exported = await readWorkspaceEntry(ref2.id);
+    assert.equal(exported.format, 'markdown');
+    saveWorkspaceNote(ref2.id, '# 已整理的副本', exported.revision!);
+    assert.equal((await readWorkspaceEntry(ref2.id)).text, '# 已整理的副本');
     assert(existsSync(path));
     openDatabase(modules);
     assert.deepEqual(

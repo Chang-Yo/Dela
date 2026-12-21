@@ -30,6 +30,10 @@
     "src/modules/*/view/**/*.tsx",
     "src/sjtu/*/contract.ts",
     "src/sjtu/*/view/**/*.ts",
-    "src/sjtu/*/view/**/*.tsx"
+    "src/sjtu/*/view/**/*.tsx",
+    "extensions/*/src/**/*.ts",
+    "extensions/*/src/**/*.tsx",
+    "extensions/*/desktop.ts",
+    "extensions/*/demo/**/*.tsx"
   ]
 }

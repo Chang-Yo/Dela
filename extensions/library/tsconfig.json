@@ -1,0 +1,7 @@
+{
+  "extends": "../../tsconfig.renderer.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": ".build/library.tsbuildinfo"
+  },
+  "include": ["src/**/*.ts", "src/**/*.tsx", "demo/**/*.tsx"]
+}

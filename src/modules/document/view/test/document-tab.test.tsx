@@ -51,7 +51,6 @@ it('同一大文件在两栏打开，重新挂载时只读取一次并提示一�
       content: { title: 'large.md', format: 'markdown' as const, large: true, revision: 'r1' },
     })),
     openLink: vi.fn(),
-    navigate: vi.fn(),
   };
   try {
     await act(async () => {
@@ -106,9 +105,7 @@ it('文件树缓存释放与折叠后重新打开，都按实际格式显示 PDF
   const render = () =>
     root.render(
       <QueryClientProvider client={queryClient}>
-        <ContentLoaderProvider
-          loader={{ loadDocument: vi.fn(async () => doc), openLink: vi.fn(), navigate: vi.fn() }}
-        >
+        <ContentLoaderProvider loader={{ loadDocument: vi.fn(async () => doc), openLink: vi.fn() }}>
           <DocumentTab tabId={tabId} groupId="primary" />
         </ContentLoaderProvider>
       </QueryClientProvider>,

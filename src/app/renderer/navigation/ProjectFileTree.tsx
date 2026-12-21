@@ -45,7 +45,6 @@ import { pasteEntries, type EntryAction } from '../workspace/entry-actions';
 import { useEntryDialog } from '../workspace/entry-dialog-store';
 import { useTreeState } from './store';
 import { openFiles } from './view';
-import { libraryEntriesOf } from '../workspace/library-entries';
 import { remoteAccent } from '../../../modules/remotes/view';
 import { remoteTitle, useRemoteTree } from './remote-tree';
 import { parseRemoteNodeId, remoteNodeId } from '../../../modules/remotes/contract';
@@ -92,7 +91,8 @@ export function ProjectFileTree({
   onOpenToSide,
   onOpenProject,
   onRemoteAction,
-  libraryRoot,
+  rootPath,
+  filterEntries,
   query,
   excludeIds = emptyExcludedIds,
   pending,
@@ -110,7 +110,8 @@ export function ProjectFileTree({
   onOpenToSide?: (id: string) => void;
   onOpenProject?: (id: string) => void;
   onRemoteAction?: (action: RemoteEntryAction, id: string) => void;
-  libraryRoot?: string;
+  rootPath?: string;
+  filterEntries?: (entries: WorkspaceEntry[]) => WorkspaceEntry[];
   query: string;
   excludeIds?: string[];
   pending?: ExplorerPending | null;
@@ -151,7 +152,7 @@ export function ProjectFileTree({
   const merged = searchEntries.length
     ? [...new Map([...baseEntries, ...searchEntries].map((item) => [item.id, item])).values()]
     : baseEntries;
-  const entries = libraryRoot ? libraryEntriesOf(merged, libraryRoot) : merged;
+  const entries = filterEntries ? filterEntries(merged) : merged;
   const ids = new Set(expanded);
   if (rootId) ids.add(rootId);
   const byId = new Map(entries.map((item) => [item.id, item]));
@@ -337,7 +338,7 @@ export function ProjectFileTree({
     } else onAction(action, action === 'rename' ? item.id : ids[0]!);
   };
   const copyPaths = (ids: string[], relative: boolean) => {
-    const base = ((rootId ? byId.get(rootId)?.path : libraryRoot) ?? '').replace(/[\\/]+$/, '');
+    const base = ((rootId ? byId.get(rootId)?.path : rootPath) ?? '').replace(/[\\/]+$/, '');
     const paths = ids.map((id) => {
       const path = parseRemoteNodeId(id)?.path ?? byId.get(id)?.path ?? id;
       return relative ? path.slice(base.length + 1) : path;

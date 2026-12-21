@@ -36,7 +36,7 @@ const { api, desktop, mediaStub } = vi.hoisted(() => {
   );
   return { api: handlers, desktop, mediaStub };
 });
-import { ancestorChainOf, personalLibraryId, useTreeState } from '../../navigation/store';
+import { ancestorChainOf, workspaceRootId, useTreeState } from '../../navigation/store';
 import { useWorkspaceStore } from '../../../../modules/workspace/view';
 import { WorkbenchExplorer, currentContainerOf } from '../WorkbenchExplorer';
 
@@ -431,7 +431,7 @@ it('hides remote and external projects from the library tree', async () => {
     loaded: true,
     error: null,
   });
-  useTreeState.setState({ expanded: [personalLibraryId, externalProject.id] });
+  useTreeState.setState({ expanded: [workspaceRootId, externalProject.id] });
   await render(null);
   expect(treeRow('本地项目')).toBeTruthy();
   expect(treeRow('远端项目')).toBeUndefined();

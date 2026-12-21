@@ -88,9 +88,16 @@ export const canvasModule = defineModule({
     });
     registerSecretLabel('canvas-token', 'Canvas 凭据');
     registerBuiltinSkill(canvasSkill);
-    registerSearchProvider(courseFileSearch);
     registerTaskSource(canvasTaskSource);
     registerNoticeSource(canvasNoticeSource);
+  },
+  openLink: openCanvasLink,
+});
+
+export const canvasLibraryModule = defineModule({
+  id: 'canvas-library',
+  register() {
+    registerSearchProvider(courseFileSearch);
     registerResourceResolver('canvas', canvasResourceResolver);
     registerPreviewHost('canvas', handleCanvasPreviewRequest);
   },
@@ -103,7 +110,6 @@ export const canvasModule = defineModule({
       stopWatching();
     };
   },
-  openLink: openCanvasLink,
 });
 
 export { loadCanvasToken } from './main/credentials';

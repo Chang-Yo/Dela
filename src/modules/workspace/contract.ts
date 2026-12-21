@@ -1,4 +1,4 @@
-import type { DocumentContent } from '@dela/platform/protocol/workbench';
+import type { DocumentContent, WorkspaceEntry } from '@dela/platform/protocol/workbench';
 import type { RemotePortsState } from '../remotes/contract';
 import { parseRemoteNodeId } from '../remotes/contract';
 import { workbenchLayoutSchema, type WorkbenchLayout } from '@dela/workbench/layout';
@@ -30,18 +30,7 @@ export interface WorkspaceEntryUpdate {
 
 export { relocateWorkspacePath } from '@dela/platform/protocol/files';
 
-export interface WorkspaceEntry {
-  gitIgnored?: boolean;
-  id: string;
-  parentId: string | null;
-  name: string;
-  /** file 是磁盘上的任意文件，格式在打开时按内容判定（@dela/platform/protocol/files）。 */
-  kind: 'folder' | 'project' | 'file';
-  path?: string;
-  /** 远程项目及其子条目标记：path 是远端 POSIX 绝对路径，本地磁盘上没有对应文件。 */
-  remoteId?: string | null;
-  updatedAt: string;
-}
+export type { WorkspaceEntry } from '@dela/platform/protocol/workbench';
 
 export const hiddenWorkspaceNames = new Set(['.git', '.svn', '.hg', '.DS_Store', 'Thumbs.db']);
 

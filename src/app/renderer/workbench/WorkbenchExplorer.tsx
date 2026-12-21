@@ -9,7 +9,6 @@ import {
   FileInput,
   FolderInput,
   FolderPlus,
-  HardDrive,
   Bot,
   Globe,
   Plus,
@@ -21,7 +20,6 @@ import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { parseRemoteNodeId, remoteNodeId } from '../../../modules/remotes/contract';
 import { Button } from '@dela/ui/button';
 import { PanelHeader } from '@dela/ui/panel-header';
-import { CollapsibleChevron } from '../../../ui/collapsible';
 import { SearchInput } from '../../../ui/search-input';
 import { Resizable } from '@dela/ui/resizable';
 import {
@@ -39,8 +37,8 @@ import {
 import type { ExplorerPending } from '../../../modules/workspace/view';
 import { ProjectHoverCard } from '../navigation/ProjectHoverCard';
 import { remoteDestination, useRemoteConnections } from '../navigation/remote-connections';
-import { projectMenuIcons, projectMenus, sources } from '../../views';
-import { ancestorChainOf, personalLibraryId, useTreeState } from '../navigation/store';
+import { projectMenuIcons, projectMenus, library } from '../../views';
+import { ancestorChainOf, workspaceRootId, useTreeState } from '../navigation/store';
 import { useNavigationStore as useAppNavigation } from '../navigation/view';
 import {
   importDroppedFiles,
@@ -182,7 +180,9 @@ export function WorkbenchExplorer({
   onCreated: (entry: WorkspaceEntry) => void;
 }) {
   const entries = useWorkspaceStore((s) => s.workspace.entries);
-  const libraryRoot = useWorkspaceStore((s) => `${s.workspace.directory}/workspace`);
+  const directory = useWorkspaceStore((s) => s.workspace.directory);
+  const extra = projectId === null ? library : undefined;
+  const rootPath = extra?.root(directory);
   const rootId = entries.some((entry) => entry.id === projectId) ? projectId : null;
   const root = entries.find((e) => e.id === rootId);
   const remoteRoot = Boolean(root?.remoteId);
@@ -279,7 +279,7 @@ export function WorkbenchExplorer({
       (id && parseRemoteNodeId(id)?.path) ||
       entries.find((entry) => entry.id === id)?.path ||
       id ||
-      libraryRoot;
+      rootPath;
     const host = root?.remoteId && remoteDestination(connections[root.remoteId]);
     const verb = external ? (remoteRoot ? '上传至' : '导入副本至') : copy ? '复制到' : '移动到';
     const label = `${verb} ${host ? host + ':' : ''}${path}`;
@@ -287,7 +287,7 @@ export function WorkbenchExplorer({
   };
   const importDropped = (files: File[], targetId: string | null) =>
     importDroppedFiles(files, targetId, rootId, (target) => {
-      expand(target ?? personalLibraryId, true);
+      expand(target ?? workspaceRootId, true);
     });
   const agentOnline = useSessions((state) => rootId && state.remote[rootId]?.connectionId);
   const [portsForProject, setPortsForProject] = useState<string | null>(null);
@@ -300,7 +300,7 @@ export function WorkbenchExplorer({
     });
   };
   const startCreate = (kind: 'file' | 'folder', parentId: string | null) => {
-    if (projectId === null) expand(personalLibraryId, true);
+    if (projectId === null) expand(workspaceRootId, true);
     const target = parentId ?? rootId;
     const chain = target ? ancestorChainOf(entries, target) : [];
     useTreeState.setState((s) => ({ expanded: [...new Set([...s.expanded, ...chain])] }));
@@ -339,7 +339,6 @@ export function WorkbenchExplorer({
   const visible = narrow ? mobileOpen : !collapsed;
   const minWidth = Math.min(SIDEBAR_MIN_WIDTH, maxWidth);
   const effectiveWidth = Math.min(maxWidth, Math.max(minWidth, width));
-  const personalOpen = expanded.includes(personalLibraryId) || Boolean(query.trim());
   const searchLabel = remoteRoot
     ? '查找远端文件'
     : projectId === null
@@ -371,7 +370,8 @@ export function WorkbenchExplorer({
       onOpenProject={openProject}
       onOpenToSide={openToSide}
       onActivate={keepDocument}
-      libraryRoot={projectId === null ? libraryRoot : undefined}
+      rootPath={rootPath}
+      filterEntries={extra && rootPath ? (entries) => extra.entries(entries, rootPath) : undefined}
       onRemoteAction={remoteAction}
       onSelect={selectEntry}
       query={query}
@@ -428,7 +428,7 @@ export function WorkbenchExplorer({
                 onClick={() => useTreeState.getState().select(rootId)}
                 type="button"
               >
-                {projectId ? (root?.name ?? '项目与文件夹') : '资料'}
+                {projectId ? (root?.name ?? '项目与文件夹') : extra?.nav.label}
               </button>
             </ProjectHoverCard>
             <div
@@ -615,28 +615,10 @@ export function WorkbenchExplorer({
               }}
               onDrop={fileDrop}
             >
-              {projectId === null ? (
-                <>
-                  {sources.libraries('before-files').map(({ key, Library }) => (
-                    <Library key={key} {...libraryProps} />
-                  ))}
-                  <button
-                    type="button"
-                    aria-expanded={personalOpen}
-                    className="flex h-8 w-full items-center gap-1 px-3 text-left text-xs font-medium text-ink-3 hover:text-ink"
-                    onClick={() => expand(personalLibraryId, !personalOpen)}
-                  >
-                    <CollapsibleChevron open={personalOpen} />
-                    <HardDrive className="size-4 shrink-0" />
-                    <span className="truncate" title="我的文件">
-                      我的文件
-                    </span>
-                  </button>
-                  {personalOpen && <div className="pl-3">{fileTree}</div>}
-                  {sources.libraries('after-files').map(({ key, Library }) => (
-                    <Library key={key} {...libraryProps} />
-                  ))}
-                </>
+              {extra ? (
+                <extra.Panel {...libraryProps} rootId={workspaceRootId}>
+                  {fileTree}
+                </extra.Panel>
               ) : (
                 fileTree
               )}

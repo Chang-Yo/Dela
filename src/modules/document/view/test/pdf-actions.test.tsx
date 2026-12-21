@@ -21,7 +21,7 @@ it('没有解释扩展仍能高亮，只有工作台接入后才提供选区上�
   const container = document.createElement('div');
   const root = createRoot(container);
   const client = new QueryClient();
-  const loader: ContentLoader = { loadDocument: vi.fn(), navigate: vi.fn(), openLink: vi.fn() };
+  const loader: ContentLoader = { loadDocument: vi.fn(), openLink: vi.fn() };
   const highlight = vi.fn(async () => {});
   const context = selectionContext('上文', '段落', '下文');
   const render = (action?: ContentLoader['selectionAction'], entryId?: string) =>

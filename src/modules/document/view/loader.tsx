@@ -5,14 +5,12 @@ import { workspaceClient } from '../../workspace/view';
 import { parseRemoteNodeId, noteAssetUrl } from '../../workspace/contract';
 import { useDocumentDrafts } from './drafts';
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
-import type { Navigate, SourceDocumentProps } from '../../../app/module';
 import type { DocumentContent } from '@dela/platform/protocol/workbench';
 import type { TabId } from '@dela/workbench/layout';
 import type { ShortcutActionId } from '../../settings/contract';
 
 export interface LoadedDocument {
   content: DocumentContent;
-  source?: { id: string; document: ComponentType<SourceDocumentProps> };
   watchesDisk?: boolean;
 }
 
@@ -34,7 +32,6 @@ export interface ContentLoader {
   openLink(url: string): void;
   /** 打开文件并返回所在分栏，供文档定位到指定章节。 */
   openDocument?(entryId: string): string | undefined;
-  navigate: Navigate;
   documentShortcut?(event: KeyboardEvent, groupId: string): ShortcutActionId | null;
   /** 提示文案展示真实键位：用户改过绑定后文案不必跟着改。 */
   documentShortcutKeys?(id: ShortcutActionId): string[];

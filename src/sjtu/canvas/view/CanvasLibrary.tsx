@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Download, Ellipsis, GraduationCap, RefreshCw } from 'lucide-react';
-import type { LibraryProps } from '../../../app/module';
+import type { ExplorerSectionProps } from '@dela/workbench';
 import { errorMessage } from '@dela/platform/contract';
 import { showToast } from '@dela/ui/toast';
 import { Button } from '@dela/ui/button';
@@ -19,7 +19,7 @@ import { CanvasExportDialog } from './CanvasExportDialog';
 import { SourcesTree } from './SourcesTree';
 import { canvasClient, stateKey, useCanvasState } from './use-canvas';
 
-export function CanvasLibrary(props: LibraryProps) {
+export function CanvasLibrary(props: ExplorerSectionProps) {
   const queryClient = useQueryClient();
   const canvas = useCanvasState();
   const [syncing, setSyncing] = useState(false);

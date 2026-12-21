@@ -10,14 +10,14 @@
   },
   "overrides": [
     {
-      "files": ["src/{core,modules,sjtu,ui,app}/**", "packages/*/src/**"],
+      "files": ["src/{core,modules,sjtu,ui,app}/**", "packages/*/src/**", "extensions/*/src/**"],
       "rules": {
         "react/set-state-in-effect": "error",
         "react/refs": "error"
       }
     },
     {
-      "files": ["src/{core,modules,app}/**", "packages/*/src/**"],
+      "files": ["src/{core,modules,app}/**", "packages/*/src/**", "extensions/*/src/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -678,7 +678,9 @@
         "packages/editor/demo/**",
         "packages/markdown/src/**",
         "packages/workbench/src/**",
-        "packages/workbench/demo/**"
+        "packages/workbench/demo/**",
+        "extensions/library/src/**",
+        "extensions/library/demo/**"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -703,7 +705,7 @@
                   "**/packages/**",
                   "**/harness/**"
                 ],
-                "message": "Editor, Markdown and Workbench use browser APIs, shared UI and shared contracts."
+                "message": "Editor, Markdown, Workbench and Library use browser APIs, shared UI and shared contracts."
               }
             ]
           }

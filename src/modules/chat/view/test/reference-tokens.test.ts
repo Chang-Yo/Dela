@@ -6,10 +6,8 @@ import {
   matchReferenceTokens,
   referenceCandidates,
   referenceContext,
-  referenceEntryCandidates,
   referenceText,
   sessionReferences,
-  withCourseReferences,
 } from '../reference-tokens';
 
 const ref = (key: string, title = key): ChatReference => ({ key, title });
@@ -159,29 +157,6 @@ describe('referenceCandidates（@ 候选范围）', () => {
   });
 });
 
-describe('withCourseReferences', () => {
-  it('并入课件候选：title 冲突时工作区文件优先', () => {
-    const local = [ref('E:/repo/笔记.md', '笔记.md')];
-    expect(
-      withCourseReferences(local, [
-        { path: 'C:/courses/软件工程/files/lec1.pdf', title: '软件工程/files/lec1.pdf' },
-        { path: 'E:/repo/笔记.md', title: '笔记.md' },
-      ]),
-    ).toEqual([
-      ref('E:/repo/笔记.md', '笔记.md'),
-      ref('C:/courses/软件工程/files/lec1.pdf', '软件工程/files/lec1.pdf'),
-    ]);
-  });
-
-  it('本地候选为空时课件就是全部候选；课件清单为空则不新增', () => {
-    expect(withCourseReferences([], [{ path: 'C:/a.pdf', title: '课/a.pdf' }])).toEqual([
-      ref('C:/a.pdf', '课/a.pdf'),
-    ]);
-    const local = [ref('E:/repo/笔记.md', '笔记.md')];
-    expect(withCourseReferences(local, [])).toEqual([ref('E:/repo/笔记.md', '笔记.md')]);
-  });
-});
-
 describe('referenceCandidates（通用池并入资料根目录）', () => {
   const file = (path: string, kind: WorkspaceEntry['kind'] = 'file'): WorkspaceEntry => ({
     id: path,
@@ -217,25 +192,6 @@ describe('referenceCandidates（通用池并入资料根目录）', () => {
   it('项目会话不并入资料根目录', () => {
     const entries = [file(`${workspace}/笔记.md`)];
     expect(referenceCandidates(entries, '/data/repo', 'p1', workspace)).toEqual([]);
-  });
-
-  it('referenceEntryCandidates 的通用池按 cwd、资料、课件的顺序合并', () => {
-    const entries = [file(`${workspace}/笔记.md`), file(`${privateDirectory}/草稿.md`)];
-    expect(
-      referenceEntryCandidates(
-        entries,
-        privateDirectory,
-        null,
-        null,
-        [],
-        [{ path: '/data/Dela/courses/软件工程/lec1.pdf', title: '软件工程/lec1.pdf' }],
-        workspace,
-      ),
-    ).toEqual([
-      ref(`${privateDirectory}/草稿.md`, '草稿.md'),
-      ref(`${workspace}/笔记.md`, '笔记.md'),
-      ref('/data/Dela/courses/软件工程/lec1.pdf', '软件工程/lec1.pdf'),
-    ]);
   });
 });
 

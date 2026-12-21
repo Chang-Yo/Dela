@@ -31,7 +31,6 @@ const OfficePreview = lazy(() =>
 );
 /** 模块资料使用其登记的阅读器；普通文件按格式选择显示组件。 */
 export type DocumentPreviewBranch =
-  | 'source'
   | 'html'
   | 'pdf'
   | 'image'
@@ -43,7 +42,6 @@ export type DocumentPreviewBranch =
   | 'binary';
 
 function previewBranchOf(doc: LoadedDocument): DocumentPreviewBranch {
-  if (doc.source) return 'source';
   const { format } = doc.content;
   if (format === 'markdown' && doc.content.large) return 'text';
   if (
@@ -106,7 +104,6 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
   const doc = query.data;
   const textFile =
     entryId !== null &&
-    !doc?.source &&
     doc?.content.revision !== undefined &&
     (doc?.content.format === 'text' || doc?.content.format === 'markdown');
   const error = query.isError && !doc && !query.isFetching ? errorMessage(query.error) : null;
@@ -164,7 +161,6 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
     return <TextDocument entryId={entryId!} groupId={groupId} initialContent={content} />;
 
   const branch = previewBranchOf(doc);
-  const SourceDocument = doc.source?.document;
   const bytes = content.bytes;
   const openLink = (url: string) => loader.openLink(url);
   const openInFolder =
@@ -218,8 +214,7 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
       className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       aria-label={`文档：${content.title}`}
     >
-      {branch !== 'source' &&
-        branch !== 'pdf' &&
+      {branch !== 'pdf' &&
         branch !== 'docx' &&
         branch !== 'xlsx' &&
         branch !== 'pptx' &&
@@ -233,14 +228,6 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
             />
           ),
         })}
-      {SourceDocument && (
-        <SourceDocument
-          content={content}
-          navigate={loader.navigate}
-          onReload={load}
-          sourceId={doc.source!.id}
-        />
-      )}
       {branch === 'html' && (
         <Card className="min-h-0 flex-1">
           {/* 相对地址按资料自己的来源地址补全；本地/导入条目（watchesDisk）没有来源，一律剥除。 */}

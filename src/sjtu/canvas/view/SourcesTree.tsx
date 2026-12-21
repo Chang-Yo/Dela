@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Archive, Columns2, Download, Ellipsis, FileText, FolderOpen, Link2 } from 'lucide-react';
-import type { LibraryProps } from '../../../app/module';
+import type { ExplorerSectionProps } from '@dela/workbench';
 import { errorMessage } from '@dela/platform/contract';
 import { showToast } from '@dela/ui/toast';
 import { Explorer, type ExplorerItem } from '../../../modules/workspace/view';
@@ -27,7 +27,7 @@ export function SourcesTree({
   selected,
   query,
   onLink,
-}: LibraryProps) {
+}: ExplorerSectionProps) {
   const queryClient = useQueryClient();
   const canvas = useCanvasState();
   const [loading, setLoading] = useState<number[]>([]);

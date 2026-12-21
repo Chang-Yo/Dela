@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { Cloud, FolderOpen } from 'lucide-react';
-import { exportLibrarySource, sources } from '../../views';
+import { library } from '../../views';
 import { Button } from '@dela/ui/button';
 import { Input } from '@dela/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select';
@@ -49,7 +49,7 @@ export function titleOf(key: string, client: QueryClient): string {
   if (remote) return remote.path.slice(remote.path.lastIndexOf('/') + 1);
   return (
     workspace.entries.find((e) => e.id === key)?.name ??
-    (key.startsWith('source:') ? sources.title(key.slice(7), client) : undefined) ??
+    (key.startsWith('source:') ? library?.title(key.slice(7), client) : undefined) ??
     useDocumentDrafts.getState().drafts[key]?.content.title ??
     // 纯磁盘路径标签（Agent 刚产出的文件可能晚于镜像刷新）：镜像没有就直接取路径末段。
     (/[\\/]/.test(key)
@@ -184,14 +184,15 @@ export function EntryDialogs({
         }
       } else if (request.action === 'link') {
         const sourceId = request.id!.startsWith('source:') ? request.id!.slice(7) : undefined;
-        if (!sourceId) throw new Error('请选择来源资料');
+        const source = sourceId && library?.of(sourceId);
+        if (!source || !sourceId) throw new Error('资料来源未启用');
         if (!linkTarget) throw new Error('请选择项目');
         let parentId = linkTarget;
         if (linkTarget === '__new__')
           parentId = (
             await workspaceClient.create({ name: entryName, parentId: null, kind: 'project' })
           ).id;
-        created = await exportLibrarySource(sourceId, parentId);
+        created = await source.exportToProject(sourceId, parentId);
       } else if (
         request.action === 'folder' ||
         request.action === 'project' ||

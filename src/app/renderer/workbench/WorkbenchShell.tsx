@@ -1,5 +1,4 @@
 import { documentAgent } from '../extensions/document-agent';
-import { readLibrarySource } from '../../views';
 import { useEffect, type ReactNode } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
@@ -11,7 +10,7 @@ import {
   type ReferenceSource,
   ChatHome,
   chatClient,
-  referenceEntryCandidates,
+  referenceCandidates,
   useSessions,
 } from '../../../modules/chat/view';
 import {
@@ -38,7 +37,7 @@ import { documentTabId, useNavigationStore } from '../navigation/view';
 import { currentContainerOf, WorkbenchExplorer } from './WorkbenchExplorer';
 import { openTarget } from './open-target';
 import { ErrorText } from '../../../ui/error-text';
-import { chatReplyActions, chatSuggestions, opensInApp, sources } from '../../views';
+import { canRestoreTab, chatReplyActions, chatSuggestions, opensInApp, library } from '../../views';
 import {
   onWorkspaceEvent,
   workspaceClient,
@@ -64,32 +63,26 @@ function useReferenceEntries(projectId: string | null, cwd: string | null) {
   const remote = entries.find((item) => item.id === projectId)?.remoteId;
   const localFiles = useLocalReferences(remote ? null : cwd);
   const workspaceDirectory = useWorkspaceStore((state) => state.workspace.directory);
-  const workspaceRoot =
-    projectId === null && !remote && workspaceDirectory
-      ? `${workspaceDirectory}${workspaceDirectory.includes('\\') ? '\\' : '/'}workspace`
-      : null;
+  const extra = projectId === null ? library : undefined;
+  const workspaceRoot = extra && workspaceDirectory ? extra.root(workspaceDirectory) : null;
   const workspaceFiles = useLocalReferences(workspaceRoot);
-  const courseFiles = useQueries({
-    queries: sources.references.map((query) => ({
-      ...query,
-      enabled: projectId === null && !remote,
-      staleTime: 30_000,
-    })),
+  const sourceFiles = useQueries({
+    queries: (extra?.references ?? []).map((query) => ({ ...query, staleTime: 30_000 })),
     combine: flattenReferences,
   });
-  const files = referenceEntryCandidates(
-    [
-      ...new Map(
-        [...entries, ...localFiles, ...workspaceFiles].map((item) => [item.id, item]),
-      ).values(),
-    ],
-    cwd,
-    projectId,
-    remote,
-    [],
-    courseFiles,
-    workspaceRoot,
-  );
+  const local = remote
+    ? []
+    : referenceCandidates(
+        [
+          ...new Map(
+            [...entries, ...localFiles, ...workspaceFiles].map((item) => [item.id, item]),
+          ).values(),
+        ],
+        cwd,
+        projectId,
+        workspaceRoot,
+      );
+  const files = extra ? extra.mergeReferences(local, sourceFiles) : local;
   return {
     files,
     search:
@@ -242,7 +235,7 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
   // home 也预热布局，切进工作台时不会先闪一帧空白；同项目重复 init 会早退。
   useEffect(() => {
     if (!loaded) return;
-    void useWorkbenchLayout.getState().init(projectId);
+    void useWorkbenchLayout.getState().init(projectId, canRestoreTab);
   }, [loaded, projectId]);
 
   const chatSource: ChatTabSource = {
@@ -283,9 +276,9 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
       if (!window.dela) throw new Error('文件预览仅在桌面端可用');
       if ('sourceId' in target) {
         const { sourceId } = target;
-        const content = await readLibrarySource(sourceId);
-        const document = sources.of(sourceId)?.document;
-        return { content, source: document ? { id: sourceId, document } : undefined };
+        const source = library?.of(sourceId);
+        if (!source) throw new Error('资料来源未启用，仍可从项目中打开已导出的文件');
+        return { content: await source.read(sourceId) };
       }
       return {
         content: await workspaceClient.read(target.entryId),
@@ -294,11 +287,10 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
     },
     openDocument: openDocumentTab,
     openLink: (url) => {
-      const sourceId = sources.fromLink(url, queryClient);
+      const sourceId = library?.fromLink(url, queryClient);
       if (sourceId) void useNavigationStore.getState().openDocument(`source:${sourceId}`);
       else window.open(url);
     },
-    navigate: (target) => useNavigationStore.getState().navigate(target),
   };
 
   if (!loaded && workspaceError === null && window.dela)
@@ -319,14 +311,16 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
               <ChatHome request={generalChat} />
             ) : (
               <>
-                <WorkbenchExplorer
-                  activeDocKey={activeDocKey}
-                  onAction={openDialog}
-                  onCreated={onCreated}
-                  onOpenDocument={(key) => void useNavigationStore.getState().openDocument(key)}
-                  onOpenToSide={(key) => openTarget(documentTabId(key), { aside: true })}
-                  projectId={projectId}
-                />
+                {(projectId !== null || library) && (
+                  <WorkbenchExplorer
+                    activeDocKey={activeDocKey}
+                    onAction={openDialog}
+                    onCreated={onCreated}
+                    onOpenDocument={(key) => void useNavigationStore.getState().openDocument(key)}
+                    onOpenToSide={(key) => openTarget(documentTabId(key), { aside: true })}
+                    projectId={projectId}
+                  />
+                )}
                 <Workbench bindings={bindings} onNewChat={newChatInCurrentPool} />
               </>
             )}
