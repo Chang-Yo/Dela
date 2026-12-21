@@ -51,6 +51,7 @@ const handshake = z.object({
   protocolVersion: z.literal(AGENT_PROTOCOL_VERSION),
   projectId: z.uuid(),
   projectPath: z.string().optional(),
+  node: z.string().optional(),
   build: z.string().optional(),
   configured: z.boolean().default(false),
 });
@@ -70,7 +71,7 @@ export async function connectRemoteHarness(options: {
   data: string;
   indexDirectory: string;
   knownHosts?: string;
-  expected?: { projectPath: string; build: string; projectId?: string };
+  expected?: { projectPath: string; build: string; projectId?: string; node?: string };
   onEvent?: (channel: string, payload: unknown) => void;
   onDisconnect?: () => void;
 }) {
@@ -191,6 +192,8 @@ export async function connectRemoteHarness(options: {
         (expected.projectId && info.projectId !== expected.projectId))
     )
       throw new Error('远程项目身份不符，已停止连接');
+    if (expected?.node && info.node !== expected.node)
+      throw new Error('服务运行在其他节点，请连接固定节点');
     if (expected && info.build !== expected.build)
       throw new Error('远程进程版本不同，请先确认已有任务完成并停止旧进程');
     configured = info.configured;

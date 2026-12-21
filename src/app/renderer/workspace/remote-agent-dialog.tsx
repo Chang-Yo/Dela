@@ -73,8 +73,9 @@ function ConnectionDialog({
         <div className="space-y-2 text-sm leading-relaxed text-ink-2">
           {!connected && (
             <p>
-              首次连接会在 Linux 服务器的 <code>~/.dela-agent</code> 安装并启动后台进程。支持 x64 和
-              arm64。
+              首次连接会在 Linux x64 或 arm64 服务器上安装并启动后台进程。默认使用
+              <code>~/.dela-agent</code>
+              。共享主目录需另行指定节点本地目录。升级前会在服务器备份会话和模型配置。
             </p>
           )}
           <p>

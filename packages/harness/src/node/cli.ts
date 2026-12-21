@@ -3,7 +3,15 @@ import { createHash, randomUUID } from 'node:crypto';
 import { hostPorts } from '@dela/platform/ports';
 import { updateSessionVisibility } from '../agent/session/commands';
 import { once } from 'node:events';
-import { lstatSync, mkdirSync, realpathSync, unlinkSync } from 'node:fs';
+import {
+  existsSync,
+  readFileSync,
+  writeFileSync,
+  lstatSync,
+  mkdirSync,
+  realpathSync,
+  unlinkSync,
+} from 'node:fs';
 import { createConnection, createServer, type Socket } from 'node:net';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -71,7 +79,7 @@ function send(socket: Socket, message: unknown) {
   else socket.write(JSON.stringify(message) + '\n');
 }
 
-async function serve(data: string, project: string, path: string) {
+async function serve(data: string, project: string, path: string, node?: string) {
   const projectPath = realpathSync(project);
   let sequence = 0;
   const waiting = new Map<
@@ -203,6 +211,7 @@ async function serve(data: string, project: string, path: string) {
             protocolVersion: runtime.version,
             projectId: runtime.projectId,
             projectPath,
+            node,
             build: process.env.DELA_HARNESS_BUILD,
             configured: usableLlmProviders().length > 0,
           },
@@ -317,6 +326,18 @@ async function serve(data: string, project: string, path: string) {
   }
   process.once('SIGINT', () => void stop());
   process.once('SIGTERM', () => void stop());
+  const launch = process.env.DELA_LAUNCH_ID;
+  const build = process.env.DELA_HARNESS_BUILD;
+  if (launch && build) {
+    try {
+      writeFileSync(join(data, 'agent.pid'), String(process.pid));
+      writeFileSync(join(data, 'build'), build, { flush: true });
+      writeFileSync(join(data, 'ready'), launch, { flush: true });
+    } catch (error) {
+      await stop();
+      throw error;
+    }
+  }
   console.log('Dela Harness ready');
 }
 
@@ -343,6 +364,14 @@ async function main() {
   if (!stat.isDirectory() || stat.uid !== process.getuid?.() || stat.mode & 0o077)
     throw new Error('数据目录须由当前用户独占，权限为 0700');
   const data = realpathSync(dir);
+  const binding = join(data, 'node-id');
+  let node: string | undefined;
+  if (existsSync(binding)) {
+    node = createHash('sha256')
+      .update(`dela-agent:${readFileSync('/etc/machine-id', 'utf8').trim()}:${process.getuid?.()}`)
+      .digest('hex');
+    if (readFileSync(binding, 'utf8') !== node) throw new Error('远程数据属于其他节点或账号');
+  }
   const path = join(data, 'agent.sock');
   if (command !== 'self-test' && Buffer.byteLength(path) > 107) throw new Error('数据目录路径过长');
   if (command === 'probe') {
@@ -378,7 +407,7 @@ async function main() {
   process.env.PI_CODING_AGENT_DIR = join(data, 'pi');
   process.env.PI_OFFLINE = '1';
   if (command === 'self-test') return selfTest(data);
-  await serve(data, values.project!, path);
+  await serve(data, values.project!, path, node);
 }
 
 main().catch((error: unknown) => {

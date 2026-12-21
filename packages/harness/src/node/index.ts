@@ -35,7 +35,11 @@ function bindProject(root: string, directory: string) {
   if (!existsSync(file)) {
     if (expected) throw new Error('已绑定项目不存在');
     if (existsSync(join(root, 'dela.db'))) throw new Error('请为远程项目使用独立数据目录');
-    writeFileSync(file, JSON.stringify({ id: randomUUID(), path }), { flag: 'wx', mode: 0o600 });
+    writeFileSync(file, JSON.stringify({ id: randomUUID(), path }), {
+      flag: 'wx',
+      mode: 0o600,
+      flush: true,
+    });
   }
   const stored = z
     .object({ id: z.uuid(), path: z.string() })

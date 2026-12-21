@@ -4,6 +4,7 @@ import {
   readlinkSync,
   mkdirSync,
   readdirSync,
+  unlinkSync,
   readFileSync,
   writeFileSync,
 } from 'node:fs';
@@ -144,9 +145,14 @@ it('SSH 订阅者离开后仍执行，重连看到同一份状态和结果，本
       },
       { timeout: 10000 },
     );
+    const completed = (await last.open(id)).messages;
+    expect(completed.some((message) => message.toolResults?.length)).toBe(true);
     expect((await last.list()).map((session) => session.id)).toEqual([id]);
     expect(model.requests).toHaveLength(4);
-    expect(readdirSync(indexDirectory, { recursive: true })).toHaveLength(3);
+    expect(readdirSync(indexDirectory, { recursive: true }).sort()).toEqual(
+      [first.projectId, join(first.projectId, id + '.json'), 'project-id', 'node-id'].sort(),
+    );
+    expect(readFileSync(join(indexDirectory, 'node-id'), 'utf8')).toMatch(/^[0-9a-f]{64}$/);
     expect(readFileSync(join(indexDirectory, 'project-id'), 'utf8')).toBe(first.projectId);
     expect(readFileSync(join(data, 'agent.pid'), 'utf8')).toBe(pid);
     expect(metrics.map((m) => m.stage)).toEqual(
@@ -182,7 +188,9 @@ it('SSH 订阅者离开后仍执行，重连看到同一份状态和结果，本
     await crash;
     const restarted = await connect();
     expect(await restarted.status(interruptedId)).toMatchObject({ status: 'interrupted' });
-    expect((await restarted.open(id)).remote?.receipt?.status).toBe('interrupted');
+    const reopened = await restarted.open(id);
+    expect(reopened.remote?.receipt?.status).toBe('interrupted');
+    expect(reopened.messages.slice(0, completed.length)).toEqual(completed);
     const beforeReplay = model.requests.length;
     expect((await restarted.ask(id, input, requestId)).running).toBe(false);
     expect(model.requests).toHaveLength(beforeReplay);
@@ -226,12 +234,64 @@ it('SSH 订阅者离开后仍执行，重连看到同一份状态和结果，本
     await expect(connect()).rejects.toThrow('身份不符');
     expect((await resumed.open(id)).sessionId).toBe(id);
     expect(metrics.at(-1)?.error).toBe('identity');
+    const localNode = join(indexDirectory, 'node-id');
+    const node = readFileSync(localNode, 'utf8');
+    writeFileSync(localNode, '0'.repeat(64));
+    await expect(connect()).rejects.toThrow('节点或账号');
+    writeFileSync(localNode, node);
+
+    // 共享主目录需要指定节点本地存储，临时内存盘也不能用来持久化会话。
+    const override = join(ssh, 'home/.dela-agent-root');
+    writeFileSync(override, '/dev/shm', { flag: 'wx' });
+    try {
+      await expect(connect()).rejects.toThrow('节点本地磁盘');
+    } finally {
+      unlinkSync(override);
+    }
+
+    const beforeUpgrade = await resumed.open(id);
+    await resumed.close();
+    const currentPid = Number(readFileSync(join(data, 'agent.pid'), 'utf8'));
+    const versions = join(data, '../../versions');
+    expect(readlinkSync('/proc/' + currentPid + '/exe').startsWith(versions + '/')).toBe(true);
+    process.kill(currentPid, 'SIGTERM');
+    await vi.waitFor(() => expect(existsSync(join(data, 'agent.sock'))).toBe(false), {
+      timeout: 5000,
+    });
+    const marker = join(data, 'node-id');
+    writeFileSync(marker, 'f'.repeat(64));
+    await expect(connect()).rejects.toThrow('已绑定其他节点');
+    writeFileSync(marker, node);
+
+    // 模拟已停机的旧版。错误的项目绑定导致新版无法就绪，原库和用户配置必须可以重开。
+    const build = join(data, 'build');
+    const releaseId = readFileSync(build, 'utf8');
+    writeFileSync(build, 'old-release');
+    const original = readFileSync(join(data, 'dela.db'));
+    const settings = readFileSync(join(config, 'config.json'));
+    await expect(connect()).rejects.toThrow('已恢复升级前数据');
+    expect(readFileSync(build, 'utf8')).toBe('old-release');
+    expect(readFileSync(join(data, 'dela.db')).equals(original)).toBe(true);
+    expect(readFileSync(join(config, 'config.json')).equals(settings)).toBe(true);
+    writeFileSync(join(indexDirectory, 'project-id'), first.projectId);
+    const upgraded = await connect();
+    expect(readFileSync(build, 'utf8')).toBe(releaseId);
+    expect((await upgraded.open(id)).messages).toEqual(beforeUpgrade.messages);
+    expect((await upgraded.open(id)).messages.length).toBeGreaterThan(0);
+    expect(await upgraded.status(requestId)).toMatchObject({ status: 'completed' });
+    const backups = join(data, '../../backups');
+    expect(
+      readdirSync(backups).some((dir) => existsSync(join(backups, dir, 'previous/dela.db'))),
+    ).toBe(true);
   } finally {
     release();
     for (const client of clients) await client.close();
     if (data && existsSync(join(data, 'agent.pid'))) {
       const pid = Number(readFileSync(join(data, 'agent.pid'), 'utf8'));
-      if (readlinkSync('/proc/' + pid + '/exe').startsWith(join(data, '../../versions') + '/'))
+      if (
+        existsSync('/proc/' + pid + '/exe') &&
+        readlinkSync('/proc/' + pid + '/exe').startsWith(join(data, '../../versions') + '/')
+      )
         process.kill(pid, 'SIGTERM');
       await vi.waitFor(() => expect(existsSync(join(data, 'agent.sock'))).toBe(false), {
         timeout: 5000,
