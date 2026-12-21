@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { textRevision, writeLocalText } from '@dela/platform/data/text';
 import { expect, it, vi } from 'vitest';
-import { connectRemoteHarness } from '@dela/platform/remote/harness';
+import { connectRemoteHarness, remoteIndex } from '@dela/platform/remote/harness';
 import { runEventSchema } from '@dela/platform/protocol/agent';
 import { prepareRemoteHarness, type RemoteMetric } from '@dela/platform/remote/install';
 import { notes, prompts, startHarnessModel } from '../node/harness-model';
@@ -105,7 +105,8 @@ it('SSH 订阅者离开后仍执行，重连看到同一份状态和结果，本
     const id = chat.sessionId!;
     expect(chat.cwd).toBe(project);
     const index = join(indexDirectory, first.projectId, id + '.json');
-    const lostReply = expect(first.ask(id, input)).rejects.toThrow('断开');
+    const requestId = randomUUID();
+    const lostReply = expect(first.ask(id, input, requestId)).rejects.toThrow('断开');
     await vi.waitFor(() => expect(model.requests).toHaveLength(1), { timeout: 10000 });
     await vi.waitFor(() => expect(statuses).toContain('running'));
     await first.close();
@@ -113,6 +114,12 @@ it('SSH 订阅者离开后仍执行，重连看到同一份状态和结果，本
     const other = await connect();
     const live = await other.open(id);
     expect(live.running).toBe(true);
+    expect(live.runId).toBeTruthy();
+    expect(await other.status(requestId)).toMatchObject({ status: 'running', runId: live.runId });
+    expect((await other.ask(id, input, requestId)).runId).toBe(live.runId);
+    await expect(other.ask(id, { ...input, text: 'different' }, requestId)).rejects.toThrow(
+      '其他内容',
+    );
     expect(live.messages.some((message) => message.content.includes(prompts.edit))).toBe(true);
     await other.close();
     expect(JSON.parse(readFileSync(index, 'utf8')).status).toBe('running');
@@ -149,19 +156,75 @@ it('SSH 订阅者离开后仍执行，重连看到同一份状态和结果，本
     expect(JSON.parse(readFileSync(index, 'utf8'))).toEqual({
       projectId: last.projectId,
       sessionId: id,
-      status: 'idle',
+      status: 'completed',
       observedAt: expect.any(Number),
     });
     events.length = 0;
     const slow = last.ask(id, { ...input, text: prompts.slow });
     await vi.waitFor(() => expect(events).toContain('agent:session-stream'), { timeout: 5000 });
-    await last.cancel(id);
+    await expect(last.cancel(id, live.runId!)).rejects.toThrow('未停止其他任务');
+    const second = await last.open(id);
+    expect(second.running).toBe(true);
+    await last.cancel(id, second.runId!);
     expect((await slow).running).toBe(false);
     expect(statuses).toContain('stopped');
+    events.length = 0;
+    const interruptedId = randomUUID();
+    const crash = expect(
+      last.ask(id, { ...input, text: prompts.slow }, interruptedId),
+    ).rejects.toThrow('断开');
+    await vi.waitFor(() => expect(events).toContain('agent:session-stream'), { timeout: 5000 });
+    if (
+      !readlinkSync('/proc/' + Number(pid) + '/exe').startsWith(join(data, '../../versions') + '/')
+    )
+      throw new Error('并非临时测试进程');
+    process.kill(Number(pid), 'SIGKILL');
+    await crash;
+    const restarted = await connect();
+    expect(await restarted.status(interruptedId)).toMatchObject({ status: 'interrupted' });
+    expect((await restarted.open(id)).remote?.receipt?.status).toBe('interrupted');
+    const beforeReplay = model.requests.length;
+    expect((await restarted.ask(id, input, requestId)).running).toBe(false);
+    expect(model.requests).toHaveLength(beforeReplay);
+    const held = expect(restarted.ask(id, { ...input, text: prompts.command })).rejects.toThrow(
+      '断开',
+    );
+    await vi.waitFor(() => expect(statuses).toContain('waiting_input'), { timeout: 8000 });
+    await restarted.close();
+    await held;
+    const resumed = await connect();
+    const waiting = await resumed.open(id);
+    const approval = waiting.remote?.approval;
+    expect(approval?.command).toContain('approved.txt');
+    expect(waiting.remote?.receipt?.status).toBe('waiting_input');
+    expect(existsSync(join(project, 'approved.txt'))).toBe(false);
+    await expect(resumed.decide(id, live.runId!, approval!.id, true)).rejects.toThrow('失效');
+    await resumed.decide(id, waiting.runId!, approval!.id, false);
+    await vi.waitFor(async () => expect((await resumed.open(id)).running).toBe(false), {
+      timeout: 5000,
+    });
+    expect(existsSync(join(project, 'approved.txt'))).toBe(false);
+    const allowed = resumed.ask(id, { ...input, text: prompts.command });
+    await vi.waitFor(async () => expect((await resumed.open(id)).remote?.approval).toBeDefined(), {
+      timeout: 5000,
+    });
+    const confirm = await resumed.open(id);
+    await resumed.decide(id, confirm.runId!, confirm.remote!.approval!.id, true);
+    await allowed;
+    expect(readFileSync(join(project, 'approved.txt'), 'utf8')).toBe('approved');
+    expect(await remoteIndex(indexDirectory)).toEqual([
+      {
+        sessionId: id,
+        projectId: resumed.projectId,
+        status: 'completed',
+        observedAt: expect.any(Number),
+      },
+    ]);
+    expect(JSON.stringify(await remoteIndex(indexDirectory))).not.toContain('approved.txt');
     // 即使机器上的目录名相同，本机记录的编号不同也不能继续使用该会话。
     writeFileSync(join(indexDirectory, 'project-id'), randomUUID());
     await expect(connect()).rejects.toThrow('身份不符');
-    expect((await last.open(id)).sessionId).toBe(id);
+    expect((await resumed.open(id)).sessionId).toBe(id);
     expect(metrics.at(-1)?.error).toBe('identity');
   } finally {
     release();

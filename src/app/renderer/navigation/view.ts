@@ -241,6 +241,16 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
       const onHome = projectId === null && get().view !== 'workbench';
       if (!window.dela || !get().navigate(onHome ? 'home' : 'workbench')) return null;
       try {
+        if (
+          projectId &&
+          useWorkspaceStore
+            .getState()
+            .workspace.entries.some((entry) => entry.id === projectId && entry.remoteId) &&
+          !useSessions.getState().remote[projectId]?.connectionId
+        ) {
+          useSessions.setState({ prompt: { projectId, groupId, create: true } });
+          return null;
+        }
         const chat = await agentClient['create-session']({ projectId });
         if (!chat.sessionId) throw new Error('会话创建失败');
         useSessions.getState().putChat(chat.sessionId, chat);

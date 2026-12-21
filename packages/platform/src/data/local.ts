@@ -11,10 +11,6 @@ export function localDatabase(): SqlDatabase {
   return scriptDatabase;
 }
 
-export function localUserData(): string {
-  return process.env.DELA_USER_DATA || hostPorts().paths.userData();
-}
-
 export function localStorage(): string {
   return process.env.DELA_STORAGE || hostPorts().paths.storage();
 }

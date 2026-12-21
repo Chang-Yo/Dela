@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode, type RefObject } from 'react';
+import { parseRemoteSession } from '@dela/platform/protocol/agent';
 import { flushSync } from 'react-dom';
 import { useMessageScroll } from './use-message-scroll';
 import { defaultRehypePlugins } from 'streamdown';
@@ -251,9 +252,8 @@ function AssistantMessage({
       />
       {reason && <ErrorCard announce={Boolean(onRetry)} onRetry={onRetry} reason={reason} />}
       {message.stopped && !live && <p className="my-2 text-sm text-ink-3">已停止</p>}
-      {replyActions.map((Actions, index) => (
-        <Actions key={index} tools={tools} />
-      ))}
+      {!sessionId?.startsWith('remote:') &&
+        replyActions.map((Actions, index) => <Actions key={index} tools={tools} />)}
       {!live && turnEnd && sessionId && message.turnId && (
         <TurnChangesCard
           sessionId={sessionId}
@@ -440,6 +440,7 @@ export function ChatThread({
   const retry =
     onEditLast && lastUser ? () => onEditLast(lastUser.content, lastUser.comments) : undefined;
   const backgroundTasks: BackgroundTaskState = {
+    remoteProjectId: parseRemoteSession(chat.sessionId)?.projectId,
     running: new Map((chat.tasks ?? []).map((task) => [task.id, task.startedAt])),
     finished: new Map(
       messages.flatMap((message) =>

@@ -1,3 +1,5 @@
+import { useContext } from 'react';
+import { remoteSessionKey } from '@dela/platform/protocol/agent';
 import { Bot, SquareTerminal } from 'lucide-react';
 import type {
   AgentToolResult,
@@ -12,6 +14,7 @@ import { useChatTabSource } from './chat-source';
 import { formatDuration } from './format-duration';
 import { ChatMarkdown } from './markdown';
 import {
+  BackgroundTaskContext,
   TASK_STATUS_LABEL,
   TASK_STEP_STATUS,
   taskMeta,
@@ -26,6 +29,7 @@ import { BashView, openSubagent, toolEntry } from './tool-views';
  */
 export function TaskStep({ result, run }: { result: AgentToolResult; run: TaskRun }) {
   const { navigate } = useChatTabSource();
+  const { remoteProjectId } = useContext(BackgroundTaskContext);
   const now = useNow(1000, run.kind === 'running');
   const status = taskStepStatus(run);
   const entry = toolEntry(result.name);
@@ -43,7 +47,14 @@ export function TaskStep({ result, run }: { result: AgentToolResult; run: TaskRu
         details && (
           <Button
             className="shrink-0"
-            onClick={() => void openSubagent(details.taskId, navigate)}
+            onClick={() =>
+              void openSubagent(
+                remoteProjectId
+                  ? remoteSessionKey(remoteProjectId, details.taskId)
+                  : details.taskId,
+                navigate,
+              )
+            }
             size="sm"
             title="打开子会话"
             variant="ghost"

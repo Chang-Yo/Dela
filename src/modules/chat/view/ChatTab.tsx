@@ -1,3 +1,5 @@
+import { parseRemoteSession } from '@dela/platform/protocol/agent';
+import { useRuns } from './runs';
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Download, GitCompare, MessageCircleQuestion, SquarePen } from 'lucide-react';
@@ -19,7 +21,7 @@ import {
 import { useChat, useChatDraft, type ChatReference } from './use-chat';
 import { sessionReferences } from './reference-tokens';
 import { poolKey, useSessions } from './sessions';
-import { useWorkspaceStore } from '../../workspace/view';
+import { workspaceClient, useWorkspaceStore } from '../../workspace/view';
 import { showToast } from '@dela/ui/toast';
 import { reviewTabId } from './review/tab-id';
 import { SidechatPanel } from './SidechatPanel';
@@ -42,6 +44,12 @@ function subagentStatus(chat: WorkspaceChat): SubagentStatus {
 export function ChatTab({ tabId }: { tabId: TabId }) {
   const sessionId = parseChatTabId(tabId);
   const source = useChatTabSource();
+  const remote = parseRemoteSession(sessionId);
+  const connectionId = useSessions(
+    (state) => remote && state.remote[remote.projectId]?.connectionId,
+  );
+  const last = useRuns((state) => sessionId && state.bySession[sessionId]?.status);
+  const connect = () => remote && useSessions.setState({ prompt: { projectId: remote.projectId } });
   const projectId = useSessions((state) =>
     sessionId ? (state.chats[sessionId]?.projectId ?? null) : null,
   );
@@ -54,12 +62,29 @@ export function ChatTab({ tabId }: { tabId: TabId }) {
       </div>
     );
   }
+  if (remote && !connectionId)
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+        <h2 className="text-sm font-medium">远程会话已断开</h2>
+        <p className="max-w-sm text-sm text-ink-3">
+          {last === 'waiting_input'
+            ? '上次查看时有命令等待确认。'
+            : last === 'running' || last === 'pending'
+              ? '上次查看时任务仍在运行。断开连接不会停止服务器上的任务。'
+              : '会话保存在服务器上。'}
+          重新连接后可查看最新进度和消息。
+        </p>
+        <Button size="sm" onClick={connect}>
+          重新连接
+        </Button>
+      </div>
+    );
   return (
     <ChatSessionView
-      key={sessionId}
+      key={sessionId + (connectionId ?? '')}
       active={sessionId}
-      onSaveNote={source.onSaveNote}
-      projectId={projectId}
+      onSaveNote={remote ? undefined : source.onSaveNote}
+      projectId={remote?.projectId ?? projectId}
       referenceSource={referenceSource}
     />
   );
@@ -169,15 +194,34 @@ function ChatSessionView({
   const onOpenSource = (key: string) => workbench.openDocument(key);
   const startNewChat = () => navigate({ page: 'chat', projectId });
   const openSession = (id: string) => navigate({ page: 'chat', projectId, sessionId: id });
+  const remote = parseRemoteSession(active);
   const chatState = useChat(active, referenceSource, startNewChat);
   const { chat, busy, editLast, fork } = chatState;
+  const approval = chat?.remote?.approval;
+  const decide = async (allow: boolean) => {
+    if (!remote || !approval || !chat?.runId) return;
+    try {
+      await workspaceClient.remoteCommand({
+        ...remote,
+        runId: chat.runId,
+        approvalId: approval.id,
+        allow,
+      });
+    } catch (error) {
+      showToast({
+        variant: 'error',
+        title: '服务器尚未确认选择',
+        description: errorMessage(error),
+      });
+    }
+  };
   const [exporting, setExporting] = useState(false);
   const sidechatOpen = useSidechats((state) => Boolean(state.views[active]));
   const sidechatFromQuote = (quote: string) => void openSidechat(active, { quote });
   // 入口只探测仓库，打开面板后才读取改动列表。
   const { data: reviewReady = false } = useQuery({
     queryKey: ['chat-uncommitted-availability', active, projectId],
-    enabled: projectId !== null && Boolean(window.dela),
+    enabled: !remote && projectId !== null && Boolean(window.dela),
     staleTime: Infinity,
     gcTime: 0,
     queryFn: () =>
@@ -265,7 +309,16 @@ function ChatSessionView({
           )}
         </div>
         <div className="flex-1" />
-        {hasRightActions && (
+        {remote && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => useSessions.setState({ prompt: { projectId: remote.projectId } })}
+          >
+            {approval ? '命令待确认' : busy ? '远程执行中' : '远程已连接'}
+          </Button>
+        )}
+        {!remote && hasRightActions && (
           <div className="flex items-center gap-1">
             {conversation && !sidechatOpen && !subagent && (
               <Button
@@ -293,6 +346,25 @@ function ChatSessionView({
           </div>
         )}
       </PanelHeader>
+      {approval && (
+        <section className="mx-auto w-full max-w-chat space-y-2 border-b border-line p-3 text-sm">
+          <p>服务器正在等待确认。以下命令会使用你的 SSH 账号执行。</p>
+          <pre
+            dir="ltr"
+            className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-control bg-hover p-2 text-xs"
+          >
+            {approval.command}
+          </pre>
+          <div className="flex justify-end gap-2">
+            <Button size="sm" variant="secondary" onClick={() => void decide(false)}>
+              拒绝
+            </Button>
+            <Button size="sm" onClick={() => void decide(true)}>
+              允许这一次
+            </Button>
+          </div>
+        </section>
+      )}
       {subagent && (
         <SubagentBanner
           backLabel="父会话"
@@ -304,7 +376,15 @@ function ChatSessionView({
         />
       )}
       {/* chat 在 IPC 返回前为 null，需等它就位再判定，否则已配置用户每次进会话都闪现 Key 表单。 */}
-      {chat && !chat.configured && (
+      {chat?.remote?.receipt?.status === 'interrupted' && (
+        <p className="px-3 py-2 text-sm text-warning">
+          服务器进程中断，部分操作可能已经生效。请核对文件后再决定是否重新发送。
+        </p>
+      )}
+      {remote && chat && !chat.configured && (
+        <p className="px-3 py-2 text-sm text-ink-2">请点击“远程已连接”查看服务器模型配置位置。</p>
+      )}
+      {!remote && chat && !chat.configured && (
         <div className="flex items-center gap-2 px-3 text-xs text-ink-3">
           <span>配置模型服务后即可开始对话</span>
           <Button
@@ -321,13 +401,14 @@ function ChatSessionView({
           chat={chat}
           footer={
             conversation && !subagent
-              ? withReferences((files) => (
+              ? withReferences((files, searchReferences) => (
                   <ChatComposerArea
                     sticky
                     chat={chat}
                     chatState={chatState}
                     error={chatState.error}
                     files={files}
+                    searchReferences={searchReferences}
                     sessionId={active}
                   />
                 ))
@@ -335,7 +416,7 @@ function ChatSessionView({
           }
           onEditLast={subagent ? undefined : editLast}
           onFork={subagent ? undefined : fork}
-          onSidechat={subagent ? undefined : sidechatFromQuote}
+          onSidechat={subagent || remote ? undefined : sidechatFromQuote}
           onOpenSource={onOpenSource}
           onSaveNote={onSaveNote}
         />

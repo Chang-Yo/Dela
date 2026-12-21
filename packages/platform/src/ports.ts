@@ -17,6 +17,7 @@ export interface ToolTelemetry {
 }
 
 export interface HostPorts {
+  confirmCommand?(sessionId: string, command: string, signal?: AbortSignal): Promise<boolean>;
   recordTool?(event: ToolTelemetry): void;
   offlineModelCatalog?: boolean;
   paths: Paths;

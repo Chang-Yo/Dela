@@ -19,7 +19,8 @@ it('共用会话只续写最近一次且项目相同的会话，切换项目保�
   const root = mkdtempSync(join(tmpdir(), 'dela-automation-'));
   const a = randomUUID();
   const b = randomUUID();
-  const projects = new Set<string>([a, b]);
+  const remote = randomUUID();
+  const projects = new Set<string>([a, b, remote]);
   try {
     provideTestHostPorts({
       database: () => db,
@@ -27,7 +28,10 @@ it('共用会话只续写最近一次且项目相同的会话，切换项目保�
       projects: {
         find: (id) => (projects.has(id) ? { name: id, path: root } : null),
         local: () => [],
-        remoteOf: () => null,
+        remoteOf: (id) =>
+          id === remote
+            ? { id, remoteId: remote, path: root, label: 'Linux', target: { host: 'test' } }
+            : null,
       },
     });
     for (const sql of [...coreSchema.tables, ...automationModule.schema!.tables]) db.exec(sql);
@@ -60,6 +64,7 @@ it('共用会话只续写最近一次且项目相同的会话，切换项目保�
       );
       return latest.sessionId;
     };
+    expect(() => select(remote)).toThrow('只支持本地');
     select(a);
     const first = await run();
     select(b);

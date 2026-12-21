@@ -328,8 +328,14 @@ export function TaskEditor({
                 <SelectContent align="end">
                   <SelectItem value="none">无</SelectItem>
                   {projects.map((item) => (
-                    <SelectItem key={item.id} value={item.id} title={item.path ?? item.name}>
+                    <SelectItem
+                      key={item.id}
+                      value={item.id}
+                      disabled={Boolean(item.remoteId)}
+                      title={item.path ?? item.name}
+                    >
                       {item.name}
+                      {item.remoteId ? '（远程项目暂不支持自动化）' : ''}
                     </SelectItem>
                   ))}
                 </SelectContent>

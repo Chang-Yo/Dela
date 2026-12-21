@@ -1,3 +1,7 @@
+import { parseRemoteSession } from '@dela/platform/protocol/agent';
+import type { RemoteAgentState } from '../../workspace/contract';
+import { useChatDrafts } from './drafts';
+import { useRuns } from './runs';
 import { create } from 'zustand';
 import type {
   AgentToolOutput,
@@ -15,6 +19,9 @@ export function poolKey(projectId: string | null): string {
 }
 
 interface SessionsState {
+  remote: Record<string, RemoteAgentState>;
+  prompt: { projectId: string; create?: boolean; groupId?: string } | null;
+  setRemote: (next: RemoteAgentState) => void;
   lists: Record<string, ChatSessionSummary[]>;
   chats: Record<string, WorkspaceChat>;
   /** 首页上次停留的会话：切走再回首页接着上次，只活在本次运行内（重启后首页回到新对话）。 */
@@ -47,17 +54,60 @@ export const useSessions = create<SessionsState>((set, get) => {
   };
 
   return {
+    remote: {},
+    prompt: null,
+    setRemote: (next) => {
+      const id = next.projectId;
+      const previous = get().remote[id];
+      if (previous?.connectionId === next.connectionId) return;
+      clearTimeout(get().refreshTimers[id]);
+      const keep = (key: string) =>
+        parseRemoteSession(key.replace(/^sidechat:/, ''))?.projectId !== id;
+      useChatDrafts.setState((state) => ({
+        drafts: Object.fromEntries(Object.entries(state.drafts).filter(([key]) => keep(key))),
+      }));
+      set((state) => ({
+        remote: { ...state.remote, [id]: next },
+        lists: { ...state.lists, [id]: [] },
+        chats: Object.fromEntries(Object.entries(state.chats).filter(([key]) => keep(key))),
+      }));
+      void get()
+        .refresh(id)
+        .catch(() => {});
+    },
     lists: {},
     chats: {},
     homeSessionId: null,
     refreshTimers: {},
     refresh: async (projectId) => {
       if (typeof window === 'undefined' || !window.dela) return;
+      const connection = projectId && get().remote[projectId];
       const sessions = await agentClient['list-sessions']({ projectId });
+      if (projectId && connection !== get().remote[projectId]) return;
       set((state) => ({ lists: { ...state.lists, [poolKey(projectId)]: sessions } }));
     },
     putChat: (sessionId, chat) => {
       const previous = get().chats[sessionId];
+      const remote = parseRemoteSession(sessionId);
+      if (remote) {
+        if (
+          !chat.remote?.connectionId ||
+          get().remote[remote.projectId]?.connectionId !== chat.remote.connectionId ||
+          chat.remote.sequence < (previous?.remote?.sequence ?? 0)
+        )
+          return;
+        const receipt = chat.remote.receipt;
+        if (!previous || previous.running !== chat.running)
+          useRuns.getState().apply({
+            sessionId,
+            runId: chat.runId ?? receipt?.runId ?? '',
+            status: chat.remote.approval
+              ? 'waiting_input'
+              : chat.running
+                ? 'running'
+                : (receipt?.status ?? 'stopped'),
+          });
+      }
       set((state) => ({ chats: { ...state.chats, [sessionId]: chat } }));
       if ((previous?.messages.length ?? 0) !== chat.messages.length)
         scheduleListRefresh(chat.projectId);
@@ -85,7 +135,7 @@ onAgentEvent('session-title-changed', ({ projectId }) => {
 });
 // 流式增量只改末条 assistant 消息：历史消息保持对象身份，memo 化的消息组件
 // 不重渲（全量推送会让整线程每 100ms 重新解析一次 markdown）。
-onAgentEvent('session-stream', ({ sessionId, message, activeTool }) => {
+onAgentEvent('session-stream', ({ sessionId, message, activeTool, sequence }) => {
   const current = useSessions.getState().chats[sessionId];
   // 无缓存（会话未打开）或非运行态：丢弃增量，等待工具边界/终态的全量推送兜底。
   if (!current?.running) return;
@@ -98,7 +148,14 @@ onAgentEvent('session-stream', ({ sessionId, message, activeTool }) => {
     ? [...current.messages.slice(0, -1), keepToolImages(last, message)]
     : [...current.messages, message];
   // 用量随已保存的消息更新，流式片段沿用上次完整快照的统计。
-  useSessions.getState().putChat(sessionId, { ...current, messages, activeTool });
+  useSessions.getState().putChat(sessionId, {
+    ...current,
+    messages,
+    activeTool,
+    ...(current.remote && sequence !== undefined
+      ? { remote: { ...current.remote, sequence } }
+      : {}),
+  });
 });
 onAgentEvent('queue', ({ sessionId, queued }) => {
   const current = useSessions.getState().chats[sessionId];

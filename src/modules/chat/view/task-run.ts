@@ -19,6 +19,7 @@ type TaskOutcome = {
 };
 
 export type BackgroundTaskState = {
+  remoteProjectId?: string;
   running: Map<string, number>;
   finished: Map<string, TaskOutcome>;
 };

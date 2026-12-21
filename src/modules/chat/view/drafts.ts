@@ -20,6 +20,13 @@ export const emptyDraft: ChatDraft = { prompt: '', images: [] };
 
 const STORAGE_KEY = 'dela.session.drafts';
 const MAX_SESSIONS = 30;
+function localDrafts(drafts: Record<string, ChatDraft>) {
+  return Object.fromEntries(
+    Object.entries(drafts).filter(
+      ([id]) => !id.startsWith('remote:') && !id.startsWith('sidechat:remote:'),
+    ),
+  );
+}
 
 export function registerChatAttachmentCheck(check: () => boolean): () => void {
   useChatDrafts.setState((state) => ({
@@ -39,7 +46,7 @@ export function saveChatDrafts(): void {
   ) {
     throw new Error('聊天中有尚未发送的附件或图片，请先发送或移除，再安装更新。');
   }
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(drafts));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(localDrafts(drafts)));
 }
 
 const isComment = (value: unknown): value is ChatComment =>
@@ -55,6 +62,7 @@ function loadStored(): Record<string, ChatDraft> {
     const drafts: Record<string, ChatDraft> = {};
     for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
       if (
+        !key.startsWith('remote:') &&
         !key.startsWith('sidechat:') &&
         value &&
         typeof value === 'object' &&
@@ -87,7 +95,7 @@ function loadStored(): Record<string, ChatDraft> {
 
 function store(drafts: Record<string, ChatDraft>) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(drafts));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(localDrafts(drafts)));
   } catch {
     // 存储不可用（如配额）时放弃持久化，会话内的内存草稿仍然工作。
   }

@@ -12,7 +12,7 @@ import { registerModuleIpc } from '../src/app/main/ipc';
 import { modules } from '../src/app/modules';
 import { registerAgentIpc } from '../src/app/main/agent-ipc';
 import { remoteBackend } from '@dela/platform/remote/operations';
-import { exec, probeRemote } from '@dela/platform/remote/transport';
+import { exec, probeRemote, shellQuote } from '@dela/platform/remote/transport';
 import { registerPreviewProtocol, registerPreviewScheme } from '../src/modules/workspace';
 
 const host = process.env.DELA_REMOTE_HOST;
@@ -42,12 +42,14 @@ app
     // 远端夹具：放在主目录下，这样向导从主目录点一层就能到。
     const home = (await probeRemote(target)).home;
     const root = `${home}/dela-gui-smoke`;
+    // 只清理本次独占创建的目录。若服务器上已有同名目录，直接停止。
+    const quoted = shellQuote(root);
+    await exec(target, `mkdir -m 700 -- ${quoted}`);
     fixtureRoot = root;
     await exec(
       target,
-      `rm -rf ${root} && mkdir -p ${root}/sub && printf 'hello\\n' > ${root}/'a b.txt'`,
+      `mkdir ${quoted}/sub && printf 'hello\\n' > ${quoted}/'a b.txt' && printf 'nested\\n' > ${quoted}/sub/nested.md`,
     );
-    await exec(target, `printf 'nested\\n' > ${root}/sub/nested.md`);
 
     registerModuleIpc(modules, registerAgentIpc());
     for (const module of modules) module.register?.();
@@ -61,6 +63,7 @@ app
         preload: join(process.cwd(), 'out/preload/index.cjs'),
         sandbox: true,
         contextIsolation: true,
+        backgroundThrottling: false,
         nodeIntegration: false,
       },
     });
@@ -94,6 +97,8 @@ app
     const shotDir = join(process.cwd(), 'out', 'smoke-shots');
     mkdirSync(shotDir, { recursive: true });
     const shoot = async (name: string) => {
+      // 隐藏窗口第一次捕获会返回上次绘制的帧，同时唤醒下一帧。
+      await win.webContents.capturePage();
       await new Promise((resolve) => setTimeout(resolve, 150));
       writeFileSync(
         join(shotDir, `remote-${name}.png`),
@@ -294,6 +299,55 @@ app
       );
     }
 
+    // 仅在专用 SSH 环境中开启，服务端预先配置本机模拟模型，固定返回 DELA_R3_REPLY。
+    if (process.env.DELA_REMOTE_AGENT_SMOKE === '1') {
+      const status = () =>
+        evaluate(
+          `window.dela.bridge.invoke('workspace:remoteAgent', ${JSON.stringify({ projectId: entry.id, action: 'status' })})`,
+        );
+      assert.equal((await status()).connectionId, null);
+      await evaluate(
+        `document.querySelector('[aria-label="组操作"]').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,button:0,pointerType:'mouse'}))`,
+      );
+      await wait(`${menuItems}.includes('新增会话')`, '组操作菜单');
+      await evaluate(
+        `[...document.querySelectorAll('[role="menuitem"]')].find(el=>el.textContent.includes('新增会话')).click()`,
+      );
+      await wait(`document.body.innerText.includes('连接并新建对话')`, '首次连接确认');
+      await shoot('agent-confirm');
+      await click('连接并新建对话');
+      await wait(`document.body.innerText.includes('远程已连接')`, '项目聊天标签');
+      const editor = `document.querySelector('[aria-label="发送给助手"]')`;
+      await wait(`!!${editor}`, '普通对话输入框');
+      await evaluate(`${editor}.focus()`);
+      await win.webContents.insertText('DELA_R3_USER');
+      await wait(`document.querySelector('[aria-label="发送"]')?.disabled===false`, '发送已就绪');
+      await clickLabel('发送');
+      await wait(`document.body.innerText.includes('DELA_R3_REPLY')`, '模型回复');
+      await shoot('agent-online');
+      await evaluate(`${editor}.focus()`);
+      await win.webContents.insertText('DELA_R3_SECRET');
+      await wait(`${editor}.textContent.includes('DELA_R3_SECRET')`, '内存中的草稿');
+      assert.doesNotMatch(
+        await evaluate('JSON.stringify(localStorage)'),
+        /DELA_R3_(USER|REPLY|SECRET)/,
+      );
+      await click('远程已连接');
+      await click('断开连接');
+      await wait(`document.body.innerText.includes('远程会话已断开')`, '离线占位');
+      assert.doesNotMatch(
+        await evaluate('document.body.textContent'),
+        /DELA_R3_(USER|REPLY|SECRET)/,
+      );
+      await shoot('agent-offline');
+      await click('重新连接');
+      await click('连接');
+      await wait(`document.body.innerText.includes('DELA_R3_REPLY')`, '重连恢复消息');
+      assert.doesNotMatch(await evaluate('document.body.textContent'), /DELA_R3_SECRET/);
+      await click('远程已连接');
+      await click('断开连接');
+      await wait(`document.body.innerText.includes('远程会话已断开')`);
+    }
     assert.deepEqual(errors, []);
     console.log(
       JSON.stringify(
@@ -311,13 +365,15 @@ app
         2,
       ),
     );
-    await exec(target, `rm -rf ${root}`);
+    // 先卸载工作台，避免文件监听在清理目录时再次请求列表。
+    await win.loadURL('about:blank');
+    await exec(target, `rm -rf -- ${quoted}`);
     fixtureRoot = null;
     win.destroy();
     app.quit();
   })
   .catch(async (error) => {
     console.error(error);
-    if (fixtureRoot) await exec(target, `rm -rf ${fixtureRoot}`).catch(() => {});
+    if (fixtureRoot) await exec(target, `rm -rf -- ${shellQuote(fixtureRoot)}`).catch(() => {});
     app.exit(1);
   });

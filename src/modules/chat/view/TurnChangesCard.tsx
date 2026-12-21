@@ -2,7 +2,7 @@
 // 覆盖 bash 等一切写文件的途径）；默认折叠防大轮次刷屏。
 import { useQuery } from '@tanstack/react-query';
 import { CodeXml, FolderOpen } from 'lucide-react';
-import type { FileChangeSummary } from '@dela/platform/protocol/agent';
+import { parseRemoteSession, type FileChangeSummary } from '@dela/platform/protocol/agent';
 import { ChangedFile } from '../../../ui/agent/changed-file';
 import { ChangesCard } from '../../../ui/agent/changes-card';
 import { showToast } from '@dela/ui/toast';
@@ -25,7 +25,8 @@ function TurnFileRow({
   file: FileChangeSummary;
   reviewEnabled: boolean;
 }) {
-  const { workbench } = useChatTabSource();
+  const { workbench, referenceSource } = useChatTabSource();
+  const remote = parseRemoteSession(sessionId);
   const fail = (cause: unknown) =>
     showToast({ variant: 'error', title: '打开失败', description: errorMessage(cause) });
   return (
@@ -35,6 +36,11 @@ function TurnFileRow({
       directory={dirnameOf(file.path)}
       name={basenameOf(file.path)}
       onOpen={() => {
+        if (remote) {
+          if (referenceSource?.openFile)
+            void referenceSource.openFile(sessionId, file.path, 1).catch(fail);
+          return;
+        }
         void chatClient
           .locateFile({ sessionId, path: file.path })
           .then((absolute) => workbench.openDocument(absolute, { aside: true }))
@@ -49,20 +55,26 @@ function TurnFileRow({
           : undefined
       }
       openTitle="在 Dela 中打开"
-      openWith={[
-        {
-          key: 'vscode',
-          icon: <CodeXml className="text-accent" />,
-          label: 'VS Code',
-          onSelect: () => void chatClient.openInVsCode({ sessionId, path: file.path }).catch(fail),
-        },
-        {
-          key: 'reveal',
-          icon: <FolderOpen />,
-          label: fileManagerName,
-          onSelect: () => void chatClient.revealFile({ sessionId, path: file.path }).catch(fail),
-        },
-      ]}
+      openWith={
+        remote
+          ? []
+          : [
+              {
+                key: 'vscode',
+                icon: <CodeXml className="text-accent" />,
+                label: 'VS Code',
+                onSelect: () =>
+                  void chatClient.openInVsCode({ sessionId, path: file.path }).catch(fail),
+              },
+              {
+                key: 'reveal',
+                icon: <FolderOpen />,
+                label: fileManagerName,
+                onSelect: () =>
+                  void chatClient.revealFile({ sessionId, path: file.path }).catch(fail),
+              },
+            ]
+      }
       path={file.path}
     />
   );
@@ -85,6 +97,7 @@ export function TurnChangesCard({
     queryFn: () =>
       agentClient['read-turn-changes']({ sessionId, turnId, includeStats: reviewEnabled }),
     staleTime: Infinity,
+    gcTime: parseRemoteSession(sessionId) ? 0 : undefined,
   });
 
   // 无文件的记录不渲染：远程轮次、轮前快照缺失都落在这里——不把「没有记录」伪装成空改动。

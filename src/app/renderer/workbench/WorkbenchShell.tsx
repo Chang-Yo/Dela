@@ -39,7 +39,11 @@ import { currentContainerOf, WorkbenchExplorer } from './WorkbenchExplorer';
 import { openTarget } from './open-target';
 import { ErrorText } from '../../../ui/error-text';
 import { chatReplyActions, chatSuggestions, opensInApp, sources } from '../../views';
-import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
+import {
+  onWorkspaceEvent,
+  workspaceClient,
+  useWorkspaceStore,
+} from '../../../modules/workspace/view';
 
 function tabDocumentKey(tabId: TabId | null): string | null {
   if (!tabId) return null;
@@ -140,6 +144,15 @@ const referenceSource: ReferenceSource = {
     if (group) revealDocumentLine(file.id, group, line);
   },
   flushReference: async (key) => {
+    const projectId = useWorkbenchLayout.getState().projectId;
+    if (
+      projectId &&
+      key.startsWith('/') &&
+      useWorkspaceStore
+        .getState()
+        .workspace.entries.some((item) => item.id === projectId && item.remoteId)
+    )
+      key = remoteNodeId(projectId, key);
     if (!(await useDocumentDrafts.getState().save(key)))
       throw new Error('引用的笔记尚未保存成功，请先保存或移除该引用');
   },
@@ -171,6 +184,23 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
   const entries = useWorkspaceStore((s) => s.workspace.entries);
   const dialog = useEntryDialog((s) => s.request);
   const queryClient = useQueryClient();
+  // 远端工具或文件监视器报告变化，走普通文档刷新。编辑器会保留有未保存修改的版本。
+  useEffect(
+    () =>
+      onWorkspaceEvent('remoteChange', (directory) => {
+        const prefix = directory.replace(/\/+$/, '') + '/';
+        void queryClient.invalidateQueries({
+          queryKey: ['preview'],
+          predicate: (query) => {
+            const key = query.queryKey[1];
+            if (typeof key !== 'string' || !key.startsWith('document:')) return false;
+            const node = parseRemoteNodeId(key.slice('document:'.length));
+            return Boolean(node && (node.path === directory || node.path.startsWith(prefix)));
+          },
+        });
+      }),
+    [queryClient],
+  );
 
   const activeTab = useWorkbenchLayout((s) => {
     const group = walkGroups(s.root).find((node) => node.id === s.focus);

@@ -1,4 +1,5 @@
 import { ReferenceIcon } from './ReferenceIcon';
+import { parseRemoteSession, remoteSessionKey } from '@dela/platform/protocol/agent';
 import { ModelOptions } from './ModelOptions';
 import { useEffect, useId, useRef, useState } from 'react';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -153,7 +154,7 @@ export function ChatComposer({
   model: string;
   /** 会话的模型已停用或被移除：禁止发送，提示另选。 */
   modelUnavailable?: boolean;
-  onModelSelect: (provider: LlmProviderView, model: string) => void;
+  onModelSelect: (provider: Pick<LlmProviderView, 'id' | 'name' | 'models'>, model: string) => void;
   /** 当前推理强度档位；未配置时为 null，显示「默认」并提供设置入口。 */
   effort: string | null;
   effortLevels: string[];
@@ -171,6 +172,7 @@ export function ChatComposer({
   hero?: boolean;
 }) {
   const { navigate, suggestions } = useChatTabSource();
+  const remote = parseRemoteSession(draftKey);
   const editorRef = useRef<ComposerEditorHandle | null>(null);
   const [menu, setMenu] = useState<MenuState>(null);
   const [index, setIndex] = useState(0);
@@ -201,16 +203,20 @@ export function ChatComposer({
   ];
   const send = () => onSend(referenceContext(value, referenceOptions));
   const customCommands = useQuery({
-    queryKey: ['settings', 'commands'],
-    queryFn: () => agentClient['list-commands']({}),
+    queryKey: remote ? ['remote-commands', draftKey] : ['settings', 'commands'],
+    queryFn: () => agentClient['list-commands'](remote ? { sessionId: draftKey } : {}),
+    gcTime: remote ? 0 : undefined,
   }).data;
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const providerQuery = useQuery({
-    queryKey: ['llm', 'list'],
-    queryFn: () => llmClient.list(),
+    queryKey: remote ? ['remote-models', draftKey] : ['llm', 'list'],
+    queryFn: async () =>
+      remote ? agentClient['list-models']({ sessionId: draftKey }) : llmClient.list(),
+    gcTime: remote ? 0 : undefined,
     enabled: Boolean(window.dela) && modelPickerOpen,
   });
-  const providers = providerQuery.data?.filter((view) => view.enabled) ?? null;
+  const providers =
+    providerQuery.data?.filter((view) => remote || ('enabled' in view && view.enabled)) ?? null;
   const providersFailed = providerQuery.isError;
   const [effortPickerOpen, setEffortPickerOpen] = useState(false);
   // 搜索服务选择器：选中态是持久数据，挂载即读（发送首轮会重挂 composer）；配置的增删改在设置弹窗。
@@ -218,7 +224,7 @@ export function ChatComposer({
   const searchQuery = useQuery({
     queryKey: webSearchOptionsKey,
     queryFn: () => capabilitiesClient.listWebSearchOptions(),
-    enabled: Boolean(window.dela),
+    enabled: !remote && Boolean(window.dela),
   });
   const searchEntries = searchQuery.data?.entries ?? null;
   const searchSelectedId = searchQuery.data?.selectedId ?? null;
@@ -236,13 +242,15 @@ export function ChatComposer({
           ...(customCommands ?? []).map((command) => ({ ...command, hint: '自定义' })),
           // Dela 的会话命令：插入 `/name ` 留给参数，发送时由 use-chat 拦下执行。
           // 旁问里没有会话命令：发出去就是普通提问。
-          ...(sidechat ? [] : SESSION_COMMANDS).map((command) => ({
-            name: command.name,
-            prompt: `/${command.name} `,
-            hint: ['argumentHint' in command ? command.argumentHint : '', command.description]
-              .filter(Boolean)
-              .join(' · '),
-          })),
+          ...(sidechat ? [] : SESSION_COMMANDS)
+            .filter((item) => !remote || item.name !== 'btw')
+            .map((command) => ({
+              name: command.name,
+              prompt: `/${command.name} `,
+              hint: ['argumentHint' in command ? command.argumentHint : '', command.description]
+                .filter(Boolean)
+                .join(' · '),
+            })),
         ].filter((command) => command.name.includes(menu.query))
       : [];
   const mentionItems =
@@ -313,6 +321,10 @@ export function ChatComposer({
   };
 
   const addFiles = async (files: File[]) => {
+    if (remote) {
+      setFileError('远程会话请用 @ 引用项目中的文件');
+      return;
+    }
     setFileError(null);
     const staged: ChatMediaView[] = [];
     for (const file of files) {
@@ -361,7 +373,7 @@ export function ChatComposer({
 
   const sendable = configured && !modelUnavailable && canSend;
   // 主会话运行中输入框有内容就是插队发送；旁问不插队，运行中始终是停止。
-  const stoppable = busy && (sidechat || !canSend);
+  const stoppable = busy && (Boolean(remote) || sidechat || !canSend);
 
   const openSearchPicker = (open: boolean) => {
     setSearchPickerOpen(open);
@@ -382,6 +394,7 @@ export function ChatComposer({
 
   const selectedSearch = searchEntries?.find(({ id }) => id === searchSelectedId) ?? null;
   const showSuggestions =
+    !remote &&
     hero &&
     context?.projectId === null &&
     suggestions &&
@@ -408,7 +421,7 @@ export function ChatComposer({
         onDragOver={(event) => {
           if (event.dataTransfer.types.includes('Files')) {
             event.preventDefault();
-            setDragging(true);
+            if (!remote) setDragging(true);
           }
         }}
         onDragLeave={(event) => {
@@ -481,7 +494,7 @@ export function ChatComposer({
           onCaret={handleCaret}
           onFiles={addFiles}
           onSend={() => {
-            if (canSend && !modelUnavailable) send();
+            if (canSend && !modelUnavailable && !(remote && busy)) send();
           }}
           placeholderText={
             hero
@@ -494,15 +507,17 @@ export function ChatComposer({
           value={value}
         />
         <PromptInputToolbar>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="添加图片或附件"
-            onClick={pickFiles}
-            title="添加图片或附件"
-          >
-            <Paperclip />
-          </Button>
+          {!remote && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="添加图片或附件"
+              onClick={pickFiles}
+              title="添加图片或附件"
+            >
+              <Paperclip />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon-sm"
@@ -512,7 +527,7 @@ export function ChatComposer({
           >
             <AtSign />
           </Button>
-          {!sidechat && (
+          {!sidechat && !remote && (
             <Popover onOpenChange={openSearchPicker} open={searchPickerOpen}>
               <PopoverTrigger asChild>
                 <Button
@@ -573,7 +588,12 @@ export function ChatComposer({
           {tasks.length > 0 && onStopTask && (
             <BackgroundTasks
               formatElapsed={formatDuration}
-              onOpenSubagent={(taskId) => void openSubagent(taskId, navigate)}
+              onOpenSubagent={(taskId) =>
+                void openSubagent(
+                  remote ? remoteSessionKey(remote.projectId, taskId) : taskId,
+                  navigate,
+                )
+              }
               onStop={onStopTask}
               tasks={tasks}
             />
@@ -610,6 +630,8 @@ export function ChatComposer({
                   ) : (
                     <p className="px-2 py-3 text-xs text-ink-3">正在加载模型列表…</p>
                   )
+                ) : remote && providers.length === 0 ? (
+                  <p className="p-2 text-xs text-ink-3">服务器没有可用的模型。</p>
                 ) : providers.length === 0 ? (
                   <PromptInputSetup
                     actionLabel="打开设置 › 模型服务"
@@ -633,7 +655,7 @@ export function ChatComposer({
               </PopoverContent>
             </Popover>
           )}
-          {configured && !sidechat && (
+          {configured && !sidechat && (!remote || effortLevels.length > 0) && (
             <Popover onOpenChange={setEffortPickerOpen} open={effortPickerOpen}>
               <PopoverTrigger asChild>
                 <PromptInputTrigger

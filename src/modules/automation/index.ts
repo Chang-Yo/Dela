@@ -119,6 +119,8 @@ function startRun(task: AutomationTask, notice?: StoredNotice, body?: string) {
     let status: AutomationRun['status'] = 'completed';
     let error: string | null = null;
     try {
+      if (task.projectId && hostPorts().projects.remoteOf(task.projectId))
+        throw new Error('该任务关联远程项目，已阻止在本机执行。请在远程项目工作台发起任务。');
       await preloadPi();
       if (task.projectId !== null) sessionCwd(task.projectId, null);
       if (reuse) await applyModelSettings(previous, task);
@@ -187,6 +189,8 @@ export const automationModule = defineModule({
     save: ({ id, settings }) => {
       if (settings.projectId !== null && !hostPorts().projects.find(settings.projectId))
         throw new Error('工作目录所选的项目已不存在，请重新选择');
+      if (settings.projectId && hostPorts().projects.remoteOf(settings.projectId))
+        throw new Error('自动化目前只支持本地项目');
       const enabled = id ? taskById(id).enabled : true;
       db()
         .prepare(

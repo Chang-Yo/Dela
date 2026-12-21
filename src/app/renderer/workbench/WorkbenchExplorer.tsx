@@ -53,7 +53,7 @@ import {
 } from '../workspace/entry-actions';
 import { usePreferenceWidth, usePreferences } from '../shell/preferences';
 import { useMobileDrawer } from '../shell/mobile-drawer';
-import { RemoteAgentDialog } from '../workspace/remote-agent-dialog';
+import { useSessions } from '../../../modules/chat/view';
 import { RemotePortsDialog } from '../workspace/remote-ports-dialog';
 import { ExplorerToggleButton, useExplorerState } from './explorer-state';
 import { cn } from '@dela/ui/lib/cn';
@@ -289,7 +289,7 @@ export function WorkbenchExplorer({
     importDroppedFiles(files, targetId, rootId, (target) => {
       expand(target ?? personalLibraryId, true);
     });
-  const [agentProject, setAgentProject] = useState<string | null>(null);
+  const agentOnline = useSessions((state) => rootId && state.remote[rootId]?.connectionId);
   const [portsForProject, setPortsForProject] = useState<string | null>(null);
   const remoteAction = (action: RemoteEntryAction, id: string) => {
     const remote = parseRemoteNodeId(id);
@@ -465,13 +465,13 @@ export function WorkbenchExplorer({
                 <>
                   <Button
                     aria-label="远程 Agent"
-                    title="远程 Agent"
+                    title={agentOnline ? '远程 Agent 已连接' : '连接远程 Agent'}
                     size="icon-xs"
                     variant="ghost"
                     className="hover:bg-hover-strong"
-                    onClick={() => setAgentProject(rootId)}
+                    onClick={() => useSessions.setState({ prompt: { projectId: rootId } })}
                   >
-                    <Bot />
+                    <Bot className={agentOnline ? 'text-accent' : undefined} />
                   </Button>
                   <Button
                     aria-label="预览远端端口"
@@ -657,13 +657,6 @@ export function WorkbenchExplorer({
         onResizingChange={onResizingChange}
         value={effectiveWidth}
       />
-      {agentProject && agentProject === rootId && (
-        <RemoteAgentDialog
-          projectId={agentProject}
-          projectPath={root?.path ?? root?.name ?? ''}
-          onClose={() => setAgentProject(null)}
-        />
-      )}
       {portsForProject !== null && (
         <RemotePortsDialog
           onClose={() => setPortsForProject(null)}

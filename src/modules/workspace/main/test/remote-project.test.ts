@@ -72,6 +72,10 @@ import { workspaceSchema } from '../../data/schema';
 import { downloadRemote, remotePathIn, watchRemote } from '../actions';
 import { registerPreviewProtocol } from '../preview';
 import { noteAssetUrl } from '../../contract';
+import { remoteSessionKey } from '@dela/platform/protocol/agent';
+import { remoteAgent, remoteAgentCall } from '../remote-agent';
+import { prepareRemoteHarness } from '@dela/platform/remote/install';
+vi.mock('@dela/platform/remote/install', () => ({ prepareRemoteHarness: vi.fn() }));
 import { onRemoteChange } from '@dela/platform/remote/events';
 
 const remoteId = '11111111-1111-4111-8111-111111111111';
@@ -445,3 +449,94 @@ describe('远端条目身份', () => {
 });
 
 afterEach(() => rmSync(state.root, { force: true, recursive: true }));
+
+it('远程项目只在确认后连接，普通会话、事件和引用都绑定该项目，断线不能回落到本机', async () => {
+  const { id: projectId } = await importRemoteProject(remoteId, '/root/proj');
+  const send = vi.fn();
+  provideTestHostPorts({
+    database: () => state.db!,
+    projects: workspaceProjects,
+    paths: { userData: () => state.root },
+    broadcaster: { subscribe: vi.fn(), send },
+  });
+  const serverId = crypto.randomUUID();
+  const sessionId = crypto.randomUUID();
+  const tagged = remoteSessionKey(projectId, sessionId);
+  const chat = {
+    sessionId,
+    projectId: serverId,
+    cwd: '/root/proj',
+    configured: true,
+    model: 'model',
+    providerId: null,
+    providerName: null,
+    modelUnavailable: false,
+    effortLevels: [],
+    effort: null,
+    messages: [],
+    remote: { sequence: 1 },
+  };
+  const invoke = vi.fn(async () => chat);
+  const ask = vi.fn(async () => chat);
+  const close = vi.fn();
+  const prepare = vi.mocked(prepareRemoteHarness);
+  prepare.mockResolvedValue({
+    client: { projectId: serverId, invoke, ask, close, configured: true },
+    data: '/remote',
+    reused: false,
+  } as unknown as Awaited<ReturnType<typeof prepareRemoteHarness>>);
+  expect(remoteAgentCall('create-session', { projectId: null })).toBeUndefined();
+  expect(await remoteAgentCall('list-sessions', { projectId })).toEqual([]);
+  await expect(remoteAgentCall('create-session', { projectId })).rejects.toThrow('请先连接');
+  expect(prepare).not.toHaveBeenCalled();
+  const [a, b] = await Promise.all([
+    remoteAgent({ projectId, action: 'connect' }),
+    remoteAgent({ projectId, action: 'connect' }),
+  ]);
+  expect(a.connectionId).toBe(b.connectionId);
+  expect(prepare).toHaveBeenCalledTimes(1);
+  const options = prepare.mock.calls[0]![0];
+  const created = await remoteAgentCall('create-session', { projectId });
+  expect(created).toMatchObject({
+    sessionId: tagged,
+    projectId,
+    remote: { connectionId: a.connectionId },
+  });
+  expect(invoke).toHaveBeenCalledWith(
+    'create-session',
+    expect.objectContaining({ projectId: serverId }),
+  );
+  const input = {
+    sessionId: tagged,
+    requestId: crypto.randomUUID(),
+    attachments: [],
+    comments: [],
+    text: '远端',
+    context: ['/root/proj/notes.md'],
+    sessions: [{ id: tagged, title: '同项目' }],
+  };
+  await expect(
+    remoteAgentCall('ask', { ...input, context: ['/root/proj/../outside'] }),
+  ).rejects.toThrow('项目目录');
+  await expect(
+    remoteAgentCall('ask', {
+      ...input,
+      sessions: [{ id: remoteSessionKey(crypto.randomUUID(), sessionId), title: '其他项目' }],
+    }),
+  ).rejects.toThrow('同一个项目');
+  expect(ask).not.toHaveBeenCalled();
+  await remoteAgentCall('ask', input);
+  expect(ask).toHaveBeenCalledWith(
+    sessionId,
+    expect.objectContaining({ sessions: [{ id: sessionId, title: '同项目' }] }),
+    input.requestId,
+  );
+  options.onEvent?.('agent:session-update', { sessionId, chat });
+  expect(send).toHaveBeenCalledWith('agent:session-update', { sessionId: tagged, chat: created });
+  options.onDisconnect?.();
+  send.mockClear();
+  options.onEvent?.('agent:session-update', { sessionId, chat });
+  expect(send).not.toHaveBeenCalled();
+  await expect(remoteAgentCall('open-session', { sessionId: tagged })).rejects.toThrow('请先连接');
+  expect(close).toHaveBeenCalledOnce();
+});

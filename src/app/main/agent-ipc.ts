@@ -22,7 +22,7 @@ import {
   invalidateEmptySessions,
   shutdownSessions as shutdownMainSessions,
 } from '@dela/harness/runs';
-import { preloadPi } from '@dela/harness/sessions';
+import { preloadPi, row, isRemoteSession } from '@dela/harness/sessions';
 import { emit, hostPorts } from '@dela/platform/ports';
 import {
   ConfigFileError,
@@ -41,7 +41,7 @@ import {
 import { hasDocumentToken, removeDocumentToken, saveDocumentToken } from '@dela/harness/documents';
 import { remoteById, targetOf } from '../../modules/remotes';
 import { uploadSkillToRemote } from '@dela/platform/remote/context';
-import { remoteProjectOf } from '../../modules/workspace';
+import { remoteProjectOf, remoteAgentCall } from '../../modules/workspace';
 import {
   addMcpServer,
   cancelMcpSignIn,
@@ -207,6 +207,18 @@ export function registerAgentIpc(): Contract[] {
     ipcMain.handle(channel, async (event, input: unknown) => {
       checkWorkspaceSender(event);
       hostPorts().broadcaster.subscribe(event.sender);
+      const remote = remoteAgentCall(name, input);
+      if (remote) return remote;
+      if (
+        (name === 'ask' || name === 'ask-sidechat' || name === 'run-command') &&
+        input &&
+        typeof input === 'object'
+      ) {
+        const id =
+          'sessionId' in input ? input.sessionId : 'parentId' in input ? input.parentId : null;
+        if (typeof id === 'string' && isRemoteSession(row(id)))
+          throw new Error('旧版远程会话仅供查看，请在远程项目中新建会话');
+      }
       await preloadPi();
       return agentProtocol.call(name, input);
     });

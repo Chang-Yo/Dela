@@ -2,8 +2,11 @@ import { Entry } from '@napi-rs/keyring';
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { localUserData } from './local';
 import { hostPorts } from '../ports';
+
+function localUserData(): string {
+  return process.env.DELA_USER_DATA || hostPorts().paths.userData();
+}
 
 function keyEntry(): Entry {
   const profile = createHash('sha256').update(resolve(localUserData())).digest('hex');

@@ -37,6 +37,7 @@ export async function prepareRemoteHarness(options: {
   archive: string;
   indexDirectory: string;
   knownHosts?: string;
+  onDisconnect?: () => void;
   onEvent?: Parameters<typeof connectRemoteHarness>[0]['onEvent'];
   record?: (metric: RemoteMetric) => void;
 }) {
@@ -119,7 +120,10 @@ flock -w 30 9
 `;
     const state = await run(
       setup +
-        `if [ -S "$data/agent.sock" ]; then
+        `if [ -S "$data/agent.sock" ] && [ -x "$release/dela-harness" ]; then
+  "$release/dela-harness" probe --data "$data"
+fi
+if [ -S "$data/agent.sock" ]; then
   if [ -x "$release/dela-harness" ]; then echo reuse; else echo incompatible; fi
 elif [ -x "$release/dela-harness" ]; then echo start
 elif [ -f "$data/project.json" ]; then echo upgrade

@@ -27,7 +27,12 @@ import {
 import { closeTabEverywhere, useWorkbenchLayout } from '../workbench/layout-store';
 import { walkGroups } from '../workbench/layout-schema';
 import { hasUnsavedText, useDocumentDrafts } from '../../../modules/document/view';
-import { useWorkspaceStore } from '../../../modules/workspace/view';
+import { RemoteAgentDialog } from '../workspace/remote-agent-dialog';
+import {
+  workspaceClient,
+  onWorkspaceEvent,
+  useWorkspaceStore,
+} from '../../../modules/workspace/view';
 import { showToast } from '@dela/ui/toast';
 import { useNavigationStore } from '../navigation/view';
 import { useMobileDrawer } from './mobile-drawer';
@@ -43,6 +48,24 @@ function useSessionNavData(): { sessionsByProject: Record<string, NavSessionSumm
   const entries = useWorkspaceStore((state) => state.workspace.entries);
   const projects = entries.filter((entry) => entry.kind === 'project');
   const projectIds = projects.map((project) => project.id);
+  useEffect(
+    () => onWorkspaceEvent('remoteAgentChanged', (next) => useSessions.getState().setRemote(next)),
+    [],
+  );
+  useQueries({
+    queries: projects
+      .filter((project) => project.remoteId)
+      .map(({ id }) => ({
+        queryKey: ['remote-agent', id],
+        queryFn: async () => {
+          const before = useSessions.getState().remote[id];
+          const next = await workspaceClient.remoteAgent({ projectId: id, action: 'status' });
+          if (useSessions.getState().remote[id] === before) useSessions.getState().setRemote(next);
+          return null;
+        },
+        staleTime: Infinity,
+      })),
+  });
   useQueries({
     queries: [null, ...projectIds].map((id) => ({
       queryKey: ['chat', 'session-list', id],
@@ -310,6 +333,7 @@ export default function App() {
           </DialogContent>
         </Dialog>
       )}
+      {appVisible && <RemoteAgentDialog />}
       {appVisible && (
         <GlobalSearchDialog
           open={searchOpen}

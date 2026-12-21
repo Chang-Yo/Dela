@@ -12,6 +12,7 @@ export const prompts = {
   recall: '上一次你把笔记改成了什么状态？',
   editAgain: '把 notes.md 的状态从已整理改为已复核。',
   slow: '慢慢回答，等我取消。',
+  command: '检查远程命令确认。',
   resume: '上一轮已取消，现在还能回答吗？',
   tools: '搜索图书馆借阅记录，用脚本查询 7 条。',
   direct: '搜索图书馆借阅记录，直接查询 7 条。',
@@ -58,6 +59,10 @@ function respond(body: unknown): ScriptedResponse {
   const results = messages.slice(turn + 1).filter((message) => message.role === 'tool');
   const last = results.at(-1)?.content ?? '';
 
+  if (prompt === prompts.command)
+    return results.length
+      ? reply(last)
+      : call('bash', { command: 'printf approved > approved.txt' });
   if (prompt === prompts.edit || prompt === prompts.editAgain) {
     const [oldText, newText] =
       prompt === prompts.edit ? [notes[0], notes[1]] : [notes[1], notes[2]];

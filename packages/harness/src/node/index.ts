@@ -9,9 +9,10 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { z } from 'zod';
-import { provideHostPorts, type HostPorts } from '@dela/platform/ports';
+import { provideHostPorts, type HostPorts, type SqlDatabase } from '@dela/platform/ports';
 import { AGENT_PROTOCOL_VERSION } from '@dela/platform/protocol/agent';
-import { closeDatabase, getDatabase, openDatabase } from '../data/database';
+import { DatabaseSync } from 'node:sqlite';
+import { initializeDatabase, remoteSchema } from '../data/schema';
 import { agentProtocol } from '../agent/protocol';
 import { shutdownSessions } from '../agent/session/run';
 import { preloadPi } from '../agent/session/store';
@@ -47,6 +48,7 @@ function bindProject(root: string, directory: string) {
 /** 一进程只装载一份配置和数据库。客户端断开只移除监听，进程退出才调用 close。 */
 export async function startHarness(
   options: Parameters<typeof import('../../index.cjs').startHarness>[0] & {
+    confirmCommand?: HostPorts['confirmCommand'];
     recordTool?: HostPorts['recordTool'];
   },
 ): ReturnType<typeof import('../../index.cjs').startHarness> {
@@ -57,8 +59,29 @@ export async function startHarness(
   const project = options.project ? bindProject(root, options.project) : null;
   if (!project && existsSync(join(root, 'project.json'))) throw new Error('此数据目录需要指定项目');
   mkdirSync(home, { recursive: true, mode: 0o700 });
+  // Node 运行包自带 SQLite，不要求服务器额外安装与预编译插件匹配的 C++ 运行库。
+  const sqlite = new DatabaseSync(join(root, 'dela.db'), { timeout: 5000 });
+  const db: SqlDatabase = {
+    prepare: (sql) => sqlite.prepare(sql),
+    exec: (sql) => sqlite.exec(sql),
+    transaction:
+      (fn) =>
+      (...args) => {
+        sqlite.exec('SAVEPOINT dela_transaction');
+        try {
+          const result = fn(...args);
+          sqlite.exec('RELEASE dela_transaction');
+          return result;
+        } catch (error) {
+          if (sqlite.isTransaction)
+            sqlite.exec('ROLLBACK TO dela_transaction; RELEASE dela_transaction');
+          throw error;
+        }
+      },
+  };
   provideHostPorts({
     offlineModelCatalog: true,
+    confirmCommand: options.confirmCommand,
     recordTool: options.recordTool ?? createToolLog(join(root, 'diagnostics')),
     paths: {
       userData: () => root,
@@ -69,9 +92,9 @@ export async function startHarness(
       bundled: (name) =>
         name === 'node-modules' ? join(__dirname, '..', 'node_modules') : join(root, name),
       setStorage: unavailable,
-      bash: () => 'bash',
+      bash: () => (process.platform === 'win32' ? 'bash' : '/bin/bash'),
     },
-    database: getDatabase,
+    database: () => db,
     projects: {
       find: (id) => (project?.id === id ? project : null),
       local: () => (project ? [project] : []),
@@ -97,10 +120,15 @@ export async function startHarness(
   });
   active = true;
   try {
-    openDatabase([]);
+    initializeDatabase(db, project ? [{ id: 'remote', schema: remoteSchema }] : []);
+    // 只有拿到项目独占地址的新进程才会走到这里。保留已登记的请求，绝不回放。
+    if (project)
+      db.exec(
+        "UPDATE remote_requests SET status='interrupted' WHERE status IN ('pending','running','waiting_input')",
+      );
     await preloadPi();
   } catch (error) {
-    closeDatabase();
+    sqlite.close();
     active = false;
     throw error;
   }
@@ -118,7 +146,7 @@ export async function startHarness(
       try {
         await shutdownSessions(3000);
       } finally {
-        closeDatabase();
+        sqlite.close();
         active = false;
       }
     },

@@ -12,10 +12,10 @@ export function ModelOptions({
   model,
   onModelSelect,
 }: {
-  providers: LlmProviderView[];
+  providers: Pick<LlmProviderView, 'id' | 'name' | 'models'>[];
   providerId: string | null;
   model: string;
-  onModelSelect: (provider: LlmProviderView, model: string) => void;
+  onModelSelect: (provider: Pick<LlmProviderView, 'id' | 'name' | 'models'>, model: string) => void;
 }) {
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const focused =

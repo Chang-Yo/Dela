@@ -13,6 +13,20 @@ export const providerIdSchema = z.string().regex(/^[\w.-]{1,64}$/);
 const sessionId = uuid;
 const projectId = uuid.nullable();
 
+// 只用于桌面的标签和路由。进程之间仍使用各服务器自己的 UUID。
+export function remoteSessionKey(project: string, id: string) {
+  return 'remote:' + uuid.parse(project) + ':' + uuid.parse(id);
+}
+export function parseRemoteSession(id?: string | null) {
+  if (!id?.startsWith('remote:')) return null;
+  const parts = id.split(':');
+  const project = uuid.safeParse(parts[1]);
+  const session = uuid.safeParse(parts[2]);
+  return parts.length === 3 && project.success && session.success
+    ? { projectId: project.data, sessionId: session.data }
+    : null;
+}
+
 export const chatCommentSchema = z.object({
   quote: z.string().trim().min(1).max(20000),
   comment: z.string().max(20000),
@@ -161,7 +175,32 @@ export const chatMessageSchema = z.object({
   task: taskNoticeDetailsSchema.optional(),
 });
 
+export const runStatusSchema = z.enum([
+  'pending',
+  'running',
+  'waiting_input',
+  'completed',
+  'failed',
+  'stopped',
+  'interrupted',
+]);
+
+export const remoteRequestSchema = z.object({
+  requestId: uuid,
+  runId: uuid.nullable(),
+  status: runStatusSchema,
+});
+
 export const workspaceChatSchema = z.object({
+  runId: uuid.optional(),
+  remote: z
+    .object({
+      sequence: z.int().nonnegative(),
+      connectionId: uuid.optional(),
+      receipt: remoteRequestSchema.optional(),
+      approval: z.object({ id: uuid, command: z.string() }).optional(),
+    })
+    .optional(),
   sessionId: z.string().nullable(),
   projectId: z.string().nullable(),
   cwd: z.string().nullable(),
@@ -182,16 +221,6 @@ export const workspaceChatSchema = z.object({
   messages: z.array(chatMessageSchema),
 });
 
-export const runStatusSchema = z.enum([
-  'pending',
-  'running',
-  'waiting_input',
-  'completed',
-  'failed',
-  'stopped',
-  'interrupted',
-]);
-
 export const runEventSchema = z.object({
   sessionId: z.string(),
   runId: z.string(),
@@ -202,6 +231,7 @@ export const runEventSchema = z.object({
 
 /** 流式事件只带正在生成的末条消息，整条覆盖，不是文本增量。 */
 export const chatStreamEventSchema = z.object({
+  sequence: z.int().nonnegative().optional(),
   sessionId: z.string(),
   message: chatMessageSchema,
   activeTool: z.string().optional(),
@@ -314,7 +344,6 @@ export function parseSessionCommand(
 }
 
 const filePath = z.string().min(1).max(32_767);
-const empty = z.object({});
 const sidechatTarget = z.object({ parentId: uuid });
 
 export const agentEvents = {
@@ -345,17 +374,23 @@ export const agentContract = defineContract(
     },
     'open-session': { input: z.object({ sessionId }), output: workspaceChatSchema },
     ask: {
-      input: chatAskInputSchema.extend({ sessionId }),
+      input: chatAskInputSchema.extend({ sessionId, requestId: uuid.optional() }),
       output: workspaceChatSchema,
     },
-    'cancel-run': { input: z.object({ sessionId }), output: chatQueuedDraftSchema.nullable() },
+    'cancel-run': {
+      input: z.object({ sessionId, runId: uuid.optional() }),
+      output: chatQueuedDraftSchema.nullable(),
+    },
     'withdraw-queued': { input: z.object({ sessionId }), output: chatQueuedDraftSchema.nullable() },
     'stop-task': { input: z.object({ sessionId, taskId: uuid }), output: z.void() },
     fork: {
       input: z.object({ sessionId, entryId: z.string().min(1).max(64) }),
       output: workspaceChatSchema,
     },
-    'list-models': { input: empty, output: z.array(modelProviderViewSchema) },
+    'list-models': {
+      input: z.object({ sessionId: z.string().optional() }),
+      output: z.array(modelProviderViewSchema),
+    },
     'set-model': {
       input: z.object({
         sessionId,
@@ -368,7 +403,10 @@ export const agentContract = defineContract(
       input: z.object({ sessionId, level: z.string().min(1).max(16) }),
       output: workspaceChatSchema,
     },
-    'list-commands': { input: empty, output: z.array(chatCommandViewSchema) },
+    'list-commands': {
+      input: z.object({ sessionId: z.string().optional() }),
+      output: z.array(chatCommandViewSchema),
+    },
     'run-command': {
       input: z.object({
         sessionId,

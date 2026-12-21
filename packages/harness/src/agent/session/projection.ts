@@ -523,6 +523,7 @@ export function snapshot(id: string): WorkspaceChat {
         : storedMessages(entry.session.sessionManager)
       : readMessages(id),
     running: Boolean(entry?.run),
+    runId: entry?.run?.id,
     activeTool: entry?.run?.reply.activeTool,
     compacting: entry?.session.isCompacting ?? false,
     queued: queuedTexts(entry?.session.getSteeringMessages() ?? []),

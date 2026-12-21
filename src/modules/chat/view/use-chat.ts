@@ -9,7 +9,7 @@ import type {
   WorkspaceChat,
 } from '@dela/platform/protocol/agent';
 import type { LlmProviderView } from '@dela/platform/protocol/llm';
-import { parseSessionCommand } from '@dela/platform/protocol/agent';
+import { parseRemoteSession, parseSessionCommand } from '@dela/platform/protocol/agent';
 import { agentClient } from './client';
 import { showToast } from '@dela/ui/toast';
 import { useChatTabSource } from './chat-source';
@@ -65,6 +65,8 @@ export function useChat(
   onNewChat?: () => void,
 ) {
   const { navigate } = useChatTabSource();
+  const remote = parseRemoteSession(sessionId);
+  const connection = useSessions((state) => remote && state.remote[remote.projectId]?.connectionId);
   const chat = useSessions((state) => state.chats[sessionId] ?? null);
   const [attachments, setAttachments] = useState<ChatMediaView[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -96,7 +98,7 @@ export function useChat(
   // 快照种子：镜像未缓存（应用启动后首次打开）时经 open-session 读取一次，不产生执行；
   // 缓存被清（会话在别处被删）后再次尝试读取，读到「会话不存在」即就地报错。
   useQuery({
-    queryKey: ['chat-session-seed', sessionId],
+    queryKey: ['chat-session-seed', sessionId, connection],
     enabled: !chat && Boolean(window.dela),
     queryFn: async () => {
       try {
@@ -137,7 +139,12 @@ export function useChat(
     )
       return;
     const requested = sessionId;
+    if (remote && busy) return;
     const command = parseSessionCommand(text);
+    if (remote && command?.name === 'btw') {
+      setError('远程会话暂不支持旁问');
+      return;
+    }
     if (command) {
       if (busy) setError('运行中不能执行命令，请等待当前回答完成');
       else if (images.length) setError('命令不能附带图片，请先移除图片');
@@ -168,6 +175,7 @@ export function useChat(
     try {
       const result = await agentClient.ask({
         sessionId: requested,
+        ...(remote ? { requestId: crypto.randomUUID() } : {}),
         text,
         images,
         attachments: sentAttachments.map((item) => item.id),
@@ -184,7 +192,11 @@ export function useChat(
         // 消息未上屏（未配置模型、引用读取失败等发生在持久化前）时恢复输入，避免重打。
         const fresh = await agentClient['open-session']({ sessionId: requested }).catch(() => null);
         if (fresh) useSessions.getState().putChat(requested, fresh);
-        if (isSessionViewed(requested) && shouldRestoreDraft(fresh, text, images)) {
+        if (
+          (!remote || (fresh && fresh.remote?.connectionId === connection)) &&
+          isSessionViewed(requested) &&
+          shouldRestoreDraft(fresh, text, images)
+        ) {
           updateDraft(requested, { prompt: text, comments, images, references: sentReferences });
           setAttachments(sentAttachments);
         }
@@ -253,9 +265,16 @@ export function useChat(
 
   const stop = () => {
     const requested = sessionId;
-    void agentClient['cancel-run']({ sessionId: requested })
+    if (remote && !chat?.runId) {
+      setError('等待服务器确认执行编号后再停止');
+      return;
+    }
+    void agentClient['cancel-run']({
+      sessionId: requested,
+      ...(remote ? { runId: chat?.runId } : {}),
+    })
       .then((queued) => restoreQueued(requested, queued))
-      .catch(() => {});
+      .catch((e) => setError('停止请求尚未确认。' + errorMessage(e)));
   };
 
   const withdrawQueued = () => {
@@ -285,6 +304,7 @@ export function useChat(
       const files = references.filter((ref) => !ref.session);
       const result = await agentClient.ask({
         sessionId: requested,
+        ...(remote ? { requestId: crypto.randomUUID() } : {}),
         text,
         images: previous?.images ?? [],
         attachments: [],
@@ -310,7 +330,10 @@ export function useChat(
     if (current) useSessions.getState().putChat(sessionId, { ...current, ...patch });
   };
 
-  const selectModel = (provider: LlmProviderView, model: string) => {
+  const selectModel = (
+    provider: Pick<LlmProviderView, 'id' | 'name' | 'models'>,
+    model: string,
+  ) => {
     if (!window.dela) return;
     optimisticChat({
       providerId: provider.id,

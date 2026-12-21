@@ -27,6 +27,8 @@ const { invoke, listeners } = vi.hoisted(() => {
   });
   return { invoke, listeners };
 });
+import { remoteSessionKey } from '@dela/platform/protocol/agent';
+import { useChatDrafts, saveChatDrafts } from '../drafts';
 import { poolKey, useSessions } from '../sessions';
 
 const pushUpdate = (sessionId: string, chat: WorkspaceChat) =>
@@ -179,4 +181,50 @@ describe('sessions mirror store', () => {
     expect(useSessions.getState().lists[poolKey('p1')]?.map((item) => item.id)).toEqual(['s2']);
     expect(useSessions.getState().lists.general).toHaveLength(1);
   });
+});
+
+it('远程草稿永不落盘，断线清空正文与标题，重连拒收旧连接和旧序号的快照', async () => {
+  const projectId = crypto.randomUUID();
+  const sessionId = remoteSessionKey(projectId, crypto.randomUUID());
+  const connectionId = crypto.randomUUID();
+  const fresh = {
+    ...chat(sessionId, 1),
+    projectId,
+    running: true,
+    remote: { sequence: 8, connectionId },
+  };
+  const setItem = vi.fn();
+  vi.stubGlobal('localStorage', { setItem });
+  try {
+    invoke.mockResolvedValue([]);
+    const { setRemote } = useSessions.getState();
+    setRemote({ projectId, connectionId });
+    pushUpdate(sessionId, fresh);
+    pushStream({ sessionId, sequence: 9, message: { role: 'assistant', content: '实时回复' } });
+    pushUpdate(sessionId, fresh);
+    expect(useSessions.getState().chats[sessionId]?.messages.at(-1)?.content).toBe('实时回复');
+    useChatDrafts.getState().update(sessionId, {
+      prompt: '远端机密',
+      comments: [{ quote: '不应写入', comment: '远端' }],
+    });
+    useChatDrafts.getState().update('local', { prompt: '本机草稿' });
+    saveChatDrafts();
+    expect(JSON.stringify(setItem.mock.calls)).not.toContain('远端');
+    expect(JSON.stringify(setItem.mock.calls)).toContain('本机草稿');
+    useSessions.setState({ lists: { [projectId]: [summary(sessionId)] } });
+    setRemote({ projectId, connectionId: null });
+    expect(useChatDrafts.getState().drafts[sessionId]).toBeUndefined();
+    expect(useChatDrafts.getState().drafts.local?.prompt).toBe('本机草稿');
+    expect(useSessions.getState().chats[sessionId]).toBeUndefined();
+    expect(useSessions.getState().lists[projectId]).toEqual([]);
+    const next = crypto.randomUUID();
+    setRemote({ projectId, connectionId: next });
+    pushUpdate(sessionId, fresh);
+    expect(useSessions.getState().chats[sessionId]).toBeUndefined();
+    pushUpdate(sessionId, { ...fresh, remote: { sequence: 0, connectionId: next } });
+    expect(useSessions.getState().chats[sessionId]?.remote?.connectionId).toBe(next);
+    setRemote({ projectId, connectionId: null });
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

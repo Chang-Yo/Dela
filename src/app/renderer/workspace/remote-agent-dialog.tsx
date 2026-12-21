@@ -1,6 +1,6 @@
-// 单项目试点按用户操作连接。关掉窗口不会取消远程任务，重新打开后从服务器读取结果。
 import { useState } from 'react';
-import { RefreshCw, Square } from 'lucide-react';
+import { useSessions } from '../../../modules/chat/view';
+import { useNavigationStore } from '../navigation/view';
 import { Button } from '@dela/ui/button';
 import {
   Dialog,
@@ -11,38 +11,49 @@ import {
 } from '@dela/ui/dialog';
 import { Spinner } from '@dela/ui/spinner';
 import { ErrorText } from '../../../ui/error-text';
-import { Textarea } from '../../../ui/textarea';
 import { errorMessage } from '@dela/platform/contract';
-import { workspaceClient } from '../../../modules/workspace/view';
-import type { RemoteAgentRequest, RemoteAgentState } from '../../../modules/workspace/contract';
+import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 
-export function RemoteAgentDialog({
+export function RemoteAgentDialog() {
+  const prompt = useSessions((state) => state.prompt);
+  return prompt ? <ConnectionDialog key={prompt.projectId} {...prompt} /> : null;
+}
+
+function ConnectionDialog({
   projectId,
-  projectPath,
-  onClose,
+  groupId,
+  create,
 }: {
   projectId: string;
-  projectPath: string;
-  onClose: () => void;
+  groupId?: string;
+  create?: boolean;
 }) {
-  const [state, setState] = useState<RemoteAgentState | null>(null);
+  const state = useSessions((s) => s.remote[projectId]);
+  const project = useWorkspaceStore((s) =>
+    s.workspace.entries.find((item) => item.id === projectId),
+  );
+  const connected = Boolean(state?.connectionId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [text, setText] = useState('');
-  const current = state?.current;
-  async function run(action: RemoteAgentRequest['action']) {
+  const close = () => useSessions.setState({ prompt: null });
+  const newChat = () => {
+    close();
+    void useNavigationStore.getState().newChat(projectId, groupId);
+  };
+  async function toggle() {
     setBusy(true);
     setError('');
     try {
-      const next = await workspaceClient.remoteAgent({ projectId, action });
-      setState(next);
-      if (action.kind === 'start') setText('');
+      const next = await workspaceClient.remoteAgent({
+        projectId,
+        action: connected ? 'disconnect' : 'connect',
+      });
+      useSessions.getState().setRemote(next);
+      if (connected) close();
+      else if (next.configured && create) newChat();
+      else if (next.configured) close();
     } catch (cause) {
-      setError(
-        errorMessage(cause) +
-          (action.kind === 'start' ? ' 请先重新连接查看任务，确认后再发送。' : ''),
-      );
-      if (action.kind === 'start') setState(null);
+      setError(errorMessage(cause));
     } finally {
       setBusy(false);
     }
@@ -51,115 +62,52 @@ export function RemoteAgentDialog({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open && !busy) close();
       }}
     >
-      <DialogContent size="lg" scroll>
-        <DialogTitle>远程 Agent</DialogTitle>
-        <DialogDescription className="break-all">{projectPath}</DialogDescription>
-        {!state ? (
-          <div className="space-y-2 text-sm leading-relaxed text-ink-2">
+      <DialogContent scroll>
+        <DialogTitle>{connected ? '远程 Agent 已连接' : '连接远程 Agent'}</DialogTitle>
+        <DialogDescription className="break-all">
+          {project?.name} · {project?.path}
+        </DialogDescription>
+        <div className="space-y-2 text-sm leading-relaxed text-ink-2">
+          {!connected && (
             <p>
-              首次连接会在服务器的 <code>~/.dela-agent</code> 安装并启动后台进程。需要 Linux x64 或
+              首次连接会在 Linux 服务器的 <code>~/.dela-agent</code> 安装并启动后台进程。支持 x64 和
               arm64。
             </p>
-            <p>
-              任务使用服务器的模型和 SSH
-              账号权限，可以修改文件。关闭窗口或断网后任务会继续，可能产生模型费用。
+          )}
+          <p>
+            任务使用服务器的模型和 SSH 账号权限，可以修改文件。断开或关闭 Dela
+            后任务仍会继续，可能产生模型费用。
+          </p>
+          <p>
+            本机只保存会话索引。断开后会清除聊天内容和未发送的草稿，重新连接即可查看服务器上的记录。
+          </p>
+          {connected && !state?.configured && (
+            <p className="break-all">
+              请在服务器的 <code>{state?.config}</code>{' '}
+              配置模型，完成后断开再连接。本机密钥不会上传。
             </p>
-            <p>本机只保存会话索引，查看结果需要连接服务器。</p>
-          </div>
-        ) : (
-          <>
-            <div className="flex items-center justify-between gap-2 text-sm">
-              <span>
-                {current?.running
-                  ? '任务运行中'
-                  : state.reused
-                    ? '已连接到现有进程'
-                    : '远程进程已启动'}
-              </span>
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                onClick={() =>
-                  void run(current ? { kind: 'open', sessionId: current.id } : { kind: 'connect' })
-                }
-              >
-                <RefreshCw />
-                刷新
-              </Button>
-            </div>
-            {!state.configured && (
-              <p className="break-words text-sm text-ink-2">
-                请在服务器的 <code className="break-all">{state.config}</code>{' '}
-                配置模型，再点刷新。本机密钥不会上传。
-              </p>
-            )}
-            {current && (
-              <div className="space-y-2">
-                <select
-                  className="w-full truncate rounded-control bg-field px-2 py-1.5 text-sm"
-                  aria-label="远程会话"
-                  disabled={busy}
-                  value={current.id}
-                  onChange={(event) => void run({ kind: 'open', sessionId: event.target.value })}
-                >
-                  {state.sessions.map((session) => (
-                    <option key={session.id} value={session.id}>
-                      {session.title || '新任务'}
-                    </option>
-                  ))}
-                </select>
-                {current.reply && (
-                  <p className="max-h-52 overflow-y-auto whitespace-pre-wrap break-words text-sm leading-relaxed">
-                    {current.reply}
-                  </p>
-                )}
-              </div>
-            )}
-            {state.configured && !current?.running && (
-              <Textarea
-                aria-label="新任务"
-                rows={3}
-                disabled={busy}
-                maxLength={20000}
-                placeholder="给这个远程项目新建一个任务…"
-                value={text}
-                onChange={(event) => setText(event.target.value)}
-              />
-            )}
-          </>
-        )}
+          )}
+        </div>
         {error && <ErrorText>{error}</ErrorText>}
         <DialogFooter>
-          {busy && <Spinner />}
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" disabled={busy} onClick={close}>
             关闭
           </Button>
-          {!state ? (
-            <Button disabled={busy} onClick={() => void run({ kind: 'connect' })}>
-              {busy ? '正在连接…' : '连接并按需安装'}
+          <Button
+            variant={connected ? 'secondary' : 'default'}
+            disabled={busy}
+            onClick={() => void toggle()}
+          >
+            {busy && <Spinner />}
+            {connected ? '断开连接' : create ? '连接并新建对话' : '连接'}
+          </Button>
+          {connected && state?.configured && (
+            <Button disabled={busy} onClick={newChat}>
+              新建对话
             </Button>
-          ) : current?.running ? (
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onClick={() => void run({ kind: 'stop', sessionId: current.id })}
-            >
-              <Square />
-              停止任务
-            </Button>
-          ) : (
-            state.configured && (
-              <Button
-                disabled={busy || !text.trim()}
-                onClick={() => void run({ kind: 'start', text })}
-              >
-                在远端运行
-              </Button>
-            )
           )}
         </DialogFooter>
       </DialogContent>

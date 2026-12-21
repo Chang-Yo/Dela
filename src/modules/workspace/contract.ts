@@ -79,23 +79,16 @@ export interface MomentFile {
   name: string;
 }
 
-// 试点只显示当前任务与最近的会话，返回的正文不写入本地历史。
 const remoteAgent = z.object({
   projectId: z.uuid(),
-  action: z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('connect') }),
-    z.object({ kind: z.literal('open'), sessionId: z.uuid() }),
-    z.object({ kind: z.literal('start'), text: z.string().trim().min(1).max(20000) }),
-    z.object({ kind: z.literal('stop'), sessionId: z.uuid() }),
-  ]),
+  action: z.enum(['status', 'connect', 'disconnect']),
 });
 export type RemoteAgentRequest = z.infer<typeof remoteAgent>;
 const remoteAgentState = z.object({
-  configured: z.boolean(),
-  reused: z.boolean(),
-  config: z.string(),
-  sessions: z.array(z.object({ id: z.uuid(), title: z.string() })),
-  current: z.object({ id: z.uuid(), running: z.boolean(), reply: z.string() }).nullable(),
+  projectId: z.uuid(),
+  connectionId: z.uuid().nullable(),
+  config: z.string().optional(),
+  configured: z.boolean().optional(),
 });
 export type RemoteAgentState = z.infer<typeof remoteAgentState>;
 
@@ -192,6 +185,16 @@ export const workspaceContract = defineContract(
     },
     openRemoteFile: { input: z.object({ projectId, path: remotePath }), output: z.void() },
     remoteAgent: { input: remoteAgent, output: remoteAgentState },
+    remoteCommand: {
+      input: z.object({
+        projectId: z.uuid(),
+        sessionId: z.uuid(),
+        runId: z.uuid(),
+        approvalId: z.uuid(),
+        allow: z.boolean(),
+      }),
+      output: z.void(),
+    },
     remotePorts: { input: projectId, output: z.custom<RemotePortsState>() },
     openRemotePort: {
       input: z.object({ projectId, port }),
@@ -227,6 +230,7 @@ export const workspaceContract = defineContract(
     changed: z.custom<string[]>(),
     /** 远端某个目录可能变了（工具写过文件、跑过 bash 或远端监视报告）。 */
     remoteChange: z.string(),
+    remoteAgentChanged: remoteAgentState,
   },
 );
 

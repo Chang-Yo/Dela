@@ -36,7 +36,9 @@ try {
   );
   execFileSync(pnpm, ['install'], isolated);
   const deps = readdirSync(join(scratch, 'node_modules/.pnpm'));
-  assert(!deps.some((name) => /^(electron|react|vitest|@dela\+platform)@/.test(name)));
+  assert(
+    !deps.some((name) => /^(electron|react|vitest|better-sqlite3|@dela\+platform)@/.test(name)),
+  );
   execFileSync(
     process.execPath,
     [

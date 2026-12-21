@@ -4,6 +4,7 @@ import { hostPorts, type ToolTelemetry } from '@dela/platform/ports';
 export const TOOL_ERROR_CODES = [
   'EDIT_REQUIRES_READ',
   'TOOL_DISABLED',
+  'PERMISSION_DENIED',
   'TOOL_UNAVAILABLE',
   'SKILL_UNAVAILABLE',
   'SKILL_REQUIRED',
@@ -46,7 +47,7 @@ export function createToolTelemetry(sessionId: string) {
     refuse(call: Call, code: ToolTelemetryError) {
       refused.set(key(call), code);
     },
-    allowEdit(call: Call) {
+    allow(call: Call) {
       const id = key(call);
       allowed.set(id, (allowed.get(id) ?? 0) + 1);
     },

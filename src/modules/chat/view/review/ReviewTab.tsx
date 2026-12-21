@@ -5,6 +5,8 @@ import { useQuery } from '@tanstack/react-query';
 import { FileCode2, TriangleAlert } from 'lucide-react';
 import { diffStatOf } from '@dela/platform/protocol/diff';
 import { PanelHeader } from '@dela/ui/panel-header';
+import { parseRemoteSession } from '@dela/platform/protocol/agent';
+import { useSessions } from '../sessions';
 import { agentClient } from '../client';
 import { parseReviewTabId } from './tab-id';
 import { UncommittedReview } from './UncommittedReview';
@@ -15,6 +17,14 @@ import type { TabId } from '@dela/platform/protocol/workbench';
 
 export function ReviewTab({ tabId }: { tabId: TabId; groupId: string }) {
   const target = parseReviewTabId(tabId);
+  const remote = parseRemoteSession(target?.sessionId);
+  const connected = useSessions((s) => remote && s.remote[remote.projectId]?.connectionId);
+  if (remote && !connected)
+    return (
+      <Shell>
+        <Centered>远程项目已断开，重新连接后可查看改动。</Centered>
+      </Shell>
+    );
   if (target?.kind === 'uncommitted')
     return <UncommittedReview key={target.sessionId} sessionId={target.sessionId} />;
   if (target?.kind === 'turn')
@@ -42,6 +52,7 @@ function TurnFileReview({
     queryKey: ['chat', 'turn-file-change', sessionId, turnId, path],
     queryFn: () => agentClient['read-turn-file-change']({ sessionId, turnId, path }),
     staleTime: Infinity,
+    gcTime: parseRemoteSession(sessionId) ? 0 : undefined,
   });
 
   if (error)

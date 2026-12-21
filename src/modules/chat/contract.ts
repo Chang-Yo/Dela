@@ -1,3 +1,4 @@
+import { parseRemoteSession } from '@dela/platform/protocol/agent';
 // 桌面私有的会话操作：Agent 交互本身走 @dela/platform/protocol 的 agentContract，这里只放文件、归档等桌面便利。
 import { z } from 'zod';
 import type {
@@ -21,7 +22,7 @@ export const chatContract = defineContract(
     archived: { input: z.undefined(), output: z.custom<ChatSessionSummary[]>() },
     update: {
       input: z.object({
-        id: sessionId,
+        id: z.union([sessionId, z.string().refine((id) => Boolean(parseRemoteSession(id)))]),
         patch: z
           .object({ archived: z.boolean().optional(), pinned: z.boolean().optional() })
           .strict(),

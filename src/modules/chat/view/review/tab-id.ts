@@ -6,7 +6,7 @@ export type ReviewTabTarget =
   | { kind: 'turn'; sessionId: string; turnId: string; path: string }
   | { kind: 'uncommitted'; sessionId: string };
 
-const TURN_PAYLOAD = /^([0-9a-f-]{36}):([0-9a-f-]{36}):(.+)$/;
+const TURN_PAYLOAD = /^((?:remote:[0-9a-f-]{36}:)?[0-9a-f-]{36}):([0-9a-f-]{36}):(.+)$/;
 // uncommitted 不是合法 UUID，与轮次变体天然无歧义。
 const UNCOMMITTED_PAYLOAD = /^([0-9a-f-]{36}):uncommitted$/;
 

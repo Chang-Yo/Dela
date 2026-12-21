@@ -22,7 +22,8 @@ import { archivedSessions, preloadPi } from '@dela/harness/sessions';
 import { exportSession } from '@dela/harness/session-export';
 import { hostPorts } from '@dela/platform/ports';
 import { implement } from '@dela/platform/contract';
-import { openInVsCode } from '../workspace';
+import { parseRemoteSession } from '@dela/platform/protocol/agent';
+import { openInVsCode, updateRemoteSession } from '../workspace';
 import { chatContract } from './contract';
 import { selectionHandlers } from './main/selection';
 
@@ -39,7 +40,11 @@ export const chatModule = defineModule({
   ipc: implement(chatContract, {
     ...selectionHandlers,
     archived: withPi(archivedSessions),
-    update: withPi(({ id, patch }) => updateSessionVisibility(id, patch)),
+    update: withPi(({ id, patch }) => {
+      const remote = parseRemoteSession(id);
+      if (remote) return updateRemoteSession(remote.projectId, remote.sessionId, patch);
+      updateSessionVisibility(id, patch);
+    }),
     archiveProject: withPi(archiveProjectSessions),
     export: (id) => exportSession(id, hostPorts().workspaceClient()),
     remove: withPi(async (id) => {

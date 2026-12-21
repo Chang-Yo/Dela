@@ -406,7 +406,20 @@ export async function openPiSession(input: OpenSessionInput) {
           if (pi.isToolCallEventType('edit', event)) {
             if (!readOrWrittenFiles.has(fileKey(event.input.path, ctx.cwd)))
               return harness.blockTool(event, 'EDIT_REQUIRES_READ', "File hasn't been read yet");
-            harness.telemetry?.allowEdit(event);
+            harness.telemetry?.allow(event);
+          }
+          const confirm = hostPorts().confirmCommand;
+          if (confirm && event.toolName === 'bash') {
+            if (
+              typeof event.input.command !== 'string' ||
+              !(await confirm(sessionId, event.input.command, ctx.signal))
+            )
+              return harness.blockTool(
+                event,
+                'PERMISSION_DENIED',
+                'The user did not allow this command.',
+              );
+            harness.telemetry?.allow(event);
           }
           await input.beforeTool?.();
         });

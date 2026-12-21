@@ -122,7 +122,7 @@ export function ReplyCommentLayer({
                   )}
                 </>
               )}
-              {MomentActions && (
+              {!draftKey.startsWith('remote:') && MomentActions && (
                 <MomentActions
                   target={{ projectId: projectId ?? undefined }}
                   quote={target.quote}
