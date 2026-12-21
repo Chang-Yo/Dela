@@ -401,11 +401,11 @@ export async function openPiSession(input: OpenSessionInput) {
           if (ext.externalized) return { content: ext.content, details: ext.details };
         });
         api.on('tool_call', async (event, ctx) => {
-          if (
-            pi.isToolCallEventType('edit', event) &&
-            !readOrWrittenFiles.has(fileKey(event.input.path, ctx.cwd))
-          )
-            return { block: true, reason: "File hasn't been read yet" };
+          if (pi.isToolCallEventType('edit', event)) {
+            if (!readOrWrittenFiles.has(fileKey(event.input.path, ctx.cwd)))
+              return harness.blockTool(event, 'EDIT_REQUIRES_READ', "File hasn't been read yet");
+            harness.telemetry?.allowEdit(event);
+          }
           await input.beforeTool?.();
         });
       },

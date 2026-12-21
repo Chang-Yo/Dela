@@ -278,8 +278,9 @@ it('PTC-08 中断写入会保留结果未知的警告，队列里剩余的读取
     return text('finished');
   });
   const read = vi.fn(async () => text('read'));
+  const observeTool = vi.fn();
   const pending = run(
-    runner([write, tool('read', read)]),
+    runner([write, tool('read', read)], { observeTool }),
     'await Promise.all([tools.write({}),tools.read({})])',
     controller.signal,
   );
@@ -292,6 +293,12 @@ it('PTC-08 中断写入会保留结果未知的警告，队列里剩余的读取
   expect(result.text).toContain('outcome_unknown');
   expect(aborted).toBe(true);
   expect(read).not.toHaveBeenCalled();
+  // 中断可能发生在 Worker 发出第二个调用之前，仅统计到达宿主的调用。
+  expect(observeTool).toHaveBeenCalledTimes(result.ptc.childCalls.length);
+  expect(observeTool).toHaveBeenCalledWith(
+    expect.objectContaining({ toolName: 'write', outcomeUnknown: true }),
+  );
+  for (const [event] of observeTool.mock.calls) expect(event.aborted).toBe(true);
 });
 
 it('Worker 和 WASM 使用解包路径，开发目录保持原样', () => {

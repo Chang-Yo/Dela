@@ -21,6 +21,7 @@ import type {
 import { collapseSingleLine } from '../token-estimate';
 import { coerceToolArguments } from '../tool-search/coercion';
 import { executeLiveTool } from '../tool-search/tools';
+import type { ObserveTool } from '../tool-telemetry';
 import { getSubcallExecutionMode, isPtcCallable, PTC_DIRECT_ONLY_TOOL_NAMES } from './policy';
 import { formatPtcReturn } from './return-format';
 import { failedCall, SubcallScheduler } from './subcall-scheduler';
@@ -36,6 +37,7 @@ const runInput = z.strictObject({
 });
 
 interface RunCodeOptions {
+  observeTool?: ObserveTool;
   inlineTools: readonly HarnessToolDescriptor[];
   compactDescription?: boolean;
   getLiveTools(): Promise<readonly HarnessToolDescriptor[]>;
@@ -239,6 +241,7 @@ ${sdk}`,
         const initial = tools.get(name);
         const mode = initial ? getSubcallExecutionMode(initial) : 'parallel';
         const start = performance.now();
+        let skillRequired = false;
         const response = await scheduler
           .schedule(child.id, mode, async (callSignal) => {
             if (!initial)
@@ -272,7 +275,6 @@ ${sdk}`,
               let result: AgentToolResult<unknown>;
               if (ctx?.executeTool && !current.inlineSchemaChanged) {
                 const outcome = await ctx.executeTool(name, value, { signal: callSignal });
-                callSignal.throwIfAborted();
                 child.id = outcome.toolCall.id;
                 result = { ...outcome.result, isError: outcome.isError };
               } else {
@@ -285,16 +287,32 @@ ${sdk}`,
                   ctx,
                   toolCallId,
                 );
-                callSignal.throwIfAborted();
               }
+              skillRequired =
+                result.isError === true &&
+                isJsonObject(result.details) &&
+                result.details.code === 'SKILL_REQUIRED';
+              callSignal.throwIfAborted();
               return toolResult(child, result, retainedFacts);
             } finally {
               callSignal.removeEventListener('abort', interrupted);
             }
           })
           .catch((error: unknown) => failedCall(child.id, 'PTC_TOOL_FAILED', errorMessage(error)));
+        const durationMs = Math.round(performance.now() - start);
+        options.observeTool?.({
+          toolName: name,
+          toolCallId: child.id,
+          parentToolCallId: toolCallId,
+          durationMs,
+          isError: response.isError,
+          errorCode: response.error?.code,
+          aborted: run.finished,
+          outcomeUnknown: child.outcomeUnknown,
+          skillRequired,
+        });
         if (!run.finished) {
-          child.durationMs = Math.round(performance.now() - start);
+          child.durationMs = durationMs;
           child.status = response.isError ? 'failed' : 'completed';
           child.isError = response.isError;
           child.outputPreview = collapseSingleLine(response.output, 240);

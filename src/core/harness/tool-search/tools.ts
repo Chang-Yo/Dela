@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { isJsonObject } from '../../config-files';
 import { errorMessage } from '../../protocol/contract';
 import type { HarnessToolDescriptor } from '../contracts';
+import type { ObserveTool } from '../tool-telemetry';
 import { assertSafeJsonNumbers, coerceToolArguments, parseArgumentJson } from './coercion';
 import { mcpServerName, type SearchHit, type ToolSearchIndex } from './search-index';
 
@@ -218,6 +219,7 @@ export async function executeLiveTool(
 }
 
 export function createMcpInvokeTool(provider: {
+  observeTool?: ObserveTool;
   resolveDeferredTool(
     name: string,
   ): Promise<{ descriptor?: HarnessToolDescriptor; unavailableReason?: string }>;
@@ -257,14 +259,59 @@ export function createMcpInvokeTool(provider: {
         if (!isJsonObject(raw)) throw new Error('Tool arguments must be a JSON object.');
         const { descriptor, unavailableReason } = await provider.resolveDeferredTool(tool_name);
         if (!descriptor || unavailableReason)
-          throw new Error(unavailableReason ?? `Tool ${tool_name} is unavailable.`);
+          return {
+            ...failure(new Error(unavailableReason ?? `Tool ${tool_name} is unavailable.`)),
+            details: { code: 'TOOL_UNAVAILABLE' },
+          };
         const { definition } = descriptor;
         const { value } = coerceToolArguments(definition.parameters, raw);
         if (ctx?.executeTool && !descriptor.inlineSchemaChanged) {
-          const { result, isError } = await ctx.executeTool(tool_name, value, { signal, onUpdate });
+          const { result, isError, toolCall, durationMs } = await ctx.executeTool(
+            tool_name,
+            value,
+            { signal, onUpdate },
+          );
+          provider.observeTool?.({
+            toolName: tool_name,
+            toolCallId: toolCall.id,
+            parentToolCallId: toolCallId,
+            durationMs,
+            isError,
+            aborted: isError && signal?.aborted,
+            skillRequired:
+              isError && isJsonObject(result.details) && result.details.code === 'SKILL_REQUIRED',
+          });
           return { ...result, isError };
         }
-        return await executeLiveTool(descriptor, toolCallId, value, signal, onUpdate, ctx);
+        const start = provider.observeTool ? performance.now() : 0;
+        let isError = true;
+        let skillRequired = false;
+        try {
+          const result = await executeLiveTool(
+            descriptor,
+            toolCallId,
+            value,
+            signal,
+            onUpdate,
+            ctx,
+          );
+          isError = result.isError === true;
+          skillRequired =
+            isError && isJsonObject(result.details) && result.details.code === 'SKILL_REQUIRED';
+          return result;
+        } finally {
+          // 定义变化后的直接调用沿用网关的原始编号，仅在日志里给子调用独立编号。
+          provider.observeTool?.({
+            guardCall: { toolName: tool_name, toolCallId },
+            toolName: tool_name,
+            toolCallId: `${toolCallId}/live`,
+            parentToolCallId: toolCallId,
+            durationMs: Math.round(performance.now() - start),
+            isError,
+            skillRequired,
+            aborted: isError && signal?.aborted,
+          });
+        }
       } catch (error) {
         return failure(error);
       }

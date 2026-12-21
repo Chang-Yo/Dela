@@ -399,8 +399,11 @@ it('mcp_invoke 经 Pi 调用，断开连接后拒绝旧名称', async () => {
     .fn()
     .mockResolvedValueOnce({ descriptor })
     .mockResolvedValue({ unavailableReason: 'disconnected' });
-  const invoke = createMcpInvokeTool({ resolveDeferredTool });
+  const observeTool = vi.fn();
+  const invoke = createMcpInvokeTool({ resolveDeferredTool, observeTool });
   const executeTool = vi.fn(async () => ({
+    toolCall: { id: 'id/1' },
+    durationMs: 12,
     result: { content: [], details: undefined },
     isError: true,
   }));
@@ -408,8 +411,47 @@ it('mcp_invoke 经 Pi 调用，断开连接后拒绝旧名称', async () => {
     invoke.execute('id', { tool_name: 'echo' }, undefined, undefined, { executeTool } as never);
   expect((await call()).isError).toBe(true);
   expect(executeTool).toHaveBeenCalledWith('echo', {}, { signal: undefined, onUpdate: undefined });
-  expect((await call()).content[0]).toMatchObject({
+  const unavailable = await call();
+  expect(unavailable.details).toEqual({ code: 'TOOL_UNAVAILABLE' });
+  expect(unavailable.content[0]).toMatchObject({
     text: expect.stringContaining('disconnected'),
   });
   expect(executeTool).toHaveBeenCalledTimes(1);
+  expect(observeTool).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      toolName: 'echo',
+      parentToolCallId: 'id',
+      toolCallId: 'id/1',
+      durationMs: 12,
+      isError: true,
+    }),
+  );
+});
+
+it('工具定义改变后直接执行时只在日志里区分网关和子调用编号', async () => {
+  const descriptor = { ...tool('echo'), inlineSchemaChanged: true };
+  const execute = vi.spyOn(descriptor.definition, 'execute');
+  const observeTool = vi.fn();
+  for (const observe of [undefined, observeTool]) {
+    const invoke = createMcpInvokeTool({
+      resolveDeferredTool: async () => ({ descriptor }),
+      observeTool: observe,
+    });
+    await invoke.execute(
+      'gateway',
+      { tool_name: 'echo' },
+      undefined,
+      undefined,
+      undefined as never,
+    );
+  }
+  expect(execute).toHaveBeenCalledTimes(2);
+  expect(execute.mock.calls[1]).toEqual(execute.mock.calls[0]);
+  expect(observeTool).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      parentToolCallId: 'gateway',
+      toolCallId: 'gateway/live',
+      isError: false,
+    }),
+  );
 });

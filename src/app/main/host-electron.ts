@@ -18,6 +18,8 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import { homedir } from 'node:os';
+import { createToolLog } from '../../core/harness/tool-log';
 import { randomUUID } from 'node:crypto';
 import {
   CredentialDecryptionError,
@@ -116,6 +118,10 @@ const desktop: Desktop = {
 };
 
 export const electronPorts: HostPorts = {
+  recordTool:
+    process.env.DELA_TOOL_LOG === '1'
+      ? createToolLog(join(homedir(), '.dela', 'diagnostics'))
+      : undefined,
   paths: {
     userData: () => app.getPath('userData'),
     home: () => app.getPath('home'),

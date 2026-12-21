@@ -9,6 +9,7 @@ import type {
   SessionBeforeCompactEvent,
   SessionEntry,
   SessionManager,
+  ToolCallEvent,
   ToolDefinition,
 } from '@earendil-works/pi-coding-agent';
 import { connectedMcpTools, hasEnabledMcpServers, mcpToolDescriptors } from '../capabilities/mcp';
@@ -50,6 +51,7 @@ import { renderDeferredToolCatalog } from './tool-search/catalog';
 import { assertSafeJsonNumbers } from './tool-search/coercion';
 import { planToolSearch } from './tool-search/plan';
 import { createMcpInvokeTool, createToolSearchTool } from './tool-search/tools';
+import { createToolTelemetry, type ToolTelemetryError } from './tool-telemetry';
 
 export { BUILTIN_TOOL_NAMES } from './compaction/wire-request';
 
@@ -115,9 +117,17 @@ export class SessionHarness {
   };
   private frozenInlineSignatures = new Map<string, string>();
   readonly customTools: SessionTool[];
+  readonly telemetry: ReturnType<typeof createToolTelemetry>;
   compactionFailure?: Error;
 
   constructor(private readonly options: HarnessOptions) {
+    this.telemetry = createToolTelemetry(options.sessionId);
+    this.invoke = createMcpInvokeTool({
+      observeTool: this.telemetry?.finish,
+      resolveDeferredTool: async (name) => ({
+        descriptor: (await this.searchState()).deferredByName.get(name),
+      }),
+    });
     this.model = options.model;
     this.skill = createSkillTool({
       receipts: this.receipts,
@@ -325,15 +335,12 @@ export class SessionHarness {
 
   private readonly skill: ToolDefinition;
   private readonly search = createToolSearchTool({ getLiveState: () => this.searchState() });
-  private readonly invoke = createMcpInvokeTool({
-    resolveDeferredTool: async (name) => ({
-      descriptor: (await this.searchState()).deferredByName.get(name),
-    }),
-  });
+  private readonly invoke: ToolDefinition;
 
   private runCode(inlineTools: HarnessToolDescriptor[]) {
     const { sessionManager, sessionId } = this.options;
     return createRunCodeTool({
+      observeTool: this.telemetry?.finish,
       getOutputLimits: () => this.toolOutputLimits,
       inlineTools,
       compactDescription: this.smallWindow,
@@ -510,6 +517,11 @@ export class SessionHarness {
     });
   }
 
+  blockTool(event: ToolCallEvent, code: ToolTelemetryError, reason: string) {
+    this.telemetry?.refuse(event, code);
+    return { block: true, reason };
+  }
+
   private registerToolGuards(api: ExtensionAPI) {
     // Pi 逐个准备内置工具。参数校验失败时会跳过 tool_call，直接发出 tool_execution_end。
     let currentPreCallError: { id: string; reason: string } | undefined;
@@ -522,20 +534,35 @@ export class SessionHarness {
         currentPreCallError = { id: toolCallId, reason: errorMessage(error) };
       }
     });
-    api.on('tool_execution_end', () => {
+    api.on('tool_execution_end', (event, ctx) => {
       currentPreCallError = undefined;
+      // run_code 和 mcp_invoke 在派发点统一记录 Pi 子调用和定义变化后的直接调用。
+      if (!this.telemetry || event.parentToolCallId !== undefined) return;
+      this.telemetry.finish({
+        ...event,
+        aborted: event.isError && ctx.signal?.aborted,
+        errorCode:
+          event.toolName === 'mcp_invoke' && event.result?.details?.code === 'TOOL_UNAVAILABLE'
+            ? 'TOOL_UNAVAILABLE'
+            : undefined,
+        skillRequired:
+          event.isError &&
+          event.toolName !== 'mcp_invoke' &&
+          event.result?.details?.code === 'SKILL_REQUIRED',
+      });
     });
-    api.on('tool_call', ({ toolCallId, toolName, input }) => {
+    api.on('tool_call', (event) => {
+      const { toolCallId, toolName, input } = event;
       const check = currentPreCallError;
       currentPreCallError = undefined;
-      if (check?.id === toolCallId) return { block: true, reason: check.reason };
+      if (check?.id === toolCallId) return this.blockTool(event, 'INVALID_ARGUMENTS', check.reason);
       try {
         assertSafeJsonNumbers(input);
       } catch (error) {
-        return { block: true, reason: errorMessage(error) };
+        return this.blockTool(event, 'INVALID_ARGUMENTS', errorMessage(error));
       }
       if (!MINIMAL_TOOLS.has(toolName) && this.options.getDisabledTools().has(toolName))
-        return { block: true, reason: `Tool "${toolName}" is unavailable.` };
+        return this.blockTool(event, 'TOOL_DISABLED', `Tool "${toolName}" is unavailable.`);
       const requirement = this.baseTools.find((t) => t.definition.name === toolName)?.requiredSkill;
       if (
         requirement &&
@@ -548,7 +575,11 @@ export class SessionHarness {
               (!requirement.origin || item.origin === requirement.origin),
           )
       )
-        return { block: true, reason: `Skill "${requirement.name}" is unavailable.` };
+        return this.blockTool(
+          event,
+          'SKILL_UNAVAILABLE',
+          `Skill "${requirement.name}" is unavailable.`,
+        );
     });
   }
 

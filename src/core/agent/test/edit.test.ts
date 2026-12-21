@@ -3,6 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
+import type { ToolTelemetry } from '../../harness/tool-telemetry';
+import { provideTestHostPorts } from '../../test/host-mock';
 import { reply } from '../../test/mock-model';
 import { loadPi, openPiSession, rewindLastUser } from '../pi';
 import { MockOpenAiServer, mockFrames } from './mock-openai-server';
@@ -14,6 +16,8 @@ it('edit 可连续编辑当前上下文中成功 read 或 write 过的文件', a
   const server = await MockOpenAiServer.start();
   const pi = await loadPi();
   const history = pi.SessionManager.inMemory(cwd);
+  const calls: ToolTelemetry[] = [];
+  provideTestHostPorts({ recordTool: (event) => calls.push(event) });
   const open = () =>
     openPiSession({
       cwd,
@@ -63,6 +67,7 @@ it('edit 可连续编辑当前上下文中成功 read 或 write 过的文件', a
       isError: false,
     });
     expect(await edit('draft', 'revised', other)).toMatchObject({ isError: false });
+    expect(calls.at(-1)).toMatchObject({ toolName: 'edit', status: 'ok', permission: 'allowed' });
     expect(await edit('revised', 'final', other)).toMatchObject({ isError: false });
     expect(readFileSync(other, 'utf8')).toBe('final');
 
@@ -70,7 +75,29 @@ it('edit 可连续编辑当前上下文中成功 read 或 write 过的文件', a
     expect(await edit('draft', 'revised', cwd)).toMatchObject(blocked);
     await call('read', { path: 'other.txt' });
     expect(await call('read', { path, offset: 99 })).toMatchObject({ isError: true });
+    expect(calls.at(-1)).toMatchObject({
+      toolName: 'read',
+      status: 'error',
+      permission: 'unknown',
+    });
     expect(await edit('first', 'edited')).toMatchObject(blocked);
+    const denial = {
+      toolName: 'edit',
+      status: 'error',
+      permission: 'denied',
+      errorCode: 'EDIT_REQUIRES_READ',
+    };
+    expect(calls.at(-1)).toMatchObject(denial);
+    const before = calls.length;
+    const editInput = { path, edits: [{ oldText: 'first', newText: 'edited' }] };
+    await call('run_code', {
+      code: `return (await tools.edit(${JSON.stringify(editInput)})).isError`,
+    });
+    expect(calls.slice(before)).toMatchObject([
+      { ...denial, parentToolCallId: calls.at(-1)?.toolCallId },
+      { toolName: 'run_code', status: 'ok', permission: 'unknown' },
+    ]);
+    expect(JSON.stringify(calls)).not.toContain('note.txt');
     expect(readFileSync(path, 'utf8')).toBe('first\nsecond');
 
     await call('read', { path: './note.txt', limit: 1 });
@@ -97,6 +124,7 @@ it('edit 可连续编辑当前上下文中成功 read 或 write 过的文件', a
     expect(history.getLeafId()).toBe(beforeLastQuestion);
     expect(await edit('again', 'rewritten')).toMatchObject(blocked);
   } finally {
+    provideTestHostPorts({});
     session.dispose();
     await server.close();
     rmSync(cwd, { recursive: true, force: true });
