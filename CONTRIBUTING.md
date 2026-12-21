@@ -92,9 +92,19 @@ macOS 本地验证不找签名身份、不发布：先运行 `CSC_IDENTITY_AUTO_
 
 `pnpm build:app-host` 会分别构建 SDK 和 App Host。下载[课堂视频安装包](https://github.com/Chang-Yo/Dela-Apps/releases/latest)后，运行 `pnpm smoke:apps <安装包路径>`，使用临时配置和虚构课程验证工具发现、引用、撤权与卸载。手动安装和开发入口见[应用开发说明](docs/apps.md)。
 
+### 内置扩展
+
+桌面默认启用随源码提供的五个扩展。构建后用 `pnpm start:no-extensions` 启动基础桌面。只关闭一项可用 `pnpm exec electron . --no-todo`，也可换成 `--no-library`、`--no-notifications`、`--no-automation` 或 `--no-document-agent`。这些选项在启动时生效，原有数据保留。
+
+`pnpm smoke:no-extensions` 会用临时目录和本机模拟模型，从编辑器保存笔记，再让 Agent 读写同一份文件。CI 另在移走整个 `extensions/` 后重建，检查上一次的待办脚本也已从构建产物中移除。`--no-agent` 独立验证纯编辑器入口。
+
 ### 资料库
 
 `pnpm dev:library` 可单独调试个人文件的选择、筛选和阅读。`pnpm build:library` 生成库和类型声明。在桌面构建后，运行 `pnpm smoke:library` 与 `pnpm smoke:no-library` 验证资料入口、通用会话以及 Editor 和 Agent 对同一份项目文件的读写。手动启动时使用 `--no-library` 或环境变量 `DELA_LIBRARY=off`。测试使用临时数据和本机模拟模型。
+
+### 升级前盘点
+
+将 Dela 导出的备份解压到独立目录。运行 `pnpm inspect:upgrade "备份副本目录"`，目录下应有 `应用数据/dela.db`。工具只读统计记录、目录和凭据类型，`null` 表示对应的表或配置缺失。它不会迁移数据、解密凭据或验证文件正文完整性。保留原备份，避免共享包含个人配置的副本。
 
 ### 工具诊断
 
@@ -164,7 +174,13 @@ pnpm test
 
 ```text
 Dela/
-├─ extensions/library/       内置的可选资料库，组织个人文件与课程来源
+├─ extensions/                随桌面装配的可选内置扩展
+│  ├─ library/               个人文件与课程资料
+│  ├─ todo/                  待办清单、日历、搜索和技能
+│  ├─ notifications/         铃铛、通知中心和新消息提醒
+│  ├─ automation/            任务调度、运行历史与会话标记
+│  └─ document-agent/        PDF 划词解释与回复摘录
+├─ tools/upgrader/           独立运行的备份盘点工具
 ├─ packages/
 │  ├─ editor/src/             文本、文档和标注
 │  ├─ workbench/src/          标签、分组与布局
@@ -183,9 +199,9 @@ Dela/
 │  ├─ core/                   桌面集成测试和协议快照
 │  ├─ ui/                     Design System（fork 自 beautiful-ui），零业务依赖
 │  │  └─ agent/               Agent 对话外观组件（消息、工具卡片、输入框）
-│  ├─ modules/                通用模块，没有交大也成立（apps、chat、document、notifications、
+│  ├─ modules/                通用模块，没有交大也成立（apps、chat、document、messages、
 │  │                          onboarding、remotes、search、settings、terminal、
-│  │                          todo、update、workspace）
+│  │                          tasks、update、workspace）
 │  ├─ sjtu/                   交大模块，离开交大就没有意义，经 register() 向通用模块登记
 │  │  ├─ campus/              校园统一身份认证会话（课表、课堂视频、水源共用）
 │  │  ├─ canvas/              Canvas 课程资料、作业与公告
@@ -220,14 +236,14 @@ Dela/
 5. 模块只能引用 `app/module.ts`，不能引用 app 的其他部分
 6. `app/module.ts` 不引用任何模块，它与模块共用的类型放在 `@dela/platform/protocol`
 7. 模块自行把资料导出成项目目录中的普通文件。文件树和编辑器通过磁盘读取。
-8. 资料库通过 `src/app/modules.ts` 和 `src/app/views.ts` 装配。资料来源按 `extensions/library/src` 的约定接入。移走 `extensions/library` 后，桌面仍能独立构建并恢复项目内的文档。CI 在临时副本中验证这条边界。
+8. 内置扩展由 `src/app/modules.ts` 和 `src/app/views.ts` 按需装配。宿主与其他扩展不能直接导入可选扩展。Canvas 作业缓存和消息分发分别由 `src/modules/tasks`、`src/modules/messages` 提供。关闭待办仍可查询作业，关闭通知中心仍能触发订阅消息的自动化。
 9. 通用会话不自动注入业务目录、资源清单和应用能力。用户主动引用文件，或 Agent 通过 `tool_search` 找到匹配项后再读取。个人指令、个人技能与手动配置的 MCP 保留原设置。
 
 ### 改动落在哪里
 
 | 你要做的事                         | 改动位置                                                                  |
 | ---------------------------------- | ------------------------------------------------------------------------- |
-| 只改某个功能的界面                 | `modules/x/view` 或 `sjtu/x/view`                                         |
+| 只改某个功能的界面                 | `extensions/x/view`、`src/modules/x/view` 或 `src/sjtu/x/view`            |
 | 交大接口改版，或需要从学校取新数据 | `sjtu/x/main`                                                             |
 | 新增一个交大功能                   | 新建 `sjtu/x/`，并在 app 的两份清单里按需各加一行                         |
 | 让 Agent 获得某个领域的新能力      | 对应模块 `main/agent/skill/` 里的指令与 scripts                           |

@@ -22,7 +22,7 @@ V4.5 的本地项目和远程项目都在普通工作台里聊天。桌面和 Li
 
 桌面和样例都使用 [TextDocument](../packages/editor/src/TextDocument.tsx)。使用 `@dela/editor` 时单独引入 `@dela/editor/style.css`，通过 `EditorProvider` 传入 [createDocumentDrafts](../packages/editor/src/drafts.ts) 返回的草稿状态。宿主读取时提供版本，保存时比较版本。文件被改过会保留草稿，可查看文件版本或复制草稿。明确重新载入才会丢弃草稿。PDF 和 Office 预览由桌面提供，标签与分栏由 `@dela/workbench` 提供。
 
-[工作台扩展](../src/app/renderer/extensions/document-agent.ts)负责把 PDF 选区交给聊天模块，并让聊天回复可以写入随记。设置环境变量 `VITE_DELA_DOCUMENT_AGENT=off` 后重新启动开发环境，可验证没有这两项操作时的阅读、复制、高亮与普通聊天。共用的 Markdown 渲染在 `@dela/markdown`，编辑器和聊天各自使用。`pnpm lint` 会检查两个方向的直接依赖。
+[文档联动扩展](../extensions/document-agent/view/index.ts)负责解释 PDF 选区，并让聊天回复可以写入随记。构建后运行 `pnpm exec electron . --no-document-agent`，可验证没有这两项操作时的阅读、复制、高亮与普通聊天。共用的 Markdown 渲染在 `@dela/markdown`，编辑器和聊天各自使用。`pnpm lint` 会检查两个方向的直接依赖。
 
 ## 从桌面连接 Linux 项目
 

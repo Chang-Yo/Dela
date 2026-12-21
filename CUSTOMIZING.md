@@ -20,6 +20,7 @@
 | ----------------------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `packages/harness` 和 `packages/platform` | Agent 内核：会话、工具、Skills、MCP、远程执行             | 宿主能力（文件路径、凭据、通知、网络）经 `hostPorts()` 取，不依赖 Electron 与 React |
 | `src/ui`                                  | 设计系统与基础组件                                        | 业务组件放模块的 `view/`                                                            |
+| `extensions`                              | 随桌面装配的内置扩展                                      | 可以按目录移走，宿主和其他扩展不能直接导入它                                        |
 | `src/modules`                             | 通用模块                                                  | 交大不存在也有意义                                                                  |
 | `src/sjtu`                                | 交大模块                                                  | 离开交大就没有意义                                                                  |
 | `src/app`                                 | 宿主与外壳：Electron 入口、数据库、IPC、preload、外壳界面 | 模块只能引用 `src/app/module.ts`                                                    |
@@ -27,6 +28,10 @@
 `helper/` 是远程项目的 Go helper，`scripts/` 是开发与校验脚本，`vendor/` 是入库的二进制与许可证，`assets/`、`build/` 是图标与打包资源。
 
 改动留在 `src/modules`、`src/sjtu` 或自建目录；必须改共享文件时只动两份清单，与上游合并时冲突最少。
+
+### 内置扩展
+
+以待办为例，`extensions/todo/index.ts` 默认导出主进程模块，`src/app/modules.ts` 从当前存在的目录中选出启用项。界面由 `src/app/views.ts` 通过 `import.meta.glob` 装配。待办在 `pages.todo.nav` 登记图标、标题和未读数，用户可从「自定义导航」隐藏。通知中心保留顶部铃铛。外部应用使用 [SDK 和 App Host](./docs/apps.md)，不引用这些内部文件。
 
 ### 模块
 
@@ -110,19 +115,19 @@ declare module '../../app/module' {
 
 现有的注册口：
 
-| 用途                       | 调用                                                       | 引入自                      |
-| -------------------------- | ---------------------------------------------------------- | --------------------------- |
-| 内置 Skill                 | `registerBuiltinSkill(skill)`                              | `@dela/harness/skills`      |
-| 本地 Agent 工具            | `registerBuiltinTool(tool)`                                | `@dela/harness/tools`       |
-| Agent 读取的资源地址       | `registerResourceResolver(type, resolver)`                 | `@dela/harness/resources`   |
-| 凭据的界面名称             | `registerSecretLabel(namespace, label)`                    | `@dela/platform/ports`      |
-| 通知来源                   | `registerNoticeSource(source)`                             | `src/modules/notifications` |
-| 待办的外部来源             | `registerTaskSource(source)`                               | `src/modules/todo`          |
-| 全局搜索                   | `registerSearchProvider(provider)`                         | `src/modules/search`        |
-| 设置搜索                   | `registerSettingsSearch({ id, section, title, keywords })` | `src/modules/settings`      |
-| 预览协议的内容             | `registerPreviewHost(hostname, host)`                      | `src/modules/workspace`     |
-| 设置页统计与清理的缓存目录 | `registerCacheDirectory(pattern)`                          | `src/modules/settings`      |
-| 不随备份导出的数据         | `excludeFromBackup(name)`                                  | `src/modules/settings`      |
+| 用途                       | 调用                                                       | 引入自                    |
+| -------------------------- | ---------------------------------------------------------- | ------------------------- |
+| 内置 Skill                 | `registerBuiltinSkill(skill)`                              | `@dela/harness/skills`    |
+| 本地 Agent 工具            | `registerBuiltinTool(tool)`                                | `@dela/harness/tools`     |
+| Agent 读取的资源地址       | `registerResourceResolver(type, resolver)`                 | `@dela/harness/resources` |
+| 凭据的界面名称             | `registerSecretLabel(namespace, label)`                    | `@dela/platform/ports`    |
+| 通知来源                   | `registerNoticeSource(source)`                             | `src/modules/messages`    |
+| 待办的外部来源             | `registerTaskSource(source)`                               | `src/modules/tasks`       |
+| 全局搜索                   | `registerSearchProvider(provider)`                         | `src/modules/search`      |
+| 设置搜索                   | `registerSettingsSearch({ id, section, title, keywords })` | `src/modules/settings`    |
+| 预览协议的内容             | `registerPreviewHost(hostname, host)`                      | `src/modules/workspace`   |
+| 设置页统计与清理的缓存目录 | `registerCacheDirectory(pattern)`                          | `src/modules/settings`    |
+| 不随备份导出的数据         | `excludeFromBackup(name)`                                  | `src/modules/settings`    |
 
 这些注册口都在主进程 `register()` 中调用。用到多数注册口的例子见 `src/sjtu/canvas/index.ts` 与 `src/sjtu/shuiyuan/index.ts`。
 
@@ -134,7 +139,7 @@ declare module '../../app/module' {
 
 Agent 内核不认识业务。模块通过 `registerBuiltinSkill` 交付 SKILL.md 与 scripts，在现有 Bash 工具中启动 Electron 的 Node 模式。脚本的依赖随应用打包，凭据由模块自行读取，脚本与桌面共享本地数据库。停用 Skill 只影响发现，不撤销凭据访问。内置 Skills 只装载到本地会话。
 
-参考 `src/modules/todo/main/agent/`。脚本入口由 `scripts/build-skills.ts` 构建；模块登记 Skill 文件，运行时提供可执行文件、数据与依赖目录，不传凭据。
+参考 `extensions/todo/main/agent/`。脚本入口由 `scripts/build-skills.ts` 构建；模块登记 Skill 文件，运行时提供可执行文件、数据与依赖目录，不传凭据。
 
 工作区、资源读取等需要桌面状态的通用能力用 `registerBuiltinTool` 直接登记为工具，参考 `src/modules/workspace/main/agent/`。
 
@@ -188,7 +193,7 @@ Agent 内核不认识业务。模块通过 `registerBuiltinSkill` 交付 SKILL.m
 3. 每步后跑 `pnpm lint`，它检查设计越界。
 4. `tables` 只执行一次，`id` 发版后不能改。
 
-以下以带页面、存表、进通知中心的「通知」模块为例。代码只保留形状，省略了 import 与辅助函数；完整实现见 `src/sjtu/jwc`（契约、主进程、界面）与 `src/modules/todo`（表）。
+以下以带页面、存表、进通知中心的「通知」模块为例。代码只保留形状，省略了 import 与辅助函数；完整实现见 `src/sjtu/jwc`（契约、主进程、界面）与 `src/modules/tasks`（表）。
 
 **第 0 步：位置。** 交大不存在也有意义放 `src/modules/<名字>/`，否则放 `src/sjtu/<名字>/`。
 
@@ -231,7 +236,7 @@ export const noticeView = defineView({
 
 **第 4 步：清单。** `src/app/modules.ts` 加 import 与数组项，`src/app/views.ts` 的 `moduleViews` 相同。`pnpm dev` 后侧栏出现入口，页面能加载数据；`pnpm smoke` 通过。
 
-**第 5 步：表。** 需要时新建 `data/schema.ts`，参考 `src/modules/todo/data/schema.ts`。启动后表已建好，`pnpm lint` 不报 `lint-tables`。
+**第 5 步：表。** 需要时新建 `data/schema.ts`，参考 `src/modules/tasks/data/schema.ts`。启动后表已建好，`pnpm lint` 不报 `lint-tables`。
 
 **第 6 步　凭据**　内置模块通过 `@dela/platform/data/credentials` 的 `writeCredential` 和 `readCredential` 保存、读取凭据，用 `registerSecretLabel` 登记名称。独立应用使用 `context.secrets` 保存自己的密钥，通过 `context.connections` 调用校园连接。
 
