@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react';
 import { CircleAlert, RotateCcw } from 'lucide-react';
-import { Button } from '../button';
-import { cn } from '../lib/cn';
+import { Button } from '@dela/ui/button';
+import { cn } from '@dela/ui/lib/cn';
 
 function ErrorCard({
   reason,

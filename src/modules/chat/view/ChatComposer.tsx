@@ -13,7 +13,7 @@ import {
   Sparkles,
   SquareTerminal,
 } from 'lucide-react';
-import { cn } from '../../../ui/lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 import type { ComposerContext } from './composer-context';
 import { ComposerContextBar } from './composer-context-bar';
 import { MessageComments } from '../../../ui/agent/message-comments';
@@ -37,8 +37,8 @@ import {
   PromptInputTrigger,
 } from '../../../ui/agent/prompt-input';
 import { QueuedMessages } from '../../../ui/agent/queued-messages';
-import { Button } from '../../../ui/button';
-import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
+import { Button } from '@dela/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@dela/ui/popover';
 import { useChatTabSource } from './chat-source';
 import type {
   BackgroundTaskView,

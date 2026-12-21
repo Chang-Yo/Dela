@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
 import { errorMessage } from '@dela/platform/contract';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { DesktopOnlyNotice } from '../../../ui/desktop-only-notice';
 import { useNow } from '../../../ui/hooks/use-now';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select';
@@ -20,8 +20,8 @@ import {
   weekStartFor,
 } from './timetable-format';
 import { addDays, formatMonthDay, mondayOf } from '../../../ui/lib/dates';
-import { cn } from '../../../ui/lib/cn';
-import { showToast } from '../../../ui/toast';
+import { cn } from '@dela/ui/lib/cn';
+import { showToast } from '@dela/ui/toast';
 import { Alert } from '../../../ui/alert';
 
 export function TimetableView() {

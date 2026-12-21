@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { KeyRound, LogIn, MonitorPlay, RefreshCw } from 'lucide-react';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { ConnectCard } from '../../../ui/connect-card';
 import { DesktopOnlyNotice } from '../../../ui/desktop-only-notice';
 import { EmptyState } from '../../../ui/empty-state';
-import { PanelHeader } from '../../../ui/panel-header';
+import { PanelHeader } from '@dela/ui/panel-header';
 import { PanelToggle } from '../../../ui/panel-toggle';
 import { Resizable, useResizableWidth } from '../../../ui/resizable';
 import { useViewportWidth } from '../../../ui/hooks/use-viewport-width';
-import { cn } from '../../../ui/lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 import { CourseList, CoursePicker } from './CourseList';
 import { TranscriptPanel } from './TranscriptPanel';
 import { SegmentedControl } from '../../../ui/segmented-control';
@@ -16,7 +16,7 @@ import { DownloadsPanel } from './DownloadsPanel';
 import { Player } from './Player';
 import { useClassroomPreferences } from './store';
 import { useConnect, useCourses, useSelection } from './use-classroom';
-import { Spinner } from '../../../ui/spinner';
+import { Spinner } from '@dela/ui/spinner';
 
 export function ClassroomView() {
   if (!window.dela) {

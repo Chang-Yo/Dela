@@ -9,7 +9,7 @@ import {
   readOnboardingState,
 } from '../../../modules/onboarding/view';
 import { SettingsPage } from '../settings';
-import { Dialog, DialogContent, DialogTitle } from '../../../ui/dialog';
+import { Dialog, DialogContent, DialogTitle } from '@dela/ui/dialog';
 import { ReleaseNotesDialog, UpdatePrompt } from '../../../modules/update/view';
 import { GlobalSearchDialog } from '../../../modules/search/view';
 import type { ChatSessionSummary } from '@dela/platform/protocol/agent';
@@ -28,7 +28,7 @@ import { closeTabEverywhere, useWorkbenchLayout } from '../workbench/layout-stor
 import { walkGroups } from '../workbench/layout-schema';
 import { hasUnsavedText, useDocumentDrafts } from '../../../modules/document/view';
 import { useWorkspaceStore } from '../../../modules/workspace/view';
-import { showToast } from '../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import { useNavigationStore } from '../navigation/view';
 import { useMobileDrawer } from './mobile-drawer';
 import { useNotificationCounts } from '../../../modules/notifications/view';

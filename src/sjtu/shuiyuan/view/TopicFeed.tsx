@@ -3,15 +3,15 @@ import { Bookmark, Lock, Mail, MessageSquare, Pin } from 'lucide-react';
 import { errorMessage } from '@dela/platform/contract';
 import type { ShuiyuanTopicSummary } from '../contract';
 import { EmptyState } from '../../../ui/empty-state';
-import { cn } from '../../../ui/lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 import { FeedCard, FeedCardSkeleton, FeedColumn } from './FeedCard';
 import { ShuiyuanTitle } from './shuiyuan-emoji';
 import { isTopicUnread, openTopic, useShuiyuan } from './store';
 import { avatarUrl, categoryOf, formatCount, formatListDate, tagColor } from './shuiyuan-format';
 import { useFeed, useSiteStructure, type FeedSelection } from './use-shuiyuan';
 import { Alert } from '../../../ui/alert';
-import { Spinner } from '../../../ui/spinner';
-import { InlineButton } from '../../../ui/inline-button';
+import { Spinner } from '@dela/ui/spinner';
+import { InlineButton } from '@dela/ui/inline-button';
 
 export function CategoryTag({ category }: { category: { name: string; color: string } }) {
   return (

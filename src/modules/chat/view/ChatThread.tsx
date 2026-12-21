@@ -17,9 +17,9 @@ import { UserMessage as UserMessageFrame, UserMessageBubble } from '../../../ui/
 import { UserMessageEditor } from '../../../ui/agent/user-message-editor';
 import { Shimmer } from '../../../ui/shimmer';
 import type { ChatComment, WorkspaceChat } from '@dela/platform/protocol/agent';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { useMediaQuery } from '../../../ui/hooks/use-media-query';
-import { cn } from '../../../ui/lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 import { useChatTabSource } from './chat-source';
 import { ReplyTrace } from './ToolTimeline';
 import { BackgroundTaskContext, type BackgroundTaskState } from './task-run';

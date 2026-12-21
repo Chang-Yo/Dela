@@ -20,7 +20,7 @@ import { PlainLines } from '../../../ui/agent/plain-lines';
 import { SourceList } from '../../../ui/agent/source-list';
 import { ToolStep, type ToolStepStatus } from '../../../ui/agent/tool-step';
 import { ToolCard } from '../../../ui/agent/tool-card';
-import { openLightbox } from '../../../ui/lightbox';
+import { openLightbox } from '@dela/ui/lightbox';
 import { agentClient } from './client';
 import type { Navigate } from '../../../app/module';
 import { useSessions } from './sessions';

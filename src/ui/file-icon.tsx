@@ -1,6 +1,6 @@
 import { FileCode2, FileImage, FileText } from 'lucide-react';
 import type { ComponentProps } from 'react';
-import { cn } from './lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 
 const imageExtensions = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg']);
 const codeExtensions = new Set([

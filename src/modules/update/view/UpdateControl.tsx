@@ -1,5 +1,5 @@
 import { ExternalLink } from 'lucide-react';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { DownloadProgress } from '../../../ui/download-progress';
 import { SettingRow, SettingsGroup } from '../../settings/view';
 import { useUpdateState, runUpdateAction, updateView } from './update';

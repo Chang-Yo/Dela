@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { Button } from '../../../../ui/button';
-import { Checkbox } from '../../../../ui/checkbox';
-import { Input } from '../../../../ui/input';
+import { Button } from '@dela/ui/button';
+import { Checkbox } from '@dela/ui/checkbox';
+import { Input } from '@dela/ui/input';
 import { Textarea } from '../../../../ui/textarea';
 import { SegmentedControl } from '../../../../ui/segmented-control';
 import type { McpServerView, McpTransportConfig } from '@dela/platform/protocol/capabilities';
 import { mcpUpdatePatch, parseMcpForm } from './mcp-logic';
 import { ErrorText } from '../../../../ui/error-text';
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../../../../ui/dialog';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@dela/ui/dialog';
 import { Field } from '../../../../ui/field';
 import { capabilitiesClient } from '../../../chat/view';
 import { errorMessage } from '@dela/platform/contract';

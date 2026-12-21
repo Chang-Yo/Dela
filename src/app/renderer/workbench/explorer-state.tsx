@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { ListTree } from 'lucide-react';
 import { usePreferences } from '../shell/preferences';
 import { useMobileDrawer } from '../shell/mobile-drawer';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 
 const NARROW_QUERY = '(max-width: 767px)';
 

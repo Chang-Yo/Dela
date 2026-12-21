@@ -19,7 +19,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '../../../ui/context-menu';
-import { cn } from '../../../ui/lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 import { useHorizontalWheel } from '../../../ui/hooks/use-horizontal-wheel';
 import { useWorkbenchLayout } from './layout-store';
 import { iconOf, useTabTitles } from './registry';
@@ -34,8 +34,8 @@ import {
 } from './tab-dnd';
 import { GroupToolbar } from './GroupToolbar';
 import { useExplorerHidden } from './explorer-state';
-import { Button } from '../../../ui/button';
-import { showToast } from '../../../ui/toast';
+import { Button } from '@dela/ui/button';
+import { showToast } from '@dela/ui/toast';
 import { errorMessage } from '@dela/platform/contract';
 import type { TabId } from '@dela/platform/protocol/workbench';
 

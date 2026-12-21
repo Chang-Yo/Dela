@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { cn } from '../lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 
 /** 助手消息容器：同时是操作栏悬停出现的分组。 */
 function AssistantMessage({ className, ...props }: ComponentProps<'div'>) {

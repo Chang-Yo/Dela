@@ -1,6 +1,6 @@
 import { Slider as SliderPrimitive } from 'radix-ui';
 import type * as React from 'react';
-import { cn } from './lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 
 function Slider({ className, ...props }: React.ComponentProps<typeof SliderPrimitive.Root>) {
   return (

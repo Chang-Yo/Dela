@@ -17,9 +17,9 @@ import {
 
 import type { MailFolderInfo, MailAccountInfo, MailSyncStatus } from '../contract';
 import { PanelToggle } from '../../../ui/panel-toggle';
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip';
-import { cn } from '../../../ui/lib/cn';
-import { fadeIn } from '../../../ui/lib/motion';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@dela/ui/tooltip';
+import { cn } from '@dela/ui/lib/cn';
+import { fadeIn } from '@dela/ui/lib/motion';
 
 const FOLDER_ICONS: Record<string, LucideIcon> = {
   '\\Inbox': Inbox,

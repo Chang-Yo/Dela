@@ -17,7 +17,7 @@ import { runUpdateAction, useUpdateState } from '../../../modules/update/view';
 import { registerChatAttachmentCheck, useChatDrafts, useRuns } from '../../../modules/chat/view';
 import { useWorkbenchLayout } from '../workbench/layout-store';
 import { saveWorkspace } from './save-workspace';
-import { dismissToast, toasts } from '../../../ui/toast';
+import { dismissToast, toasts } from '@dela/ui/toast';
 
 const originalSave = useDocumentDrafts.getState().save;
 let install: Mock<() => Promise<unknown>>;

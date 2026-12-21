@@ -16,17 +16,17 @@ import {
 } from 'lucide-react';
 import { SegmentedControl } from '../../../ui/segmented-control';
 import { Slider } from '../../../ui/slider';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '../../../ui/dropdown-menu';
-import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
+} from '@dela/ui/dropdown-menu';
+import { Popover, PopoverContent, PopoverTrigger } from '@dela/ui/popover';
 import { PanelToggle } from '../../../ui/panel-toggle';
 import { errorMessage } from '@dela/platform/contract';
-import { showToast } from '../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import type { ClassroomVideo, VideoCourse } from '../contract';
 import { formatTime, lectureFileName, lectureMeta, lectureTitle } from './player-format';
 import {
@@ -38,8 +38,8 @@ import {
 import { SeekBar } from './SeekBar';
 import { useClassroom } from './store';
 import { classroomClient, useStreams } from './use-classroom';
-import { Spinner } from '../../../ui/spinner';
-import { InlineButton } from '../../../ui/inline-button';
+import { Spinner } from '@dela/ui/spinner';
+import { InlineButton } from '@dela/ui/inline-button';
 
 const RATE_OPTIONS = [0.75, 1, 1.25, 1.5, 2];
 const VOLUME_KEY = 'dela.classroom.volume';

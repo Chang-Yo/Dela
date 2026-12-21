@@ -14,7 +14,7 @@ import './styles/globals.css';
 import { useWorkbenchLayout } from './workbench/layout-store';
 import { walkGroups } from './workbench/layout-schema';
 import { useDocumentDrafts } from '../../modules/document/view';
-import { showToast } from '../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 
 // 后端数据的查询缓存：数据都在本机主进程，失败不重试，切回窗口不重查。
 const queryClient = new QueryClient({

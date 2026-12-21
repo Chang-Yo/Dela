@@ -9,14 +9,14 @@ import {
   X,
 } from 'lucide-react';
 import type { GroupNode } from '../../../modules/workspace/contract';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '../../../ui/dropdown-menu';
+} from '@dela/ui/dropdown-menu';
 import { useNavigationStore } from '../navigation/view';
 import { useWorkbenchLayout } from './layout-store';
 

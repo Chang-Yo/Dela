@@ -1,6 +1,6 @@
 import { MapPin } from 'lucide-react';
 import type { TimetableLesson } from '../contract';
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@dela/ui/tooltip';
 import {
   blockHeights,
   eventStyle,
@@ -14,7 +14,7 @@ import {
 } from './timetable-format';
 import { calendarColorStyle, colorFor } from '../../../ui/lib/calendar-colors';
 import { addDays, dateKey, dayMilliseconds, startOfDay, weekDays } from '../../../ui/lib/dates';
-import { cn } from '../../../ui/lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 
 export type CalendarItemDetail = { lesson: TimetableLesson; date: Date | null };
 

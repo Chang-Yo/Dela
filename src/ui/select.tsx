@@ -1,8 +1,8 @@
 import { Select as SelectPrimitive } from 'radix-ui';
 import { CheckIcon, ChevronDownIcon } from 'lucide-react';
 import type * as React from 'react';
-import { cn } from './lib/cn';
-import { fieldTrigger, menuPanel, selectItem } from './lib/menu-styles';
+import { cn } from '@dela/ui/lib/cn';
+import { fieldTrigger, menuPanel, selectItem } from '@dela/ui/lib/menu-styles';
 
 function Select({ ...props }: React.ComponentProps<typeof SelectPrimitive.Root>) {
   return <SelectPrimitive.Root data-slot="select" {...props} />;

@@ -2,11 +2,11 @@ import { Paperclip, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import type { MailFolderInfo, MailMessageSummary } from '../contract';
 import { senderLabel, formatMailDate } from './mail-format';
-import { cn } from '../../../ui/lib/cn';
-import { PanelHeader } from '../../../ui/panel-header';
+import { cn } from '@dela/ui/lib/cn';
+import { PanelHeader } from '@dela/ui/panel-header';
 import { Shimmer } from '../../../ui/shimmer';
-import { Input } from '../../../ui/input';
-import { Button } from '../../../ui/button';
+import { Input } from '@dela/ui/input';
+import { Button } from '@dela/ui/button';
 
 type Props = {
   className?: string;

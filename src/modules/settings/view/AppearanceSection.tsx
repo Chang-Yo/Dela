@@ -11,8 +11,8 @@ import {
   type ThemePreference,
   type ZoomPreference,
 } from '../contract';
-import { cn } from '../../../ui/lib/cn';
-import { Input } from '../../../ui/input';
+import { cn } from '@dela/ui/lib/cn';
+import { Input } from '@dela/ui/input';
 import { Stepper } from '../../../ui/stepper';
 import blackLogo from '../../../../assets/Dela_black_bg.svg';
 import whiteLogo from '../../../../assets/Dela_white_bg.svg';
@@ -20,7 +20,7 @@ import { SectionHeader } from './SectionHeader';
 import { SettingRow } from './SettingRow';
 import { SettingsGroup } from './SettingsGroup';
 import { settingsClient, useFontPreferences } from './client';
-import { showToast } from '../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import { errorMessage } from '@dela/platform/contract';
 
 const themes: Array<{ id: ThemePreference; label: string }> = [

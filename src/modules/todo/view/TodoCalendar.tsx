@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { TodoItem } from '../contract';
-import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
-import { cn } from '../../../ui/lib/cn';
-import { menuLabel, menuRow } from '../../../ui/lib/menu-styles';
+import { Popover, PopoverContent, PopoverTrigger } from '@dela/ui/popover';
+import { cn } from '@dela/ui/lib/cn';
+import { menuLabel, menuRow } from '@dela/ui/lib/menu-styles';
 import { calendarColorStyle } from '../../../ui/lib/calendar-colors';
 import { dateKey, formatMonthDay, weekDays } from '../../../ui/lib/dates';
 import { groupTodosByDay, monthGridDays, todoCalendarColor, todoChipTime } from './todo-calendar';

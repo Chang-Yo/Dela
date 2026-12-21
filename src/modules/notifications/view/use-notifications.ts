@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { Navigate } from '../../../app/module';
 import { createClient, errorMessage } from '@dela/platform/contract';
-import { showToast } from '../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import { notificationsContract, type NotificationItem, type NotificationTarget } from '../contract';
 
 export const notificationsClient = createClient(notificationsContract, window.dela?.bridge);

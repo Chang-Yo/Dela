@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { CredentialRow, DisconnectButton } from '../../../modules/settings/view';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import {
   Dialog,
   DialogClose,
@@ -9,7 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from '../../../ui/dialog';
+} from '@dela/ui/dialog';
 import { BindForm } from './BindCard';
 import { ShuiyuanIcon } from './shuiyuan-icon';
 import { shuiyuanClient, useShuiyuanState } from './use-shuiyuan';

@@ -18,8 +18,8 @@ import {
 } from 'lucide-react';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { parseRemoteNodeId, remoteNodeId } from '../../../modules/remotes/contract';
-import { Button } from '../../../ui/button';
-import { PanelHeader } from '../../../ui/panel-header';
+import { Button } from '@dela/ui/button';
+import { PanelHeader } from '@dela/ui/panel-header';
 import { CollapsibleChevron } from '../../../ui/collapsible';
 import { SearchInput } from '../../../ui/search-input';
 import { Resizable } from '../../../ui/resizable';
@@ -29,7 +29,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
   useAfterMenuClose,
-} from '../../../ui/dropdown-menu';
+} from '@dela/ui/dropdown-menu';
 import {
   ProjectFileTree,
   type EntryAction,
@@ -54,8 +54,8 @@ import { usePreferenceWidth, usePreferences } from '../shell/preferences';
 import { useMobileDrawer } from '../shell/mobile-drawer';
 import { RemotePortsDialog } from '../workspace/remote-ports-dialog';
 import { ExplorerToggleButton, useExplorerState } from './explorer-state';
-import { cn } from '../../../ui/lib/cn';
-import { overlayFade } from '../../../ui/lib/motion';
+import { cn } from '@dela/ui/lib/cn';
+import { overlayFade } from '@dela/ui/lib/motion';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import { errorMessage } from '@dela/platform/contract';
 

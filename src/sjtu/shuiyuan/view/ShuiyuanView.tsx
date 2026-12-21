@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { PencilLine } from 'lucide-react';
-import { Button } from '../../../ui/button';
-import { cn } from '../../../ui/lib/cn';
+import { Button } from '@dela/ui/button';
+import { cn } from '@dela/ui/lib/cn';
 import { DesktopOnlyNotice } from '../../../ui/desktop-only-notice';
-import { drawerFromRight } from '../../../ui/lib/motion';
+import { drawerFromRight } from '@dela/ui/lib/motion';
 import { BindCard } from './BindCard';
 import { NewMessageDialog } from './NewMessageDialog';
 import { BookmarkList, ListHeader, NotificationList } from './PersonalLists';

@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { CalendarRange } from 'lucide-react';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { Calendar } from '../../../ui/calendar';
-import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
+import { Popover, PopoverContent, PopoverTrigger } from '@dela/ui/popover';
 import { parseDate, weekStartFor } from './timetable-format';
 import { dateKey, formatMonthDay, dayMilliseconds } from '../../../ui/lib/dates';
 import { errorMessage } from '@dela/platform/contract';

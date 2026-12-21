@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react';
 import { Archive } from 'lucide-react';
-import { cn } from '../lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 import { Shimmer } from '../shimmer';
 
 function CompactionDivider({

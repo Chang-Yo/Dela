@@ -1,7 +1,7 @@
 import { Search } from 'lucide-react';
 import type * as React from 'react';
-import { cn } from './lib/cn';
-import { Input } from './input';
+import { cn } from '@dela/ui/lib/cn';
+import { Input } from '@dela/ui/input';
 
 function SearchInput({ className, ...props }: React.ComponentProps<typeof Input>) {
   return (

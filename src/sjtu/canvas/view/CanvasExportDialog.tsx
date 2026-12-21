@@ -1,11 +1,11 @@
 // 按学期分组勾选课程，导出每门课「文件」目录下的全部课件到用户选择的文件夹；最低粒度为课程。
 import { useState } from 'react';
 import { errorMessage } from '@dela/platform/contract';
-import { showToast } from '../../../ui/toast';
-import { Button } from '../../../ui/button';
-import { Checkbox } from '../../../ui/checkbox';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../ui/dialog';
-import { Spinner } from '../../../ui/spinner';
+import { showToast } from '@dela/ui/toast';
+import { Button } from '@dela/ui/button';
+import { Checkbox } from '@dela/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dela/ui/dialog';
+import { Spinner } from '@dela/ui/spinner';
 import { groupCanvasCoursesByTerm } from '../contract';
 import { canvasClient, useCanvasState } from './use-canvas';
 

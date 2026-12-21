@@ -3,7 +3,7 @@ import privacy from '../../../../docs/privacy.md?raw';
 import terms from '../../../../docs/terms.md?raw';
 import { LegalMarkdown } from '../../settings/view';
 import { OnboardingWindowBar } from './onboarding-window-bar';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { settingsClient } from '../../settings/view';
 
 const documents = [

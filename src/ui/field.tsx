@@ -2,7 +2,7 @@ import { Slot } from 'radix-ui';
 import { useId } from 'react';
 import type * as React from 'react';
 import { ErrorText } from './error-text';
-import { cn } from './lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 
 type FieldProps = Omit<React.ComponentProps<'label'>, 'children'> & {
   label: React.ReactNode;

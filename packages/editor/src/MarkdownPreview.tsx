@@ -19,10 +19,10 @@ import {
   type ExtraProps,
 } from 'streamdown';
 import { isMap, isScalar, isSeq, parseDocument } from 'yaml';
-import { Checkbox } from '../../../ui/checkbox';
-import { openLightbox } from '../../../ui/lightbox';
-import { cn } from '../../../ui/lib/cn';
-import { showToast } from '../../../ui/toast';
+import { Checkbox } from '@dela/ui/checkbox';
+import { openLightbox } from '@dela/ui/lightbox';
+import { cn } from '@dela/ui/lib/cn';
+import { showToast } from '@dela/ui/toast';
 import { errorMessage } from '@dela/platform/contract';
 import { markdownAnchorTop } from './DocumentOutline';
 import { Markdown, codeBlockStyles } from './markdown';

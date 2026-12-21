@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Code, Eye, Send } from 'lucide-react';
-import { Button } from '../../../ui/button';
-import { Input } from '../../../ui/input';
+import { Button } from '@dela/ui/button';
+import { Input } from '@dela/ui/input';
 import { errorMessage } from '@dela/platform/contract';
 import { TextEditor } from '../../../modules/document/view';
 import { MarkdownPreview } from '../../../modules/document/view';
-import { showToast } from '../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import { openTopic } from './store';
 import { shuiyuanClient } from './use-shuiyuan';
 import {
@@ -16,7 +16,7 @@ import {
   DialogDescription,
   DialogClose,
   DialogHeader,
-} from '../../../ui/dialog';
+} from '@dela/ui/dialog';
 import { Field } from '../../../ui/field';
 import { replyPreviewMarkdown } from './shuiyuan-format';
 

@@ -1,27 +1,27 @@
 import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { EditorView } from '@codemirror/view';
-import { DocumentFind } from './DocumentFind';
-import { MarkdownOutline } from './DocumentOutline';
+import { DocumentFind } from '@dela/editor/DocumentFind';
+import { MarkdownOutline } from '@dela/editor/DocumentOutline';
 import { useQuery } from '@tanstack/react-query';
 import { Copy } from 'lucide-react';
 
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { Card } from '../../../ui/card';
 import { HtmlFrame } from '../../../ui/html-frame';
-import { showToast } from '../../../ui/toast';
-import { TextEditor } from './TextEditor';
-import { TextDocument } from './TextDocument';
+import { showToast } from '@dela/ui/toast';
+import { TextEditor } from '@dela/editor/TextEditor';
+import { TextDocument } from '@dela/editor/TextDocument';
 import { useDocumentDrafts } from './drafts';
 import { workspaceClient } from '../../workspace/view';
 import { useContentLoader, type LoadedDocument } from './loader';
-import { documentScrollOf, documentViewKey, rememberDocumentView } from './view-memory';
+import { documentScrollOf, documentViewKey, rememberDocumentView } from '@dela/editor/view-memory';
 import { parseDocumentTabId } from './tab-id';
-import { Spinner } from '../../../ui/spinner';
+import { Spinner } from '@dela/ui/spinner';
 import { errorMessage } from '@dela/platform/contract';
 import type { TabId } from '@dela/platform/protocol/workbench';
-import { DocumentToolbar, type DocumentToolbarSlots } from './DocumentToolbar';
+import { DocumentToolbar, type DocumentToolbarSlots } from '@dela/editor/DocumentToolbar';
 import { parseRemoteNodeId } from '../../workspace/contract';
-import { MarkdownPreview } from './MarkdownPreview';
+import { MarkdownPreview } from '@dela/editor/MarkdownPreview';
 
 const PdfReader = lazy(() =>
   import('./PdfReader').then((module) => ({ default: module.PdfReader })),

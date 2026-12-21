@@ -1,7 +1,7 @@
 // 顶部功能入口与按项目分组的会话历史；会话数据与运行徽标由接入方注入。
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { useDismissOnOutsidePointer } from '../../../ui/hooks/use-dismiss-on-outside-pointer';
 import { CollapsibleChevron } from '../../../ui/collapsible';
 import {
@@ -20,7 +20,7 @@ import {
   Trash2,
   List,
 } from 'lucide-react';
-import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
+import { Popover, PopoverContent, PopoverTrigger } from '@dela/ui/popover';
 import { Switch } from '../../../ui/switch';
 import {
   DropdownMenu,
@@ -31,20 +31,20 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-} from '../../../ui/dropdown-menu';
+} from '@dela/ui/dropdown-menu';
 import { EntryDialogs, type EntryDialogRequest } from '../workspace/entry-dialogs';
 import { automationClient } from '../../../modules/automation/view';
-import { cn } from '../../../ui/lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { remoteAccent } from '../../../modules/remotes/view';
 import { sourcesEntry, useVisibleNavEntries } from './entries';
-import { showToast } from '../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import { SessionRow, type NavSessionSummary, type SessionRunBadge } from './SessionRow';
 import { usePreferences } from '../shell/preferences';
 import { useTreeState } from './store';
 import { refreshSessionLists, chatClient } from '../../../modules/chat/view';
 import { closeTabEverywhere } from '../workbench/layout-store';
-import { Input } from '../../../ui/input';
+import { Input } from '@dela/ui/input';
 import { purgeRemovedEntries } from '../workbench/removed-cleanup';
 import { navIcon, navRow, navSectionTitle, rowActions } from './nav-styles';
 import { ProjectHoverCard } from './ProjectHoverCard';
@@ -56,7 +56,7 @@ import {
   DialogDescription,
   DialogFooter,
   DialogTitle,
-} from '../../../ui/dialog';
+} from '@dela/ui/dialog';
 import { errorMessage } from '@dela/platform/contract';
 import type { NavTargets } from '../../module';
 import { pages, projectHeaders, projectMenus } from '../../views';

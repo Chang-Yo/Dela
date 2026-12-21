@@ -1,0 +1,88 @@
+{
+  "name": "@dela/editor",
+  "version": "4.3.0-dev.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./style.css": "./dist/style.css"
+    }
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./style.css": "./src/style.css",
+    "./content.css": "./src/content.css",
+    "./host": "./src/host.tsx",
+    "./DocumentFind": "./src/DocumentFind.tsx",
+    "./DocumentOutline": "./src/DocumentOutline.tsx",
+    "./DocumentToolbar": "./src/DocumentToolbar.tsx",
+    "./MarkdownPreview": "./src/MarkdownPreview.tsx",
+    "./TextDocument": "./src/TextDocument.tsx",
+    "./TextEditor": "./src/TextEditor.tsx",
+    "./drafts": "./src/drafts.ts",
+    "./editor-find": "./src/editor-find.ts",
+    "./editor-settings": "./src/editor-settings.ts",
+    "./markdown-find": "./src/markdown-find.ts",
+    "./markdown": "./src/markdown.tsx",
+    "./mermaid": "./src/mermaid.ts",
+    "./syntax-highlight": "./src/syntax-highlight.ts",
+    "./view-memory": "./src/view-memory.ts"
+  },
+  "peerDependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "6.20.4",
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/lang-markdown": "6.5.3",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/language-data": "6.5.2",
+    "@codemirror/search": "6.7.3",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.3",
+    "@lezer/highlight": "1.2.5",
+    "@streamdown/cjk": "1.0.6",
+    "@streamdown/code": "1.1.1",
+    "@streamdown/math": "1.1.0",
+    "@streamdown/mermaid": "1.0.5",
+    "github-slugger": "2.0.0",
+    "katex": "0.19.1",
+    "lucide-react": "1.90.0",
+    "remark-frontmatter": "5.0.0",
+    "srcset": "5.0.3",
+    "streamdown": "2.7.1",
+    "unist-util-visit": "5.2.0",
+    "yaml": "2.9.1",
+    "zustand": "5.1.0"
+  },
+  "devDependencies": {
+    "@dela/platform": "workspace:*",
+    "@dela/ui": "workspace:*",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/mdast": "4.0.4",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.0.2",
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
+  }
+}

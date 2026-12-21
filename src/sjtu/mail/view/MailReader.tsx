@@ -1,12 +1,12 @@
 import { ArrowLeft, Paperclip, Reply, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import type { MailMessageDetail, MailAttachmentInfo, MailAddress } from '../contract';
 import { formatMailAddress, formatFullDate, formatSize } from './mail-format';
 import { MailHtmlBody } from './MailHtmlBody';
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip';
-import { cn } from '../../../ui/lib/cn';
-import { showToast } from '../../../ui/toast';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@dela/ui/tooltip';
+import { cn } from '@dela/ui/lib/cn';
+import { showToast } from '@dela/ui/toast';
 import { errorMessage } from '@dela/platform/contract';
 import { ErrorText } from '../../../ui/error-text';
 

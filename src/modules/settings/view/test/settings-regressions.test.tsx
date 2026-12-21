@@ -20,7 +20,7 @@ import { LlmSection } from '../agent/LlmSection';
 import { DemosSection } from '../DemosSection';
 import { GeneralSection } from '../GeneralSection';
 import { releaseDemos } from '../../../update/view';
-import { dismissToast, toasts } from '../../../../ui/toast';
+import { dismissToast, toasts } from '@dela/ui/toast';
 
 let container: HTMLDivElement;
 let root: Root;

@@ -1,9 +1,9 @@
 import { ArrowLeft, Bookmark, CheckCheck } from 'lucide-react';
 import type * as React from 'react';
 import { errorMessage } from '@dela/platform/contract';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { EmptyState } from '../../../ui/empty-state';
-import { cn } from '../../../ui/lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 import { FeedCard, FeedCardSkeleton, FeedColumn, FeedIcon } from './FeedCard';
 import { ShuiyuanTitle } from './shuiyuan-emoji';
 import { openTopic } from './store';
@@ -16,7 +16,7 @@ import {
 } from './use-shuiyuan';
 import { describeNotification, formatListDate } from './shuiyuan-format';
 import { Alert } from '../../../ui/alert';
-import { InlineButton } from '../../../ui/inline-button';
+import { InlineButton } from '@dela/ui/inline-button';
 
 export function ListHeader({ children }: { children?: React.ReactNode }) {
   const selectList = useSelectList();

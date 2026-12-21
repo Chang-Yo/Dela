@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { workspaceEntryIdSchema } from '../contract';
 import { resourceAddressSchema, withResourceFile } from '@dela/harness/resources';
 import { entry, importWorkspaceFiles, workspaceFilePath } from './api';
-import { localFileFormat, textRevision } from './files';
+import { localFileFormat, textRevision } from '@dela/platform/data/text';
 import {
   TEXT_FILE_MAX_BYTES,
   formatByName,

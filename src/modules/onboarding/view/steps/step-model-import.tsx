@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Button } from '../../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { Card } from '../../../../ui/card';
-import { Checkbox } from '../../../../ui/checkbox';
-import { Input } from '../../../../ui/input';
+import { Checkbox } from '@dela/ui/checkbox';
+import { Input } from '@dela/ui/input';
 import { LLM_MODEL_LIMIT } from '@dela/platform/protocol/llm-models';
 import { capModels, selectedModels } from './model-import';
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../../../../ui/dialog';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@dela/ui/dialog';
 
 export function StepModelImportDialog({
   open,

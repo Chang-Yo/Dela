@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { GraduationCap } from 'lucide-react';
 import { CredentialRow } from '../../../modules/settings/view';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { CanvasConnectDialog, CanvasDisconnectButton } from './CanvasConnectDialog';
 import { useCanvasState } from './use-canvas';
 

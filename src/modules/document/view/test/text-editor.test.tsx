@@ -9,8 +9,8 @@ import { EditorSelection, EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { SearchQuery } from '@codemirror/search';
 import { history, undo } from '@codemirror/commands';
-import { documentSearch, findInEditor } from '../editor-find';
-import { TextEditor, lineSeparatorOf, markdownImageInsert } from '../TextEditor';
+import { documentSearch, findInEditor } from '@dela/editor/editor-find';
+import { TextEditor, lineSeparatorOf, markdownImageInsert } from '@dela/editor/TextEditor';
 
 let root: Root;
 let container: HTMLDivElement;

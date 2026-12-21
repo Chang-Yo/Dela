@@ -21,9 +21,9 @@ import { MailComposer, type MailComposerHandle } from './MailComposer';
 import { MailTrashList } from './MailTrashList';
 import { formatMailDate, formatFullDate, senderLabel } from './mail-format';
 import { Resizable } from '../../../ui/resizable';
-import { Button } from '../../../ui/button';
-import { PanelHeader } from '../../../ui/panel-header';
-import { cn } from '../../../ui/lib/cn';
+import { Button } from '@dela/ui/button';
+import { PanelHeader } from '@dela/ui/panel-header';
+import { cn } from '@dela/ui/lib/cn';
 import { ConnectCard } from '../../../ui/connect-card';
 import { useMediaQuery } from '../../../ui/hooks/use-media-query';
 import { useMailPreferences } from './store';
@@ -35,7 +35,7 @@ import {
   useMailConnection,
   useMailState,
 } from './use-mail';
-import { showToast } from '../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import { errorMessage, subscribe } from '@dela/platform/contract';
 import { Alert } from '../../../ui/alert';
 import { ErrorText } from '../../../ui/error-text';

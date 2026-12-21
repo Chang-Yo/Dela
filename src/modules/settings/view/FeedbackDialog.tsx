@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { Bug, History, ImagePlus, Lightbulb, MessageSquareText, RefreshCw, X } from 'lucide-react';
 import { errorMessage } from '@dela/platform/contract';
 import { Badge } from '../../../ui/badge';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { Collapsible, CollapsibleChevron } from '../../../ui/collapsible';
 import { EmptyState } from '../../../ui/empty-state';
 import { ErrorText } from '../../../ui/error-text';
@@ -14,13 +14,13 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '../../../ui/dialog';
+} from '@dela/ui/dialog';
 import { InfoTip } from '../../../ui/info-tip';
-import { Input } from '../../../ui/input';
-import { openLightbox } from '../../../ui/lightbox';
+import { Input } from '@dela/ui/input';
+import { openLightbox } from '@dela/ui/lightbox';
 import { SegmentedControl } from '../../../ui/segmented-control';
 import { Textarea } from '../../../ui/textarea';
-import { showToast } from '../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import {
   feedbackTypes,
   screenshotMaxLength,

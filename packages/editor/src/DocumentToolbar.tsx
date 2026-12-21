@@ -9,17 +9,17 @@ import {
   Search,
   ZoomIn,
 } from 'lucide-react';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '../../../ui/dropdown-menu';
-import { cn } from '../../../ui/lib/cn';
-import { PanelHeader } from '../../../ui/panel-header';
-import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
+} from '@dela/ui/dropdown-menu';
+import { cn } from '@dela/ui/lib/cn';
+import { PanelHeader } from '@dela/ui/panel-header';
+import { Popover, PopoverContent, PopoverTrigger } from '@dela/ui/popover';
 
 type DocumentMode = 'preview' | 'source';
 

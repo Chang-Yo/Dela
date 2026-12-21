@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { cn } from '../../../ui/lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 import { HtmlFrame } from '../../../ui/html-frame';
 
 const toolbarToggle = cn(

@@ -1,6 +1,6 @@
 import { cva, type VariantProps } from 'class-variance-authority';
 import type * as React from 'react';
-import { cn } from './lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 
 const statusVariants = cva(
   'inline-flex items-center gap-1.5 rounded-full font-medium leading-none',

@@ -3,13 +3,13 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { defaultKeybindings, matchShortcut } from '../../../settings/contract';
-import { dismissToast, toasts } from '../../../../ui/toast';
-import { TextDocument } from '../TextDocument';
+import { dismissToast, toasts } from '@dela/ui/toast';
+import { TextDocument } from '@dela/editor/TextDocument';
 import { ContentLoaderProvider, type ContentLoader } from '../loader';
 import { useDocumentDrafts } from '../drafts';
-import { revealDocumentLine, useDocumentViews } from '../view-memory';
+import { revealDocumentLine, useDocumentViews } from '@dela/editor/view-memory';
 
-vi.mock('../TextEditor', () => ({
+vi.mock('@dela/editor/TextEditor', () => ({
   markdownImageInsert: () => [],
   TextEditor: ({
     value,

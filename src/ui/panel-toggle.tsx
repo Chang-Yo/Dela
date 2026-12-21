@@ -1,6 +1,6 @@
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import type * as React from 'react';
-import { Button } from './button';
+import { Button } from '@dela/ui/button';
 
 function PanelToggle({
   collapsed,

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { X } from 'lucide-react';
-import { Button } from '../../../ui/button';
-import { cn } from '../../../ui/lib/cn';
+import { Button } from '@dela/ui/button';
+import { cn } from '@dela/ui/lib/cn';
 import { Sheet, SheetContent, SheetTitle } from '../../../ui/sheet';
 
 export function TodoSheet({

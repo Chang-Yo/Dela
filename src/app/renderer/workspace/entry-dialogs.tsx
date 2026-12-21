@@ -4,8 +4,8 @@ import { useState, type FormEvent } from 'react';
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { Cloud, FolderOpen } from 'lucide-react';
 import { exportLibrarySource, sources } from '../../views';
-import { Button } from '../../../ui/button';
-import { Input } from '../../../ui/input';
+import { Button } from '@dela/ui/button';
+import { Input } from '@dela/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { parseRemoteNodeId } from '../../../modules/remotes/contract';
@@ -13,10 +13,10 @@ import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/v
 import { useDocumentDrafts } from '../../../modules/document/view';
 import { updateEntry, changeEntries, canMoveEntry, type EntryAction } from './entry-actions';
 import { remoteDestination, useRemoteConnections } from '../navigation/remote-connections';
-import { showToast } from '../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import { NewRemoteProjectDialog } from './remote/NewRemoteProjectDialog';
 import { ErrorText } from '../../../ui/error-text';
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../../../ui/dialog';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@dela/ui/dialog';
 import { Field } from '../../../ui/field';
 import { errorMessage } from '@dela/platform/contract';
 

@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from 'react';
-import { cn } from '../lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 import { TraceDisclosure, type TraceTone } from './trace';
 
 /** 相邻工具步骤：给出 summary 时折成一行摘要，否则平铺。 */

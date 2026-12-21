@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Lightbulb } from 'lucide-react';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { Alert } from '../../../ui/alert';
 import { Shimmer } from '../../../ui/shimmer';
 import { useMediaQuery } from '../../../ui/hooks/use-media-query';

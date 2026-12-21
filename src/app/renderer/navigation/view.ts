@@ -8,7 +8,7 @@ import { useMobileDrawer } from '../shell/mobile-drawer';
 import type { SettingsSectionId } from '../../../modules/settings/contract';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import { terminalTabId } from '../../../modules/terminal/contract';
-import { showToast } from '../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import type { NavTarget, NavTargets } from '../../module';
 import { pages, views } from '../../views';
 import { errorMessage } from '@dela/platform/contract';

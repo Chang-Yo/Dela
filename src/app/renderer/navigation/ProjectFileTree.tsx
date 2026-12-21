@@ -40,7 +40,7 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
   useAfterMenuClose,
-} from '../../../ui/dropdown-menu';
+} from '@dela/ui/dropdown-menu';
 import { pasteEntries, type EntryAction } from '../workspace/entry-actions';
 import { useEntryDialog } from '../workspace/entry-dialog-store';
 import { useTreeState } from './store';
@@ -49,11 +49,11 @@ import { libraryEntriesOf } from '../workspace/library-entries';
 import { remoteAccent } from '../../../modules/remotes/view';
 import { remoteTitle, useRemoteTree } from './remote-tree';
 import { parseRemoteNodeId, remoteNodeId } from '../../../modules/remotes/contract';
-import { showToast } from '../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import { onWorkspaceEvent, workspaceClient } from '../../../modules/workspace/view';
 import { ErrorText } from '../../../ui/error-text';
-import { Spinner } from '../../../ui/spinner';
-import { Button } from '../../../ui/button';
+import { Spinner } from '@dela/ui/spinner';
+import { Button } from '@dela/ui/button';
 import { errorMessage } from '@dela/platform/contract';
 import { projectMenus } from '../../views';
 

@@ -1,9 +1,9 @@
 import { useState, type RefObject } from 'react';
 import { List } from 'lucide-react';
 import GithubSlugger, { slug } from 'github-slugger';
-import { showToast } from '../../../ui/toast';
-import { Button } from '../../../ui/button';
-import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
+import { showToast } from '@dela/ui/toast';
+import { Button } from '@dela/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@dela/ui/popover';
 import { errorMessage } from '@dela/platform/contract';
 
 export interface OutlineItem {

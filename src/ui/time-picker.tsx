@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Clock } from 'lucide-react';
 import type * as React from 'react';
-import { cn } from './lib/cn';
-import { fieldTrigger } from './lib/menu-styles';
-import { Popover, PopoverContent, PopoverTrigger } from './popover';
+import { cn } from '@dela/ui/lib/cn';
+import { fieldTrigger } from '@dela/ui/lib/menu-styles';
+import { Popover, PopoverContent, PopoverTrigger } from '@dela/ui/popover';
 
 const pad = (value: number) => `${value}`.padStart(2, '0');
 const offsets = [-3, -2, -1, 0, 1, 2, 3];

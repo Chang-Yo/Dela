@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react';
 import { useRootFontSize } from './hooks/root-font-size';
 import { useFrameMessages } from './hooks/use-frame-messages';
-import { cn } from './lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 import { htmlFrameDocument, type HtmlFrameDocumentOptions } from './lib/html-frame-document';
-import { openLightbox } from './lightbox';
+import { openLightbox } from '@dela/ui/lightbox';
 
 type FrameMessage = {
   source?: unknown;

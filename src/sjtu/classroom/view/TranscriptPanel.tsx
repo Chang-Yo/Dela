@@ -1,16 +1,16 @@
 import { useState } from 'react';
 import { FileOutput, Play, RotateCcw } from 'lucide-react';
 import { errorMessage } from '@dela/platform/contract';
-import { showToast } from '../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import type { ClassroomVideo, VideoCourse } from '../contract';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { EmptyState } from '../../../ui/empty-state';
 import { SearchInput } from '../../../ui/search-input';
-import { cn } from '../../../ui/lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 import { formatTime, lectureFileName, lectureTitle } from './player-format';
 import { useClassroom } from './store';
 import { classroomClient, useSelection, useTranscript } from './use-classroom';
-import { Spinner } from '../../../ui/spinner';
+import { Spinner } from '@dela/ui/spinner';
 
 export function TranscriptPanel() {
   const { course, video } = useSelection();

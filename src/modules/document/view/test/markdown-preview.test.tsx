@@ -3,12 +3,12 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { noteAssetUrl } from '../../../workspace/contract';
-import { openLightbox } from '../../../../ui/lightbox';
-import { MarkdownPreview } from '../MarkdownPreview';
+import { openLightbox } from '@dela/ui/lightbox';
+import { MarkdownPreview } from '@dela/editor/MarkdownPreview';
 import { SearchQuery } from '@codemirror/search';
-import { markdownRanges } from '../markdown-find';
+import { markdownRanges } from '@dela/editor/markdown-find';
 
-vi.mock('../../../../ui/lightbox', () => ({ openLightbox: vi.fn() }));
+vi.mock('@dela/ui/lightbox', () => ({ openLightbox: vi.fn() }));
 
 let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;

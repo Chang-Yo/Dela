@@ -1,7 +1,7 @@
 import { useState, type ComponentProps } from 'react';
 import { Check } from 'lucide-react';
-import { Button } from '../button';
-import { cn } from '../lib/cn';
+import { Button } from '@dela/ui/button';
+import { cn } from '@dela/ui/lib/cn';
 
 // 聚焦不滚动消息视口；改评论时光标放在原文末尾。引用不变，所以只在挂载时执行。
 const focusAtEnd = (field: HTMLTextAreaElement | null) => {

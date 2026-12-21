@@ -4,15 +4,13 @@ import { Copy, WrapText } from 'lucide-react';
 import { EditorView } from '@codemirror/view';
 import { DocumentFind } from './DocumentFind';
 
-import { Button } from '../../../ui/button';
-import { showToast } from '../../../ui/toast';
-import { parseRemoteNodeId, noteAssetUrl } from '../../workspace/contract';
-import { workspaceClient } from '../../workspace/view';
+import { Button } from '@dela/ui/button';
+import { showToast } from '@dela/ui/toast';
 import { DocumentToolbar } from './DocumentToolbar';
-import { DropdownMenuItem } from '../../../ui/dropdown-menu';
+import { DropdownMenuItem } from '@dela/ui/dropdown-menu';
 import { MarkdownPreview } from './MarkdownPreview';
 import { useEditorSettings } from './editor-settings';
-import { useContentLoader } from './loader';
+import { useEditorHost, type EditorHost } from './host';
 import { TextEditor, markdownImageInsert } from './TextEditor';
 import {
   documentScrollOf,
@@ -20,24 +18,25 @@ import {
   rememberDocumentView,
   useDocumentViews,
 } from './view-memory';
-import { hasUnsavedText, useDocumentDrafts } from './drafts';
-import { Spinner } from '../../../ui/spinner';
-import { ConfirmDialog } from '../../../ui/dialog';
+import { hasUnsavedText } from './drafts';
+import { Spinner } from '@dela/ui/spinner';
+import {
+  ConfirmDialog,
+  Dialog,
+  DialogContent,
+  DialogClose,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from '@dela/ui/dialog';
 import { errorMessage } from '@dela/platform/contract';
 import { formatByName, TEXT_FILE_MAX_MB } from '@dela/platform/protocol/files';
-import { InlineButton } from '../../../ui/inline-button';
-import type { DocumentContent } from '@dela/platform/protocol/workbench';
+import { InlineButton } from '@dela/ui/inline-button';
+import type { EditorDocument } from './drafts';
 
-const imageInsert = (entryId: string) =>
+const imageInsert = (entryId: string, insert: NonNullable<EditorHost['saveImage']>) =>
   markdownImageInsert(
-    async (file) => {
-      if (!window.dela) throw new Error('仅桌面应用支持插入本地图片');
-      return workspaceClient.saveNoteImage({
-        id: entryId,
-        name: file.name,
-        bytes: new Uint8Array(await file.arrayBuffer()),
-      });
-    },
+    (file) => insert(entryId, file),
     (cause) =>
       showToast({ variant: 'error', title: '插入图片失败', description: errorMessage(cause) }),
   );
@@ -49,15 +48,28 @@ export function TextDocument({
 }: {
   entryId: string;
   groupId: string;
-  initialContent?: DocumentContent;
+  initialContent?: EditorDocument;
 }) {
-  const { onEdit, saveAsNewFile, openDocument, documentShortcut } = useContentLoader();
+  const {
+    drafts: useDocumentDrafts,
+    onEdit,
+    saveAsNewFile,
+    openDocument,
+    documentShortcut,
+    openFile,
+    openLocal,
+    isRemote,
+    resolveDocumentLink,
+    resolveImage,
+    saveImage,
+  } = useEditorHost();
   const [editor, setEditor] = useState<EditorView | null>(null);
   const scrollKey = documentViewKey(`document:${entryId}`, groupId);
   const previewRef = useRef<HTMLDivElement | null>(null);
   const { load, edit, save } = useDocumentDrafts.getState();
   const draft = useDocumentDrafts((state) => state.drafts[entryId]);
   const [error, setError] = useState<string | null>(null);
+  const [disk, setDisk] = useState<{ id: string; text: string } | null>(null);
   const [confirmReload, setConfirmReload] = useState(false);
   const [focusOnEdit, setFocusOnEdit] = useState(false);
   const large = draft?.content.large === true;
@@ -144,27 +156,33 @@ export function TextDocument({
         <p>
           “{draft.content.title}”不是 UTF-8 文本，或超过 {TEXT_FILE_MAX_MB} MB，无法在应用内打开。
         </p>
-        <Button
-          variant="secondary"
-          onClick={() =>
-            void workspaceClient.openFile(entryId).catch((cause) =>
-              showToast({
-                variant: 'error',
-                title: '打开失败',
-                description: errorMessage(cause),
-              }),
-            )
-          }
-        >
-          用默认程序打开
-        </Button>
+        {openFile && (
+          <Button
+            variant="secondary"
+            onClick={() =>
+              void openFile(entryId).catch((cause) =>
+                showToast({
+                  variant: 'error',
+                  title: '打开失败',
+                  description: errorMessage(cause),
+                }),
+              )
+            }
+          >
+            用默认程序打开
+          </Button>
+        )}
       </div>
     );
   const markdown = draft.content.format === 'markdown';
   const preview = mode === 'preview';
   const markdownPreview = markdown && preview && !large;
   const readOnlyLabel = draft.content.truncated ? '只读 · 仅显示开头' : readOnly ? '只读' : null;
-  const copyLabel = draft.content.truncated ? '复制已显示内容' : '复制全文';
+  const copyLabel = draft.error
+    ? '复制草稿'
+    : draft.content.truncated
+      ? '复制已显示内容'
+      : '复制全文';
   const changeText = (text: string) => {
     onEdit?.(entryId);
     edit(entryId, text);
@@ -178,8 +196,8 @@ export function TextDocument({
     else reload('refresh');
   };
   const openInFolder = () => {
-    if (window.dela)
-      void workspaceClient.openLocal(entryId).catch((cause) =>
+    if (openLocal)
+      void openLocal(entryId).catch((cause) =>
         showToast({
           variant: 'error',
           title: '打开所在文件夹失败',
@@ -217,7 +235,9 @@ export function TextDocument({
           </span>
         }
         onOpenInFolder={
-          parseRemoteNodeId(entryId) || entryId.startsWith('source:') ? undefined : openInFolder
+          !openLocal || isRemote?.(entryId) || entryId.startsWith('source:')
+            ? undefined
+            : openInFolder
         }
         onReload={requestReload}
         tools={
@@ -270,10 +290,30 @@ export function TextDocument({
           )}
           {draft.error && (
             <>
+              <InlineButton
+                className="ml-3"
+                onClick={async () => {
+                  try {
+                    const { text, truncated } = await useDocumentDrafts
+                      .getState()
+                      .readVersion(entryId);
+                    if (text === undefined || truncated) throw new Error('无法完整读取文件。');
+                    setDisk({ id: entryId, text });
+                  } catch (cause) {
+                    showToast({
+                      variant: 'error',
+                      title: '读取文件失败',
+                      description: errorMessage(cause),
+                    });
+                  }
+                }}
+              >
+                查看文件版本
+              </InlineButton>
               <InlineButton className="ml-3" onClick={() => void save(entryId)}>
                 重试保存
               </InlineButton>
-              {saveAsNewFile && !parseRemoteNodeId(entryId) && (
+              {saveAsNewFile && !isRemote?.(entryId) && (
                 <InlineButton className="ml-3" onClick={() => saveAsNewFile?.(entryId, draft.text)}>
                   另存为新文件
                 </InlineButton>
@@ -288,15 +328,18 @@ export function TextDocument({
           text={draft.text}
           onChange={readOnly ? undefined : changeText}
           viewKey={scrollKey}
-          onOpenFile={async (href, fragment) => {
-            const id = await workspaceClient.resolveDocumentLink({ id: entryId, href });
-            const group = id === entryId ? groupId : openDocument?.(id);
-            if (group && fragment !== undefined && formatByName(href) === 'markdown') {
-              const key = documentViewKey(`document:${id}`, group);
-              rememberDocumentView(key, { mode: 'preview', pendingHeading: fragment });
-            }
-          }}
-          resolveImage={(src) => noteAssetUrl(entryId, src)}
+          onOpenFile={
+            resolveDocumentLink &&
+            (async (href, fragment) => {
+              const id = await resolveDocumentLink({ id: entryId, href });
+              const group = id === entryId ? groupId : openDocument?.(id);
+              if (group && fragment !== undefined && formatByName(href) === 'markdown') {
+                const key = documentViewKey(`document:${id}`, group);
+                rememberDocumentView(key, { mode: 'preview', pendingHeading: fragment });
+              }
+            })
+          }
+          resolveImage={(src) => resolveImage?.(entryId, src) ?? null}
           initialScroll={initialScroll}
           onScroll={onScroll}
         />
@@ -311,12 +354,31 @@ export function TextDocument({
           disableHighlighting={draft.content.disableHighlighting}
           focusOnEdit={focusOnEdit}
           ariaLabel={readOnly || preview ? '文件只读预览' : '文件编辑器'}
-          extensions={markdown && !readOnly ? [imageInsert(entryId)] : []}
+          extensions={markdown && !readOnly && saveImage ? [imageInsert(entryId, saveImage)] : []}
           onChange={changeText}
           onSave={() => void save(entryId)}
           onScroll={onScroll}
         />
       )}
+      <Dialog
+        open={disk?.id === entryId}
+        onOpenChange={(open) => {
+          if (!open) setDisk(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>文件版本</DialogTitle>
+            <DialogClose />
+          </DialogHeader>
+          <DialogDescription>
+            这里是刚读取的 {draft.content.title}，关闭后可继续编辑你的草稿。
+          </DialogDescription>
+          <pre className="max-h-[55vh] overflow-auto whitespace-pre-wrap break-words text-sm">
+            {disk?.id === entryId ? disk.text : null}
+          </pre>
+        </DialogContent>
+      </Dialog>
       <ConfirmDialog
         confirmLabel="重新载入"
         description="重新载入会抛弃当前未保存的草稿，是否继续？"

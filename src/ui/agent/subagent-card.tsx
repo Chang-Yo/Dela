@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from 'react';
-import { cn } from '../lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 
 function SubagentCard({
   prompt,

@@ -109,3 +109,11 @@ export function opensInEditor(name: string): boolean {
 export function fileFormatOf(name: string, head: Uint8Array, truncated = false): FileFormat {
   return formatByName(name) ?? (isTextContent(head, truncated) ? 'text' : 'binary');
 }
+
+export function relocateWorkspacePath(path: string, from: string, to: string): string {
+  if (path === from) return to;
+  const windows = /^(?:[a-z]:[\\/]|\\\\)/i.test(from);
+  if (path.startsWith(`${from}/`) || (windows && path.startsWith(`${from}\\`)))
+    return `${to}${path.slice(from.length)}`;
+  return path;
+}

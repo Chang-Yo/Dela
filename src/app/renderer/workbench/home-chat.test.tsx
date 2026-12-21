@@ -29,7 +29,7 @@ import { useNavigationStore } from '../navigation/view';
 import { useWorkbenchLayout } from './layout-store';
 import { walkGroups } from './layout-schema';
 import { TabBar } from './TabBar';
-import { toasts } from '../../../ui/toast';
+import { toasts } from '@dela/ui/toast';
 import {
   ChatHome,
   ChatTabSourceProvider,

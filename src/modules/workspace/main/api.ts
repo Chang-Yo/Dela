@@ -51,7 +51,7 @@ import {
   readLocalText,
   textRevision,
   writeLocalText,
-} from './files';
+} from '@dela/platform/data/text';
 import type { DocumentContent } from '@dela/platform/protocol/workbench';
 
 export const idSchema = z.string().uuid();

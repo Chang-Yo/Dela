@@ -4,8 +4,8 @@ import { Bell, BellOff, Check, CheckCheck, RefreshCw, SlidersHorizontal } from '
 import type { Navigate, NoticeKind } from '../../../app/module';
 import { errorMessage } from '@dela/platform/contract';
 import { Alert } from '../../../ui/alert';
-import { Button } from '../../../ui/button';
-import { cn } from '../../../ui/lib/cn';
+import { Button } from '@dela/ui/button';
+import { cn } from '@dela/ui/lib/cn';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -14,7 +14,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '../../../ui/dropdown-menu';
+} from '@dela/ui/dropdown-menu';
 import { EmptyState } from '../../../ui/empty-state';
 import { Badge } from '../../../ui/badge';
 import type { NotificationItem } from '../contract';

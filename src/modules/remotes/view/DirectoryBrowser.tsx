@@ -4,15 +4,15 @@ import { useState, type KeyboardEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, Clock, Folder, FolderPlus, House } from 'lucide-react';
 import { Card } from '../../../ui/card';
-import { Checkbox } from '../../../ui/checkbox';
-import { Input } from '../../../ui/input';
+import { Checkbox } from '@dela/ui/checkbox';
+import { Input } from '@dela/ui/input';
 import { SearchInput } from '../../../ui/search-input';
 import { Skeleton } from '../../../ui/skeleton';
-import { cn } from '../../../ui/lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 import type { RemoteDraft } from '../contract';
-import { showToast } from '../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import { remotesClient } from './client';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { errorMessage } from '@dela/platform/contract';
 
 function crumbs(path: string): { name: string; path: string }[] {

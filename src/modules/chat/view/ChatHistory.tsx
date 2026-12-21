@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { WorkspaceChat } from '@dela/platform/protocol/agent';
 import { Card } from '../../../ui/card';
-import { cn } from '../../../ui/lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 
 function excerpt(text: string) {
   const trimmed = text.trimStart();

@@ -1,8 +1,8 @@
 import { Fragment, useState, type ComponentProps, type ReactNode } from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
-import { cn } from '../lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 import { Collapsible, CollapsibleChevron } from '../collapsible';
-import { fadeIn } from '../lib/motion';
+import { fadeIn } from '@dela/ui/lib/motion';
 
 // 图标槽 size-4，引导线落在它的中线（ml-2），正文与行内文字对齐（2 + 线宽 + 3.75 = 6）。
 const guide = 'ml-2 border-l border-line pl-3.75';

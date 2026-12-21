@@ -6,7 +6,7 @@ import {
   type QueryClient,
 } from '@tanstack/react-query';
 import { createClient, errorMessage } from '@dela/platform/contract';
-import { showToast } from '../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import {
   shuiyuanContract,
   type ShuiyuanFeed,

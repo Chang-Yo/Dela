@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUpRight, Check } from 'lucide-react';
 import type { ChatReplyActions } from '../../../app/module';
-import { Button } from '../../../ui/button';
-import { showToast } from '../../../ui/toast';
+import { Button } from '@dela/ui/button';
+import { showToast } from '@dela/ui/toast';
 import { MailDraftDialog } from './MailDraftDialog';
 import { mailClient } from './use-mail';
 

@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { errorMessage } from '@dela/platform/contract';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { DesktopOnlyNotice } from '../../../ui/desktop-only-notice';
 import { ErrorText } from '../../../ui/error-text';
-import { Input } from '../../../ui/input';
+import { Input } from '@dela/ui/input';
 import { StepButton, type StepButtonState } from './step-controls';
 import { StepGuide } from './step-guide';
 

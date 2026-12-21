@@ -16,7 +16,7 @@ const { api, bridge } = vi.hoisted(() => {
   window.dela = { bridge } as unknown as NonNullable<typeof window.dela>;
   return { api, bridge };
 });
-import { dismissToast, toasts } from '../../../../ui/toast';
+import { dismissToast, toasts } from '@dela/ui/toast';
 import { useWorkspaceStore } from '../../../workspace/view';
 import { SkillsTab } from '../agent/SkillsTab';
 

@@ -5,7 +5,7 @@ import { defineView } from '../../../app/module';
 import { createClient } from '@dela/platform/contract';
 import { TokenStep } from '../../../modules/onboarding/view';
 import { CredentialDialog, CredentialRow, DisconnectButton } from '../../../modules/settings/view';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { jcourseContract } from '../contract';
 
 const jcourseClient = createClient(jcourseContract, window.dela?.bridge);

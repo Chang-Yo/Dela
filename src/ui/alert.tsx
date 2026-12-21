@@ -1,6 +1,6 @@
 import { cva, type VariantProps } from 'class-variance-authority';
 import type * as React from 'react';
-import { cn } from './lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 
 const alertVariants = cva('flex items-center gap-2 rounded-card px-3 py-2 text-xs', {
   variants: { tone: { danger: 'bg-danger-tint text-danger', neutral: 'bg-inset text-ink-2' } },

@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Check, X } from 'lucide-react';
-import { Button } from '../../../ui/button';
-import { cn } from '../../../ui/lib/cn';
+import { Button } from '@dela/ui/button';
+import { cn } from '@dela/ui/lib/cn';
 import { Collapsible, CollapsibleChevron } from '../../../ui/collapsible';
 import type { RemoteSetupProgress, RemoteSetupStep } from '../contract';
-import { Spinner } from '../../../ui/spinner';
+import { Spinner } from '@dela/ui/spinner';
 
 const stepLabels: Record<RemoteSetupStep, string> = {
   probe: '探测',

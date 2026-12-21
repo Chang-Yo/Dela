@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Slider as SliderPrimitive } from 'radix-ui';
 import { ArrowDownToLine, ArrowUpToLine, Lock, Reply } from 'lucide-react';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 
 type TopicTimelineProps = {
   current: number;

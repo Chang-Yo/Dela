@@ -5,9 +5,9 @@ import { MessageCircleDashed, MessageCircleQuestion, SquareArrowOutUpRight } fro
 import type { ChatMediaView, WorkspaceChat } from '@dela/platform/protocol/agent';
 import { agentClient } from './client';
 import { EmptyState } from '../../../ui/empty-state';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { FloatWindow } from '../../../ui/agent/float-window';
-import { showToast } from '../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import { useChatTabSource } from './chat-source';
 import { useSessions } from './sessions';
 import { ChatComposer } from './ChatComposer';

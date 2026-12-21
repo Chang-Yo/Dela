@@ -3,9 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Lock, Pencil, PlugZap, Plus, Search, Trash2 } from 'lucide-react';
 import { Badge } from '../../../../ui/badge';
 import { Switch } from '../../../../ui/switch';
-import { Button } from '../../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { Card } from '../../../../ui/card';
-import { Input } from '../../../../ui/input';
+import { Input } from '@dela/ui/input';
 import {
   Select,
   SelectContent,
@@ -13,7 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../../../ui/select';
-import { cn } from '../../../../ui/lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 import type {
   LlmCatalogModel,
   LlmCatalogProvider,
@@ -32,9 +32,9 @@ import {
 } from '@dela/platform/protocol/llm-models';
 import { SectionHeader } from '../SectionHeader';
 import { SettingsGroup } from '../SettingsGroup';
-import { showToast } from '../../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import { ErrorText } from '../../../../ui/error-text';
-import { Spinner } from '../../../../ui/spinner';
+import { Spinner } from '@dela/ui/spinner';
 import {
   Dialog,
   DialogClose,
@@ -42,11 +42,11 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '../../../../ui/dialog';
+} from '@dela/ui/dialog';
 import { Field } from '../../../../ui/field';
 import { llmClient } from '../../../chat/view';
 import { errorMessage } from '@dela/platform/contract';
-import { InlineButton } from '../../../../ui/inline-button';
+import { InlineButton } from '@dela/ui/inline-button';
 
 type Detail = { mode: 'create' } | { mode: 'edit'; id: string };
 

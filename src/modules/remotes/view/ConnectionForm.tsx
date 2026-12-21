@@ -2,16 +2,16 @@
 import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { Card } from '../../../ui/card';
-import { Input } from '../../../ui/input';
+import { Input } from '@dela/ui/input';
 import type { RemoteConnection, RemoteDraft } from '../contract';
 import { useWorkspaceStore } from '../../workspace/view';
 import { remotesClient } from './client';
 import { refreshRemoteConnections } from './remote-state';
 import { Alert } from '../../../ui/alert';
 import { ErrorText } from '../../../ui/error-text';
-import { Spinner } from '../../../ui/spinner';
+import { Spinner } from '@dela/ui/spinner';
 import { Field } from '../../../ui/field';
 import { errorMessage } from '@dela/platform/contract';
 

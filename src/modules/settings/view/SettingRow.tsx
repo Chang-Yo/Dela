@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { cn } from '../../../ui/lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 
 export function SettingRow({
   children,

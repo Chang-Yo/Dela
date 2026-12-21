@@ -9,10 +9,10 @@ import { StepModelImportDialog } from './step-model-import';
 import { capModels } from './model-import';
 import type { LlmCatalogProvider, LlmVerifyResult } from '@dela/platform/protocol/llm';
 import { ErrorText } from '../../../../ui/error-text';
-import { Spinner } from '../../../../ui/spinner';
-import { Button } from '../../../../ui/button';
+import { Spinner } from '@dela/ui/spinner';
+import { Button } from '@dela/ui/button';
 import { Collapsible } from '../../../../ui/collapsible';
-import { Input } from '../../../../ui/input';
+import { Input } from '@dela/ui/input';
 import { llmClient } from '../../../chat/view';
 import { errorMessage } from '@dela/platform/contract';
 

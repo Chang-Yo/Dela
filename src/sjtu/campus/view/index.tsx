@@ -3,8 +3,8 @@ import { IdCard } from 'lucide-react';
 import { defineView } from '../../../app/module';
 import { createClient, errorMessage } from '@dela/platform/contract';
 import { CredentialRow, DisconnectButton } from '../../../modules/settings/view';
-import { Button } from '../../../ui/button';
-import { showToast } from '../../../ui/toast';
+import { Button } from '@dela/ui/button';
+import { showToast } from '@dela/ui/toast';
 import { campusContract } from '../contract';
 
 export const campusClient = createClient(campusContract, window.dela?.bridge);

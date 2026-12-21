@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import type { MailConfigureInput } from '../contract';
 import { SegmentedControl } from '../../../ui/segmented-control';
-import { Input } from '../../../ui/input';
-import { cn } from '../../../ui/lib/cn';
+import { Input } from '@dela/ui/input';
+import { cn } from '@dela/ui/lib/cn';
 import { Collapsible } from '../../../ui/collapsible';
 import { ErrorText } from '../../../ui/error-text';
 import { mailPresets } from './presets';

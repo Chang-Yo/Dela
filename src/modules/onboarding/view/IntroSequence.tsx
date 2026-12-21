@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import logo from '../../../../assets/Dela_Logo.png';
 import { HandwritingLine } from './intro-handwriting';
 import { OnboardingWindowBar } from './onboarding-window-bar';
-import { cn } from '../../../ui/lib/cn';
-import { Button } from '../../../ui/button';
+import { cn } from '@dela/ui/lib/cn';
+import { Button } from '@dela/ui/button';
 import { useMediaQuery } from '../../../ui/hooks/use-media-query';
 
 const introVideos = import.meta.glob<{ default: string }>(

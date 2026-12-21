@@ -13,7 +13,7 @@ import {
   WholeWord,
   X,
 } from 'lucide-react';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -21,16 +21,18 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '../../../ui/dropdown-menu';
-import { Input } from '../../../ui/input';
-import { cn } from '../../../ui/lib/cn';
-import { showToast } from '../../../ui/toast';
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip';
+} from '@dela/ui/dropdown-menu';
+import { Input } from '@dela/ui/input';
+import { cn } from '@dela/ui/lib/cn';
+import { showToast } from '@dela/ui/toast';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@dela/ui/tooltip';
 import { useDocumentFind } from './DocumentToolbar';
-import { useContentLoader } from './loader';
+import { useEditorHost } from './host';
 import { findInEditor } from './editor-find';
 import { findInMarkdown } from './markdown-find';
-import type { PdfFind } from './PdfReader';
+interface PdfFind {
+  start(query: SearchQuery, report: (result: FindCount) => void): FindSession;
+}
 
 const options = [
   ['caseSensitive', '区分大小写', CaseSensitive],
@@ -65,7 +67,7 @@ export function DocumentFind({
   /** 预览等只读视图：替换段照常显示但禁用，快捷键只提示、不切模式。 */
   replaceBlocked?: boolean;
 }) {
-  const { documentShortcut, documentShortcutKeys } = useContentLoader();
+  const { documentShortcut, documentShortcutKeys } = useEditorHost();
   const { open, focus, show, close: hide, seedRef } = useDocumentFind();
   const [query, setQuery] = useState(() => new SearchQuery({ search: '', literal: true }));
   const [replacement, setReplacement] = useState('');

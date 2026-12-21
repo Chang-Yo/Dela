@@ -53,7 +53,7 @@
       }
     },
     {
-      "files": ["src/core/**", "packages/*/src/**"],
+      "files": ["src/core/**", "packages/{platform,harness}/src/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -153,7 +153,7 @@
       }
     },
     {
-      "files": ["src/ui/**"],
+      "files": ["src/ui/**", "packages/ui/src/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -184,7 +184,25 @@
                   "!zustand",
                   "!./*",
                   "!./hooks/*",
-                  "!./lib/*"
+                  "!./lib/*",
+                  "!@dela",
+                  "!@dela/ui",
+                  "!@dela/ui/lib",
+                  "!@dela/ui/lib/*",
+                  "!@dela/ui/base.css",
+                  "!@dela/ui/button",
+                  "!@dela/ui/checkbox",
+                  "!@dela/ui/dialog",
+                  "!@dela/ui/dropdown-menu",
+                  "!@dela/ui/inline-button",
+                  "!@dela/ui/input",
+                  "!@dela/ui/lightbox",
+                  "!@dela/ui/panel-header",
+                  "!@dela/ui/popover",
+                  "!@dela/ui/spinner",
+                  "!@dela/ui/toast",
+                  "!@dela/ui/tokens.css",
+                  "!@dela/ui/tooltip"
                 ],
                 "message": "ui 只依赖 react、radix、Ramka、cva、lucide、zustand、DOMPurify 与样式工具，零业务依赖：业务组件放在模块的 view/ 里，ui 只引用 src/ui 内的 ./ 文件（含 ./hooks、./lib）。"
               }
@@ -218,7 +236,25 @@
                   "!./*",
                   "!../*",
                   "!../hooks/*",
-                  "!../lib/*"
+                  "!../lib/*",
+                  "!@dela",
+                  "!@dela/ui",
+                  "!@dela/ui/lib",
+                  "!@dela/ui/lib/*",
+                  "!@dela/ui/base.css",
+                  "!@dela/ui/button",
+                  "!@dela/ui/checkbox",
+                  "!@dela/ui/dialog",
+                  "!@dela/ui/dropdown-menu",
+                  "!@dela/ui/inline-button",
+                  "!@dela/ui/input",
+                  "!@dela/ui/lightbox",
+                  "!@dela/ui/panel-header",
+                  "!@dela/ui/popover",
+                  "!@dela/ui/spinner",
+                  "!@dela/ui/toast",
+                  "!@dela/ui/tokens.css",
+                  "!@dela/ui/tooltip"
                 ],
                 "message": "ui/agent 在 ui 基础组件之上组合 Agent 外观，只能引用同目录的 ./ 文件与上一级 ui 基础组件、hooks、lib（../x），不依赖业务、store 与协议类型。"
               }
@@ -228,7 +264,7 @@
       }
     },
     {
-      "files": ["src/ui/{hooks,lib}/**"],
+      "files": ["src/ui/{hooks,lib}/**", "packages/ui/src/{hooks,lib}/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -252,7 +288,11 @@
                   "!vitest",
                   "!./*",
                   "!../hooks/*",
-                  "!../lib/*"
+                  "!../lib/*",
+                  "!@dela",
+                  "!@dela/ui",
+                  "!@dela/ui/lib",
+                  "!@dela/ui/lib/*"
                 ],
                 "message": "ui/hooks 与 ui/lib 只能引用同目录的 ./ 文件以及 ../hooks、../lib，不能依赖组件、ui/agent 与业务。"
               }
@@ -630,6 +670,40 @@
             ]
           }
         ]
+      }
+    },
+    {
+      "files": ["packages/editor/src/**", "packages/editor/demo/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "electron",
+                  "electron/**",
+                  "node:*",
+                  "@dela/harness",
+                  "@dela/harness/**",
+                  "@dela/platform/*",
+                  "!@dela/platform/contract",
+                  "!@dela/platform/protocol",
+                  "@dela/platform/*/**",
+                  "!@dela/platform/protocol/**",
+                  "**/app/**",
+                  "**/modules/**",
+                  "**/sjtu/**",
+                  "**/packages/**",
+                  "**/harness/**"
+                ],
+                "message": "Editor only depends on browser APIs, @dela/ui and shared contracts."
+              }
+            ]
+          }
+        ],
+        "react/set-state-in-effect": "error",
+        "react/refs": "error"
       }
     }
   ]

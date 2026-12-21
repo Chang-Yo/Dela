@@ -16,12 +16,12 @@ import {
   PDFViewer,
 } from 'pdfjs-dist/web/pdf_viewer.mjs';
 import type { SearchQuery } from '@codemirror/search';
-import { DocumentFind, type FindCount } from './DocumentFind';
+import { DocumentFind, type FindCount } from '@dela/editor/DocumentFind';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { BookMarked, Minus, MoveHorizontal, Plus, X } from 'lucide-react';
-import { DocumentToolbar, type DocumentToolbarSlots } from './DocumentToolbar';
-import { Button } from '../../../ui/button';
-import { Input } from '../../../ui/input';
+import { DocumentToolbar, type DocumentToolbarSlots } from '@dela/editor/DocumentToolbar';
+import { Button } from '@dela/ui/button';
+import { Input } from '@dela/ui/input';
 import 'pdfjs-dist/web/pdf_viewer.css';
 import { ErrorText } from '../../../ui/error-text';
 import { createClient, errorMessage } from '@dela/platform/contract';
@@ -29,10 +29,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { documentContract } from '../contract';
 import { selectionContext } from '../../chat/contract';
 import { PdfSelectionActions } from './PdfSelectionActions';
-import { DocumentOutline, type OutlineItem } from './DocumentOutline';
-import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
-import { showToast } from '../../../ui/toast';
-import { InlineButton } from '../../../ui/inline-button';
+import { DocumentOutline, type OutlineItem } from '@dela/editor/DocumentOutline';
+import { Popover, PopoverContent, PopoverTrigger } from '@dela/ui/popover';
+import { showToast } from '@dela/ui/toast';
+import { InlineButton } from '@dela/ui/inline-button';
 import { pdfRectToViewport, readPdfSelection, type PdfSelection } from './pdf-selection';
 
 const documentClient = createClient(documentContract, window.dela?.bridge);

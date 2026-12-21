@@ -5,7 +5,7 @@ import { CodeXml, FolderOpen } from 'lucide-react';
 import type { FileChangeSummary } from '@dela/platform/protocol/agent';
 import { ChangedFile } from '../../../ui/agent/changed-file';
 import { ChangesCard } from '../../../ui/agent/changes-card';
-import { showToast } from '../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import { agentClient, chatClient } from './client';
 import { errorMessage } from '@dela/platform/contract';
 import { useChatTabSource } from './chat-source';

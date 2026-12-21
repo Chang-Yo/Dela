@@ -13,16 +13,16 @@ import {
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { mailContract, type MailComposeFile, type PreparedEmail } from '../contract';
-import { Button } from '../../../ui/button';
-import { PanelHeader } from '../../../ui/panel-header';
-import { cn } from '../../../ui/lib/cn';
+import { Button } from '@dela/ui/button';
+import { PanelHeader } from '@dela/ui/panel-header';
+import { cn } from '@dela/ui/lib/cn';
 import { formatSize } from './mail-format';
-import { showToast } from '../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import { errorMessage, subscribe } from '@dela/platform/contract';
 import { draftsKey, mailClient } from './use-mail';
 import { acceleratorFromEvent } from '../../../modules/settings/contract';
 import { ErrorText } from '../../../ui/error-text';
-import { Spinner } from '../../../ui/spinner';
+import { Spinner } from '@dela/ui/spinner';
 
 /** 邮箱页据此决定再点「写邮件」是否收起撰写面板。 */
 export type MailComposerHandle = { dirty: boolean };

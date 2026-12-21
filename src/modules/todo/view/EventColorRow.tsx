@@ -1,4 +1,4 @@
-import { cn } from '../../../ui/lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 import {
   calendarColorLabels,
   calendarColors,

@@ -3,12 +3,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BellOff } from 'lucide-react';
 import type { TaskNotificationPrefs } from '../contract';
 import { notificationsClient, useNotificationState } from '../../notifications/view';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { Switch } from '../../../ui/switch';
 import { SettingRow } from './SettingRow';
 import { SettingsGroup } from './SettingsGroup';
 import { settingsClient } from './client';
-import { showToast } from '../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import { ErrorText } from '../../../ui/error-text';
 import { errorMessage } from '@dela/platform/contract';
 

@@ -3,7 +3,6 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
-const uiDir = join(root, 'src/ui');
 
 type Rule = 'filename' | 'size' | 'tone' | 'style';
 
@@ -96,9 +95,9 @@ function violations(file: string, source: string): { rule: Rule; message: string
 }
 
 // hooks/ 与 lib/ 不放组件，只查根目录与 agent/。
-const files = ['', 'agent/']
+const files = ['src/ui/', 'src/ui/agent/', 'packages/ui/src/']
   .flatMap((dir) =>
-    readdirSync(join(uiDir, dir), { withFileTypes: true })
+    readdirSync(join(root, dir), { withFileTypes: true })
       .filter(
         (entry) => entry.isFile() && /\.tsx$/.test(entry.name) && !/\.test\.tsx$/.test(entry.name),
       )
@@ -110,19 +109,20 @@ const errors: string[] = [];
 for (const file of files)
   for (const { rule, message } of violations(
     basename(file),
-    readFileSync(join(uiDir, file), 'utf8'),
+    readFileSync(join(root, file), 'utf8'),
   ))
-    errors.push(`  src/ui/${file} [${rule}] ${message}`);
+    errors.push(`  ${file} [${rule}] ${message}`);
 
-for (const file of readdirSync(join(root, 'src'), { recursive: true, encoding: 'utf8' }))
-  if (
-    /\.tsx$/.test(file) &&
-    file.replaceAll('\\', '/') !== 'ui/html-frame.tsx' &&
-    /\bsrcDoc\b/.test(readFileSync(join(root, 'src', file), 'utf8'))
-  )
-    errors.push(
-      `  src/${file.replaceAll('\\', '/')} [html-frame] 外部网页只能经 HtmlFrame 显示，不要自己写 iframe srcDoc。`,
-    );
+for (const dir of ['src', 'packages/ui/src', 'packages/editor/src', 'packages/editor/demo'])
+  for (const file of readdirSync(join(root, dir), { recursive: true, encoding: 'utf8' }))
+    if (
+      /\.tsx$/.test(file) &&
+      file.replaceAll('\\', '/') !== 'ui/html-frame.tsx' &&
+      /\bsrcDoc\b/.test(readFileSync(join(root, dir, file), 'utf8'))
+    )
+      errors.push(
+        `  ${dir}/${file.replaceAll('\\', '/')} [html-frame] 外部网页只能经 HtmlFrame 显示，不要自己写 iframe srcDoc。`,
+      );
 
 if (errors.length > 0) {
   console.log(

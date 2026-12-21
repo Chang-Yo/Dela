@@ -16,7 +16,7 @@ const api = vi.hoisted(() => {
   return handlers;
 });
 const toast = vi.hoisted(() => vi.fn());
-vi.mock('../../../../ui/toast', () => ({ showToast: toast }));
+vi.mock('@dela/ui/toast', () => ({ showToast: toast }));
 import { loadMorePosts, loadPostWindow, setPostLiked, submitReply, topicOf } from '../use-shuiyuan';
 
 function makePost(id: number, liked = false): ShuiyuanPost {

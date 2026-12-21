@@ -1,3 +1,7 @@
+import { EditorProvider } from '@dela/editor/host';
+import { workspaceClient } from '../../workspace/view';
+import { parseRemoteNodeId, noteAssetUrl } from '../../workspace/contract';
+import { useDocumentDrafts } from './drafts';
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
 import type { Navigate, SourceDocumentProps } from '../../../app/module';
 import type { DocumentContent, TabId } from '@dela/platform/protocol/workbench';
@@ -33,7 +37,29 @@ export function ContentLoaderProvider({
   loader: ContentLoader;
   children: ReactNode;
 }) {
-  return <ContentLoaderContext.Provider value={loader}>{children}</ContentLoaderContext.Provider>;
+  return (
+    <ContentLoaderContext.Provider value={loader}>
+      <EditorProvider
+        value={{
+          ...loader,
+          drafts: useDocumentDrafts,
+          isRemote: (id) => Boolean(parseRemoteNodeId(id)),
+          openFile: (id) => workspaceClient.openFile(id),
+          openLocal: (id) => workspaceClient.openLocal(id),
+          resolveImage: noteAssetUrl,
+          resolveDocumentLink: (input) => workspaceClient.resolveDocumentLink(input),
+          saveImage: async (id, file) =>
+            workspaceClient.saveNoteImage({
+              id,
+              name: file.name,
+              bytes: new Uint8Array(await file.arrayBuffer()),
+            }),
+        }}
+      >
+        {children}
+      </EditorProvider>
+    </ContentLoaderContext.Provider>
+  );
 }
 
 export function useContentLoader(): ContentLoader {

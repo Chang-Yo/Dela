@@ -33,7 +33,7 @@ const rules: Record<string, RegExp> = {
 };
 // token 定义本身（含应用调色板），以及给 streamdown 的 shadcn 兼容名。
 const tokenFiles = new Set([
-  'src/ui/tokens.css',
+  'packages/ui/src/tokens.css',
   'src/app/renderer/styles/palette.css',
   'src/app/renderer/styles/globals.css',
 ]);
@@ -47,17 +47,18 @@ function* sourceFiles(dir: string): Generator<string> {
 }
 
 const forbidden: string[] = [];
-for (const path of sourceFiles(join(root, 'src'))) {
-  const file = relative(root, path).replaceAll('\\', '/');
-  if (tokenFiles.has(file)) continue;
-  readFileSync(path, 'utf8')
-    .split('\n')
-    .forEach((line, index) => {
-      for (const [name, pattern] of Object.entries(rules))
-        for (const match of line.matchAll(pattern))
-          forbidden.push(`  [${name}] ${file}:${index + 1}  ${match[0]}`);
-    });
-}
+for (const dir of ['src', 'packages/ui/src', 'packages/editor/src', 'packages/editor/demo'])
+  for (const path of sourceFiles(join(root, dir))) {
+    const file = relative(root, path).replaceAll('\\', '/');
+    if (tokenFiles.has(file)) continue;
+    readFileSync(path, 'utf8')
+      .split('\n')
+      .forEach((line, index) => {
+        for (const [name, pattern] of Object.entries(rules))
+          for (const match of line.matchAll(pattern))
+            forbidden.push(`  [${name}] ${file}:${index + 1}  ${match[0]}`);
+      });
+  }
 
 const entry = resolve(root, 'src/app/renderer/styles/globals.css');
 const compiler = await compile(readFileSync(entry, 'utf8'), {
@@ -67,6 +68,7 @@ const compiler = await compile(readFileSync(entry, 'utf8'), {
 const candidates = new Scanner({
   sources: [
     { base: resolve(root, 'src/app/renderer'), pattern: '**/*', negated: false },
+    { base: resolve(root, 'packages/editor/demo'), pattern: '**/*', negated: false },
     ...compiler.sources,
   ],
 }).scan();

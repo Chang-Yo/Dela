@@ -1,0 +1,50 @@
+{
+  "name": "@dela/ui",
+  "version": "4.3.0-dev.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "exports": {
+    "./base.css": "./src/base.css",
+    "./button": "./src/button.tsx",
+    "./checkbox": "./src/checkbox.tsx",
+    "./dialog": "./src/dialog.tsx",
+    "./dropdown-menu": "./src/dropdown-menu.tsx",
+    "./inline-button": "./src/inline-button.tsx",
+    "./input": "./src/input.tsx",
+    "./lib/cn": "./src/lib/cn.ts",
+    "./lib/menu-styles": "./src/lib/menu-styles.ts",
+    "./lib/motion": "./src/lib/motion.ts",
+    "./lightbox": "./src/lightbox.tsx",
+    "./panel-header": "./src/panel-header.tsx",
+    "./popover": "./src/popover.tsx",
+    "./spinner": "./src/spinner.tsx",
+    "./toast": "./src/toast.tsx",
+    "./tokens.css": "./src/tokens.css",
+    "./tooltip": "./src/tooltip.tsx"
+  },
+  "peerDependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "dependencies": {
+    "@ramka/react": "0.1.1",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "lucide-react": "1.90.0",
+    "radix-ui": "1.8.4",
+    "tailwind-merge": "3.7.3",
+    "zustand": "5.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "7.0.2",
+    "vite": "8.4.2"
+  }
+}

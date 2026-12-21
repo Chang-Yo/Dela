@@ -1,6 +1,6 @@
 // 捕获子树渲染期异常并降级为静态提示，避免单个标签/视图崩溃带走整个应用，不做错误上报。
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 
 interface ErrorBoundaryProps {
   children: ReactNode;

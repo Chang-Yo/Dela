@@ -1,5 +1,5 @@
 import { DelaBrand } from '../../settings/view';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { useUpdateState, runUpdateAction } from './update';
 import {
   Dialog,
@@ -7,7 +7,7 @@ import {
   DialogTitle,
   DialogDescription,
   DialogFooter,
-} from '../../../ui/dialog';
+} from '@dela/ui/dialog';
 
 export function UpdatePrompt() {
   const { snapshot, preparingInstall, dismissedVersion } = useUpdateState();

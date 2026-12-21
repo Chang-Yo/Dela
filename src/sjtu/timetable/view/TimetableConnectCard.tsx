@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, LogIn } from 'lucide-react';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { ConnectCard } from '../../../ui/connect-card';
-import { showToast } from '../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import { connectAndSyncTimetable } from './use-timetable';
 
 export function TimetableConnectCard({ semester }: { semester: string }) {

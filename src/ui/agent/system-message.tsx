@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { Card } from '../card';
-import { cn } from '../lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 
 /** 不是用户也不是模型写的消息（扩展注入、主 Agent 派来的任务）：标明来源，正文由 children 渲染。 */
 function SystemMessage({

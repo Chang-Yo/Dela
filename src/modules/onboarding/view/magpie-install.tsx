@@ -2,9 +2,9 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ExternalLink } from 'lucide-react';
 import { errorMessage } from '@dela/platform/contract';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { ErrorText } from '../../../ui/error-text';
-import { Spinner } from '../../../ui/spinner';
+import { Spinner } from '@dela/ui/spinner';
 import { onboardingClient } from './client';
 
 const MAGPIE_SITE = 'https://usemagpie.ai';

@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Trash2 } from 'lucide-react';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { formatBytes } from '../../../ui/lib/format-bytes';
 import { SettingRow } from './SettingRow';
 import { SettingsGroup } from './SettingsGroup';
 import { settingsClient } from './client';
-import { showToast } from '../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import { errorMessage } from '@dela/platform/contract';
 
 /** 通用 › 缓存占用：缓存目录文件极多，量一次要扫盘，量完之前不显示数字也不让点。 */

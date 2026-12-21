@@ -1,7 +1,7 @@
 import { FilePlus2, LayoutGrid, SquarePen } from 'lucide-react';
 import { useEntryDialog } from '../workspace/entry-dialog-store';
 import { useWorkbenchLayout } from './layout-store';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { EmptyState } from '../../../ui/empty-state';
 
 export function GroupEmptyState({

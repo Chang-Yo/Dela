@@ -7,6 +7,6 @@
     "rootDir": "packages",
     "tsBuildInfoFile": ".build/tsconfig.core.tsbuildinfo"
   },
-  "include": ["packages/*/src/**/*.ts"],
+  "include": ["packages/platform/src/**/*.ts", "packages/harness/src/**/*.ts"],
   "exclude": ["packages/*/src/**/test/**"]
 }

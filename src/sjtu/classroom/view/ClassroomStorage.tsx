@@ -2,8 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Folder } from 'lucide-react';
 import { errorMessage } from '@dela/platform/contract';
 import { SettingRow } from '../../../modules/settings/view';
-import { showToast } from '../../../ui/toast';
-import { Button } from '../../../ui/button';
+import { showToast } from '@dela/ui/toast';
+import { Button } from '@dela/ui/button';
 import { classroomClient } from './use-classroom';
 
 export function ClassroomStorage() {

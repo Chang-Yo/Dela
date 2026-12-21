@@ -19,7 +19,7 @@ import {
   type ViewUpdate,
 } from '@codemirror/view';
 import { fileIconUrl } from '../../workspace/view';
-import { cn } from '../../../ui/lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 import { codeHighlightStyle, markdownHighlightStyle } from '../../document/view';
 import type { ChatReference } from './drafts';
 import { matchReferenceTokens, referenceLabel } from './reference-tokens';

@@ -4,7 +4,7 @@ import { errorMessage } from '@dela/platform/contract';
 import { StepButton, StepGuide, type StepButtonState } from '../../../modules/onboarding/view';
 import { ErrorText } from '../../../ui/error-text';
 import { DesktopOnlyNotice } from '../../../ui/desktop-only-notice';
-import { Input } from '../../../ui/input';
+import { Input } from '@dela/ui/input';
 import { canvasClient, stateKey } from './use-canvas';
 
 export function CanvasOnboardingStep({ onDone }: { onDone: () => void }) {

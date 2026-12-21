@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from 'react';
-import { Button } from '../../../ui/button';
-import { Input } from '../../../ui/input';
+import { Button } from '@dela/ui/button';
+import { Input } from '@dela/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select';
 import { errorMessage } from '@dela/platform/contract';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
-import { showToast } from '../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import { shuiyuanClient } from './use-shuiyuan';
 import {
   Dialog,
@@ -12,7 +12,7 @@ import {
   DialogTitle,
   DialogDescription,
   DialogClose,
-} from '../../../ui/dialog';
+} from '@dela/ui/dialog';
 import { Field } from '../../../ui/field';
 
 /** Radix Select 的 Item 不接受空串值，「我的内容」（根）用哨兵表示。 */

@@ -91,7 +91,7 @@ export {
 export { readWorkspaceResource, type ResourceContent } from './main/resources';
 export { attachContextMenu } from './main/context-menu';
 export { availablePath, diskName } from './main/disk-name';
-export { localFileFormat, textRevision } from './main/files';
+export { localFileFormat, textRevision } from '@dela/platform/data/text';
 export { openInVsCode } from './main/project';
 export {
   previewFileResponse,

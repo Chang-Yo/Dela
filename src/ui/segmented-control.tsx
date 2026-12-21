@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { cn } from './lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 
 function SegmentedControl<T extends string>({
   options,

@@ -7,24 +7,24 @@ import type {
   SkillView,
 } from '@dela/platform/protocol/capabilities';
 import type { WorkspaceEntry } from '../../../workspace/contract';
-import { Button } from '../../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { Card } from '../../../../ui/card';
 import { Switch } from '../../../../ui/switch';
 import { SegmentedControl } from '../../../../ui/segmented-control';
 import { useWorkspaceStore } from '../../../workspace/view';
-import { showToast } from '../../../../ui/toast';
-import { cn } from '../../../../ui/lib/cn';
+import { showToast } from '@dela/ui/toast';
+import { cn } from '@dela/ui/lib/cn';
 import { SectionHeader } from '../SectionHeader';
 import { SettingsGroup } from '../SettingsGroup';
 import { ErrorText } from '../../../../ui/error-text';
-import { Spinner } from '../../../../ui/spinner';
+import { Spinner } from '@dela/ui/spinner';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogTitle,
-} from '../../../../ui/dialog';
+} from '@dela/ui/dialog';
 import { capabilitiesClient } from '../../../chat/view';
 import { errorMessage } from '@dela/platform/contract';
 

@@ -1,8 +1,8 @@
 import type { ComponentProps } from 'react';
 import { Check } from 'lucide-react';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { Select, SelectContent, SelectTrigger, SelectValue } from '../../../ui/select';
-import { Spinner } from '../../../ui/spinner';
+import { Spinner } from '@dela/ui/spinner';
 
 export type StepButtonState = 'idle' | 'busy' | 'success';
 

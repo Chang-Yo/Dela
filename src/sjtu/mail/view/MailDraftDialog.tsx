@@ -3,8 +3,8 @@ import { Dialog } from 'radix-ui';
 import { MailComposer } from './MailComposer';
 import { leaveComposer } from './compose-close';
 import { errorMessage } from '@dela/platform/contract';
-import { dialogIn, dialogOverlay } from '../../../ui/lib/motion';
-import { cn } from '../../../ui/lib/cn';
+import { dialogIn, dialogOverlay } from '@dela/ui/lib/motion';
+import { cn } from '@dela/ui/lib/cn';
 import { mailClient } from './use-mail';
 
 export function MailDraftDialog({

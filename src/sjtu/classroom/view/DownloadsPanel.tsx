@@ -2,9 +2,9 @@
 import { useState } from 'react';
 import { Check, Download, FolderOpen, X } from 'lucide-react';
 import { ProgressRing } from '../../../ui/progress-ring';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { EmptyState } from '../../../ui/empty-state';
-import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
+import { Popover, PopoverContent, PopoverTrigger } from '@dela/ui/popover';
 import { formatBytes } from '../../../ui/lib/format-bytes';
 import type { VideoDownload } from '../contract';
 import { classroomClient, useDownloads } from './use-classroom';

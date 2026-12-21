@@ -10,8 +10,8 @@ import {
   Quote,
   Reply,
 } from 'lucide-react';
-import { cn } from '../../../ui/lib/cn';
-import { Button } from '../../../ui/button';
+import { cn } from '@dela/ui/lib/cn';
+import { Button } from '@dela/ui/button';
 import { ShuiyuanTitle } from './shuiyuan-emoji';
 import { followTopicLink, leaveTopic, saveDraft, useShuiyuan, type Reading } from './store';
 import { avatarUrl, categoryOf, formatCount, formatListDate, tagColor } from './shuiyuan-format';

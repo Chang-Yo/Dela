@@ -11,7 +11,7 @@ import type {
 import type { LlmProviderView } from '@dela/platform/protocol/llm';
 import { parseSessionCommand } from '@dela/platform/protocol/agent';
 import { agentClient } from './client';
-import { showToast } from '../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import { useChatTabSource } from './chat-source';
 import { useSessions } from './sessions';
 import { isSessionViewed, useRuns } from './runs';

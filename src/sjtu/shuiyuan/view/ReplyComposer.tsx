@@ -2,18 +2,18 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Prec } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { Code, Eye, FileWarning, Maximize2, Minimize2, Paperclip, Send, X } from 'lucide-react';
-import { Button } from '../../../ui/button';
-import { sheetUp } from '../../../ui/lib/motion';
-import { cn } from '../../../ui/lib/cn';
+import { Button } from '@dela/ui/button';
+import { sheetUp } from '@dela/ui/lib/motion';
+import { cn } from '@dela/ui/lib/cn';
 import { errorMessage } from '@dela/platform/contract';
 import { TextEditor } from '../../../modules/document/view';
 import { MarkdownPreview } from '../../../modules/document/view';
-import { showToast } from '../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import { replyPreviewMarkdown, SHUIYUAN_ORIGIN, uploadMarkdown } from './shuiyuan-format';
 import { SHUIYUAN_HOST } from '../contract';
 import { rememberUpload, useShuiyuan } from './store';
 import { shuiyuanClient } from './use-shuiyuan';
-import { Spinner } from '../../../ui/spinner';
+import { Spinner } from '@dela/ui/spinner';
 
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 

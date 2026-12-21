@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Settings2 } from 'lucide-react';
-import { Button } from '../../../../ui/button';
-import { Input } from '../../../../ui/input';
+import { Button } from '@dela/ui/button';
+import { Input } from '@dela/ui/input';
 import {
   Select,
   SelectContent,
@@ -12,7 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../../../ui/select';
-import { cn } from '../../../../ui/lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 import type { WorkspaceEntry } from '../../../../modules/workspace/contract';
 import type {
   RemoteConnection,
@@ -37,8 +37,8 @@ import {
 import { useNavigationStore } from '../../navigation/view';
 import { purgeRemovedEntries } from '../../workbench/removed-cleanup';
 import { ErrorText } from '../../../../ui/error-text';
-import { Spinner } from '../../../../ui/spinner';
-import { Dialog, DialogContent, DialogTitle } from '../../../../ui/dialog';
+import { Spinner } from '@dela/ui/spinner';
+import { Dialog, DialogContent, DialogTitle } from '@dela/ui/dialog';
 import { Field } from '../../../../ui/field';
 import { errorMessage } from '@dela/platform/contract';
 

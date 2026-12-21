@@ -5,7 +5,7 @@ import { errorMessage } from '@dela/platform/contract';
 import { DesktopOnlyNotice } from '../../../ui/desktop-only-notice';
 import { StepButton, StepGuide, type StepButtonState } from '../../../modules/onboarding/view';
 import { ErrorText } from '../../../ui/error-text';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { Textarea } from '../../../ui/textarea';
 import { shuiyuanClient } from './use-shuiyuan';
 

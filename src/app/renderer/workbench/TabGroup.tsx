@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useRef, useState, type DragEvent } from 'react';
 import type { GroupNode } from '../../../modules/workspace/contract';
 import { ErrorBoundary } from '../shell/ErrorBoundary';
-import { cn } from '../../../ui/lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 import { GroupEmptyState } from './GroupEmptyState';
 import { openFiles } from '../navigation/view';
 import { explorerFileDragType, localPathsOf } from '../../../modules/workspace/view';

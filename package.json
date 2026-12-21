@@ -39,13 +39,16 @@
     "smoke": "electron . --smoke-test",
     "smoke:skills": "pnpm build:skills && node scripts/run-ts-smoke.ts skills-smoke",
     "smoke:runtime": "node scripts/run-ts-smoke.ts runtime-smoke",
+    "smoke:editor": "pnpm build:editor && node scripts/check-editor.ts",
     "smoke:harness": "pnpm build:harness && node scripts/check-harness.ts",
     "smoke:desktop": "electron scripts/desktop-smoke.cjs",
     "smoke:workspace": "node scripts/run-ts-smoke.ts workspace-smoke",
     "smoke:shuiyuan": "electron scripts/shuiyuan-smoke.cjs && electron scripts/shuiyuan-auth-smoke.cjs && node scripts/run-ts-smoke.ts shuiyuan-upgrade-smoke",
     "smoke:remote": "node scripts/run-ts-smoke.ts remote-smoke",
     "prepare:runtime": "node scripts/prepare-runtime.ts",
-    "build:harness": "pnpm --filter @dela/harness build"
+    "build:harness": "pnpm --filter @dela/harness build",
+    "dev:editor": "pnpm --filter @dela/editor dev",
+    "build:editor": "pnpm --filter @dela/editor build"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "1.9.1",
@@ -77,8 +80,10 @@
     "@codemirror/search": "6.7.3",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.3",
+    "@dela/editor": "workspace:*",
     "@dela/harness": "workspace:*",
     "@dela/platform": "workspace:*",
+    "@dela/ui": "workspace:*",
     "@lezer/highlight": "1.2.5",
     "@mdream/js": "2.2.1",
     "@pierre/diffs": "1.7.3",

@@ -13,18 +13,18 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { createClient } from '@dela/platform/contract';
-import { cn } from '../../../ui/lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 import { SEARCH_LIMIT, searchContract, type SearchHit, type SearchIcon } from '../contract';
 import { ErrorText } from '../../../ui/error-text';
 import { EmptyState } from '../../../ui/empty-state';
-import { Spinner } from '../../../ui/spinner';
+import { Spinner } from '@dela/ui/spinner';
 import {
   Dialog,
   DialogContent,
   DialogTitle,
   DialogDescription,
   DialogClose,
-} from '../../../ui/dialog';
+} from '@dela/ui/dialog';
 
 const search = createClient(searchContract, window.dela?.bridge);
 

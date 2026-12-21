@@ -38,9 +38,9 @@ import { Resizable } from '../../../ui/resizable';
 import { useEditorSettings } from '../../../modules/document/view';
 import { FeedbackDialog, useFeedbackUpdates } from '../../../modules/settings/view';
 import { usePreferences } from './preferences';
-import { showToast, Toaster } from '../../../ui/toast';
-import { Lightbox } from '../../../ui/lightbox';
-import { cn } from '../../../ui/lib/cn';
+import { showToast, Toaster } from '@dela/ui/toast';
+import { Lightbox } from '@dela/ui/lightbox';
+import { cn } from '@dela/ui/lib/cn';
 import { useMediaQuery } from '../../../ui/hooks/use-media-query';
 import type { NavTarget } from '../../module';
 import { useNavigationStore, type AppView, type ShellView } from '../navigation/view';
@@ -58,17 +58,17 @@ import {
   type ZoomPreference,
   type ThemePreference,
 } from '../../../modules/settings/contract';
-import { Popover, PopoverAnchor, PopoverContent } from '../../../ui/popover';
+import { Popover, PopoverAnchor, PopoverContent } from '@dela/ui/popover';
 import { SegmentedControl } from '../../../ui/segmented-control';
 import { acceleratorKeys, matchShortcut, shortcutGroups } from '../../../modules/settings/contract';
-import { DropdownMenuItem } from '../../../ui/dropdown-menu';
+import { DropdownMenuItem } from '@dela/ui/dropdown-menu';
 import { SplitButton, SplitButtonAction, SplitButtonMenu } from '../../../ui/split-button';
-import { drawerFromLeft, fadeIn, overlayFade } from '../../../ui/lib/motion';
+import { drawerFromLeft, fadeIn, overlayFade } from '@dela/ui/lib/motion';
 import { navIcon, navRow } from '../navigation/nav-styles';
 import { runUpdateAction, UpdateBadge } from '../../../modules/update/view';
 import { sourcesEntry, useVisibleNavEntries } from '../navigation/entries';
 import { pages } from '../../views';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { Kbd } from '../../../ui/kbd';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import {
@@ -78,7 +78,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '../../../ui/dialog';
+} from '@dela/ui/dialog';
 import { errorMessage } from '@dela/platform/contract';
 
 const platform = window.dela?.platform === 'darwin' ? 'mac' : 'other';

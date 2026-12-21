@@ -20,7 +20,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { settingsSectionLabels, type SettingsSectionId } from '../contract';
-import { cn } from '../../../ui/lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 import { useHorizontalWheel } from '../../../ui/hooks/use-horizontal-wheel';
 
 export type { SettingsSectionId };

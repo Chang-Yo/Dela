@@ -13,7 +13,7 @@ import { defineView } from '../../../app/module';
 import { createClient, errorMessage } from '@dela/platform/contract';
 import { useWorkspaceStore } from '../../../modules/workspace/view';
 import { Badge } from '../../../ui/badge';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { Card } from '../../../ui/card';
 import {
   Dialog,
@@ -23,13 +23,13 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '../../../ui/dialog';
-import { DropdownMenuItem } from '../../../ui/dropdown-menu';
+} from '@dela/ui/dialog';
+import { DropdownMenuItem } from '@dela/ui/dropdown-menu';
 import { InfoTip } from '../../../ui/info-tip';
 import { SettingRow } from '../../../modules/settings/view';
 import { Switch } from '../../../ui/switch';
-import { Spinner } from '../../../ui/spinner';
-import { showToast } from '../../../ui/toast';
+import { Spinner } from '@dela/ui/spinner';
+import { showToast } from '@dela/ui/toast';
 import {
   panContract,
   panExclusions,

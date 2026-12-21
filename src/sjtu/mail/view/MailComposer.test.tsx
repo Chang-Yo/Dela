@@ -16,7 +16,7 @@ const api = vi.hoisted(() => {
   } as unknown as NonNullable<typeof window.dela>;
   return handlers;
 });
-vi.mock('../../../ui/toast', () => ({ showToast: vi.fn() }));
+vi.mock('@dela/ui/toast', () => ({ showToast: vi.fn() }));
 import { MailComposer } from './MailComposer';
 import { mailView } from './index';
 import { registerComposeSave } from './compose-close';

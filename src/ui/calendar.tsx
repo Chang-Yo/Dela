@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { Button } from './button';
+import { Button } from '@dela/ui/button';
 import { useNow } from './hooks/use-now';
-import { cn } from './lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 
 const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
 

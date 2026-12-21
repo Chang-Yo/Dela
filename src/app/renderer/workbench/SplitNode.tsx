@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { LayoutNode } from '../../../modules/workspace/contract';
 import { Resizable } from '../../../ui/resizable';
 import { useRootFontSize } from '../../../ui/hooks/root-font-size';
-import { cn } from '../../../ui/lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 import { useWorkbenchLayout } from './layout-store';
 import { TabGroup } from './TabGroup';
 

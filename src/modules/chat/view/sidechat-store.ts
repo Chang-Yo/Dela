@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import type { SidechatView } from '@dela/platform/protocol/agent';
 import { agentClient, onAgentEvent } from './client';
 import { keepToolImages } from './sessions';
-import { showToast } from '../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import { emptyDraft, useChatDrafts } from './drafts';
 import { errorMessage } from '@dela/platform/contract';
 

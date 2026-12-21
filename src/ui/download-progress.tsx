@@ -1,5 +1,5 @@
 import type * as React from 'react';
-import { cn } from './lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 import { formatBytes } from './lib/format-bytes';
 
 /** 百分比向下取整，未完成不显示 100%；尺寸列定最小宽，数字增长时不抖动。 */

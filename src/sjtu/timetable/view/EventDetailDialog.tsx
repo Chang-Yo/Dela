@@ -9,7 +9,7 @@ import {
   DialogTitle,
   DialogDescription,
   DialogClose,
-} from '../../../ui/dialog';
+} from '@dela/ui/dialog';
 
 export function EventDetailDialog({
   detail: { lesson, date },

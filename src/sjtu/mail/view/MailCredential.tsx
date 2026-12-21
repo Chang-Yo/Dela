@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Mail } from 'lucide-react';
 import { CredentialDialog, CredentialRow, DisconnectButton } from '../../../modules/settings/view';
-import { Button } from '../../../ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../ui/dialog';
+import { Button } from '@dela/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dela/ui/dialog';
 import { MailAccountForm } from './MailAccountForm';
 import { saveComposers } from './compose-close';
 import { mailClient, useMailConnection, useMailState } from './use-mail';

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { dismissToast, toasts } from '../../../../ui/toast';
+import { dismissToast, toasts } from '@dela/ui/toast';
 import { DocumentTab } from '../DocumentTab';
 import { ContentLoaderProvider, type ContentLoader } from '../loader';
 import { useWorkspaceStore } from '../../../workspace/view';
@@ -38,7 +38,9 @@ describe('parseDocumentTabId', () => {
 });
 
 vi.mock('../PdfReader', () => ({ PdfReader: () => <div aria-label="PDF 阅读器" /> }));
-vi.mock('../TextDocument', () => ({ TextDocument: () => <div aria-label="文本编辑器" /> }));
+vi.mock('@dela/editor/TextDocument', () => ({
+  TextDocument: () => <div aria-label="文本编辑器" />,
+}));
 
 it('同一大文件在两栏打开，重新挂载时只读取一次并提示一次', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);

@@ -3,16 +3,16 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Download, Ellipsis, GraduationCap, RefreshCw } from 'lucide-react';
 import type { LibraryProps } from '../../../app/module';
 import { errorMessage } from '@dela/platform/contract';
-import { showToast } from '../../../ui/toast';
-import { Button } from '../../../ui/button';
-import { cn } from '../../../ui/lib/cn';
+import { showToast } from '@dela/ui/toast';
+import { Button } from '@dela/ui/button';
+import { cn } from '@dela/ui/lib/cn';
 import { CollapsibleChevron } from '../../../ui/collapsible';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '../../../ui/dropdown-menu';
+} from '@dela/ui/dropdown-menu';
 import { latestTermOf } from '../contract';
 import { CanvasConnectDialog } from './CanvasConnectDialog';
 import { CanvasExportDialog } from './CanvasExportDialog';

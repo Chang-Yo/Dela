@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react';
 import { Brain } from 'lucide-react';
-import { cn } from '../lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 import { Shimmer } from '../shimmer';
 import { TraceDisclosure } from './trace';
 

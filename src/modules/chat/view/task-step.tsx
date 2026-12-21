@@ -6,7 +6,7 @@ import type {
 } from '@dela/platform/protocol/agent';
 import { SubagentCard } from '../../../ui/agent/subagent-card';
 import { ToolStep } from '../../../ui/agent/tool-step';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { useNow } from '../../../ui/hooks/use-now';
 import { useChatTabSource } from './chat-source';
 import { formatDuration } from './format-duration';

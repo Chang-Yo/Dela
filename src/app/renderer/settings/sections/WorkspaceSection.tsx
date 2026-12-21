@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Folder } from 'lucide-react';
 import type { WorkbenchLayout } from '../../../../modules/workspace/contract';
-import { Button } from '../../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { SectionHeader, SettingRow, SettingsGroup } from '../../../../modules/settings/view';
-import { showToast } from '../../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import { workspaceClient, useWorkspaceStore } from '../../../../modules/workspace/view';
 import { errorMessage } from '@dela/platform/contract';
 

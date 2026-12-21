@@ -1,7 +1,7 @@
 import { Info } from 'lucide-react';
 import type * as React from 'react';
-import { Button } from './button';
-import { Popover, PopoverContent, PopoverTrigger } from './popover';
+import { Button } from '@dela/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@dela/ui/popover';
 
 type InfoTipProps = {
   /** 图标按钮的无障碍名称，也是不展开时唯一能读到的线索。 */

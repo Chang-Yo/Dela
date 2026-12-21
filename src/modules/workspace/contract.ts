@@ -28,13 +28,7 @@ export interface WorkspaceEntryUpdate {
   toPath?: string;
 }
 
-export function relocateWorkspacePath(path: string, from: string, to: string): string {
-  if (path === from) return to;
-  const windows = /^(?:[a-z]:[\\/]|\\\\)/i.test(from);
-  if (path.startsWith(`${from}/`) || (windows && path.startsWith(`${from}\\`)))
-    return `${to}${path.slice(from.length)}`;
-  return path;
-}
+export { relocateWorkspacePath } from '@dela/platform/protocol/files';
 
 export interface WorkspaceEntry {
   gitIgnored?: boolean;

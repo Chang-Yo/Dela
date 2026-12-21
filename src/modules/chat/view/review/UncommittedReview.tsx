@@ -8,8 +8,8 @@ import { chatClient } from '../client';
 import { DiffScroller, PatchDiffView } from './pierre-diff';
 import { FileIcon } from '../../../../ui/file-icon';
 import { Centered, STATUS_TEXT, basenameOf, dirnameOf } from './view-utils';
-import { Button } from '../../../../ui/button';
-import { PanelHeader } from '../../../../ui/panel-header';
+import { Button } from '@dela/ui/button';
+import { PanelHeader } from '@dela/ui/panel-header';
 import { errorMessage } from '@dela/platform/contract';
 
 const REASON_TEXT = {

@@ -1,7 +1,7 @@
 import { HoverCard as HoverCardPrimitive } from 'radix-ui';
 import type * as React from 'react';
-import { cn } from './lib/cn';
-import { menuPanel } from './lib/menu-styles';
+import { cn } from '@dela/ui/lib/cn';
+import { menuPanel } from '@dela/ui/lib/menu-styles';
 
 function HoverCard({ ...props }: React.ComponentProps<typeof HoverCardPrimitive.Root>) {
   return <HoverCardPrimitive.Root data-slot="hover-card" {...props} />;

@@ -6,7 +6,7 @@ import { onTerminalEvent, terminalClient } from './client';
 import { useTerminalStore } from './store';
 import { parseTerminalTabId } from '../contract';
 import { ErrorText } from '../../../ui/error-text';
-import { cn } from '../../../ui/lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 import { errorMessage } from '@dela/platform/contract';
 import '@xterm/xterm/css/xterm.css';
 

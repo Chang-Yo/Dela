@@ -6,13 +6,13 @@ import { CollapsibleChevron } from '../../../ui/collapsible';
 import { defineView, type NoticeKind, type PageDefinition } from '../../../app/module';
 import { errorMessage } from '@dela/platform/contract';
 import { Alert } from '../../../ui/alert';
-import { Button } from '../../../ui/button';
-import { ConfirmDialog } from '../../../ui/dialog';
+import { Button } from '@dela/ui/button';
+import { ConfirmDialog } from '@dela/ui/dialog';
 import { EmptyState } from '../../../ui/empty-state';
-import { cn } from '../../../ui/lib/cn';
-import { PanelHeader } from '../../../ui/panel-header';
+import { cn } from '@dela/ui/lib/cn';
+import { PanelHeader } from '@dela/ui/panel-header';
 import { Resizable, useResizableWidth } from '../../../ui/resizable';
-import { showToast } from '../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -24,7 +24,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '../../../ui/dropdown-menu';
+} from '@dela/ui/dropdown-menu';
 import { ChatTab } from '../../chat/view';
 import type { AutomationRun, AutomationTask } from '../contract';
 import { TaskEditor, automationClient, repeatLabels } from './TaskEditor';

@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import type * as React from 'react';
 import { Card } from '../../../ui/card';
-import { cn } from '../../../ui/lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 import { Skeleton } from '../../../ui/skeleton';
 
 export function FeedColumn({ children }: { children: React.ReactNode }) {

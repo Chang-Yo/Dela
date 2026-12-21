@@ -28,7 +28,7 @@ import { tabMoveIndex, type EdgeZone } from './tab-dnd';
 import { workspaceClient } from '../../../modules/workspace/view';
 import { useTerminalStore } from '../../../modules/terminal/view';
 import { parseTerminalTabId } from '../../../modules/terminal/contract';
-import { showToast } from '../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import { errorMessage } from '@dela/platform/contract';
 import type { TabId } from '@dela/platform/protocol/workbench';
 

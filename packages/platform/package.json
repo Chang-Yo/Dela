@@ -16,6 +16,7 @@
     "./data/credentials": "./src/data/credentials.ts",
     "./data/external-writes": "./src/data/external-writes.ts",
     "./data/local": "./src/data/local.ts",
+    "./data/text": "./src/data/text.ts",
     "./ports": "./src/ports.ts",
     "./protocol/agent": "./src/protocol/agent.ts",
     "./protocol/capabilities": "./src/protocol/capabilities.ts",

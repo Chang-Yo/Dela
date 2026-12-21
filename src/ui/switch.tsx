@@ -1,6 +1,6 @@
 import { Switch as SwitchPrimitive } from 'radix-ui';
 import type * as React from 'react';
-import { cn } from './lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 
 type SwitchProps = React.ComponentProps<typeof SwitchPrimitive.Root> & {
   'aria-label': string;

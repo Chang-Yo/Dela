@@ -2,9 +2,9 @@ import type { ComponentProps, ReactNode } from 'react';
 import type { ControlsConfig, LinkSafetyConfig } from 'streamdown';
 import { ReferenceIcon } from './ReferenceIcon';
 import { errorMessage } from '@dela/platform/contract';
-import { InlineButton } from '../../../ui/inline-button';
-import { showToast } from '../../../ui/toast';
-import { cn } from '../../../ui/lib/cn';
+import { InlineButton } from '@dela/ui/inline-button';
+import { showToast } from '@dela/ui/toast';
+import { cn } from '@dela/ui/lib/cn';
 import { Markdown, codeBlockStyles } from '../../document/view';
 import { useChatTabSource } from './chat-source';
 

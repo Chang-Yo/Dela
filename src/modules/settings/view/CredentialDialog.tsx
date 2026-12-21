@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { errorMessage } from '@dela/platform/contract';
-import { Button } from '../../../ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../ui/dialog';
+import { Button } from '@dela/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dela/ui/dialog';
 import { Field } from '../../../ui/field';
-import { Input } from '../../../ui/input';
-import { showToast } from '../../../ui/toast';
+import { Input } from '@dela/ui/input';
+import { showToast } from '@dela/ui/toast';
 
 export function CredentialDialog({
   title,

@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
-import { Button } from '../../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { Kbd } from '../../../../ui/kbd';
 import {
   acceleratorFromEvent,
@@ -13,7 +13,7 @@ import {
 } from '../../../../modules/settings/contract';
 import { useShortcuts } from '../../shell/shortcuts';
 import { SectionHeader, SettingsGroup } from '../../../../modules/settings/view';
-import { showToast } from '../../../../ui/toast';
+import { showToast } from '@dela/ui/toast';
 import { ErrorText } from '../../../../ui/error-text';
 import { errorMessage } from '@dela/platform/contract';
 

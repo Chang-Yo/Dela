@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FileCode2, TriangleAlert } from 'lucide-react';
 import { diffStatOf } from '@dela/platform/protocol/diff';
-import { PanelHeader } from '../../../../ui/panel-header';
+import { PanelHeader } from '@dela/ui/panel-header';
 import { agentClient } from '../client';
 import { parseReviewTabId } from './tab-id';
 import { UncommittedReview } from './UncommittedReview';

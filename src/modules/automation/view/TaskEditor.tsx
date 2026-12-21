@@ -4,17 +4,17 @@ import type { NoticeKind } from '../../../app/module';
 import { createClient, errorMessage } from '@dela/platform/contract';
 import { llmModelSettings } from '@dela/platform/protocol/llm-models';
 import { ChevronDown } from 'lucide-react';
-import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
+import { Popover, PopoverContent, PopoverTrigger } from '@dela/ui/popover';
 import { ModelOptions, llmClient } from '../../chat/view';
 import { SettingRow } from '../../settings/view';
 import { useWorkspaceStore } from '../../workspace/view';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { Card } from '../../../ui/card';
 import { ErrorText } from '../../../ui/error-text';
-import { Input } from '../../../ui/input';
+import { Input } from '@dela/ui/input';
 import { TimePicker } from '../../../ui/time-picker';
 import { Switch } from '../../../ui/switch';
-import { Checkbox } from '../../../ui/checkbox';
+import { Checkbox } from '@dela/ui/checkbox';
 import { Textarea } from '../../../ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select';
 import {
@@ -24,7 +24,7 @@ import {
   DialogHeader,
   DialogClose,
   DialogFooter,
-} from '../../../ui/dialog';
+} from '@dela/ui/dialog';
 import { automationContract, type AutomationTask, type Trigger } from '../contract';
 
 export const automationClient = createClient(

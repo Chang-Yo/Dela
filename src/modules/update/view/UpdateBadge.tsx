@@ -1,6 +1,6 @@
 import { CircleArrowUp } from 'lucide-react';
 import { useUpdateState, updateView } from './update';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 
 export function UpdateBadge({ onOpen }: { onOpen: () => void }) {
   const pending = useUpdateState(({ snapshot }) => snapshot && updateView(snapshot).pending);

@@ -3,17 +3,17 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, Globe, RefreshCw, Square } from 'lucide-react';
-import { Button } from '../../../ui/button';
+import { Button } from '@dela/ui/button';
 import { workspaceClient } from '../../../modules/workspace/view';
 import { ErrorText } from '../../../ui/error-text';
-import { Spinner } from '../../../ui/spinner';
+import { Spinner } from '@dela/ui/spinner';
 import {
   Dialog,
   DialogContent,
   DialogTitle,
   DialogDescription,
   DialogFooter,
-} from '../../../ui/dialog';
+} from '@dela/ui/dialog';
 import { errorMessage } from '@dela/platform/contract';
 
 export function RemotePortsDialog({

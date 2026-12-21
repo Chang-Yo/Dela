@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { cn } from '../lib/cn';
+import { cn } from '@dela/ui/lib/cn';
 
 /** 带行号的纯文本行：bash、ls、grep、find 等不需要语法高亮的工具输出。 */
 function PlainLines({ lines, className, ...props }: ComponentProps<'div'> & { lines: string[] }) {

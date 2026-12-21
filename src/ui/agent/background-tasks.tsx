@@ -1,7 +1,7 @@
 import { Bot, Layers, Square, SquareTerminal } from 'lucide-react';
-import { cn } from '../lib/cn';
-import { Button } from '../button';
-import { Popover, PopoverContent, PopoverTrigger } from '../popover';
+import { cn } from '@dela/ui/lib/cn';
+import { Button } from '@dela/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@dela/ui/popover';
 import { useNow } from '../hooks/use-now';
 
 type BackgroundTaskItem = {

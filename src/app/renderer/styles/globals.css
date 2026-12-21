@@ -1,12 +1,15 @@
 @import 'tailwindcss';
 @import 'streamdown/styles.css';
-@import '../../../ui/tokens.css';
-@import '../../../ui/base.css';
+@import '@dela/ui/tokens.css';
+@import '@dela/ui/base.css';
+@import '@dela/editor/content.css';
 @import './palette.css';
 @source '../../../../node_modules/streamdown/dist/*.js';
 @source '../../../modules';
 @source '../../../sjtu';
 @source '../../../ui';
+@source '../../../../packages/editor/src';
+@source '../../../../packages/ui/src';
 
 .dela-brand-dark {
   display: none;
@@ -24,21 +27,6 @@
   font-weight: 400;
   font-display: block;
   src: url('../../../../assets/fonts/Italianno.woff2') format('woff2');
-}
-
-/* 只为 streamdown 保留，Dela 代码不使用，换掉 Markdown 渲染器时删除。 */
-@theme inline {
-  --color-background: var(--surface);
-  --color-foreground: var(--ink);
-  --color-muted: var(--inset);
-  --color-muted-foreground: var(--ink-3);
-  --color-border: var(--line);
-  --color-sidebar: var(--page);
-  --color-primary: var(--ink);
-  --color-primary-foreground: var(--surface);
-  --radius-md: 0.5rem;
-  --radius-lg: 0.625rem;
-  --radius-xl: 0.875rem;
 }
 
 @layer base {
@@ -197,20 +185,10 @@ button:hover .sidebar-title {
     repeat-x left bottom / 0.5rem 0.25rem;
 }
 
-/* streamdown 代码块行号（其 dist 内写死 text-[13px]，随包分发无法改）改用 rem，
-   否则字号调大时行号不跟随，与同块的 text-sm 正文脱节。 */
-[data-streamdown='code-block-body'] > pre > code > span::before {
-  font-size: 0.8125rem;
-}
-
-::highlight(dela-find),
-.cm-editor .cm-content .cm-searchMatch,
 .pdfViewer .textLayer .highlight {
   background-color: color-mix(in srgb, var(--mark-yellow) 45%, transparent);
 }
 
-::highlight(dela-find-current),
-.cm-editor .cm-content .cm-searchMatch-selected,
 .pdfViewer .textLayer .highlight.selected {
   background-color: color-mix(in srgb, var(--mark-orange) 60%, transparent);
 }
