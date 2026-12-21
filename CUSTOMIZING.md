@@ -16,18 +16,18 @@
 
 ### 目录
 
-| 目录                                      | 放什么                                                    | 判断                                                                                |
-| ----------------------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `packages/harness` 和 `packages/platform` | Agent 内核：会话、工具、Skills、MCP、远程执行             | 宿主能力（文件路径、凭据、通知、网络）经 `hostPorts()` 取，不依赖 Electron 与 React |
-| `src/ui`                                  | 设计系统与基础组件                                        | 业务组件放模块的 `view/`                                                            |
-| `extensions`                              | 随桌面装配的内置扩展                                      | 可以按目录移走，宿主和其他扩展不能直接导入它                                        |
-| `src/modules`                             | 通用模块                                                  | 交大不存在也有意义                                                                  |
-| `src/sjtu`                                | 交大模块                                                  | 离开交大就没有意义                                                                  |
-| `src/app`                                 | 宿主与外壳：Electron 入口、数据库、IPC、preload、外壳界面 | 模块只能引用 `src/app/module.ts`                                                    |
+| 目录                                               | 放什么                                                    | 判断                                                                                |
+| -------------------------------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `packages/harness` 和 `packages/platform`          | Agent 内核：会话、工具、Skills、MCP、远程执行             | 宿主能力（文件路径、凭据、通知、网络）经 `hostPorts()` 取，不依赖 Electron 与 React |
+| `packages/ui`、`src/ui`                            | 共用基础组件、桌面组件                                    | 业务组件放模块的 `view`                                                             |
+| `extensions`                                       | 随桌面装配的内置扩展                                      | 可以按目录移走，宿主和其他扩展不能直接导入它                                        |
+| `src/modules`                                      | 通用模块                                                  | 交大不存在也有意义                                                                  |
+| [Dela Apps](https://github.com/Chang-Yo/Dela-Apps) | 外部应用                                                  | 独立仓库，使用 npm SDK 和 UI                                                        |
+| `src/app`                                          | 宿主与外壳：Electron 入口、数据库、IPC、preload、外壳界面 | 模块只能引用 `src/app/module.ts`                                                    |
 
 `helper/` 是远程项目的 Go helper，`scripts/` 是开发与校验脚本，`vendor/` 是入库的二进制与许可证，`assets/`、`build/` 是图标与打包资源。
 
-改动留在 `src/modules`、`src/sjtu` 或自建目录；必须改共享文件时只动两份清单，与上游合并时冲突最少。
+学校或组织专用功能优先开发成[独立应用](docs/apps.md)。改动桌面底座时再参考下面的内置模块接入说明。
 
 ### 内置扩展
 
@@ -70,7 +70,7 @@ preload 是渲染进程与主进程之间的桥接层，通道名单由主进程
 
 **推送。** 主进程 `emit(contract, '事件名', payload)` 发到所有登记过的窗口；界面在视图 `start()` 里 `subscribe(...)` 一次。事件与过程同名时，推送直接写入该过程的查询缓存。
 
-**清单。** `src/app/modules.ts` 列主进程侧，`src/app/views.ts` 列界面侧，各一行 import 加一个数组项。只有一侧的模块只进一份清单，例如 `src/modules/search` 不进 `views.ts`。`src/sjtu/mail` 在两份清单里都要登记，去掉这两处引用后邮箱不再加载，原有的账户、邮件和草稿留在本机。
+**内置清单。** `src/app/modules.ts` 列主进程侧，`src/app/views.ts` 列界面侧。只有一侧的模块只进一份清单，例如 `src/modules/search` 不进 `views.ts`。外部应用只需自己的 `dela.app.json`。
 
 **页面参数。** 模块在自己的 `contract.ts` 里用 `declare module` 把页面参数追加到共享的 `NavTargets`，TypeScript 会把各模块的声明合并成一份：
 
@@ -115,21 +115,21 @@ declare module '../../app/module' {
 
 现有的注册口：
 
-| 用途                       | 调用                                                       | 引入自                    |
-| -------------------------- | ---------------------------------------------------------- | ------------------------- |
-| 内置 Skill                 | `registerBuiltinSkill(skill)`                              | `@dela/harness/skills`    |
-| 本地 Agent 工具            | `registerBuiltinTool(tool)`                                | `@dela/harness/tools`     |
-| Agent 读取的资源地址       | `registerResourceResolver(type, resolver)`                 | `@dela/harness/resources` |
-| 凭据的界面名称             | `registerSecretLabel(namespace, label)`                    | `@dela/platform/ports`    |
-| 通知来源                   | `registerNoticeSource(source)`                             | `src/modules/messages`    |
-| 待办的外部来源             | `registerTaskSource(source)`                               | `src/modules/tasks`       |
-| 全局搜索                   | `registerSearchProvider(provider)`                         | `src/modules/search`      |
-| 设置搜索                   | `registerSettingsSearch({ id, section, title, keywords })` | `src/modules/settings`    |
-| 预览协议的内容             | `registerPreviewHost(hostname, host)`                      | `src/modules/workspace`   |
-| 设置页统计与清理的缓存目录 | `registerCacheDirectory(pattern)`                          | `src/modules/settings`    |
-| 不随备份导出的数据         | `excludeFromBackup(name)`                                  | `src/modules/settings`    |
+| 用途                       | 调用                                                       | 引入自                          |
+| -------------------------- | ---------------------------------------------------------- | ------------------------------- |
+| 内置 Skill                 | `registerBuiltinSkill(skill)`                              | `@dela-agent/harness/skills`    |
+| 本地 Agent 工具            | `registerBuiltinTool(tool)`                                | `@dela-agent/harness/tools`     |
+| Agent 读取的资源地址       | `registerResourceResolver(type, resolver)`                 | `@dela-agent/harness/resources` |
+| 凭据的界面名称             | `registerSecretLabel(namespace, label)`                    | `@dela-agent/platform/ports`    |
+| 通知来源                   | `registerNoticeSource(source)`                             | `src/modules/messages`          |
+| 待办的外部来源             | `registerTaskSource(source)`                               | `src/modules/tasks`             |
+| 全局搜索                   | `registerSearchProvider(provider)`                         | `src/modules/search`            |
+| 设置搜索                   | `registerSettingsSearch({ id, section, title, keywords })` | `src/modules/settings`          |
+| 预览协议的内容             | `registerPreviewHost(hostname, host)`                      | `src/modules/workspace`         |
+| 设置页统计与清理的缓存目录 | `registerCacheDirectory(pattern)`                          | `src/modules/settings`          |
+| 不随备份导出的数据         | `excludeFromBackup(name)`                                  | `src/modules/settings`          |
 
-这些注册口都在主进程 `register()` 中调用。用到多数注册口的例子见 `src/sjtu/canvas/index.ts` 与 `src/sjtu/shuiyuan/index.ts`。
+这些注册口在主进程 `register()` 中调用。应用从 SDK 获得数据和操作，不直接导入桌面模块。
 
 表中没有需要的接入点时，直接调用通用模块 `index.ts` 导出的函数，或照现有写法在通用模块里加注册口（一个 Map 加一个函数）。不要引用其他模块的 `main/`、`view/` 内部文件，也不要写 SQL 读写别人的表。
 
@@ -164,7 +164,7 @@ Agent 内核不认识业务。模块通过 `registerBuiltinSkill` 交付 SKILL.m
 
 迁移按日期而非序号命名，fork 与上游各加迁移不会撞号。
 
-测试用 `@dela/harness/testing` 的 `provideTestHostPorts({ database: () => db })` 换内存库，再执行相关模块的 `schema.tables`。默认 `database()` 抛错，网络请求被拒绝。
+测试用 `@dela-agent/harness/testing` 的 `provideTestHostPorts({ database: () => db })` 换内存库，再执行相关模块的 `schema.tables`。默认 `database()` 抛错，网络请求被拒绝。
 
 ## 本地开发
 
@@ -172,7 +172,7 @@ Agent 内核不认识业务。模块通过 `registerBuiltinSkill` 交付 SKILL.m
 
 开发模式与已安装的 Dela 共用数据目录（Windows 为 `%APPDATA%\dela`），不能同时运行，开发版的操作直接落在真实数据上；改动表结构前先备份。
 
-完整例子：`src/sjtu/jwc`。
+内置扩展示例见 `extensions/todo`。开发校内应用可直接使用[脚手架](docs/apps.md)。
 
 | 命令               | 检查                                                              |
 | ------------------ | ----------------------------------------------------------------- |
@@ -188,14 +188,14 @@ Agent 内核不认识业务。模块通过 `registerBuiltinSkill` 交付 SKILL.m
 
 四条约定：
 
-1. 改动集中在新目录，共享文件只动两份清单；新建顶层目录时加一行 `@source`，见「替换校园层」。
+1. 改动集中在新目录，按需修改内置清单。新建顶层目录时需让 Tailwind 扫描其中的类名。
 2. 契约先行：`contract.ts` 定下两侧的类型，改名时由编译器找出调用方。
 3. 每步后跑 `pnpm lint`，它检查设计越界。
 4. `tables` 只执行一次，`id` 发版后不能改。
 
-以下以带页面、存表、进通知中心的「通知」模块为例。代码只保留形状，省略了 import 与辅助函数；完整实现见 `src/sjtu/jwc`（契约、主进程、界面）与 `src/modules/tasks`（表）。
+以下以带页面、存表、进通知中心的内置模块为例。代码只保留形状，省略了 import 与辅助函数。实际用法见 `extensions/notifications` 和 `src/modules/tasks`。
 
-**第 0 步：位置。** 交大不存在也有意义放 `src/modules/<名字>/`，否则放 `src/sjtu/<名字>/`。
+**第 0 步　位置。** 通用模块放 `src/modules/<名字>/`，可选内置功能放 `extensions/<名字>/`。学校特有业务使用[独立应用](#替换校园层)。
 
 **第 1 步：契约。** 新建 `contract.ts`：
 
@@ -238,7 +238,7 @@ export const noticeView = defineView({
 
 **第 5 步：表。** 需要时新建 `data/schema.ts`，参考 `src/modules/tasks/data/schema.ts`。启动后表已建好，`pnpm lint` 不报 `lint-tables`。
 
-**第 6 步　凭据**　内置模块通过 `@dela/platform/data/credentials` 的 `writeCredential` 和 `readCredential` 保存、读取凭据，用 `registerSecretLabel` 登记名称。独立应用使用 `context.secrets` 保存自己的密钥，通过 `context.connections` 调用校园连接。
+**第 6 步　凭据**　内置模块通过 `@dela-agent/platform/data/credentials` 的 `writeCredential` 和 `readCredential` 保存、读取凭据，用 `registerSecretLabel` 登记名称。独立应用使用 `context.secrets` 保存自己的密钥，通过 `context.connections` 调用校园连接。
 
 **第 7 步：Agent 能力。** 可选。按「Agent Skills 与工具」写 `main/agent/` 并在 `register()` 登记；Agent 读取 SKILL.md 后，通过脚本的 `help` 发现操作与参数。
 
@@ -248,34 +248,9 @@ export const noticeView = defineView({
 
 ## 替换校园层
 
-**只摘掉交大。** 从两份清单删除指向 `src/sjtu` 的行。CI 用 `scripts/strip-sjtu.ts` 做同样的事，再跑类型检查、构建与冒烟。`src/sjtu/` 可以保留；删除前需处理 `scripts/workspace-smoke.ts`、`scripts/skills-smoke.ts`、`pnpm smoke:shuiyuan` 的两个脚本、`.github/workflows/desktop-macos.yml`，以及 `globals.css` 中指向它的 `@source`。
+默认桌面可以直接用于其他学校。若已安装校园功能，在「应用」中停用或卸载。移除前先退出账号并备份需要的资料。卸载仅移除包与授权，保留应用数据和导出的文件。旧版用户还应检查自行修改的本机技能和脚本。
 
-> [!WARNING]
-> **沿用完整版目录时，邮箱界面消失后，旧脚本仍可能读取邮件摘要。** 全新目录的精简版不会安装邮箱 Skill。若保留了 `~/.dela/skills/mail/SKILL.md`，它会作为本机 Skill 出现在列表中。旧账号仍有凭据时，脚本可能读到缓存中的邮件标题和摘要，也能创建精简版里无法打开的待确认草稿。
->
-> 切换前在「设置 → Skills」中关闭 `mail`。切换后，先检查「本机」分组，确认它已关闭再开始对话。开关控制助手加载哪些技能，磁盘上的脚本和邮箱数据会保留。禁用记录跟随数据库，换库时要再检查一次。恢复邮箱模块并沿用原数据库时，账号、草稿、附件、迁移记录和开关状态都能继续使用。
-
-**接入自己的学校。** 新建与 `src/sjtu` 平级的目录，结构照抄。`sjtu` 这个名字在以下位置写死，新目录需一并加入；不加不会报错，但会失去对应检查：
-
-| 位置                                                    | 不加入的后果                                                                                  |
-| ------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `src/app/renderer/styles/globals.css` 的 `@source`      | 新目录的样式类不生成 CSS（Vite 根目录为 `src/app/renderer`）                                  |
-| `.oxlintrc.json` 中写有 `sjtu` 的规则                   | 新目录没有依赖方向检查，`core` 与 `app` 可反向引用                                            |
-| `tsconfig.main.json` 的 `include`                       | 新目录的主进程侧文件不再显式纳入类型检查                                                      |
-| `tsconfig.renderer.json` 的 `include`                   | 新目录中没有被页面入口直接或间接引用的界面和测试文件会漏掉类型检查                            |
-| `.github/workflows/ci.yml` 的 `runtime`                 | 单独改动新目录的主进程或技能脚本时，CI 可能跳过桌面打包验证                                   |
-| `scripts/lint-tables.ts` 的 `ownerOf`                   | 新目录的所有表算同一个户主                                                                    |
-| `scripts/strip-sjtu.ts` 与 `.github/workflows/test.yml` | 交大模块全删后 CI 摘除步骤失败；它只摘 `src/sjtu`，要让 CI 验证底座独立于所有学校需加入新目录 |
-
-`scripts/refactor-metrics.ts` 与 `.github/workflows/pr-labels.yml` 中的 `sjtu` 只影响统计与标签。
-
-模块将资料添加到本地项目时，自行获取内容并写入用户选定的目录。Canvas 课程文件复制为独立文件，水源楼层导出为 Markdown 和配套资源。通用文件树直接读取目录。
-
-登录态参考 `src/sjtu/campus`：课表、课堂视频、水源共用一个持久会话分区，浏览器登录后把 Cookie 加密保存，独立脚本通过普通 Node 函数读取；旧 `campus-session.bin` 在首次启动时迁移并保留备份。模块管理自己的凭据，公共加密读写位于 `core/data/credentials.ts`。校园模块的桌面入口可以使用 Electron；脚本依赖的 `runtime.ts` 入口保持为普通 Node 代码。
-
-通用模块不能两行删除：宿主直接引用 workspace、terminal、remotes、search、settings，工作台标签引用 chat、note、preview、terminal 的视图。`docs/privacy.md` 列出数据发往交大的服务器，替换后需按自己的学校重写。
-
-上游暂不建高校兼容层，出现第二所学校后再提炼共性（见贡献指南设计原则「不提前抽象校园」）。要把自己学校的支持合回上游，先提 issue 对齐目录结构。
+要接入自己的学校，运行 `npx @dela-agent/create-app@latest my-campus`。在 `src/api.ts` 查看接口，在 `dela.app.json` 声明所需权限、页面、技能和工具。多个应用共用登录时，使用同一发布者签名，按服务授权连接。登录 Cookie 归登录应用管理。详见[开发指南](docs/apps.md)和[应用实例](https://github.com/Chang-Yo/Dela-Apps)。
 
 ## 构建与分发
 

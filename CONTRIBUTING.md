@@ -1,6 +1,6 @@
 # 贡献指南
 
-欢迎参与 Dela 的开发与维护。Dela 是面向 SJTU 用户的本地优先桌面应用。Editor、Workbench、Harness 和 Library 可以分别开发。Electron 负责把它们与内置扩展组装起来。独立应用只依赖公开的 SDK，由 App Host 管理安装和运行。远程项目可以在用户指定的服务器上运行同一套 Harness。
+欢迎参与 Dela 的开发与维护。Editor、Workbench、Harness 和 Library 可以分别开发。Electron 负责装配桌面和内置扩展。校园服务在 [Dela Apps](https://github.com/Chang-Yo/Dela-Apps) 中独立发布，只依赖公开接口。远程项目在用户指定的服务器上运行同一套 Harness。
 
 贡献形式包括代码、文档、测试、设计、问题反馈，以及向需要的用户介绍 Dela。开始之前，请先阅读本指南的[架构](#架构)与 [AGENTS.md](AGENTS.md)。如果改动只用于自己的版本、不打算合回上游，见[定制指南](CUSTOMIZING.md)。
 
@@ -69,7 +69,7 @@ pnpm dev
 
 在 Windows 上，Git for Windows 是运行前提而非可选项：Agent 的 Bash 工具依赖它（内置终端跟随系统 shell，不依赖它）。macOS 使用系统 `/bin/bash` 与本机 Git/SSH，无需安装 MinGit。仅开发本地功能无需 Go；开发远程项目功能前运行 `pnpm build:helper --all`，需要远端搜索时再运行 `pnpm fetch:remote-rg`。helper 产物保存在被 Git 忽略的 `vendor/dela-helper/`，本地 `package:dir`、`package:dist` 会自动重建两种架构，CI 使用同次运行从源码构建的产物。
 
-模型服务、搜索服务与校园服务凭据均在应用设置中配置。请勿提交 `.env`、个人数据、日志与本地工具。
+模型和搜索服务在桌面设置中配置。校园服务由用户安装并在各应用内登录。请勿提交 `.env`、签名私钥、个人数据、日志与本地工具。
 
 构建基线为 Windows 10 x64 与 macOS 13.0 arm64；这只是构建基线，不代表最低系统已经过实机验收。
 
@@ -79,7 +79,7 @@ macOS 本地验证不找签名身份、不发布：先运行 `CSC_IDENTITY_AUTO_
 
 安装依赖后运行 `pnpm dev:harness`。它使用和桌面相同的 Agent 协议、Pi 执行循环、文件工具和会话存储，运行时只启动 Node。模型由本机随机端口的模拟服务响应，只监听 `127.0.0.1`，只有预设问题会触发工具。无需密钥。请使用虚构数据。
 
-单独构建运行 `pnpm --filter @dela/harness build`。`pnpm smoke:harness` 会打包并在仓库外的空目录只安装该包，执行两轮演示，再清理临时目录。桌面从工作区直接加载源码，服务端安装包内联使用到的 platform 代码。产物与 Linux 连接方法见[远程运行说明](docs/remote-harness.md)。
+单独构建运行 `pnpm --filter @dela-agent/harness build`。`pnpm smoke:harness` 会打包并在仓库外的空目录只安装该包，执行两轮演示，再清理临时目录。桌面从工作区直接加载源码，服务端安装包内联使用到的 platform 代码。产物与 Linux 连接方法见[远程运行说明](docs/remote-harness.md)。
 
 - `pnpm dev:harness --demo` 在两个独立进程里演示编辑、工具搜索、脚本批量调用、普通调用、停用、重开、取消与继续。每次使用新的 `.tools/harness/demo-*` 目录并自动导出统计。无交互终端且无参数时也运行演示。
 - 交互模式下输入 `/edit`，观察第一次编辑被拒绝、读取笔记、再次编辑成功。输入 `/tools`、`/direct` 和 `/revoked` 观察模拟工具的两种调用方式及停用结果。`/exit` 退出。管道输入请指定 `--interactive`。
@@ -90,7 +90,7 @@ macOS 本地验证不找签名身份、不发布：先运行 `CSC_IDENTITY_AUTO_
 
 ### 独立应用
 
-`pnpm build:app-host` 会分别构建 SDK 和 App Host。下载[课堂视频安装包](https://github.com/Chang-Yo/Dela-Apps/releases/latest)后，运行 `pnpm smoke:apps <安装包路径>`，使用临时配置和虚构课程验证工具发现、引用、撤权与卸载。手动安装和开发入口见[应用开发说明](docs/apps.md)。
+`pnpm smoke:packages` 检查可发布的 npm 包和脚手架。`pnpm smoke:app-host` 验证宿主和扩展点。下载可信的[发行包](https://github.com/Chang-Yo/Dela-Apps/releases/latest)后，可用 `pnpm smoke:apps <课堂安装包路径>` 单独验证课堂视频，或用 `pnpm smoke:apps-suite <十个安装包所在目录>` 验证全装和全卸。两者使用隔离的桌面配置并执行包内代码。详见[应用开发说明](docs/apps.md)。
 
 ### 内置扩展
 
@@ -105,6 +105,10 @@ macOS 本地验证不找签名身份、不发布：先运行 `CSC_IDENTITY_AUTO_
 ### 升级前盘点
 
 将 Dela 导出的备份解压到独立目录。运行 `pnpm inspect:upgrade "备份副本目录"`，目录下应有 `应用数据/dela.db`。工具只读统计记录、目录和凭据类型，`null` 表示对应的表或配置缺失。它不会迁移数据、解密凭据或验证文件正文完整性。保留原备份，避免共享包含个人配置的副本。
+
+旧项目里的线上资料可能只有一个引用。升级前先在旧版导出重要课件和帖子。`pnpm recover:campus "备份副本目录" "已建空输出目录"` 只恢复缓存匹配的 Canvas 课件与未发邮件草稿。按旧引用检查 `Canvas/清单.json`，缺失或失配时命令返回非零。草稿的内嵌图片和附件用编号命名，原名见 `草稿.txt`。待确认邮件中的附件引用需要手动核对。导出不登录、不发送、不写回数据库。
+
+部分旧版备份排除了水源快照。若副本含 `应用数据/shuiyuan-snapshots` 和密钥，在原电脑、原系统账户下运行 `pnpm recover:shuiyuan "备份副本目录" "已建空输出目录"`。工具离线导出 Markdown 和附件，不修改原件。导出内容为明文，请放在私人目录。
 
 ### 工具诊断
 
@@ -130,10 +134,10 @@ pnpm test
 | 场景                     | 命令                                                                                             |
 | ------------------------ | ------------------------------------------------------------------------------------------------ |
 | Electron 基础冒烟        | `pnpm smoke`                                                                                     |
-| 独立脚本与凭据迁移       | `pnpm smoke:skills`                                                                              |
+| 本机技能                 | `pnpm smoke:skills`                                                                              |
 | 离线运行时与本地工具     | `pnpm smoke:runtime`                                                                             |
 | 原生菜单、窗口关闭与恢复 | `pnpm smoke:desktop`                                                                             |
-| 工作区、水源             | `pnpm smoke:workspace` / `pnpm smoke:shuiyuan`                                                   |
+| 工作区、离线恢复         | `pnpm smoke:workspace` / `pnpm smoke:upgrade`                                                    |
 | 远程项目真机回归         | `pnpm test:remote`（先 `pnpm fetch:remote-rg`），需要 `DELA_REMOTE_HOST`，可选 `DELA_REMOTE_KEY` |
 | 远程项目窗口冒烟         | `pnpm smoke:remote`，同样需要 `DELA_REMOTE_HOST`                                                 |
 | 打包目录启动             | `pnpm package:dir` 后运行 `dist/win-unpacked/Dela.exe --smoke-test`                              |
@@ -175,16 +179,18 @@ pnpm test
 ```text
 Dela/
 ├─ extensions/                随桌面装配的可选内置扩展
-│  ├─ library/               个人文件与课程资料
+│  ├─ library/               个人文件与应用资料入口
 │  ├─ todo/                  待办清单、日历、搜索和技能
 │  ├─ notifications/         铃铛、通知中心和新消息提醒
 │  ├─ automation/            任务调度、运行历史与会话标记
 │  └─ document-agent/        PDF 划词解释与回复摘录
-├─ tools/upgrader/           独立运行的备份盘点工具
+├─ tools/upgrader/           离线备份盘点与恢复工具
 ├─ packages/
 │  ├─ editor/src/             文本、文档和标注
 │  ├─ workbench/src/          标签、分组与布局
 │  ├─ sdk/src/                独立应用可使用的清单、接口与打包工具
+│  ├─ create-app/             独立应用脚手架和模板
+│  ├─ ui/src/                 桌面和应用共用的基础组件
 │  ├─ app-host/src/           验签、版本、授权、进程与停用
 │  ├─ platform/src/           通信定义、宿主端口、配置与远程文件传输
 │  │  ├─ protocol/            Agent 协议、模块契约与视图类型（只依赖 zod）
@@ -197,18 +203,11 @@ Dela/
 │     └─ node/                独立 Node 入口、调试与 Linux 常驻进程
 ├─ src/
 │  ├─ core/                   桌面集成测试和协议快照
-│  ├─ ui/                     Design System（fork 自 beautiful-ui），零业务依赖
+│  ├─ ui/                     桌面专用的界面组件
 │  │  └─ agent/               Agent 对话外观组件（消息、工具卡片、输入框）
 │  ├─ modules/                通用模块，没有交大也成立（apps、chat、document、messages、
 │  │                          onboarding、remotes、search、settings、terminal、
 │  │                          tasks、update、workspace）
-│  ├─ sjtu/                   交大模块，离开交大就没有意义，经 register() 向通用模块登记
-│  │  ├─ campus/              校园统一身份认证会话（课表、课堂视频、水源共用）
-│  │  ├─ canvas/              Canvas 课程资料、作业与公告
-│  │  ├─ jwc/                 教务处通知
-│  │  ├─ mail/                邮件收发、草稿与附件，支持交大邮箱和手动配置其他邮箱
-│  │  ├─ shuiyuan/            水源社区
-│  │  └─ timetable/           课表（只读）
 │  └─ app/                    宿主与外壳
 │     ├─ module.ts            模块与视图定义，模块唯一可引用的 app 文件
 │     ├─ modules.ts           主进程模块清单
@@ -229,30 +228,30 @@ Dela/
 
 依赖规则：
 
-1. `packages/harness` 和 `packages/platform` 不依赖 Electron、React，也不引用 `app`、`modules`、`sjtu`、`ui`，宿主能力经 `@dela/platform/ports` 注入；`@dela/platform/protocol` 只依赖 zod
+1. `packages/harness` 和 `packages/platform` 不依赖 Electron、React，也不引用 `app`、`modules`、`ui`，宿主能力经 `@dela-agent/platform/ports` 注入；`@dela-agent/platform/protocol` 只依赖 zod
 2. `ui` 只依赖 react、radix、Ramka、cva、lucide、zustand、DOMPurify 与样式工具；`ui/agent` 建在基础组件之上，基础组件不能反过来引用它
-3. 模块之间只通过对方的 `index.ts`、`runtime.ts`、`contract.ts` 或 `view/index.ts` 引用；`view/` 只能引用 `@dela/platform/protocol`、`app/module.ts`、其他模块的 `contract.ts` 与 `ui`，不能引用本模块的 `main/`；主进程侧不能引用 `view/`
-4. `core`、`modules`、`app` 都不能引用 `sjtu`，例外是 `app/modules.ts`、`app/views.ts` 两份清单。通用模块需要交大数据时，在通用模块的 `index.ts` 里开注册口，由交大模块注册进来。CI 从两份清单移除交大模块后，运行完整类型检查，再用 `tsconfig.shell.json` 检查通用界面是否依赖已移除的页面，最后构建并启动应用
+3. 模块之间只通过对方的 `index.ts`、`runtime.ts`、`contract.ts` 或 `view/index.ts` 引用；`view/` 只能引用 `@dela-agent/platform/protocol`、`app/module.ts`、其他模块的 `contract.ts` 与 `ui`，不能引用本模块的 `main/`；主进程侧不能引用 `view/`
+4. 桌面和内置扩展不引用外部应用的代码。前端、技能、工具、搜索、通知等由应用在清单声明，宿主按授权登记。`pnpm lint` 检查源码边界，独立应用在自己的仓库构建。
 5. 模块只能引用 `app/module.ts`，不能引用 app 的其他部分
-6. `app/module.ts` 不引用任何模块，它与模块共用的类型放在 `@dela/platform/protocol`
+6. `app/module.ts` 不引用任何模块，它与模块共用的类型放在 `@dela-agent/platform/protocol`
 7. 模块自行把资料导出成项目目录中的普通文件。文件树和编辑器通过磁盘读取。
-8. 内置扩展由 `src/app/modules.ts` 和 `src/app/views.ts` 按需装配。宿主与其他扩展不能直接导入可选扩展。Canvas 作业缓存和消息分发分别由 `src/modules/tasks`、`src/modules/messages` 提供。关闭待办仍可查询作业，关闭通知中心仍能触发订阅消息的自动化。
+8. 内置扩展由 `src/app/modules.ts` 和 `src/app/views.ts` 按需装配。宿主与其他扩展不能直接导入可选扩展。任务来源和消息分发分别由 `src/modules/tasks`、`src/modules/messages` 提供。关闭通知中心后，订阅消息的自动化仍可工作。
 9. 通用会话不自动注入业务目录、资源清单和应用能力。用户主动引用文件，或 Agent 通过 `tool_search` 找到匹配项后再读取。个人指令、个人技能与手动配置的 MCP 保留原设置。
 
 ### 改动落在哪里
 
 | 你要做的事                         | 改动位置                                                                  |
 | ---------------------------------- | ------------------------------------------------------------------------- |
-| 只改某个功能的界面                 | `extensions/x/view`、`src/modules/x/view` 或 `src/sjtu/x/view`            |
-| 交大接口改版，或需要从学校取新数据 | `sjtu/x/main`                                                             |
-| 新增一个交大功能                   | 新建 `sjtu/x/`，并在 app 的两份清单里按需各加一行                         |
+| 只改某个内置功能的界面             | `extensions/x/view` 或 `src/modules/x/view`                               |
+| 交大接口改版，或需要从学校取新数据 | [Dela Apps](https://github.com/Chang-Yo/Dela-Apps) 中对应应用的后端       |
+| 新增一个校园功能                   | `npx @dela-agent/create-app@latest my-app` 创建独立应用                   |
 | 让 Agent 获得某个领域的新能力      | 对应模块 `main/agent/skill/` 里的指令与 scripts                           |
-| 一个模块需要另一个模块的数据       | 调用对方的 `index.ts`；通用模块需要交大数据时开注册口                     |
+| 一个模块需要另一个模块的数据       | 内置模块经对方的 `index.ts` 调用。应用之间使用同一发布者提供的授权连接    |
 | 让 Agent 获得通用的新工具          | `packages/harness/src/capabilities`                                       |
-| 移动端也需要的新能力               | `@dela/platform/protocol`，**先和维护者确认版本策略**                     |
+| 移动端也需要的新能力               | `@dela-agent/platform/protocol`，**先和维护者确认版本策略**               |
 | 新的跨模块概念                     | `core` 或 `app/module.ts`，**先和维护者讨论**，结论补进下面的「设计原则」 |
 
-拿不准放 `modules` 还是 `sjtu` 时，问一句：如果交大不存在，这个功能还有意义吗？
+仅服务于某所学校的功能放到外部应用。让宿主提供与学校无关的能力，例如打开用户选中的文件。
 
 ### 设计原则
 
@@ -260,16 +259,15 @@ Dela/
 - **本地优先**。桌面将新保存的模型、搜索与 MCP 凭据写入系统钥匙串保护的加密文件。`~/.dela` 的 JSON 保留地址、设置、引用和第三方字段。旧配置和手写条目仍可能含明文。只迁移用户保存的条目，先读回验证，再切换引用。复制配置到另一台机器需重新填写密钥。
 - **Pi 是 core 的私有引擎**：Pi 负责执行循环、会话树与重试，Dela 通过 Pi 扩展按需加载技能和工具，管理上下文窗口与压缩。Pi 的类型不出 `core`，界面只看 Dela 自己的视图类型。模型厂商以 Pi 的目录为准，Dela 不维护自己的预设。应用可通过 SDK 提供 Skill、MCP 工具和页面。项目级技能从 `.agents/skills` 发现。
 - **提示卡**：Dela 的全局工作规则、摘要要求与压缩后的交接说明保存在 `packages/harness/src/agent/prompts/` 的 Markdown 文件中，随构建内联。system card 替换 Pi 默认身份前言，保留 Pi 的工具与环境信息。显式自定义 system prompt 时，system card 作为追加规则。面向模型的工具说明与操作指引用精炼英文，保留必要的参数和副作用约束。摘要要求与交接前缀改编自 Codex，来源与许可见 `LICENSES/codex.txt`。交接前缀和目录变更提醒仅进入模型请求，不写回历史。
-- **领域能力外置**：校园模块交付 SKILL.md 与 scripts，Agent 用现有 Bash 工具启动 Electron 的 Node 模式执行脚本。Dela 只向本地会话提供可执行文件、数据目录与依赖路径，不传 token。脚本直接读取所属模块凭据，与桌面共用业务函数和数据库，不经命令桥，也不向界面推送刷新通知。校园 Skill 不传到远端。邮件与待办同样使用独立脚本；工作区与资源读取直接登记为本地工具。
-- **两种契约**：模块的 `contract.ts` 只连接同一模块的 main 与 view，可以随时改。Agent 协议（`@dela/platform/protocol/agent.ts`）由桌面与移动端共用，只能新增，不兼容的改动要升 `AGENT_PROTOCOL_VERSION`。新功能先判断它属于 Agent 交互（进协议）还是桌面便利功能（不进协议）。协议 v1 以单用户为前提：不做多端冲突处理，不加事件序号，本地路径照传。
-- **进程边界**：renderer 不导入 main，不直接访问文件系统、数据库或凭据，只经 preload 按契约白名单放行的 `bridge` 通信。校园网页使用独立 Session 与 sandbox，不加载主界面 preload。
+- **领域能力外置**。应用可以只提供 Skill、MCP 或页面。通用会话按需检索应用工具和说明。远程项目不挂载桌面的应用和凭据。
+- **两种契约**：模块的 `contract.ts` 只连接同一模块的 main 与 view，可以随时改。Agent 协议（`@dela-agent/platform/protocol/agent.ts`）由桌面与移动端共用，只能新增，不兼容的改动要升 `AGENT_PROTOCOL_VERSION`。新功能先判断它属于 Agent 交互（进协议）还是桌面便利功能（不进协议）。协议 v1 以单用户为前提：不做多端冲突处理，不加事件序号，本地路径照传。
+- **进程边界**。renderer 不导入 main，不直接访问文件系统、数据库或凭据。桌面经 preload 的 `bridge` 通信。应用页面在隔离的 iframe 中运行，经 SDK 请求宿主操作。登录窗口使用独立会话，不加载桌面 preload。
 - **数据归属**：会话与项目文件归桌面端 core，移动端经协议访问；待办、笔记、草稿只在桌面；学校数据由桌面端与移动端各自直连学校。跨部署单元时，重复比耦合好。
 - **数据库**：只有一个 `dela.db`，桌面负责建表和迁移，脚本只打开已存在的库；写入用短事务和 SQLite 的忙等待，不引入额外调度。谁的表谁在 `data/schema.ts` 声明，只有表的主人写自己表的 SQL；迁移按 `YYYYMMDD-简述` 命名登记，fork 与上游不会撞号；跨模块外键只能顺着代码的依赖方向。
 - **模块协作的优先顺序**：桌面接入通过 `index.ts`，脚本与桌面共用的普通 Node 能力通过 `runtime.ts` 导出，后者不加载窗口与模块注册代码；一个使用方、多个提供方时，由使用方开注册口；有多个监听方时才用事件。注册表是主进程唯一允许的模块级可变状态，只在启动时写入，不做自动扫描。
 - **文档与工作台分工**：`document` 负责文件预览、编辑、自动保存与关闭清理，CodeMirror 编辑文本，Streamdown 渲染 Markdown。`workbench` 负责标签、分栏与布局；`workspace` 负责项目、文件树与文件读写。文档的模式、滚动位置和撤销记录只在内存中保留，不另存数据库。
 - **导出到项目**：由来源模块在用户选定的目录生成普通文件及配套资源。项目树读取磁盘，模块提供的资料不在树里注册特殊类型。已有文件采用另存名称，保留用户编辑的内容。
 - **界面状态按归属放**：后端数据只在 TanStack Query 的缓存里存一份；主进程推送的完整状态写入同名查询的缓存，增量事件流进领域 store，都只在启动时订阅一次；页面跳转只有 `navigate(target)`；外壳的接入点是视图定义里的声明式字段。
-- **不提前抽象校园**：只有交大一个样本，不建「高校兼容层」。出现第二所学校时，再从两份真实实现里提炼共性。
 - **待办是用户安排的唯一入口**：课表只显示学校课程，只读。需要同时看课程与个人安排时，由 Agent 分别读取，界面不合并。
 - **远程项目**。在远端运行的会话使用服务器自己的模型、凭据、工具与会话目录，桌面经 SSH 取回状态和消息，本机持久化索引。桌面安装的应用只提供给本机会话。详见[远程运行说明](docs/remote-harness.md)。
 - **权限边界**：Agent 的 Bash 与文件工具以当前用户权限运行，没有额外沙箱。这是已知设计取舍，不应视为待修复漏洞，也不应描述为安全隔离。
@@ -285,7 +283,7 @@ Dela/
 - 保持精确依赖与锁文件（`saveExact` 与 `engineStrict` 已开启），不要在 `package.json` 中写入范围版本。新增依赖应连同锁文件一起提交，并说明必要性。`dependencies` 只放主进程运行时要加载的包（electron-builder 会连闭包原样收进 asar），渲染层依赖放 `devDependencies`；放错边等于把 npm 目录再装一遍，安装包会变大。
 - 优先复用现有函数或文件；仅在出现真实重复与多个调用方后提取抽象。
 - 不为一次性代码做抽象，不保留死代码。改动导致某段自研 UI 或样式不再使用时，应一并清理。
-- 前端 UI 优先复用 `src/ui`。如现有组件不满足需求，应在该目录内微调或增补，不应另写自研样式。
+- 前端优先复用 `@dela-agent/ui`。桌面专用组件放在 `src/ui`，应用可复用的基础组件放在 `packages/ui`。
 - 尺寸应由 rem 派生，禁止写死像素字号与宽高；仅边框、描边、阴影、媒体与容器查询断点、第三方无法修改的固定值以及拖拽调宽容器保留 px。换算基准与字号约定见 [src/ui/README.md](src/ui/README.md)。
 - 应区分已验证事实、待验证能力与产品设想。不得以占位结果宣称功能完成，也不得将模拟验证描述为实机验收。
 - 重要改动应同步更新 [CHANGELOG.md](CHANGELOG.md)，条目保持简短：更新内容弹窗会原样展示每个版本的条目；面向用户的变化应更新 [README.md](README.md)；架构与流程变化应更新本文件。
@@ -313,7 +311,7 @@ chore(release): 1.0.0
 ### 提交清单
 
 - 遵守[分支与合并流程](#分支与合并流程)。一个 PR 只解决一个问题，不应混入无关的重构、格式化或顺带修复。
-- PR 标签由 `.github/workflows/pr-labels.yml` 按大小、类型与改动的架构层和模块（`core`、`sjtu`、`mod:chat`、`sjtu:canvas` 等，缺少时自动创建）维护；人工改动会在下一次 PR 事件时被校正，标签不是必需检查，也不影响合并。
+- PR 标签由 `.github/workflows/pr-labels.yml` 按大小、类型与受影响的架构层和模块（`core`、`extensions`、`mod:chat`、`ext:todo` 等）维护。手动改动在下次 PR 事件时会被校正。
 - 执行与改动相关的检查，并在 PR 描述中列出实际执行的命令与结果；未执行的检查不得标记为通过。
 - 修复 bug 时应链接 issue 或复现证据；界面改动应附截图或录屏，并说明 Windows 与 Apple Silicon macOS 各自的验证范围。
 - 按 [PR 模板](.github/PULL_REQUEST_TEMPLATE.md) 填写描述。用 `gh pr create` 创建时模板不会自动填充，需加 `--template .github/PULL_REQUEST_TEMPLATE.md`，或把模板内容粘贴到正文。

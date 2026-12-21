@@ -1,39 +1,54 @@
 # Dela 应用
 
-先在 [Dela Apps](https://github.com/Chang-Yo/Dela-Apps) 查看课堂视频的完整实现。安装 [课堂视频](https://github.com/Chang-Yo/Dela-Apps/releases/latest) 需要支持 API 1 的 v4 桌面版和交大校园连接。在「应用」中点「从本地安装」，核对版本、发布密钥指纹和授权。
+校园功能由 [Dela Apps](https://github.com/Chang-Yo/Dela-Apps) 独立交付。需要包含 V4.9 接口的桌面版。空白安装可直接编辑文件、运行本机 Agent 和使用远程项目。
 
-## 入口
+## 安装与使用
 
-一个应用包可以只提供 Skill、MCP 服务或页面。清单 `dela.app.json` 中的 `contributes.views` 声明页面。`primaryNavigation.view` 可指定其中一个作为主导航入口。用户在「自定义导航」中决定是否显示。页面自行处理内部切换。只有明确打开文档时才使用工作台文件标签。
+1. 从「应用 → 获取应用」下载可信的 [`.delaapp` 发行包](https://github.com/Chang-Yo/Dela-Apps/releases/latest)。若下载了合集，请先解压。在「从本地安装」中可以多选，逐个确认来源、权限和发布密钥指纹。
+2. 打开需要的应用登录。以课堂视频为例，同时安装「校园登录」和「课堂视频」，在前者完成登录，在后者播放或引用。每个模块使用一个当前账号。应用不自动接管旧版凭据。
+3. 在「自定义导航」中选择常用入口。应用的 `contributes.views` 声明页面，`primaryNavigation.view` 可将其中一个加入主导航。仅含 Skill 或 MCP 服务的应用不占用导航位置。
+4. 在「应用」中可单独关闭 Agent 接入、撤销权限、停用、回退或卸载。更新需用同一发布密钥。回退保留已撤销的权限状态。
 
-[课堂清单](https://github.com/Chang-Yo/Dela-Apps/blob/v1.0.1/apps/sjtu-classroom/dela.app.json) 只申请一个入口。页面与 Agent 工具共用应用后端。每个模块只使用一个当前账号。退出后换人登录，旧播放链接和进度不会转给下一位使用者。确认安装默认允许本机 Agent 访问，可以单独关闭。旧版内置课堂技能只在文件完全匹配已知版本时归档，已修改的副本请自行检查，避免重复加载。
+默认允许本机 Agent 使用新安装的应用。通用会话不预先附带应用技能、工具列表和资料路径。Agent 可以用 `tool_search` 按需查找，再用 `skill` 读取说明。匹配结果、调用返回的内容与主动选择的 `@` 引用可能发送给当前模型。关闭接入会阻止后续调用，先前的消息仍然保留。远程项目不接入桌面安装的应用和本机账号。
 
-## 通用会话
+升级前请备份。已知旧版校园技能在名称和文件指纹相符时不再自动加载。请自行检查改过的本机技能、个人指令和手动配置的 MCP。离线取回旧 Canvas 课件、邮件草稿和水源快照见[备份说明](../CONTRIBUTING.md)。
 
-安装应用或启用资料库不会把它的目录、技能介绍、工具列表加入通用会话。用户主动用 `@` 引用文件时，才加入选中的引用。需要课堂文稿等服务时，Agent 可用 `tool_search` 按关键词查找匹配的技能和工具，再用 `skill` 读取说明。这个过程会把匹配结果、实际调用的返回内容带入该会话。关闭 Agent 接入会阻止后续调用，已发送的历史消息照常保留。
+## 从零开发一个应用
 
-个人指令、用户自己安装的技能和手动配置的 MCP 仍遵守用户设置。本地项目沿用项目规则。远程项目不会获得电脑上安装的应用。
+在独立目录使用 Node.js 24。无需安装桌面源码。
 
-## 开发与验证
+```sh
+npx @dela-agent/create-app@latest my-notes
+cd my-notes
+npm install
+npm run pack
+```
 
-1. 用 `pnpm build:sdk` 构建 [SDK](../packages/sdk/src/index.ts)，`pnpm --dir packages/sdk pack` 导出可供应用仓安装的包。开发应用无需引用桌面源码。清单的字段和限制见[校验规则](../packages/sdk/src/manifest.ts)。
-2. 应用构建到 `dist/`。在应用目录执行 `pnpm exec dela-app check`，然后执行 `pnpm exec dela-app pack`。打包包含清单、`dist/`、`assets/`、`skills/` 和签名。默认私钥位于 `~/.dela-dev/keys/`，应单独备份。可用 `--key` 指定已有私钥。
-3. `pnpm exec dela-app dev --executable <Dela路径>` 使用隔离的开发配置。用 Electron 开发时再加 `--app <桌面工程目录>`。需要先构建桌面。每次调试重新构建应用。
-4. 在 Dela 根目录用 `pnpm smoke:apps <课堂安装包路径>` 验证实际交付包。这项检查在临时配置中执行包的代码，请使用可信的课堂发行包。
+在 `artifacts/` 中找到 `local.my-notes-0.1.0.delaapp`。安装后从「应用」打开 my-notes，保存一句话。新建本机会话，让 Agent 使用速记工具读回它。重启后应当仍能读到。
 
-## 宿主开放什么
+- 先看模板 [src/api.ts](../packages/create-app/template/src/api.ts)。`pageApi` 和 `serverApi` 汇总页面与后端可用的全部运行接口，编辑器悬停方法名可查看参数和返回类型。
+- 在 [dela.app.json](https://github.com/Chang-Yo/Dela-Apps/blob/main/apps/sjtu-classroom/dela.app.json) 声明入口、能力和所需权限。字段以[清单校验](../packages/sdk/src/manifest.ts)为准。模板只申请速记所需的能力。
+- `npm run check` 检查类型。`npm run build` 构建并校验。`npm run dev -- --executable "Dela 可执行文件路径"` 在隔离的开发配置中启动。使用 Electron 调试时还要传 `--app "已构建的桌面工程目录"`。
+- `npm run pack` 会构建、校验和签名。私钥默认位于 `~/.dela-dev/keys/`，请独立备份。可以用 `npm run pack -- --key "私钥路径"` 指定已有私钥。不要把凭据、配置或调试数据放进 `dist/`、`assets/` 或 `skills/`。
 
-| 调用方     | 接口                                                       | 用途                                                                                                      |
-| ---------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| 页面       | `@dela/sdk/client` 的 `ready`                              | 获得页面参数、`host`、后端调用和事件订阅。页面在隔离的 iframe 中运行，无法直接调用桌面 IPC。              |
-| 页面和后端 | `storage`、`workspace`、`editor`、`downloads`、`workbench` | 保存设置，读取或导出用户选择的文件，打开文档，管理下载，生成指向自己页面的引用。                          |
-| Node 后端  | `@dela/sdk/runtime` 的 `startApp`                          | 获得 `AppContext`，可以使用应用私有密钥、授权连接和自己发起的本机 Agent 任务。`signal` 通知本次运行结束。 |
-| Agent      | `skills`、`mcpServers`                                     | 服务可以由应用后端托管，也可以是独立的本机入口或 HTTPS 服务。桌面安装的能力只进入本机会话。               |
+## 可以调用哪些接口
 
-[桌面接入点](../src/modules/apps/main/runtime.ts) 从正在运行的应用确定身份。应用通过 `permissions.query` 查询已声明的权限，`permissions.request` 请求用户重新授权。校园连接分别授权读取和媒体请求，宿主管理 Cookie、换票及续期。需要独立保存密钥的应用后端使用 `secrets`。应用身份、发布密钥及关联账号共同决定私有数据的存放位置。
+| 使用位置           | 接口                                                                                      | 典型操作                                                                                                                      |
+| ------------------ | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| 页面               | `@dela-agent/sdk/client` 的 `ready`                                                       | 读取打开参数，调用自己的后端和订阅事件。页面在隔离的 iframe 中运行，不直接访问桌面 IPC。                                      |
+| 页面和后端         | `permissions`、`capabilities`、`storage`、`workspace`、`editor`、`downloads`、`workbench` | 查询和申请授权，保存非敏感状态，打开用户选中的文件，下载，跳转到应用页面或生成引用。                                          |
+| Node 后端          | `@dela-agent/sdk/runtime` 的 `startApp`                                                   | 从 `AppContext` 取得当前应用身份，管理凭据和登录窗口，请求已授权连接，发起本机 Agent 任务。收到 `signal` 取消通知后释放资源。 |
+| 应用向宿主提供数据 | 清单 `contributes` 和后端 `provide`                                                       | 登记搜索、通知、任务、资料库、连接、项目菜单和启动行为。数据变化时调用 `invalidate`。可选扩展关闭后无需移除应用。             |
+| 本机 Agent         | `skills`、`mcpServers`                                                                    | 服务可由应用后端托管，也可使用独立的本机入口或 HTTPS 服务。                                                                   |
 
-## 信任与回退
+[宿主](../src/modules/apps/main/runtime.ts) 从运行实例确定调用方。不同应用之间使用同一发布者签名并显式声明的连接。比如课堂视频只拿到授权请求的返回值，登录应用管理 Cookie 和续期。后端用 `secrets` 保存敏感值。普通 `storage`、缓存和导出的文件可能是明文。
 
-签名用于验证包内容和发布密钥一致。初次安装仍需判断来源。普通 Node 后端和本地工具拥有系统用户权限，可能读取、覆盖文件或直接联网。只安装信任的代码。即使仅提供技能，也应检查其中的指令和脚本。
+## 信任边界
 
-安装确认后，声明的权限和本机 Agent 接入默认开启。更新会列出新增权限，同名应用不能用不同密钥覆盖。停用、撤权或回退会使原来运行中的宿主接口失效。回退保留已撤销的权限状态。卸载移除包和授权，保留私有数据、密钥和已导出的文件。已经传出的内容无法通过卸载收回。
+签名验证包内容和发布密钥。首次安装仍需自行判断来源。**本地 Node 后端和 MCP 进程有当前系统用户的文件和网络权限。** 宿主授权只约束宿主接口。即使仅提供技能，也应检查技能中的指令和脚本。
+
+停用、撤权或回退会使旧实例的宿主接口失效。卸载移除应用和授权，保留私有数据、凭据和已导出的文件。需要清除登录信息时，请先在应用中退出账号。已经发出的邮件、上传的文件和传给模型的内容无法通过卸载收回。
+
+## 维护桌面和 SDK
+
+`pnpm smoke:packages` 验证 npm 发布内容和脚手架。`pnpm smoke:app-host` 验证通用宿主。`pnpm smoke:apps-suite <十个安装包目录>` 在临时桌面配置中检查安装前、全装和全卸后的文件编辑、会话、导航、页面、技能和工具发现。此命令会运行包内代码，仅用于可信发行包。

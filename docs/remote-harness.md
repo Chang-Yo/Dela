@@ -14,15 +14,15 @@ V4.5 的本地项目和远程项目都在普通工作台里聊天。桌面和 Li
 
 开发工作台时运行 `pnpm dev:workbench`。它在浏览器中提供两份样例，保存到该地址的浏览器本地存储。可直接调试打开、拖动、固定、关闭标签和调整分栏。`pnpm smoke:workbench` 在仓库外安装打好的包，检查类型、样式和两个工作台互不影响。`pnpm smoke:no-agent` 在构建后启动真实桌面，检查文件、分栏、PDF 和 Agent 调用入口。
 
-[工作台包](../packages/workbench/src/index.ts)提供布局和标签组件，应用引入 `@dela/workbench/style.css`，通过 `createWorkbenchLayout` 创建自己的布局，再向 `Workbench` 传入标题、内容和空白页。完整桌面的[标签装配](../src/app/renderer/workbench/DesktopTabs.tsx)和[本地编辑窗口](../src/app/renderer/editor.tsx)复用它。工作台沿用现有的四种标签编号，当前没有对外注册第三方标签的接口。
+[工作台包](../packages/workbench/src/index.ts)提供布局和标签组件，应用引入 `@dela-agent/workbench/style.css`，通过 `createWorkbenchLayout` 创建自己的布局，再向 `Workbench` 传入标题、内容和空白页。完整桌面的[标签装配](../src/app/renderer/workbench/DesktopTabs.tsx)和[本地编辑窗口](../src/app/renderer/editor.tsx)复用它。工作台沿用现有的四种标签编号，当前没有对外注册第三方标签的接口。
 
 ## 先试用独立编辑器
 
 运行 `pnpm dev:editor`，打开终端中的本机地址。编辑 `notes.md`，保存后停掉进程并重启。内容保存在 `packages/editor/.tools/notes.md`。该入口只读写这份样例，无需启动桌面或配置模型。`pnpm smoke:editor` 会将编辑器打包，在仓库外安装并验证类型、样式和草稿读取。
 
-桌面和样例都使用 [TextDocument](../packages/editor/src/TextDocument.tsx)。使用 `@dela/editor` 时单独引入 `@dela/editor/style.css`，通过 `EditorProvider` 传入 [createDocumentDrafts](../packages/editor/src/drafts.ts) 返回的草稿状态。宿主读取时提供版本，保存时比较版本。文件被改过会保留草稿，可查看文件版本或复制草稿。明确重新载入才会丢弃草稿。PDF 和 Office 预览由桌面提供，标签与分栏由 `@dela/workbench` 提供。
+桌面和样例都使用 [TextDocument](../packages/editor/src/TextDocument.tsx)。使用 `@dela-agent/editor` 时单独引入 `@dela-agent/editor/style.css`，通过 `EditorProvider` 传入 [createDocumentDrafts](../packages/editor/src/drafts.ts) 返回的草稿状态。宿主读取时提供版本，保存时比较版本。文件被改过会保留草稿，可查看文件版本或复制草稿。明确重新载入才会丢弃草稿。PDF 和 Office 预览由桌面提供，标签与分栏由 `@dela-agent/workbench` 提供。
 
-[文档联动扩展](../extensions/document-agent/view/index.ts)负责解释 PDF 选区，并让聊天回复可以写入随记。构建后运行 `pnpm exec electron . --no-document-agent`，可验证没有这两项操作时的阅读、复制、高亮与普通聊天。共用的 Markdown 渲染在 `@dela/markdown`，编辑器和聊天各自使用。`pnpm lint` 会检查两个方向的直接依赖。
+[文档联动扩展](../extensions/document-agent/view/index.ts)负责解释 PDF 选区，并让聊天回复可以写入随记。构建后运行 `pnpm exec electron . --no-document-agent`，可验证没有这两项操作时的阅读、复制、高亮与普通聊天。共用的 Markdown 渲染在 `@dela-agent/markdown`，编辑器和聊天各自使用。`pnpm lint` 会检查两个方向的直接依赖。
 
 ## 从桌面连接 Linux 项目
 
@@ -56,7 +56,7 @@ V4.5 的本地项目和远程项目都在普通工作台里聊天。桌面和 Li
 在仓库根目录使用 `.node-version` 指定的 Node 版本和项目声明的 pnpm 版本。
 
 ```sh
-pnpm --filter @dela/harness... typecheck
+pnpm --filter @dela-agent/harness... typecheck
 pnpm smoke:harness
 ```
 
@@ -79,7 +79,7 @@ Linux CI 使用临时 SSH 服务从空目录部署运行包，并让独立编辑
 
 ```sh
 pnpm build:harness
-pnpm --filter @dela/harness pack --pack-destination .tools
+pnpm --filter @dela-agent/harness pack --pack-destination .tools
 ```
 
 把生成的压缩包复制到可信 Linux 服务器上的空目录。在该目录中用同版本 Node 安装，保留 `node_modules`。先用模拟模型检查服务器上的 SQLite、Pi 和 QuickJS。
@@ -106,7 +106,7 @@ mkdir -p -m 700 "$data"
 [连接函数](../packages/platform/src/remote/harness.ts)通过 OpenSSH 启动远端的 `dela-harness attach --data DIR`，转发到当前用户数据目录下的 Unix 套接字。无需开放额外 TCP 端口。主机指纹须先经独立渠道核实并记录。客户端与服务端协议版本一致后才能调用会话功能。
 
 ```ts
-import { connectRemoteHarness } from '@dela/platform/remote/harness';
+import { connectRemoteHarness } from '@dela-agent/platform/remote/harness';
 
 const remote = await connectRemoteHarness({
   target: { host: 'study-server' },
