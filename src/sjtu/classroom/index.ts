@@ -1,9 +1,9 @@
 // 课堂视频回看（v.sjtu.edu.cn）：复用校园登录会话，已连接 Canvas 时可免手动登录。
 import type { WebContents } from 'electron';
 import { defineModule } from '../../app/module';
-import { registerBuiltinSkill } from '../../core/capabilities/skills';
-import { hostPorts } from '../../core/ports';
-import { implement } from '../../core/protocol/contract';
+import { registerBuiltinSkill } from '@dela/harness/skills';
+import { hostPorts } from '@dela/platform/ports';
+import { implement } from '@dela/platform/contract';
 import { registerPreviewHost } from '../../modules/workspace';
 import { registerSettingsSearch } from '../../modules/settings';
 import { classroomContract } from './contract';

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { tool } from '../../../../../../core/capabilities/domain-tools';
+import { tool } from '@dela/harness/domain-tools';
 import { jcourseRequest, jcourseUser } from '../../../api';
 import { offerings, syllabi, syllabus, teachingProgress } from './catalog';
 

@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { NoticeKind } from '../../../app/module';
-import { createClient, errorMessage } from '../../../core/protocol/contract';
-import { llmModelSettings } from '../../../core/protocol/llm-models';
+import { createClient, errorMessage } from '@dela/platform/contract';
+import { llmModelSettings } from '@dela/platform/protocol/llm-models';
 import { ChevronDown } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
 import { ModelOptions, llmClient } from '../../chat/view';

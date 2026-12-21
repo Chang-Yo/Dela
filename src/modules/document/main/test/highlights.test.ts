@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { provideTestHostPorts } from '../../../../core/test/host-mock';
+import { provideTestHostPorts } from '@dela/harness/testing';
 import { readHighlights, updateHighlights } from '../highlights';
 import type { PdfHighlight } from '../../contract';
 

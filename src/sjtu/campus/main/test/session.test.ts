@@ -95,7 +95,7 @@ vi.mock('electron', () => {
   };
 });
 vi.mock('../../../../modules/workspace', () => ({ attachContextMenu: () => {} }));
-vi.mock('../../../../core/data/credentials', () => ({
+vi.mock('@dela/platform/data/credentials', () => ({
   readCredential: () => mock.saved,
   writeCredential: (_name: string, value: string) => {
     mock.saved = value;

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineContract } from '../../core/protocol/contract';
+import { defineContract } from '@dela/platform/contract';
 import type { NavTarget } from '../../app/module';
 
 export const SEARCH_LIMIT = 10;

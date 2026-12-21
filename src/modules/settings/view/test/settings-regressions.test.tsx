@@ -3,7 +3,7 @@ import { act } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { LlmProviderView, LlmSaveInput, LlmVerifyResult } from '../../../../core/protocol/llm';
+import type { LlmProviderView, LlmSaveInput, LlmVerifyResult } from '@dela/platform/protocol/llm';
 import type { FeedbackInput } from '../../contract';
 
 // 契约客户端在模块加载时取 bridge，须先于导入页面装好；设置用例替换 invoke 的实现，

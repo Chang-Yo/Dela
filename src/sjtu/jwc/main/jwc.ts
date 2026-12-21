@@ -2,7 +2,7 @@ import { dialog } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { load } from 'cheerio';
-import { hostPorts } from '../../../core/ports';
+import { hostPorts } from '@dela/platform/ports';
 import {
   insertNotificationIfAbsent,
   saveNotificationRefresh,

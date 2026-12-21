@@ -1,5 +1,5 @@
 import { defineView } from '../../../app/module';
-import { subscribe } from '../../../core/protocol/contract';
+import { subscribe } from '@dela/platform/contract';
 import { shuiyuanContract, shuiyuanTopicFromUrl } from '../contract';
 import { ShuiyuanCredential } from './ShuiyuanCredential';
 import { ShuiyuanIcon } from './shuiyuan-icon';

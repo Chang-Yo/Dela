@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Bug, History, ImagePlus, Lightbulb, MessageSquareText, RefreshCw, X } from 'lucide-react';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import { Badge } from '../../../ui/badge';
 import { Button } from '../../../ui/button';
 import { Collapsible, CollapsibleChevron } from '../../../ui/collapsible';

@@ -18,7 +18,7 @@
     "version:minor": "npm version minor --no-git-tag-version",
     "version:major": "npm version major --no-git-tag-version",
     "dev": "node scripts/dev.ts",
-    "dev:harness": "node scripts/run-ts-smoke.ts harness-dev",
+    "dev:harness": "pnpm build:harness && node packages/harness/dist/demo.cjs",
     "typecheck": "tsc --build",
     "build": "pnpm typecheck && pnpm build:bundle",
     "build:skills": "node scripts/build-skills.ts",
@@ -39,11 +39,13 @@
     "smoke": "electron . --smoke-test",
     "smoke:skills": "pnpm build:skills && node scripts/run-ts-smoke.ts skills-smoke",
     "smoke:runtime": "node scripts/run-ts-smoke.ts runtime-smoke",
+    "smoke:harness": "pnpm build:harness && node scripts/check-harness.ts",
     "smoke:desktop": "electron scripts/desktop-smoke.cjs",
     "smoke:workspace": "node scripts/run-ts-smoke.ts workspace-smoke",
     "smoke:shuiyuan": "electron scripts/shuiyuan-smoke.cjs && electron scripts/shuiyuan-auth-smoke.cjs && node scripts/run-ts-smoke.ts shuiyuan-upgrade-smoke",
     "smoke:remote": "node scripts/run-ts-smoke.ts remote-smoke",
-    "prepare:runtime": "node scripts/prepare-runtime.ts"
+    "prepare:runtime": "node scripts/prepare-runtime.ts",
+    "build:harness": "pnpm --filter @dela/harness build"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "1.9.1",
@@ -75,6 +77,8 @@
     "@codemirror/search": "6.7.3",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.3",
+    "@dela/harness": "workspace:*",
+    "@dela/platform": "workspace:*",
     "@lezer/highlight": "1.2.5",
     "@mdream/js": "2.2.1",
     "@pierre/diffs": "1.7.3",

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { getShuiyuanState } from '../../../api';
-import { tool } from '../../../../../../core/capabilities/domain-tools';
+import { tool } from '@dela/harness/domain-tools';
 
 export const shuiyuanStatusTool = tool(
   'Check whether a Shuiyuan account is linked locally. This does not verify the login online.',

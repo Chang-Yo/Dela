@@ -6,7 +6,7 @@ import {
   todoModule,
 } from '../src/modules/todo';
 import { canvasTaskSource } from '../src/sjtu/canvas/main/todo-source';
-import { registerResourceResolver } from '../src/core/capabilities/resources';
+import { registerResourceResolver } from '@dela/harness/resources';
 import { workspaceModule, workspaceResourceResolver } from '../src/modules/workspace';
 import { Entry } from '@napi-rs/keyring';
 import { createHash } from 'node:crypto';
@@ -16,10 +16,14 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { provideHostPorts } from '../src/core/ports';
+import { provideHostPorts } from '@dela/platform/ports';
 import { electronPorts } from '../src/app/main/host-electron';
-import { openDatabase, closeDatabase } from '../src/app/main/database';
-import { readCredential, writeCredential, migrateCredential } from '../src/core/data/credentials';
+import { openDatabase, closeDatabase } from '@dela/harness/database';
+import {
+  readCredential,
+  writeCredential,
+  migrateCredential,
+} from '@dela/platform/data/credentials';
 import { getCanvasState } from '../src/sjtu/canvas/main/api';
 import { modules } from '../src/app/modules';
 import { locateBash } from '../src/modules/terminal';
@@ -29,7 +33,7 @@ import {
   registerBuiltinSkill,
   ensureBuiltinSkills,
   builtinSkillsDirectory,
-} from '../src/core/capabilities/skills';
+} from '@dela/harness/skills';
 import { canvasSkill } from '../src/sjtu/canvas/main/agent';
 import { classroomSkill } from '../src/sjtu/classroom/main/agent';
 import { jcourseSkill } from '../src/sjtu/jcourse/main/agent';

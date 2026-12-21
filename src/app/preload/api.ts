@@ -1,4 +1,4 @@
-import type { Bridge } from '../../core/protocol/contract';
+import type { Bridge } from '@dela/platform/contract';
 
 export interface DelaApi {
   readonly bridge: Bridge;

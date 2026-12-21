@@ -1,4 +1,4 @@
-import type { WorkspaceChat } from '../../../core/protocol/agent';
+import type { WorkspaceChat } from '@dela/platform/protocol/agent';
 import type { WorkspaceEntry } from '../../workspace/contract';
 
 export interface ComposerContext {

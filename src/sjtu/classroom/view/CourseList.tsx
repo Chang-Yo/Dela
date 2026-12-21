@@ -1,4 +1,4 @@
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import { Button } from '../../../ui/button';
 import { EmptyState } from '../../../ui/empty-state';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select';

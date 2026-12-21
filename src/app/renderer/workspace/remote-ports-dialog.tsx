@@ -14,7 +14,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from '../../../ui/dialog';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 
 export function RemotePortsDialog({
   projectId,

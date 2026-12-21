@@ -1,5 +1,5 @@
 import { likePattern, type SearchProvider } from '../../../modules/search';
-import { hostPorts } from '../../../core/ports';
+import { hostPorts } from '@dela/platform/ports';
 
 // 只匹配已缓存的课件文件名，搜索时不下载任何文件。
 export const courseFileSearch: SearchProvider = {

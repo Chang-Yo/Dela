@@ -57,7 +57,7 @@ import { ExplorerToggleButton, useExplorerState } from './explorer-state';
 import { cn } from '../../../ui/lib/cn';
 import { overlayFade } from '../../../ui/lib/motion';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 
 const SIDEBAR_MIN_WIDTH = 160;
 const DRAWER_WIDTH = 280;

@@ -5,8 +5,8 @@ import { basename, dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { z } from 'zod';
 import type { MailMessageDetail, MailMessageSummary, MailResult, MailTrashItem } from '../contract';
-import type { SqlDatabase } from '../../../core/ports';
-import { localDatabase } from '../../../core/data/local';
+import type { SqlDatabase } from '@dela/platform/ports';
+import { localDatabase } from '@dela/platform/data/local';
 import { loadMailCredentials } from './credentials';
 import {
   downloadMessageBody,

@@ -6,5 +6,5 @@
     "tsBuildInfoFile": ".build/tsconfig.scripts.tsbuildinfo",
     "allowImportingTsExtensions": true
   },
-  "include": ["scripts/**/*.ts", "*.config.ts", "src/core/modules.d.ts"]
+  "include": ["scripts/**/*.ts", "*.config.ts", "packages/harness/src/modules.d.ts"]
 }

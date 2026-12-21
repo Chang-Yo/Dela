@@ -3,7 +3,7 @@ import { jcourseModule } from './index';
 import { jcourseCredential, jcourseUser } from './main/api';
 
 const credentials = vi.hoisted(() => new Map<string, string>());
-vi.mock('../../core/data/credentials', () => ({
+vi.mock('@dela/platform/data/credentials', () => ({
   hasCredential: (name: string) => credentials.has(name),
   readCredential: (name: string) => credentials.get(name) ?? null,
   writeCredential: (name: string, value: string) => credentials.set(name, value),

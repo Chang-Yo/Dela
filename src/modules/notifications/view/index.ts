@@ -1,6 +1,6 @@
 // 通知中心的渲染端出口：页面由清单汇总各模块的来源后生成，铃铛计数给外壳用。
 import { defineView, type NoticeKind } from '../../../app/module';
-import { subscribe } from '../../../core/protocol/contract';
+import { subscribe } from '@dela/platform/contract';
 import { notificationsContract } from '../contract';
 import { notificationsPage } from './NotificationsView';
 import { openNotification } from './use-notifications';

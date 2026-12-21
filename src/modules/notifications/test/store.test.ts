@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { provideTestHostPorts } from '../../../core/test/host-mock';
+import { provideTestHostPorts } from '@dela/harness/testing';
 import { notificationsSchema } from '../data/schema';
 
 vi.mock('../../todo', () => ({

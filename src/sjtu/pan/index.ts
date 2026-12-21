@@ -1,8 +1,8 @@
 import type { WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { defineModule } from '../../app/module';
-import { emit, hostPorts } from '../../core/ports';
-import { implement } from '../../core/protocol/contract';
+import { emit, hostPorts } from '@dela/platform/ports';
+import { implement } from '@dela/platform/contract';
 import { readSetting, writeSetting, registerSettingsSearch } from '../../modules/settings';
 import { workspaceProjects } from '../../modules/workspace';
 import { workspaceContract } from '../../modules/workspace/contract';

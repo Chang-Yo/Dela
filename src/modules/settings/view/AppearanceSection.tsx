@@ -21,7 +21,7 @@ import { SettingRow } from './SettingRow';
 import { SettingsGroup } from './SettingsGroup';
 import { settingsClient, useFontPreferences } from './client';
 import { showToast } from '../../../ui/toast';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 
 const themes: Array<{ id: ThemePreference; label: string }> = [
   { id: 'light', label: '浅色' },

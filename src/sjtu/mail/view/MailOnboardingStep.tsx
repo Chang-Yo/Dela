@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { MailConfigureInput } from '../contract';
 import { DesktopOnlyNotice } from '../../../ui/desktop-only-notice';
 import { MailAccountForm } from './MailAccountForm';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import { mailClient } from './use-mail';
 import { StepButton, type StepButtonState } from '../../../modules/onboarding/view';
 

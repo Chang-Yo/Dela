@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, Folder, Trash2 } from 'lucide-react';
-import type { ChatSessionSummary } from '../../../core/protocol/agent';
+import type { ChatSessionSummary } from '@dela/platform/protocol/agent';
 import { chatClient } from './client';
 import { Button } from '../../../ui/button';
 import { SearchInput } from '../../../ui/search-input';
@@ -12,7 +12,7 @@ import { refreshSessionLists, useSessions, updateSession } from './sessions';
 import { SectionHeader, SettingsGroup } from '../../settings/view';
 import { Alert } from '../../../ui/alert';
 import { ErrorText } from '../../../ui/error-text';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import type { Navigate } from '../../../app/module';
 
 /** 项目筛选哨兵：Radix Select 不接受空串，「全部」与「随聊」（无项目）各用一个哨兵值。 */

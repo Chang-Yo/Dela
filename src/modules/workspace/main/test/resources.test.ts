@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { workspaceFilePath } from '../api';
 import { copyResourceToProject } from '../resources';
-import { provideTestHostPorts } from '../../../../core/test/host-mock';
+import { provideTestHostPorts } from '@dela/harness/testing';
 import { workspaceResourceResolver } from '../read-resource';
-import { registerResourceResolver } from '../../../../core/capabilities/resources';
+import { registerResourceResolver } from '@dela/harness/resources';
 
 vi.mock('../api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../api')>()),

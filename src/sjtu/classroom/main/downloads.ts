@@ -10,7 +10,7 @@ import {
 } from 'electron';
 import { join } from 'node:path';
 import { writeFile } from 'node:fs/promises';
-import { emit, hostPorts } from '../../../core/ports';
+import { emit, hostPorts } from '@dela/platform/ports';
 import { readSetting, writeSetting } from '../../../modules/settings';
 import { getCampusSession } from '../../campus';
 import { classroomContract, type VideoDownload } from '../contract';

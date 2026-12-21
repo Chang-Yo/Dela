@@ -14,10 +14,10 @@ import { copyFile, cp, lstat, mkdir, readdir, realpath, rm } from 'node:fs/promi
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { hostPorts, type Projects } from '../../../core/ports';
+import { hostPorts, type Projects } from '@dela/platform/ports';
 import { remoteById, targetOf } from '../../remotes';
-import { locateRemote } from '../../../core/remote/operations';
-import { detachProjectSessions, projectSessionIds } from '../../../core/agent/session/store';
+import { locateRemote } from '@dela/platform/remote/operations';
+import { detachProjectSessions, projectSessionIds } from '@dela/harness/sessions';
 import { availablePath } from './disk-name';
 import { officeZipMime } from '../../document';
 import {
@@ -31,8 +31,8 @@ import {
   type WorkspaceState,
 } from '../contract';
 import { parseRemoteNodeId, remoteNodeId, withinRemotePath } from '../../remotes/contract';
-import { helperSession } from '../../../core/remote/helper';
-import { shellQuote } from '../../../core/remote/transport';
+import { helperSession } from '@dela/platform/remote/helper';
+import { shellQuote } from '@dela/platform/remote/transport';
 import {
   workspaceFileSystem,
   createFilePath,
@@ -44,7 +44,7 @@ import {
   imageMimeOf,
   pastedImageExtension,
   textDisplayOptions,
-} from '../../../core/protocol/files';
+} from '@dela/platform/protocol/files';
 import {
   checkTextSaveSize,
   localFileFormat,
@@ -52,7 +52,7 @@ import {
   textRevision,
   writeLocalText,
 } from './files';
-import type { DocumentContent } from '../../../core/protocol/workbench';
+import type { DocumentContent } from '@dela/platform/protocol/workbench';
 
 export const idSchema = z.string().uuid();
 const nameSchema = z.string().trim().min(1).max(200);
@@ -1038,8 +1038,8 @@ export async function removeWorkspaceEntry(value: unknown): Promise<void> {
     assertNoChildProjects(item.id);
     // 「移除项目」＝项目终结：名下会话（含归档）一并删除，目录与文件保留。
     // 动态导入避开 agent/session → workspace/api 的环。
-    const { deleteSession } = await import('../../../core/agent/session/commands');
-    const { invalidateSessions } = await import('../../../core/agent/session/run');
+    const { deleteSession } = await import('@dela/harness/commands');
+    const { invalidateSessions } = await import('@dela/harness/runs');
     for (const sessionId of projectSessionIds(item.id)) await deleteSession(sessionId);
     invalidateSessions();
     hostPorts().database().prepare('DELETE FROM workspace_entries WHERE id=?').run(item.id);

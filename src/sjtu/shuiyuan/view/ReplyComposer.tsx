@@ -5,7 +5,7 @@ import { Code, Eye, FileWarning, Maximize2, Minimize2, Paperclip, Send, X } from
 import { Button } from '../../../ui/button';
 import { sheetUp } from '../../../ui/lib/motion';
 import { cn } from '../../../ui/lib/cn';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import { TextEditor } from '../../../modules/document/view';
 import { MarkdownPreview } from '../../../modules/document/view';
 import { showToast } from '../../../ui/toast';

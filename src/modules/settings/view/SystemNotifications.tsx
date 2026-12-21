@@ -10,7 +10,7 @@ import { SettingsGroup } from './SettingsGroup';
 import { settingsClient } from './client';
 import { showToast } from '../../../ui/toast';
 import { ErrorText } from '../../../ui/error-text';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 
 function snoozeUntil(kind: '30m' | '1h' | 'tomorrow'): string {
   const until = new Date();

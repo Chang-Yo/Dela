@@ -14,10 +14,10 @@ import {
   readRemoteRange,
   remoteBackend,
   statRemoteFile,
-} from '../operations';
-import { remoteGrepTool, remoteLsTool } from '../../agent/remote-tools';
-import { onRemoteChange } from '../events';
-import { exec, shellQuote, type RemoteTarget } from '../transport';
+} from '@dela/platform/remote/operations';
+import { remoteGrepTool, remoteLsTool } from '@dela/harness/remote-tools';
+import { onRemoteChange } from '@dela/platform/remote/events';
+import { exec, shellQuote, type RemoteTarget } from '@dela/platform/remote/transport';
 
 const target: RemoteTarget = {
   host: process.env.DELA_REMOTE_HOST!,

@@ -1,5 +1,5 @@
 // 输入、发送和历史消息用同一套引用边界。只认候选中存在的路径或会话标题。
-import type { ChatSessionSummary, WorkspaceChat } from '../../../core/protocol/agent';
+import type { ChatSessionSummary, WorkspaceChat } from '@dela/platform/protocol/agent';
 import type { WorkspaceEntry } from '../../workspace/contract';
 import type { ChatReference } from './drafts';
 

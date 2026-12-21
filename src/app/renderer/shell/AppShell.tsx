@@ -79,7 +79,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../../ui/dialog';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 
 const platform = window.dela?.platform === 'darwin' ? 'mac' : 'other';
 const fileManagerName = window.dela?.platform === 'darwin' ? 'Finder' : '资源管理器';

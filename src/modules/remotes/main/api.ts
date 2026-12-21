@@ -1,6 +1,6 @@
 // 私钥路径随连接保存，真正的凭据始终由 ssh 从 ~/.ssh 与 agent 读取，Dela 不落任何密码。
 import { randomUUID } from 'node:crypto';
-import { hostPorts } from '../../../core/ports';
+import { hostPorts } from '@dela/platform/ports';
 import type {
   RemoteBrowseResult,
   RemoteConnection,
@@ -11,10 +11,10 @@ import type {
   SshConfigHost,
 } from '../contract';
 import { remoteDraftSchema, withinRemotePath } from '../contract';
-import { prepareHelper } from '../../../core/remote/helper';
-import { locateRemote, makeRemoteDirectory } from '../../../core/remote/operations';
+import { prepareHelper } from '@dela/platform/remote/helper';
+import { locateRemote, makeRemoteDirectory } from '@dela/platform/remote/operations';
 import { sshConfigHosts } from './ssh-config';
-import { probeRemote, type RemoteTarget } from '../../../core/remote/transport';
+import { probeRemote, type RemoteTarget } from '@dela/platform/remote/transport';
 
 interface RemoteRow {
   id: string;

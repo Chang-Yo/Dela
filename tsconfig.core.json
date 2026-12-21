@@ -4,9 +4,9 @@
   "compilerOptions": {
     "lib": ["ES2023"],
     "types": ["node"],
-    "rootDir": "src/core",
+    "rootDir": "packages",
     "tsBuildInfoFile": ".build/tsconfig.core.tsbuildinfo"
   },
-  "include": ["src/core/**/*.ts"],
-  "exclude": ["src/core/**/test/**"]
+  "include": ["packages/*/src/**/*.ts"],
+  "exclude": ["packages/*/src/**/test/**"]
 }

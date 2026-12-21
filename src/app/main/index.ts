@@ -15,7 +15,8 @@ import { isAbsolute, join } from 'node:path';
 import { workspaceContract } from '../../modules/workspace/contract';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { closeDatabase, openDatabase } from './database';
+import { closeDatabase, openDatabase } from '@dela/harness/database';
+import { createRunCodeTool } from '@dela/harness/run-code';
 import { runMigrations } from './migrations';
 import { checkWorkspaceSender } from './window';
 import type { TrayAction } from '../preload/api';
@@ -25,9 +26,9 @@ import {
   registerPreviewScheme,
 } from '../../modules/workspace';
 import { closeAllTerminals, locateBash, prependRuntimePath } from '../../modules/terminal';
-import { closeHelper } from '../../core/remote/helper';
+import { closeHelper } from '@dela/platform/remote/helper';
 import { closeAllPortTunnels, closeRemoteOpens } from '../../modules/remotes';
-import { closeRemoteWatch } from '../../core/remote/watch';
+import { closeRemoteWatch } from '@dela/platform/remote/watch';
 import { registerSearchProvider } from '../../modules/search';
 import { registerModuleIpc } from './ipc';
 import { modules } from '../modules';
@@ -38,7 +39,7 @@ import {
   registerAgentIpc,
   shutdownSessions,
 } from './agent-ipc';
-import { emit, provideHostPorts } from '../../core/ports';
+import { emit, provideHostPorts } from '@dela/platform/ports';
 import { electronPorts } from './host-electron';
 import {
   applyTheme,
@@ -384,6 +385,16 @@ async function createWindow(): Promise<void> {
       const pi = await loadPi();
       if (typeof pi.createAgentSession !== 'function')
         throw new Error('Pi runtime smoke check failed');
+      const runCode = createRunCodeTool({ inlineTools: [], getLiveTools: async () => [] });
+      const result = await runCode.execute(
+        'smoke-code',
+        { code: 'return 6 * 7' },
+        undefined,
+        undefined,
+        undefined as never,
+      );
+      if (!result.content.some((part) => part.type === 'text' && part.text === '42'))
+        throw new Error('QuickJS run_code smoke check failed');
       // 签名与 hardened runtime 可能让 PTY 起不来，打包产物要真起一次。
       await new Promise<void>((resolve, reject) => {
         const pty = spawnPty(locateBash(), ['--noprofile', '--norc', '-c', 'echo DELA_PTY_OK'], {
@@ -401,7 +412,7 @@ async function createWindow(): Promise<void> {
         });
       });
       console.log(
-        'Smoke check passed: SQLite, renderer, preload isolation, Agent runtime (ESM), Bash PTY.',
+        'Smoke check passed: SQLite, renderer, preload isolation, Agent runtime (ESM), run_code=42, Bash PTY.',
       );
     } finally {
       database.close();

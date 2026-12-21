@@ -2,7 +2,7 @@ import { isAbsolute } from 'node:path';
 import { stat } from 'node:fs/promises';
 import { z } from 'zod';
 import { exportCanvasSourceToDirectory } from '../../../export';
-import { name, tool, toolError } from '../../../../../../core/capabilities/domain-tools';
+import { name, tool, toolError } from '@dela/harness/domain-tools';
 
 export const linkCanvasSourceTool = tool(
   'Copy Canvas files or export pages as Markdown to a local project or folder. Pass the search result ref.id as sourceId. Existing files are preserved.',

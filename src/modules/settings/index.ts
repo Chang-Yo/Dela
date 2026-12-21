@@ -1,9 +1,9 @@
 // 设置：偏好读写、条款接受记录、导出本机数据与缓存清理。设置页在 view/，依赖外壳的分区由 app/renderer/settings 注入。
 import { BrowserWindow, type WebContents } from 'electron';
 import { defineModule } from '../../app/module';
-import { getAgentInstruction, setAgentInstruction } from '../../core/agent/instruction';
-import { hostPorts } from '../../core/ports';
-import { implement } from '../../core/protocol/contract';
+import { getAgentInstruction, setAgentInstruction } from '@dela/harness/instruction';
+import { hostPorts } from '@dela/platform/ports';
+import { implement } from '@dela/platform/contract';
 import { settingsContract } from './contract';
 import { settingsSchema } from './data/schema';
 import { exportUserData } from './main/backup';

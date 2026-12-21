@@ -19,8 +19,8 @@ import {
   tabDropZone,
   type EdgeZone,
 } from './tab-dnd';
-import { formatByName } from '../../../core/protocol/files';
-import type { TabId } from '../../../core/protocol/workbench';
+import { formatByName } from '@dela/platform/protocol/files';
+import type { TabId } from '@dela/platform/protocol/workbench';
 
 function TabSuspenseFallback() {
   return <div className="min-h-0 min-w-0 flex-1 bg-inset" />;

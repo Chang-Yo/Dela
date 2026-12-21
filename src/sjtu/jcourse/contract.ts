@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineContract } from '../../core/protocol/contract';
+import { defineContract } from '@dela/platform/contract';
 
 export const jcourseContract = defineContract('jcourse', {
   configured: { input: z.undefined(), output: z.boolean() },

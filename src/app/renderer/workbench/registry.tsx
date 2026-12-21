@@ -7,8 +7,8 @@ import { titleOf as entryTitleOf } from '../workspace/entry-dialogs';
 import { DocumentTab } from '../../../modules/document/view';
 import { TerminalTab } from '../../../modules/terminal/view';
 import { fileIconUrl } from '../../../modules/workspace/view';
-import type { ChatSessionSummary } from '../../../core/protocol/agent';
-import type { TabId, TabKind } from '../../../core/protocol/workbench';
+import type { ChatSessionSummary } from '@dela/platform/protocol/agent';
+import type { TabId, TabKind } from '@dela/platform/protocol/workbench';
 
 export interface TabComponentProps {
   tabId: TabId;

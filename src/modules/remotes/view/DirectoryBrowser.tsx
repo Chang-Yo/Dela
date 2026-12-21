@@ -13,7 +13,7 @@ import type { RemoteDraft } from '../contract';
 import { showToast } from '../../../ui/toast';
 import { remotesClient } from './client';
 import { Button } from '../../../ui/button';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 
 function crumbs(path: string): { name: string; path: string }[] {
   const parts = path.split('/').filter(Boolean);

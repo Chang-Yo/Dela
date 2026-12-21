@@ -1,0 +1,377 @@
+/** 后台任务（后台 bash 与子 Agent）：结束时向父会话投递一条通知（只投一次）；
+ * 归档、删除父会话与退出应用时全部结束，不投递，重启不恢复。 */
+import {
+  createWriteStream,
+  mkdirSync,
+  openSync,
+  readSync,
+  closeSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { finished } from 'node:stream/promises';
+import type { BashOperations, ToolDefinition } from '@earendil-works/pi-coding-agent';
+import type {
+  BackgroundBashDetails,
+  BackgroundTaskView,
+  TaskNoticeDetails,
+  TaskStatus,
+} from '@dela/platform/protocol/agent';
+import type { RemoteBackend } from '@dela/platform/remote/operations';
+import { loadPi } from './pi';
+import { hostPorts } from '@dela/platform/ports';
+
+export interface TaskNotice {
+  text: string;
+  /** bodyStart：正文（回复或输出末尾）在 text 中的起点，界面只显示正文。 */
+  details: TaskNoticeDetails & { bodyStart: number };
+}
+
+/** 任务所属的父会话：由会话运行层注入，任务层因此不依赖会话。 */
+export interface TaskParent {
+  id: string;
+  publish(): void;
+  deliver(notice: TaskNotice): Promise<void>;
+}
+
+export interface TaskOutcome {
+  status: Exclude<TaskStatus, 'running'>;
+  exitCode?: number | null;
+  reply?: string | null;
+  error?: string;
+}
+
+interface BackgroundTask {
+  id: string;
+  parent: TaskParent;
+  kind: 'bash' | 'subagent';
+  label: string;
+  startedAt: number;
+  finishedAt?: number;
+  status: TaskStatus;
+  outcome?: TaskOutcome;
+  stoppedBy?: 'user' | 'model' | 'session';
+  stop: () => void;
+  settled: Promise<void>;
+  log?: string;
+  tail: string;
+}
+
+const tasks = new Map<string, BackgroundTask>();
+const TAIL_CHARS = 4000;
+const NOTICE_LINES = 20;
+const OUTPUT_LIMIT = 50 * 1024;
+
+let logDirectory: string | undefined;
+function logDir() {
+  if (!logDirectory) {
+    logDirectory = join(hostPorts().paths.userData(), 'background-tasks');
+    rmSync(logDirectory, { recursive: true, force: true });
+    mkdirSync(logDirectory, { recursive: true });
+  }
+  return logDirectory;
+}
+
+export function trackTask(
+  task: Omit<BackgroundTask, 'startedAt' | 'status' | 'tail' | 'settled'> & {
+    tail?: string;
+  },
+  done: Promise<TaskOutcome>,
+) {
+  const entry: BackgroundTask = {
+    ...task,
+    tail: task.tail ?? '',
+    startedAt: Date.now(),
+    status: 'running',
+    settled: done
+      .catch((error: unknown): TaskOutcome => ({
+        status: 'failed',
+        error: error instanceof Error ? error.message : String(error),
+      }))
+      .then((outcome) => {
+        if (entry.stoppedBy && outcome.status !== 'completed')
+          outcome = { ...outcome, status: 'stopped' };
+        Object.assign(entry, {
+          status: outcome.status,
+          outcome,
+          finishedAt: Date.now(),
+        });
+        // 父会话正在归档或删除：不投递，也不推快照（删除后会话已不存在）。
+        if (entry.stoppedBy === 'session') return;
+        entry.parent.publish();
+        void entry.parent
+          .deliver(notice(entry))
+          .catch((error: unknown) => console.error('后台任务通知投递失败', error));
+      }),
+  };
+  tasks.set(entry.id, entry);
+  entry.parent.publish();
+}
+
+export const taskRunning = (id: string) => tasks.get(id)?.status === 'running';
+
+export function runningTasks(parentId: string): BackgroundTaskView[] {
+  return [...tasks.values()]
+    .filter((task) => task.parent.id === parentId && task.status === 'running')
+    .map(({ id, kind, label, startedAt }) => ({ id, kind, label, startedAt }));
+}
+
+export function stopUserTask(parentId: string, id: string) {
+  ownTask(parentId, id);
+  stopTask(id, 'user');
+}
+
+export function stopTask(id: string, by: 'user' | 'model' | 'session') {
+  const task = tasks.get(id);
+  if (task?.status !== 'running') return;
+  task.stoppedBy ??= by;
+  task.stop();
+}
+
+/** 归档、删除父会话时结束它的全部后台任务，不投递通知。 */
+export function stopSessionTasks(parentId: string) {
+  for (const task of tasks.values()) if (task.parent.id === parentId) stopTask(task.id, 'session');
+}
+
+/** 退出应用：结束全部任务并等它们落定，远端的取消要赶在隧道关掉之前送到。 */
+export async function stopAllTasks() {
+  const running = [...tasks.values()].filter((task) => task.status === 'running');
+  for (const task of running) stopTask(task.id, 'session');
+  await Promise.all(running.map((task) => task.settled));
+}
+
+const statusText = (outcome: TaskOutcome) =>
+  outcome.status === 'completed'
+    ? 'Completed'
+    : outcome.status === 'stopped'
+      ? 'Stopped'
+      : outcome.exitCode != null
+        ? `Failed with exit code ${outcome.exitCode}`
+        : `Failed${outcome.error ? `: ${outcome.error}` : ''}`;
+
+function notice(task: BackgroundTask): TaskNotice {
+  const outcome = task.outcome!;
+  const durationMs = task.finishedAt! - task.startedAt;
+  const tail = task.tail.split('\n').slice(-NOTICE_LINES).join('\n').trimEnd();
+  const body =
+    task.kind === 'bash' ? (tail ? `\`\`\`\n${tail}\n\`\`\`` : '') : (outcome.reply ?? '');
+  const header = [
+    `Background task finished (taskId: ${task.id})`,
+    task.kind === 'bash' ? `Command: ${task.label}` : `Subagent task: ${task.label}`,
+    `Status: ${statusText(outcome)}`,
+    ...(task.stoppedBy === 'user' ? ['The user stopped the task.'] : []),
+    task.kind === 'bash'
+      ? body
+        ? 'Output tail:'
+        : 'No output.'
+      : body
+        ? 'Final reply:'
+        : 'No final reply.',
+    '',
+  ].join('\n');
+  return {
+    text: header + body,
+    details: {
+      bodyStart: header.length,
+      taskId: task.id,
+      kind: task.kind,
+      label: task.label,
+      status: outcome.status,
+      ...(outcome.exitCode != null ? { exitCode: outcome.exitCode } : {}),
+      durationMs,
+      noticeId: randomUUID(),
+    },
+  };
+}
+
+export type BashRunner = (
+  command: string,
+  options: {
+    signal: AbortSignal;
+    timeout?: number;
+    onData: (chunk: Buffer) => void;
+  },
+) => Promise<TaskOutcome>;
+
+function localBash(
+  cwd: string,
+  bash: BashOperations,
+  commandPrefix: string | undefined,
+): BashRunner {
+  return async (command, options) => {
+    const script = commandPrefix ? `${commandPrefix}\n${command}` : command;
+    try {
+      const { exitCode } = await bash.exec(script, cwd, { ...options, env: process.env });
+      return { status: exitCode === 0 ? 'completed' : 'failed', exitCode };
+    } catch (error) {
+      if (error instanceof Error && error.message === `timeout:${options.timeout}`) {
+        return { status: 'failed', error: `Timed out after ${options.timeout} seconds.` };
+      }
+      throw error;
+    }
+  };
+}
+
+function startBash(
+  parent: TaskParent,
+  command: string,
+  timeout: number | undefined,
+  run: BashRunner,
+): string {
+  const id = randomUUID();
+  const log = join(logDir(), `${id}.log`);
+  const file = createWriteStream(log);
+  const abort = new AbortController();
+  const onData = (chunk: Buffer) => {
+    file.write(chunk);
+    const task = tasks.get(id);
+    if (task) task.tail = (task.tail + chunk.toString()).slice(-TAIL_CHARS);
+  };
+  trackTask(
+    {
+      id,
+      parent,
+      kind: 'bash',
+      label: command,
+      stop: () => abort.abort(),
+      log,
+    },
+    run(command, { signal: abort.signal, timeout, onData }).finally(() =>
+      finished(file.end(), { cleanup: true }),
+    ),
+  );
+  return id;
+}
+
+function readLog(log: string, offset: number | undefined) {
+  const size = statSync(log).size;
+  const start = Math.min(offset ?? Math.max(0, size - OUTPUT_LIMIT), size);
+  const length = Math.min(OUTPUT_LIMIT, size - start);
+  const buffer = Buffer.alloc(length);
+  const fd = openSync(log, 'r');
+  try {
+    readSync(fd, buffer, 0, length, start);
+  } finally {
+    closeSync(fd);
+  }
+  return { text: buffer.toString(), start, end: start + length, size };
+}
+
+function ownTask(parentId: string, id: string): BackgroundTask {
+  const task = tasks.get(id);
+  if (task?.parent.id !== parentId) throw new Error(`Background task not found: ${id}`);
+  return task;
+}
+
+const text = (value: string) => ({
+  content: [{ type: 'text' as const, text: value }],
+  details: undefined,
+});
+
+export async function backgroundTools(
+  parent: TaskParent,
+  cwd: string,
+  shellPath: string,
+  commandPrefix: string | undefined,
+  remote: RemoteBackend | null,
+): Promise<ToolDefinition[]> {
+  const pi = await loadPi();
+  const bash = remote
+    ? pi.createBashToolDefinition(cwd, { operations: remote.bash })
+    : pi.createBashToolDefinition(cwd, { shellPath, commandPrefix });
+  const schema = bash.parameters as unknown as {
+    properties: Record<string, unknown>;
+  };
+  return [
+    {
+      ...bash,
+      parameters: {
+        ...schema,
+        properties: {
+          ...schema.properties,
+          background: {
+            type: 'boolean',
+            description:
+              'Return a taskId immediately. Completion will be reported. Use task_output to inspect or task_stop to stop.',
+          },
+        },
+      } as unknown as ToolDefinition['parameters'],
+      async execute(
+        toolCallId,
+        params: { command: string; timeout?: number; background?: boolean },
+        signal,
+        onUpdate,
+        ctx,
+      ) {
+        if (!params.background) return bash.execute(toolCallId, params, signal, onUpdate, ctx);
+        // 本机缺少 Bash 时立即报错，避免先返回一个已启动的任务 ID。
+        if (!remote) pi.getShellConfig(shellPath);
+        const run: BashRunner = remote
+          ? (command, options) => remote.runInBackground(command, cwd, options)
+          : localBash(cwd, pi.createLocalBashOperations({ shellPath }), commandPrefix);
+        const id = startBash(parent, params.command, params.timeout, run);
+        return {
+          ...text(`Started background task (taskId: ${id}). Completion will be reported.`),
+          details: {
+            taskId: id,
+            background: true,
+          } satisfies BackgroundBashDetails,
+        };
+      },
+    } as ToolDefinition,
+    {
+      name: 'task_output',
+      label: 'task_output',
+      description:
+        'Read a background task status and command output or subagent reply. Pass nextOffset as offset to read new command output.',
+      parameters: {
+        type: 'object',
+        properties: {
+          taskId: { type: 'string' },
+          offset: { type: 'number', description: 'Starting byte offset.' },
+        },
+        required: ['taskId'],
+      } as unknown as ToolDefinition['parameters'],
+      async execute(_id, params: { taskId: string; offset?: number }) {
+        const task = ownTask(parent.id, params.taskId);
+        const status = task.outcome ? statusText(task.outcome) : 'Running';
+        if (task.kind === 'subagent')
+          return text(
+            [
+              `Status: ${status}`,
+              ...(task.outcome?.reply ? [`Final reply:\n${task.outcome.reply}`] : []),
+            ].join('\n'),
+          );
+        const output = readLog(task.log!, params.offset);
+        return text(
+          [
+            `Status: ${status}`,
+            `Output (bytes ${output.start}–${output.end} of ${output.size}):`,
+            output.text || '(No output.)',
+            `nextOffset: ${output.end}`,
+          ].join('\n'),
+        );
+      },
+    },
+    {
+      name: 'task_stop',
+      label: 'task_stop',
+      description:
+        'Terminate a background command and its child processes, or abort a subagent turn.',
+      parameters: {
+        type: 'object',
+        properties: { taskId: { type: 'string' } },
+        required: ['taskId'],
+      } as unknown as ToolDefinition['parameters'],
+      async execute(_id, params: { taskId: string }) {
+        const task = ownTask(parent.id, params.taskId);
+        if (task.status !== 'running')
+          return text(`Already finished: ${statusText(task.outcome!)}`);
+        stopTask(task.id, 'model');
+        return text('Stopped.');
+      },
+    },
+  ];
+}

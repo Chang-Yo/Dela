@@ -1,3 +1,3 @@
-import { runSkillScript } from '../../../../../../core/capabilities/skill-script';
+import { runSkillScript } from '@dela/harness/skill-script';
 import { todoCommands } from './commands';
 void runSkillScript(todoCommands);

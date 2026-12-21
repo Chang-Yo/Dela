@@ -3,7 +3,7 @@ import { lstat, mkdir, readdir, rename, rm, utimes } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { z } from 'zod';
-import { hostPorts } from '../../../core/ports';
+import { hostPorts } from '@dela/platform/ports';
 import {
   createWorkspaceEntry,
   projectLocation,

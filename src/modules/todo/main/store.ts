@@ -1,7 +1,7 @@
-import { localDatabase } from '../../../core/data/local';
-import { onExternalWrites } from '../../../core/data/external-writes';
+import { localDatabase } from '@dela/platform/data/local';
+import { onExternalWrites } from '@dela/platform/data/external-writes';
 import { randomUUID } from 'node:crypto';
-import { emit } from '../../../core/ports';
+import { emit } from '@dela/platform/ports';
 import {
   todoContract,
   todoSaveSchema,

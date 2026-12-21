@@ -18,7 +18,7 @@ import { NewRemoteProjectDialog } from './remote/NewRemoteProjectDialog';
 import { ErrorText } from '../../../ui/error-text';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../../../ui/dialog';
 import { Field } from '../../../ui/field';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 
 /** Radix Select 的 Item 不接受空串值，「我的内容」（根）用哨兵表示。 */
 const ROOT_SELECT_VALUE = '__root__';

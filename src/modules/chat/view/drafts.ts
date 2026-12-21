@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { z } from 'zod';
-import { chatImageSchema, type ChatImage, type ChatComment } from '../../../core/protocol/agent';
-import { readLegacyChatImages } from '../../../core/protocol/chat-input';
+import { chatImageSchema, type ChatImage, type ChatComment } from '@dela/platform/protocol/agent';
+import { readLegacyChatImages } from '@dela/platform/protocol/chat-input';
 
 /** session：# 引用的同项目会话，key 是 sessionId；其余是 @ 引用的文件，key 是绝对路径。 */
 export type ChatReference = { key: string; title: string; session?: true };

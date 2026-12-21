@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { provideTestHostPorts } from '../../../../core/test/host-mock';
+import { provideTestHostPorts } from '@dela/harness/testing';
 import { settingsSchema } from '../../data/schema';
 import { recordConsent } from '../consent';
 import { writeSetting } from '../prefs';

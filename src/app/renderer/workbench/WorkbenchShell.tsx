@@ -2,7 +2,7 @@ import { readLibrarySource } from '../../views';
 import { useEffect, type ReactNode } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
-import type { TabId } from '../../../core/protocol/workbench';
+import type { TabId } from '@dela/platform/protocol/workbench';
 import {
   ChatTabSourceProvider,
   type ChatTabSource,

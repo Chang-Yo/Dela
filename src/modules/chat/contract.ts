@@ -1,13 +1,13 @@
-// 桌面私有的会话操作：Agent 交互本身走 core/protocol 的 agentContract，这里只放文件、归档等桌面便利。
+// 桌面私有的会话操作：Agent 交互本身走 @dela/platform/protocol 的 agentContract，这里只放文件、归档等桌面便利。
 import { z } from 'zod';
 import type {
   ChatCommandView,
   ChatMediaView,
   ChatSessionSummary,
   FileChangeDetail,
-} from '../../core/protocol/agent';
-import type { UncommittedChanges } from '../../core/protocol/changes';
-import { defineContract } from '../../core/protocol/contract';
+} from '@dela/platform/protocol/agent';
+import type { UncommittedChanges } from '@dela/platform/protocol/changes';
+import { defineContract } from '@dela/platform/contract';
 
 const selectionContextSchema = z
   .object({

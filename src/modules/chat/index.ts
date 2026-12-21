@@ -1,15 +1,15 @@
 import { defineModule } from '../../app/module';
-import { deleteChatCommand, saveChatCommand } from '../../core/agent/chat-commands';
+import { deleteChatCommand, saveChatCommand } from '@dela/harness/chat-commands';
 import {
   readChatMediaBytes,
   stageChatAttachmentPath,
   stageChatMediaFiles,
-} from '../../core/agent/media';
+} from '@dela/harness/media';
 import {
   archiveProjectSessions,
   deleteSession,
   updateSessionVisibility,
-} from '../../core/agent/session/commands';
+} from '@dela/harness/commands';
 import {
   locateSessionFile,
   openSessionFile,
@@ -17,11 +17,11 @@ import {
   readSessionUncommittedFileChange,
   revealSessionFile,
   uncommittedAvailability,
-} from '../../core/agent/session/files';
-import { archivedSessions, preloadPi } from '../../core/agent/session/store';
-import { exportSession } from '../../core/agent/session-export';
-import { hostPorts } from '../../core/ports';
-import { implement } from '../../core/protocol/contract';
+} from '@dela/harness/session-files';
+import { archivedSessions, preloadPi } from '@dela/harness/sessions';
+import { exportSession } from '@dela/harness/session-export';
+import { hostPorts } from '@dela/platform/ports';
+import { implement } from '@dela/platform/contract';
 import { openInVsCode } from '../workspace';
 import { chatContract } from './contract';
 import { selectionHandlers } from './main/selection';

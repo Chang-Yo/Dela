@@ -25,7 +25,7 @@ import {
 } from '../../../ui/dropdown-menu';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
 import { PanelToggle } from '../../../ui/panel-toggle';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import { showToast } from '../../../ui/toast';
 import type { ClassroomVideo, VideoCourse } from '../contract';
 import { formatTime, lectureFileName, lectureMeta, lectureTitle } from './player-format';

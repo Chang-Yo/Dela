@@ -7,14 +7,14 @@ import { StepButton, StepSelect, type StepButtonState } from '../step-controls';
 import { StepGuide } from '../step-guide';
 import { StepModelImportDialog } from './step-model-import';
 import { capModels } from './model-import';
-import type { LlmCatalogProvider, LlmVerifyResult } from '../../../../core/protocol/llm';
+import type { LlmCatalogProvider, LlmVerifyResult } from '@dela/platform/protocol/llm';
 import { ErrorText } from '../../../../ui/error-text';
 import { Spinner } from '../../../../ui/spinner';
 import { Button } from '../../../../ui/button';
 import { Collapsible } from '../../../../ui/collapsible';
 import { Input } from '../../../../ui/input';
 import { llmClient } from '../../../chat/view';
-import { errorMessage } from '../../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 
 const CUSTOM = 'custom';
 

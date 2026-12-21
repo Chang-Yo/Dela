@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Download, GitCompare, MessageCircleQuestion, SquarePen } from 'lucide-react';
-import type { ChatComment, ChatSessionSummary, WorkspaceChat } from '../../../core/protocol/agent';
+import type { ChatComment, ChatSessionSummary, WorkspaceChat } from '@dela/platform/protocol/agent';
 import { chatClient } from './client';
 import { Button } from '../../../ui/button';
 import { cn } from '../../../ui/lib/cn';
@@ -24,8 +24,8 @@ import { showToast } from '../../../ui/toast';
 import { reviewTabId } from './review/tab-id';
 import { SidechatPanel } from './SidechatPanel';
 import { openSidechat, useSidechats } from './sidechat-store';
-import { errorMessage } from '../../../core/protocol/contract';
-import type { TabId } from '../../../core/protocol/workbench';
+import { errorMessage } from '@dela/platform/contract';
+import type { TabId } from '@dela/platform/protocol/workbench';
 
 function parseChatTabId(tabId: string): string | null {
   if (!tabId.startsWith('chat:')) return null;

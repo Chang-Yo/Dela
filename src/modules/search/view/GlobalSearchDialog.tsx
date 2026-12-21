@@ -12,7 +12,7 @@ import {
   Timer,
   type LucideIcon,
 } from 'lucide-react';
-import { createClient } from '../../../core/protocol/contract';
+import { createClient } from '@dela/platform/contract';
 import { cn } from '../../../ui/lib/cn';
 import { SEARCH_LIMIT, searchContract, type SearchHit, type SearchIcon } from '../contract';
 import { ErrorText } from '../../../ui/error-text';

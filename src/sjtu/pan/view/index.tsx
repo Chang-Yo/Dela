@@ -10,7 +10,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { defineView } from '../../../app/module';
-import { createClient, errorMessage } from '../../../core/protocol/contract';
+import { createClient, errorMessage } from '@dela/platform/contract';
 import { useWorkspaceStore } from '../../../modules/workspace/view';
 import { Badge } from '../../../ui/badge';
 import { Button } from '../../../ui/button';

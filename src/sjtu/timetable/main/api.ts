@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { hostPorts } from '../../../core/ports';
+import { hostPorts } from '@dela/platform/ports';
 import { CampusAuthError, flushCampusSession, requestTeachingSchedule } from '../../campus';
 import type { TimetableResult } from '../contract';
 import { fetchGraduateTimetable } from './graduate';

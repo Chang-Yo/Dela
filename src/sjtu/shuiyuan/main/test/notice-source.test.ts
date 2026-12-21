@@ -15,7 +15,7 @@ vi.mock('../../../../modules/notifications', async (importOriginal) => ({
 }));
 vi.mock('../api', () => ({ listShuiyuanNotifications: vi.fn() }));
 
-import { provideTestHostPorts } from '../../../../core/test/host-mock';
+import { provideTestHostPorts } from '@dela/harness/testing';
 import {
   notificationsModule,
   registerNoticeSource,

@@ -3,7 +3,7 @@ import { act } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { WebSearchEntryInput } from '../../../../core/protocol/capabilities';
+import type { WebSearchEntryInput } from '@dela/platform/protocol/capabilities';
 
 // 契约客户端在模块加载时取 bridge，须先于导入装好；用例按通道登记 handler。
 const { api, bridge } = vi.hoisted(() => {

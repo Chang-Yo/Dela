@@ -1,7 +1,7 @@
 import { exportCanvasSourceToDirectory } from './export';
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
-import type { ResourceResolver } from '../../../core/capabilities/resources';
+import type { ResourceResolver } from '@dela/harness/resources';
 import {
   entry,
   localExportDirectory,

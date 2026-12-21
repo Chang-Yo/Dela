@@ -9,7 +9,7 @@ import { ErrorText } from '../../../ui/error-text';
 import { InlineButton } from '../../../ui/inline-button';
 import { cn } from '../../../ui/lib/cn';
 import { SegmentedControl } from '../../../ui/segmented-control';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import { pinchZoomRef } from './use-pinch-zoom';
 
 const MIN_ZOOM = 0.5;

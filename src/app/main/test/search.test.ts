@@ -11,13 +11,13 @@ vi.mock('electron', () => ({
 }));
 vi.mock('../todo', () => ({ getTodoState: () => ({ items: [] }) }));
 
-import { closeDatabase, getDatabase, openDatabase } from '../database';
+import { closeDatabase, getDatabase, openDatabase } from '@dela/harness/database';
 import type { SearchGroup } from '../../../modules/search/contract';
 import { searchModule } from '../../../modules/search';
 import { remotesModule } from '../../../modules/remotes';
 import { workspaceModule } from '../../../modules/workspace';
 import { modules } from '../../modules';
-import { provideTestHostPorts } from '../../../core/test/host-mock';
+import { provideTestHostPorts } from '@dela/harness/testing';
 
 const timestamp = '2026-09-16T12:00:00.000Z';
 const run = (sql: string, ...values: unknown[]) =>

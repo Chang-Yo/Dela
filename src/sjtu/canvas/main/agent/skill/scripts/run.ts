@@ -1,4 +1,4 @@
-import { runSkillScript } from '../../../../../../core/capabilities/skill-script';
+import { runSkillScript } from '@dela/harness/skill-script';
 import { canvasCommands } from './commands';
 
 void runSkillScript(canvasCommands);

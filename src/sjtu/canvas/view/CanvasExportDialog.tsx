@@ -1,6 +1,6 @@
 // 按学期分组勾选课程，导出每门课「文件」目录下的全部课件到用户选择的文件夹；最低粒度为课程。
 import { useState } from 'react';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import { showToast } from '../../../ui/toast';
 import { Button } from '../../../ui/button';
 import { Checkbox } from '../../../ui/checkbox';

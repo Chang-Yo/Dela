@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { KeyRound, LogIn } from 'lucide-react';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import { Button } from '../../../ui/button';
 import { ConnectCard } from '../../../ui/connect-card';
 import { ShuiyuanIcon } from './shuiyuan-icon';

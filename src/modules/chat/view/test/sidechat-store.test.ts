@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import type { ChatStreamEvent, SidechatView } from '../../../../core/protocol/agent';
+import type { ChatStreamEvent, SidechatView } from '@dela/platform/protocol/agent';
 
 // 契约客户端与旁问镜像在模块加载时取 bridge，须先于导入装好。
 const { invoke, listeners } = vi.hoisted(() => {

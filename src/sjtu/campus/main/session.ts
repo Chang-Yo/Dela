@@ -11,7 +11,7 @@ import {
 import { existsSync, readFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { readCredential, removeCredential } from '../../../core/data/credentials';
+import { readCredential, removeCredential } from '@dela/platform/data/credentials';
 import { attachContextMenu } from '../../../modules/workspace';
 import type { CampusLoginResult } from '../contract';
 import {

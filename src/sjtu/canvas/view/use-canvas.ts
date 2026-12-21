@@ -1,5 +1,5 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
-import { createClient } from '../../../core/protocol/contract';
+import { createClient } from '@dela/platform/contract';
 import { canvasContract, type CanvasState } from '../contract';
 
 export const canvasClient = createClient(canvasContract, window.dela?.bridge);

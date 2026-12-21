@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it, vi } from 'vitest';
-import type { WorkspaceChat } from '../../../core/protocol/agent';
+import type { WorkspaceChat } from '@dela/platform/protocol/agent';
 
 // 契约客户端在模块加载时取 bridge，须先于导入装好。
 const creates = vi.hoisted(() => {

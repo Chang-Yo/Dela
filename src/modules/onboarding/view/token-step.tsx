@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ExternalLink } from 'lucide-react';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import { Button } from '../../../ui/button';
 import { DesktopOnlyNotice } from '../../../ui/desktop-only-notice';
 import { ErrorText } from '../../../ui/error-text';

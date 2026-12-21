@@ -1,4 +1,4 @@
-import type { BuiltinSkill } from '../../../../core/capabilities/skills';
+import type { BuiltinSkill } from '@dela/harness/skills';
 import skill from './skill/SKILL.md?raw';
 
 export const shuiyuanSkill: BuiltinSkill = {

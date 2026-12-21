@@ -4,11 +4,11 @@ Copyright 2025 OpenAI
 Dela adapts these context compaction templates from OpenAI Codex:
 Source: https://github.com/openai/codex/tree/a2956c84511d064ced1d430a329faae56966563a/codex-rs/prompts/templates/compact
 
-Original prompt.md -> src/core/agent/prompts/compaction.md
+Original prompt.md -> packages/harness/src/agent/prompts/compaction.md
 Modified by Dela contributors: retain Pi's summary format and add verification,
 permission scope, blockers, file references, and background task identifiers.
 
-Original summary_prefix.md -> src/core/agent/prompts/summary-prefix.md
+Original summary_prefix.md -> packages/harness/src/agent/prompts/summary-prefix.md
 Modified by Dela contributors: describe earlier conversation history and current
 tool checks instead of another model's thinking process and retained tool state.
 

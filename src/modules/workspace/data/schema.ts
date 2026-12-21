@@ -1,4 +1,4 @@
-import type { Schema } from '../../../core/ports';
+import type { Schema } from '@dela/platform/ports';
 
 const legacyReferences = `CREATE TABLE IF NOT EXISTS workspace_legacy_references (
   id TEXT PRIMARY KEY, parent_id TEXT REFERENCES workspace_entries(id) ON DELETE SET NULL,

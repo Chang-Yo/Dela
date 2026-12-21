@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { provideTestHostPorts } from '../../../../core/test/host-mock';
+import { provideTestHostPorts } from '@dela/harness/testing';
 
 vi.mock('electron', () => ({ app: { isPackaged: true }, dialog: { showSaveDialog: vi.fn() } }));
 vi.mock('../../../../modules/todo', () => ({

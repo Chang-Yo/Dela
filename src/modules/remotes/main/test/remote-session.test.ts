@@ -7,11 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => ({ root: '' }));
 vi.mock('electron', () => ({ app: { getPath: () => state.root, isPackaged: false } }));
 
-import { openPiSession, piAgentDir } from '../../../../core/agent/pi';
-import { remoteTools } from '../../../../core/agent/remote-tools';
-import { remoteBackend } from '../../../../core/remote/operations';
-import type { StoredLlmProvider } from '../../../../core/agent/llm-config';
-import { provideTestHostPorts } from '../../../../core/test/host-mock';
+import { openPiSession, piAgentDir } from '@dela/harness/pi';
+import { remoteTools } from '@dela/harness/remote-tools';
+import { remoteBackend } from '@dela/platform/remote/operations';
+import type { StoredLlmProvider } from '@dela/harness/llm-config';
+import { provideTestHostPorts } from '@dela/harness/testing';
 
 const remotePath = '/root/proj';
 const provider: StoredLlmProvider = {

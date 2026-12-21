@@ -2,7 +2,7 @@ import { stat, writeFile } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import { fileTypeFromBuffer } from 'file-type';
 import { z } from 'zod';
-import { freshness, tool } from '../../../../../../core/capabilities/domain-tools';
+import { freshness, tool } from '@dela/harness/domain-tools';
 import { availablePath } from '../../../../../../modules/workspace/runtime';
 import {
   CAMPUS_ORIGIN,

@@ -1,4 +1,4 @@
-import type { Schema } from '../../../core/ports';
+import type { Schema } from '@dela/platform/ports';
 
 // 旧版本保存的来源信息，升级时恢复标题和摘要。新导出直接写入项目目录。
 export const shuiyuanSchema: Schema = {

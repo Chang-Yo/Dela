@@ -1,7 +1,7 @@
-import { onExternalWrites } from '../../../core/data/external-writes';
+import { onExternalWrites } from '@dela/platform/data/external-writes';
 import { dialog, shell } from 'electron';
 import { copyFile } from 'node:fs/promises';
-import { emit } from '../../../core/ports';
+import { emit } from '@dela/platform/ports';
 import { publishTodoState, refreshTodos } from '../../../modules/todo';
 import { canvasContract, type CanvasState } from '../contract';
 import { clearCanvasToken, loadCanvasToken } from './credentials';

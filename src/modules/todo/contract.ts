@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineContract } from '../../core/protocol/contract';
+import { defineContract } from '@dela/platform/contract';
 import { calendarColors, type CalendarColor } from '../../ui/lib/calendar-colors';
 
 // 待办只认三种状态（对应 iCalendar 的 NEEDS-ACTION、COMPLETED 与不写），来源的说法放进 statusLabel。

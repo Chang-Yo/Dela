@@ -5,8 +5,13 @@ import { join, relative, resolve, sep } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 const shared = new Set(['workspace_settings']);
+const database = join(root, 'packages/harness/src/data/database.ts');
 
 function ownerOf(file: string): string {
+  // 打开数据库的代码由两种宿主共用，其中 hostSchema 仍按 app 的迁移记录执行。
+  if (file === database) return 'app';
+  if (file.startsWith(join(root, 'packages/harness') + sep)) return 'core';
+  if (file.startsWith(join(root, 'packages/platform') + sep)) return 'platform';
   const [area, name] = relative(join(root, 'src'), file).split(sep);
   return area === 'modules' || area === 'sjtu' ? name! : area!;
 }
@@ -49,12 +54,14 @@ function* literals(source: string): Generator<{ text: string; index: number }> {
   }
 }
 
-const files = sourceFiles(join(root, 'src'));
+const files = ['src', 'packages/harness/src', 'packages/platform/src'].flatMap((dir) =>
+  sourceFiles(join(root, dir)),
+);
 const isSchema = (file: string) =>
   file.endsWith(`${sep}data${sep}schema.ts`) || file.includes(`${sep}main${sep}migrations${sep}`);
 
 const tableOwners = new Map<string, string>();
-for (const file of [...files.filter(isSchema), join(root, 'src/app/main/database.ts')])
+for (const file of [...files.filter(isSchema), database])
   for (const match of readFileSync(file, 'utf8').matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g))
     if (!file.includes(`${sep}migrations${sep}`)) tableOwners.set(match[1]!, ownerOf(file));
 

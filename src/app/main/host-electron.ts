@@ -19,7 +19,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import { createToolLog } from '../../core/harness/tool-log';
+import { createToolLog } from '@dela/harness/diagnostics';
 import { randomUUID } from 'node:crypto';
 import {
   CredentialDecryptionError,
@@ -28,8 +28,8 @@ import {
   type Desktop,
   type HostPorts,
   type SecretNamespace,
-} from '../../core/ports';
-import { getDatabase } from './database';
+} from '@dela/platform/ports';
+import { getDatabase } from '@dela/harness/database';
 import { workspaceWindow } from './window';
 import { notifyRunFinished } from '../../modules/settings';
 import { setStorageDirectory, storageDirectory } from './storage';

@@ -1,6 +1,6 @@
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
 import type { Navigate, SourceDocumentProps } from '../../../app/module';
-import type { DocumentContent, TabId } from '../../../core/protocol/workbench';
+import type { DocumentContent, TabId } from '@dela/platform/protocol/workbench';
 import type { ShortcutActionId } from '../../settings/contract';
 
 export interface LoadedDocument {

@@ -1,7 +1,7 @@
-import type { DocumentContent } from '../../core/protocol/workbench';
+import type { DocumentContent } from '@dela/platform/protocol/workbench';
 import { workspaceEntryIdSchema, type WorkspaceEntry } from '../../modules/workspace/contract';
 import { z } from 'zod';
-import { defineContract } from '../../core/protocol/contract';
+import { defineContract } from '@dela/platform/contract';
 
 /** Canvas 资料 id 的共同前缀，例如 canvas-file:123、canvas-discussion:<课程>:<讨论>。 */
 export const CANVAS_SOURCE_PREFIX = 'canvas-';

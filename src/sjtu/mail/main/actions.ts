@@ -1,6 +1,6 @@
 import { BrowserWindow, dialog, type WebContents } from 'electron';
 import { basename } from 'node:path';
-import { hostPorts } from '../../../core/ports';
+import { hostPorts } from '@dela/platform/ports';
 import type { MailComposeFileKind, MailResult } from '../contract';
 import { friendlyError, mailAttachment, saveMailAttachment } from './api';
 import { pickComposeFiles } from './send';

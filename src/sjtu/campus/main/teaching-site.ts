@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { freshness } from '../../../core/capabilities/domain-tools';
+import { freshness } from '@dela/harness/domain-tools';
 import { semesterSchema } from '../contract';
 import { CampusAuthError, fetchCampusScript, requestCampusScript } from './cookies';
 

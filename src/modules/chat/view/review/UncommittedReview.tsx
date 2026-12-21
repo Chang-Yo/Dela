@@ -3,14 +3,14 @@
 import { useState, type ReactNode } from 'react';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { GitBranch, GitCompare, RefreshCw, TriangleAlert } from 'lucide-react';
-import type { FileChangeDetail } from '../../../../core/protocol/agent';
+import type { FileChangeDetail } from '@dela/platform/protocol/agent';
 import { chatClient } from '../client';
 import { DiffScroller, PatchDiffView } from './pierre-diff';
 import { FileIcon } from '../../../../ui/file-icon';
 import { Centered, STATUS_TEXT, basenameOf, dirnameOf } from './view-utils';
 import { Button } from '../../../../ui/button';
 import { PanelHeader } from '../../../../ui/panel-header';
-import { errorMessage } from '../../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 
 const REASON_TEXT = {
   'not-git': '此目录不是 Git 仓库',

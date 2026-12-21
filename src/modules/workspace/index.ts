@@ -1,12 +1,12 @@
 // 工作区：项目与资料条目、本地与远程目录树、文件读写和工作台布局；其他模块可提供预览协议。
 import { defineModule } from '../../app/module';
 import { moments, createMoment } from './main/moments';
-import { invalidateSessions } from '../../core/agent/session/run';
-import { registerResourceResolver } from '../../core/capabilities/resources';
-import { onRemoteChange } from '../../core/remote/events';
-import { emit } from '../../core/ports';
-import { registerContextDirectory } from '../../core/agent/context-directories';
-import { implement } from '../../core/protocol/contract';
+import { invalidateSessions } from '@dela/harness/runs';
+import { registerResourceResolver } from '@dela/harness/resources';
+import { onRemoteChange } from '@dela/platform/remote/events';
+import { emit } from '@dela/platform/ports';
+import { registerContextDirectory } from '@dela/harness/context-directories';
+import { implement } from '@dela/platform/contract';
 import {
   closeRemotePort,
   openRemoteFile,

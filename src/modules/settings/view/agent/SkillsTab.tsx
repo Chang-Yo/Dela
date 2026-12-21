@@ -5,7 +5,7 @@ import type {
   RemoteSkillUpload,
   SkillOrigin,
   SkillView,
-} from '../../../../core/protocol/capabilities';
+} from '@dela/platform/protocol/capabilities';
 import type { WorkspaceEntry } from '../../../workspace/contract';
 import { Button } from '../../../../ui/button';
 import { Card } from '../../../../ui/card';
@@ -26,7 +26,7 @@ import {
   DialogTitle,
 } from '../../../../ui/dialog';
 import { capabilitiesClient } from '../../../chat/view';
-import { errorMessage } from '../../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 
 const ORIGINS = ['builtin', 'user', 'project'] as const;
 const ORIGIN_LABELS: Record<SkillOrigin, string> = {

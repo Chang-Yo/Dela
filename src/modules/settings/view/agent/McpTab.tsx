@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
-import type { McpServerView } from '../../../../core/protocol/capabilities';
+import type { McpServerView } from '@dela/platform/protocol/capabilities';
 import { Button } from '../../../../ui/button';
 import { Switch } from '../../../../ui/switch';
 import { cn } from '../../../../ui/lib/cn';
@@ -14,7 +14,7 @@ import { ConfirmDialog } from '../../../../ui/dialog';
 import { ErrorText } from '../../../../ui/error-text';
 import { Spinner } from '../../../../ui/spinner';
 import { capabilitiesClient } from '../../../chat/view';
-import { errorMessage } from '../../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 
 export function McpTab() {
   const queryClient = useQueryClient();

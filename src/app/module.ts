@@ -1,10 +1,10 @@
 // 模块与 app 之间唯一的中立文件：模块用它声明主进程与界面两侧，app 读取这些声明。
-import type { Implementation } from '../core/protocol/contract';
-import type { Schema } from '../core/ports';
+import type { Implementation } from '@dela/platform/contract';
+import type { Schema } from '@dela/platform/ports';
 import type { QueryClient } from '@tanstack/react-query';
 import type { ComponentType } from 'react';
-import type { AgentToolResult } from '../core/protocol/agent';
-import type { DocumentContent, TabId } from '../core/protocol/workbench';
+import type { AgentToolResult } from '@dela/platform/protocol/agent';
+import type { DocumentContent, TabId } from '@dela/platform/protocol/workbench';
 
 /** 页面所属的模块用接口合并登记自己的跳转参数。 */
 export interface NavTargets {}

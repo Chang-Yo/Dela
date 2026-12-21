@@ -32,7 +32,7 @@ import { ReplyComposer } from './ReplyComposer';
 import { AddToProjectDialog } from './AddToProjectDialog';
 import { CategoryTag } from './TopicFeed';
 import { FloorCapsule, TopicTimeline } from './TopicTimeline';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import type { ShuiyuanPost } from '../contract';
 import { Alert } from '../../../ui/alert';
 

@@ -7,7 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
 import { showToast } from '../../../ui/toast';
 import type { ComposerContext } from './composer-context';
 import { workspaceClient, useWorkspaceStore } from '../../workspace/view';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 
 const pill =
   'flex h-7 min-w-0 max-w-60 items-center gap-1.5 rounded-control border border-line bg-surface px-2 text-xs text-ink-3 transition-colors duration-base hover:bg-hover hover:text-ink';

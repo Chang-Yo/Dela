@@ -1,4 +1,4 @@
-import type { Schema } from '../../../core/ports';
+import type { Schema } from '@dela/platform/ports';
 
 export const canvasSchema: Schema = {
   tables: [

@@ -16,13 +16,13 @@ import type {
   WebSearchEntry,
   WebSearchEntryInput,
   WebSearchKeySource,
-} from '../../../../core/protocol/capabilities';
+} from '@dela/platform/protocol/capabilities';
 import { Switch } from '../../../../ui/switch';
 import { ErrorText } from '../../../../ui/error-text';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../../../../ui/dialog';
 import { Field } from '../../../../ui/field';
 import { capabilitiesClient } from '../../../chat/view';
-import { errorMessage } from '../../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 
 const webSearchProviderLabels: Record<WebSearchEntry['provider'], string> = {
   deepseek: 'DeepSeek',

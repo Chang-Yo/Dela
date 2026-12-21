@@ -9,7 +9,7 @@ const tracked = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' 
   .split('\n')
   .filter((file) => file && existsSync(resolve(root, file)));
 const trackedSet = new Set(tracked);
-const sources = tracked.filter((file) => /^(src|scripts)\/.*\.(tsx?|cjs)$/.test(file));
+const sources = tracked.filter((file) => /^(src|scripts|packages)\/.*\.(tsx?|cjs)$/.test(file));
 
 const adrReference = /\bADR\b|\bAD-\d+|（00\d\d）/;
 const fileReference = /[\w@.\-/]*\w\.(?:tsx?|cjs|go|css)\b/g;

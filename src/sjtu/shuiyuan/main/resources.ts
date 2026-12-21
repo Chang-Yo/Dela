@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { freshness } from '../../../core/capabilities/domain-tools';
-import type { ResourceResolver } from '../../../core/capabilities/resources';
+import { freshness } from '@dela/harness/domain-tools';
+import type { ResourceResolver } from '@dela/harness/resources';
 import { getShuiyuanTopic } from './api';
 import { requireShuiyuanBound, withShuiyuanErrors } from './agent/skill/scripts/helpers';
 import { shuiyuanPostsHtml, shuiyuanTopicUrl } from './sources';

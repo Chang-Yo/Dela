@@ -7,7 +7,7 @@ import { SettingRow } from './SettingRow';
 import { SettingsGroup } from './SettingsGroup';
 import { settingsClient } from './client';
 import { showToast } from '../../../ui/toast';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 
 /** 通用 › 缓存占用：缓存目录文件极多，量一次要扫盘，量完之前不显示数字也不让点。 */
 export function CacheUsage() {

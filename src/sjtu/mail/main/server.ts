@@ -1,6 +1,6 @@
 // 邮箱服务器参数的唯一读取口：IMAP 连接与发信共用，连接时写入账号行。
 import type { MailServerConfig } from '../contract';
-import { localDatabase } from '../../../core/data/local';
+import { localDatabase } from '@dela/platform/data/local';
 
 interface ServerRow {
   imap_host: string;

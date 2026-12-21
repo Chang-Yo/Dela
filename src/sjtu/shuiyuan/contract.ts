@@ -1,6 +1,6 @@
 import { workspaceEntryIdSchema, type WorkspaceEntry } from '../../modules/workspace/contract';
 import { z } from 'zod';
-import { defineContract } from '../../core/protocol/contract';
+import { defineContract } from '@dela/platform/contract';
 
 export const SHUIYUAN_HOST = 'shuiyuan.sjtu.edu.cn';
 

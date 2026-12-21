@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { writeCredential } from '../../../../../core/data/credentials';
+import { writeCredential } from '@dela/platform/data/credentials';
 import { connectJcourse } from '../../api';
 import { jcourseCommands } from '../skill/scripts/commands';
 
-vi.mock('../../../../../core/data/credentials', () => ({
+vi.mock('@dela/platform/data/credentials', () => ({
   readCredential: (name: string) => (name === 'jcourse-key' ? 'test-key' : null),
   writeCredential: vi.fn(),
 }));

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { getTaskSourceState, syncTaskSource } from '../../../../../../modules/todo/runtime';
-import { tool } from '../../../../../../core/capabilities/domain-tools';
+import { tool } from '@dela/harness/domain-tools';
 import { canvasTaskSource } from '../../../todo-source';
 import { requireCanvasConfigured } from './helpers';
 

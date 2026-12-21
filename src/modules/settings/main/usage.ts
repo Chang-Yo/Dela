@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { app, BrowserWindow } from 'electron';
 import { z } from 'zod';
-import { hostPorts } from '../../../core/ports';
+import { hostPorts } from '@dela/platform/ports';
 import { hasConsented, usageStatisticsDisclosed } from './consent';
 import { readSetting, writeSetting } from './prefs';
 

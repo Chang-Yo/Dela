@@ -9,12 +9,12 @@ import {
   isTextContent,
   pastedImageExtension,
   textDisplayOptions,
-} from '../../../core/protocol/files';
-import { readRemoteRange, statRemoteFile } from '../../../core/remote/operations';
-import { helperSession } from '../../../core/remote/helper';
-import { notifyRemoteChange } from '../../../core/remote/events';
-import type { RemoteTarget } from '../../../core/remote/transport';
-import type { DocumentContent } from '../../../core/protocol/workbench';
+} from '@dela/platform/protocol/files';
+import { readRemoteRange, statRemoteFile } from '@dela/platform/remote/operations';
+import { helperSession } from '@dela/platform/remote/helper';
+import { notifyRemoteChange } from '@dela/platform/remote/events';
+import type { RemoteTarget } from '@dela/platform/remote/transport';
+import type { DocumentContent } from '@dela/platform/protocol/workbench';
 
 const IMAGE_LIMIT = 32 * 1024 * 1024;
 

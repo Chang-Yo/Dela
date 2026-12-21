@@ -35,7 +35,7 @@ vi.mock('electron-updater', () => ({
     },
   },
 }));
-vi.mock('../../../../core/ports', () => ({ emit: vi.fn() }));
+vi.mock('@dela/platform/ports', () => ({ emit: vi.fn() }));
 vi.mock('../pending', () => ({
   savedPendingInstall: () => false,
   setPendingInstall: mocks.setPendingInstall,

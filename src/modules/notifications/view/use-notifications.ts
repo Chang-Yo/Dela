@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import type { Navigate } from '../../../app/module';
-import { createClient, errorMessage } from '../../../core/protocol/contract';
+import { createClient, errorMessage } from '@dela/platform/contract';
 import { showToast } from '../../../ui/toast';
 import { notificationsContract, type NotificationItem, type NotificationTarget } from '../contract';
 

@@ -1,4 +1,4 @@
-import { emit, hostPorts } from '../../../core/ports';
+import { emit, hostPorts } from '@dela/platform/ports';
 import { shuiyuanContract, shuiyuanTopicFromUrl } from '../contract';
 import { getShuiyuanState } from './api';
 

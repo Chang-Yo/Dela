@@ -4,7 +4,7 @@ import { Pencil, Plus, Terminal, Trash2 } from 'lucide-react';
 import { agentClient, chatClient } from '../../../chat/view';
 import { Button } from '../../../../ui/button';
 import { Input } from '../../../../ui/input';
-import type { ChatCommandView } from '../../../../core/protocol/agent';
+import type { ChatCommandView } from '@dela/platform/protocol/agent';
 import { SectionHeader } from '../SectionHeader';
 import { SettingsGroup, SettingsGroupLabel } from '../SettingsGroup';
 import { settingsClient } from '../client';
@@ -12,7 +12,7 @@ import { showToast } from '../../../../ui/toast';
 import { ErrorText } from '../../../../ui/error-text';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../../../../ui/dialog';
 import { Field } from '../../../../ui/field';
-import { errorMessage } from '../../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 
 type EditState = { mode: 'create' } | { mode: 'edit'; command: ChatCommandView } | null;
 

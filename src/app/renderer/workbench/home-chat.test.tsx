@@ -3,7 +3,7 @@ import { act } from 'react';
 import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { WorkspaceChat } from '../../../core/protocol/agent';
+import type { WorkspaceChat } from '@dela/platform/protocol/agent';
 
 // 契约客户端在模块加载时取 bridge，须先于导入装好；各用例按通道替换或监视 handler。
 const { api, dela, listeners } = vi.hoisted(() => {

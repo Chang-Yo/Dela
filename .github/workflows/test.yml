@@ -7,6 +7,49 @@ permissions:
   contents: read
 
 jobs:
+  harness:
+    name: Standalone Harness and SSH reconnect (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: pnpm/action-setup@v6
+        with:
+          cache: true
+      - run: pnpm --filter @dela/harness... install --frozen-lockfile
+      - run: pnpm --filter @dela/harness... typecheck
+      - name: Install the packed runtime and disconnect real SSH clients
+        shell: bash
+        run: |
+          set -euo pipefail
+          keys=$(mktemp -d "$HOME/dela-ssh.XXXXXXXX")
+          ssh-keygen -q -t ed25519 -N '' -f "$keys/server"
+          ssh-keygen -q -t ed25519 -N '' -f "$keys/test"
+          echo "[127.0.0.1]:38459 $(cat "$keys/server.pub")" > "$keys/known_hosts"
+          cat > "$keys/config" <<EOF
+          ListenAddress 127.0.0.1
+          Port 38459
+          HostKey $keys/server
+          PidFile $keys/pid
+          AuthorizedKeysFile $keys/test.pub
+          PasswordAuthentication no
+          KbdInteractiveAuthentication no
+          AllowUsers $(id -un)
+          DisableForwarding yes
+          PermitTTY no
+          PermitUserRC no
+          EOF
+          /usr/sbin/sshd -D -e -f "$keys/config" &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          DELA_HARNESS_TEST_SSH="$keys" pnpm smoke:harness
+
   test:
     name: Build and unit tests (Windows)
     runs-on: windows-2022

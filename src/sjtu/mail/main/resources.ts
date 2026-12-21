@@ -1,9 +1,9 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { freshness, toolError } from '../../../core/capabilities/domain-tools';
-import type { ResourceResolver } from '../../../core/capabilities/resources';
-import { hostPorts } from '../../../core/ports';
+import { freshness, toolError } from '@dela/harness/domain-tools';
+import type { ResourceResolver } from '@dela/harness/resources';
+import { hostPorts } from '@dela/platform/ports';
 import { diskName, documentHint } from '../../../modules/workspace';
 import { mailAttachment, readMailMessage, saveMailAttachment } from './api';
 

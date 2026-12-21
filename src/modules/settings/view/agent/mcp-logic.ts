@@ -5,7 +5,7 @@ import type {
   McpServerInput,
   McpServerPatch,
   McpTransportConfig,
-} from '../../../../core/protocol/capabilities';
+} from '@dela/platform/protocol/capabilities';
 
 function parseArgsText(text: string): string[] {
   return text

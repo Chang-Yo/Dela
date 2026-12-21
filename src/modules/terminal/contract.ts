@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { defineContract } from '../../core/protocol/contract';
-import type { TabId } from '../../core/protocol/workbench';
+import { defineContract } from '@dela/platform/contract';
+import type { TabId } from '@dela/platform/protocol/workbench';
 
 /** 一个终端标签对应一个 PTY；项目 id 与终端 id 都随布局持久化。 */
 export function terminalTabId(projectId: string, terminalId: string): TabId {

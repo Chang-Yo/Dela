@@ -29,8 +29,8 @@ import { workspaceClient } from '../../../modules/workspace/view';
 import { useTerminalStore } from '../../../modules/terminal/view';
 import { parseTerminalTabId } from '../../../modules/terminal/contract';
 import { showToast } from '../../../ui/toast';
-import { errorMessage } from '../../../core/protocol/contract';
-import type { TabId } from '../../../core/protocol/workbench';
+import { errorMessage } from '@dela/platform/contract';
+import type { TabId } from '@dela/platform/protocol/workbench';
 
 const PERSIST_DEBOUNCE_MS = 800;
 

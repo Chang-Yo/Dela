@@ -4,7 +4,7 @@ import type { TodoStatus } from '../contract';
 import { todoSchema } from '../data/schema';
 
 const database = vi.hoisted(() => vi.fn());
-vi.mock('../../../core/ports', () => ({ emit: vi.fn(), hostPorts: () => ({ database }) }));
+vi.mock('@dela/platform/ports', () => ({ emit: vi.fn(), hostPorts: () => ({ database }) }));
 import {
   announceExternalNotices,
   getTodoState,

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { syncCanvasCourse } from '../../../api';
-import { freshness, tool, toolError } from '../../../../../../core/capabilities/domain-tools';
+import { freshness, tool, toolError } from '@dela/harness/domain-tools';
 import { canvasSyncBranches, requireCanvasConfigured, withCanvasErrors } from './helpers';
 
 /** 从 course.error（branch() 以「标签：消息」逐行拼接）解析各分支的错误。 */

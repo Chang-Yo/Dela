@@ -2,8 +2,8 @@ import { ImapFlow } from 'imapflow';
 import type { ListResponse } from 'imapflow';
 import { z } from 'zod';
 import type { MailMessageSummary, MailServerConfig, MailTrashRetention } from '../contract';
-import type { SqlDatabase } from '../../../core/ports';
-import { localDatabase } from '../../../core/data/local';
+import type { SqlDatabase } from '@dela/platform/ports';
+import { localDatabase } from '@dela/platform/data/local';
 import { storedMailServer } from './server';
 
 export const SPECIAL_USE_LABELS: Record<string, string> = {

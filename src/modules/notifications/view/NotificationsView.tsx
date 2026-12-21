@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Bell, BellOff, Check, CheckCheck, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import type { Navigate, NoticeKind } from '../../../app/module';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import { Alert } from '../../../ui/alert';
 import { Button } from '../../../ui/button';
 import { cn } from '../../../ui/lib/cn';

@@ -1,6 +1,6 @@
 import { use, type ReactNode } from 'react';
 import { Layers } from 'lucide-react';
-import type { AgentToolResult, WorkspaceChat } from '../../../core/protocol/agent';
+import type { AgentToolResult, WorkspaceChat } from '@dela/platform/protocol/agent';
 import { Reasoning } from '../../../ui/agent/reasoning';
 import { ToolGroup } from '../../../ui/agent/tool-group';
 import { ToolStep, type ToolStepStatus } from '../../../ui/agent/tool-step';

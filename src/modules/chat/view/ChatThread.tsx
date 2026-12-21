@@ -16,7 +16,7 @@ import { SystemMessage } from '../../../ui/agent/system-message';
 import { UserMessage as UserMessageFrame, UserMessageBubble } from '../../../ui/agent/user-message';
 import { UserMessageEditor } from '../../../ui/agent/user-message-editor';
 import { Shimmer } from '../../../ui/shimmer';
-import type { ChatComment, WorkspaceChat } from '../../../core/protocol/agent';
+import type { ChatComment, WorkspaceChat } from '@dela/platform/protocol/agent';
 import { Button } from '../../../ui/button';
 import { useMediaQuery } from '../../../ui/hooks/use-media-query';
 import { cn } from '../../../ui/lib/cn';

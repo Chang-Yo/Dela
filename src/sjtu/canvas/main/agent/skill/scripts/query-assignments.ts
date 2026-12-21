@@ -1,13 +1,6 @@
 import { z } from 'zod';
 import { getTaskSourceState, todoInRange } from '../../../../../../modules/todo/runtime';
-import {
-  coverage,
-  freshness,
-  limit,
-  offset,
-  page,
-  tool,
-} from '../../../../../../core/capabilities/domain-tools';
+import { coverage, freshness, limit, offset, page, tool } from '@dela/harness/domain-tools';
 import { canvasTaskSource } from '../../../todo-source';
 import { requireCanvasConfigured } from './helpers';
 

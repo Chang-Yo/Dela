@@ -4,7 +4,7 @@ import GithubSlugger, { slug } from 'github-slugger';
 import { showToast } from '../../../ui/toast';
 import { Button } from '../../../ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 
 export interface OutlineItem {
   title: string;

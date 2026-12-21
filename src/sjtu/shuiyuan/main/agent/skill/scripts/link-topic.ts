@@ -2,7 +2,7 @@ import { isAbsolute } from 'node:path';
 import { stat } from 'node:fs/promises';
 import { z } from 'zod';
 import { exportShuiyuanTopicToDirectory } from '../../../export';
-import { tool } from '../../../../../../core/capabilities/domain-tools';
+import { tool } from '@dela/harness/domain-tools';
 import { withShuiyuanErrors } from './helpers';
 
 export const linkShuiyuanTopicTool = tool(

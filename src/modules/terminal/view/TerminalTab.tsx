@@ -7,7 +7,7 @@ import { useTerminalStore } from './store';
 import { parseTerminalTabId } from '../contract';
 import { ErrorText } from '../../../ui/error-text';
 import { cn } from '../../../ui/lib/cn';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import '@xterm/xterm/css/xterm.css';
 
 // xterm 的配色解析器不支持 oklch；借浏览器画布转换现有主题 token。

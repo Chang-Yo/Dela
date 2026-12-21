@@ -1,4 +1,4 @@
-import { localDatabase, localStorage } from '../../../core/data/local';
+import { localDatabase, localStorage } from '@dela/platform/data/local';
 import { copyFile, link, open, readFile, rename, rm, stat } from 'node:fs/promises';
 import { constants, createWriteStream, existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -18,7 +18,7 @@ import type {
 import { pickCourseFiles, collectCourseFileEntries } from './course-files';
 import { classifyOfficeFile, officeZipMime } from '../../../modules/document';
 import { loadCanvasToken, saveCanvasToken } from './credentials';
-import type { DocumentContent } from '../../../core/protocol/workbench';
+import type { DocumentContent } from '@dela/platform/protocol/workbench';
 
 const origin = 'https://oc.sjtu.edu.cn';
 const apiRoot = `${origin}/api/v1/`;

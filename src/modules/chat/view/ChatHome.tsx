@@ -1,10 +1,10 @@
 // 随聊的新建、发送与历史查看留在首页聊天；会话列表与快照由 sessions 管理。
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { agentClient } from './client';
-import type { WorkspaceChat } from '../../../core/protocol/agent';
+import type { WorkspaceChat } from '@dela/platform/protocol/agent';
 import { useSessions } from './sessions';
 import { ChatTab } from './ChatTab';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 
 /** 首页聊天请求：sessionId 打开指定历史，否则 create 决定新建还是接着上次；seq 区分同内容的再次请求。 */
 export interface HomeChatRequest {

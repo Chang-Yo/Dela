@@ -14,7 +14,7 @@ vi.mock('../../../../modules/notifications', async (importOriginal) => ({
 vi.mock('../todo-source', () => ({ canvasOwner: () => 'owner' }));
 vi.mock('../api', () => ({ listTodoCanvasCourses: vi.fn(), listCanvasAnnouncements: vi.fn() }));
 
-import { provideTestHostPorts } from '../../../../core/test/host-mock';
+import { provideTestHostPorts } from '@dela/harness/testing';
 import {
   notificationsModule,
   registerNoticeSource,

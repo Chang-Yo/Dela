@@ -9,14 +9,7 @@ import {
   listVideos,
 } from '../../../api';
 import { safeFileName } from '../../../transcript';
-import {
-  limit,
-  match,
-  offset,
-  page,
-  query,
-  tool,
-} from '../../../../../../core/capabilities/domain-tools';
+import { limit, match, offset, page, query, tool } from '@dela/harness/domain-tools';
 
 const id = z.number().int().positive();
 

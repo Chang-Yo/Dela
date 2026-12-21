@@ -8,7 +8,7 @@ import { useWorkbenchLayout } from '../workbench/layout-store';
 import { useTreeState, personalLibraryId } from '../navigation/store';
 import { localPathsOf, workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import { showToast } from '../../../ui/toast';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import { parseRemoteNodeId } from '../../../modules/remotes/contract';
 import { walkGroups } from '../workbench/layout-schema';
 

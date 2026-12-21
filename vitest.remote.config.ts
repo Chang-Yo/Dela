@@ -5,7 +5,7 @@ export default defineConfig({
   test: {
     include: ['src/**/*.remote.test.ts'],
     globalSetup: ['src/modules/remotes/main/test/remote-host.setup.ts'],
-    setupFiles: ['src/core/test/host-mock.ts'],
+    setupFiles: ['packages/harness/src/test/host-mock.ts'],
     // 各套用例共用同一台主机的 helper 通道和临时目录，必须串行执行。
     fileParallelism: false,
     testTimeout: 240_000,

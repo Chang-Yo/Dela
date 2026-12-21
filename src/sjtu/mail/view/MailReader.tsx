@@ -7,7 +7,7 @@ import { MailHtmlBody } from './MailHtmlBody';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip';
 import { cn } from '../../../ui/lib/cn';
 import { showToast } from '../../../ui/toast';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import { ErrorText } from '../../../ui/error-text';
 
 type Props = {

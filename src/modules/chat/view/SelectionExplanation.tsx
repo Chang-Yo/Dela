@@ -4,7 +4,7 @@ import { Button } from '../../../ui/button';
 import { Alert } from '../../../ui/alert';
 import { Shimmer } from '../../../ui/shimmer';
 import { useMediaQuery } from '../../../ui/hooks/use-media-query';
-import { createClient, errorMessage, subscribe } from '../../../core/protocol/contract';
+import { createClient, errorMessage, subscribe } from '@dela/platform/contract';
 import { FloatWindow } from '../../../ui/agent/float-window';
 import { SelectionFloat } from '../../../ui/agent/selection-float';
 import { MomentActions } from '../../document/view';

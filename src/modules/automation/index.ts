@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { defineModule } from '../../app/module';
-import { emit, hostPorts } from '../../core/ports';
-import { errorMessage, implement } from '../../core/protocol/contract';
-import { askSession } from '../../core/agent/session/run';
-import { setSessionEffort, setSessionModel } from '../../core/agent/session/commands';
+import { emit, hostPorts } from '@dela/platform/ports';
+import { errorMessage, implement } from '@dela/platform/contract';
+import { askSession } from '@dela/harness/runs';
+import { setSessionEffort, setSessionModel } from '@dela/harness/commands';
 import {
   insertSession,
   preloadPi,
@@ -12,7 +12,7 @@ import {
   type SessionRow,
   storeModel,
   storeTitle,
-} from '../../core/agent/session/store';
+} from '@dela/harness/sessions';
 import { registerSearchProvider } from '../search';
 import {
   type StoredNotice,

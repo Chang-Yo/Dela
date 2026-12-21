@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { syncCanvasCourses } from '../../../api';
-import { freshness, tool } from '../../../../../../core/capabilities/domain-tools';
+import { freshness, tool } from '@dela/harness/domain-tools';
 import { courseSummary, requireCanvasConfigured, withCanvasErrors } from './helpers';
 
 export const refreshCanvasCoursesTool = tool(

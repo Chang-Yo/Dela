@@ -6,7 +6,7 @@ import {
   updateWorkspaceEntry,
 } from '../api';
 import { workspaceEntryIdSchema } from '../../contract';
-import { name, tool, toolError } from '../../../../core/capabilities/domain-tools';
+import { name, tool, toolError } from '@dela/harness/domain-tools';
 
 const entryId = workspaceEntryIdSchema.describe(
   'Entry ID or local absolute path. Remote files: <projectId>:<absolute-path>.',

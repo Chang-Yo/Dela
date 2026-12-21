@@ -1,5 +1,5 @@
 import { defineModule } from '../../app/module';
-import { registerBuiltinSkill } from '../../core/capabilities/skills';
+import { registerBuiltinSkill } from '@dela/harness/skills';
 import skill from './main/agent/skill/SKILL.md?raw';
 
 export const academicsModule = defineModule({

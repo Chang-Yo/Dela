@@ -9,7 +9,7 @@ const invoke = vi.hoisted(() => {
   return invoke;
 });
 import { useDocumentDrafts } from '../drafts';
-import type { DocumentContent } from '../../../../core/protocol/workbench';
+import type { DocumentContent } from '@dela/platform/protocol/workbench';
 
 const content: DocumentContent = { title: 'Note', format: 'markdown', text: 'old', revision: 'r1' };
 

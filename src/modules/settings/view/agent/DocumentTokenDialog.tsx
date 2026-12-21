@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink } from 'lucide-react';
-import type { AgentCapabilityView } from '../../../../core/protocol/capabilities';
-import { errorMessage } from '../../../../core/protocol/contract';
+import type { AgentCapabilityView } from '@dela/platform/protocol/capabilities';
+import { errorMessage } from '@dela/platform/contract';
 import { Button } from '../../../../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../../ui/dialog';
 import { ErrorText } from '../../../../ui/error-text';

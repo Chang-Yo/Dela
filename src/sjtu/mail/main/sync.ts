@@ -1,6 +1,6 @@
 import type { ImapFlow } from 'imapflow';
 import { z } from 'zod';
-import { emit, hostPorts, type SqlDatabase } from '../../../core/ports';
+import { emit, hostPorts, type SqlDatabase } from '@dela/platform/ports';
 import {
   mailContract,
   type MailAddress,

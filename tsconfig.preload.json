@@ -6,5 +6,5 @@
     "tsBuildInfoFile": ".build/tsconfig.preload.tsbuildinfo",
     "resolveJsonModule": true
   },
-  "include": ["src/app/preload/**/*.ts", "src/core/protocol/**/*.ts"]
+  "include": ["src/app/preload/**/*.ts", "packages/platform/src/protocol/**/*.ts"]
 }

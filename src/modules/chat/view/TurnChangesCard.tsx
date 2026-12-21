@@ -2,12 +2,12 @@
 // 覆盖 bash 等一切写文件的途径）；默认折叠防大轮次刷屏。
 import { useQuery } from '@tanstack/react-query';
 import { CodeXml, FolderOpen } from 'lucide-react';
-import type { FileChangeSummary } from '../../../core/protocol/agent';
+import type { FileChangeSummary } from '@dela/platform/protocol/agent';
 import { ChangedFile } from '../../../ui/agent/changed-file';
 import { ChangesCard } from '../../../ui/agent/changes-card';
 import { showToast } from '../../../ui/toast';
 import { agentClient, chatClient } from './client';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import { useChatTabSource } from './chat-source';
 import { reviewTabId } from './review/tab-id';
 import { basenameOf, dirnameOf } from './review/view-utils';

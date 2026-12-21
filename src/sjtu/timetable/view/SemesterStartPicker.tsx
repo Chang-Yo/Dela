@@ -5,7 +5,7 @@ import { Calendar } from '../../../ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
 import { parseDate, weekStartFor } from './timetable-format';
 import { dateKey, formatMonthDay, dayMilliseconds } from '../../../ui/lib/dates';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import { timetableClient } from './use-timetable';
 import { ErrorText } from '../../../ui/error-text';
 

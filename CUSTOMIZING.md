@@ -16,13 +16,13 @@
 
 ### 目录
 
-| 目录          | 放什么                                                    | 判断                                                                                |
-| ------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `src/core`    | Agent 内核：会话、工具、Skills、MCP、远程执行             | 宿主能力（文件路径、凭据、通知、网络）经 `hostPorts()` 取，不依赖 Electron 与 React |
-| `src/ui`      | 设计系统与基础组件                                        | 业务组件放模块的 `view/`                                                            |
-| `src/modules` | 通用模块                                                  | 交大不存在也有意义                                                                  |
-| `src/sjtu`    | 交大模块                                                  | 离开交大就没有意义                                                                  |
-| `src/app`     | 宿主与外壳：Electron 入口、数据库、IPC、preload、外壳界面 | 模块只能引用 `src/app/module.ts`                                                    |
+| 目录                                      | 放什么                                                    | 判断                                                                                |
+| ----------------------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `packages/harness` 和 `packages/platform` | Agent 内核：会话、工具、Skills、MCP、远程执行             | 宿主能力（文件路径、凭据、通知、网络）经 `hostPorts()` 取，不依赖 Electron 与 React |
+| `src/ui`                                  | 设计系统与基础组件                                        | 业务组件放模块的 `view/`                                                            |
+| `src/modules`                             | 通用模块                                                  | 交大不存在也有意义                                                                  |
+| `src/sjtu`                                | 交大模块                                                  | 离开交大就没有意义                                                                  |
+| `src/app`                                 | 宿主与外壳：Electron 入口、数据库、IPC、preload、外壳界面 | 模块只能引用 `src/app/module.ts`                                                    |
 
 `helper/` 是远程项目的 Go helper，`scripts/` 是开发与校验脚本，`vendor/` 是入库的二进制与许可证，`assets/`、`build/` 是图标与打包资源。
 
@@ -79,7 +79,7 @@ declare module '../../app/module' {
 
 `navigate({ page: 'jwc', noticeId })` 是跳转的唯一方式，页面组件从 props 收到 `target`。
 
-**工作台标签。** 标签种类（对话、笔记、预览、评审、终端）写死在 `src/app/renderer/workbench/registry.ts`，种类定义在 `src/core/protocol/workbench.ts`。新增种类属于新的跨模块概念，需要先讨论；功能优先做成带 `nav` 的页面。
+**工作台标签。** 标签种类（对话、笔记、预览、评审、终端）写死在 `src/app/renderer/workbench/registry.ts`，种类定义在 `packages/platform/src/protocol/workbench.ts`。新增种类属于新的跨模块概念，需要先讨论；功能优先做成带 `nav` 的页面。
 
 ### 启动顺序
 
@@ -110,20 +110,20 @@ declare module '../../app/module' {
 
 现有的注册口：
 
-| 用途                       | 调用                                                       | 引入自                               |
-| -------------------------- | ---------------------------------------------------------- | ------------------------------------ |
-| 内置 Skill                 | `registerBuiltinSkill(skill)`                              | `src/core/capabilities/skills`       |
-| 本地 Agent 工具            | `registerBuiltinTool(tool)`                                | `src/core/capabilities/tools`        |
-| Agent 读取的资源地址       | `registerResourceResolver(type, resolver)`                 | `src/core/capabilities/resources`    |
-| 系统提示中的资料目录       | `registerContextDirectory({ id, label, directory })`       | `src/core/agent/context-directories` |
-| 凭据的界面名称             | `registerSecretLabel(namespace, label)`                    | `src/core/ports`                     |
-| 通知来源                   | `registerNoticeSource(source)`                             | `src/modules/notifications`          |
-| 待办的外部来源             | `registerTaskSource(source)`                               | `src/modules/todo`                   |
-| 全局搜索                   | `registerSearchProvider(provider)`                         | `src/modules/search`                 |
-| 设置搜索                   | `registerSettingsSearch({ id, section, title, keywords })` | `src/modules/settings`               |
-| 预览协议的内容             | `registerPreviewHost(hostname, host)`                      | `src/modules/workspace`              |
-| 设置页统计与清理的缓存目录 | `registerCacheDirectory(pattern)`                          | `src/modules/settings`               |
-| 不随备份导出的数据         | `excludeFromBackup(name)`                                  | `src/modules/settings`               |
+| 用途                       | 调用                                                       | 引入自                              |
+| -------------------------- | ---------------------------------------------------------- | ----------------------------------- |
+| 内置 Skill                 | `registerBuiltinSkill(skill)`                              | `@dela/harness/skills`              |
+| 本地 Agent 工具            | `registerBuiltinTool(tool)`                                | `@dela/harness/tools`               |
+| Agent 读取的资源地址       | `registerResourceResolver(type, resolver)`                 | `@dela/harness/resources`           |
+| 系统提示中的资料目录       | `registerContextDirectory({ id, label, directory })`       | `@dela/harness/context-directories` |
+| 凭据的界面名称             | `registerSecretLabel(namespace, label)`                    | `@dela/platform/ports`              |
+| 通知来源                   | `registerNoticeSource(source)`                             | `src/modules/notifications`         |
+| 待办的外部来源             | `registerTaskSource(source)`                               | `src/modules/todo`                  |
+| 全局搜索                   | `registerSearchProvider(provider)`                         | `src/modules/search`                |
+| 设置搜索                   | `registerSettingsSearch({ id, section, title, keywords })` | `src/modules/settings`              |
+| 预览协议的内容             | `registerPreviewHost(hostname, host)`                      | `src/modules/workspace`             |
+| 设置页统计与清理的缓存目录 | `registerCacheDirectory(pattern)`                          | `src/modules/settings`              |
+| 不随备份导出的数据         | `excludeFromBackup(name)`                                  | `src/modules/settings`              |
 
 这些注册口都在主进程 `register()` 中调用。用到多数注册口的例子见 `src/sjtu/canvas/index.ts` 与 `src/sjtu/shuiyuan/index.ts`。
 
@@ -158,7 +158,7 @@ Agent 内核不认识业务。模块通过 `registerBuiltinSkill` 交付 SKILL.m
 
 迁移按日期而非序号命名，fork 与上游各加迁移不会撞号。
 
-测试用 `src/core/test/host-mock.ts` 的 `provideTestHostPorts({ database: () => db })` 换内存库，再执行相关模块的 `schema.tables`。默认 `database()` 抛错，网络请求被拒绝。
+测试用 `@dela/harness/testing` 的 `provideTestHostPorts({ database: () => db })` 换内存库，再执行相关模块的 `schema.tables`。默认 `database()` 抛错，网络请求被拒绝。
 
 ## 本地开发
 
@@ -288,7 +288,7 @@ export const noticeView = defineView({
 > [!WARNING]
 > 数据目录名取自 `package.json` 的 `name`（现为 `dela`，Windows 上即 `%APPDATA%\dela`），与 `productName` 无关。只改 `productName` 的版本仍与官方版共用 `dela.db`：两者不能同时运行；给已有模块加了迁移后，另一边会提示「数据库由更新版本的 Dela 创建」并拒绝启动。
 >
-> `~/.dela` 固定在用户主目录（`src/core/config-files.ts` 的 `configDirectory()`），与产品名无关。内置 Skill 写入 `~/.dela/skills`，两个版本会互相覆盖；改动过内置 Skill 时也应换目录。
+> `~/.dela` 固定在用户主目录（`packages/platform/src/config-files.ts` 的 `configDirectory()`），与产品名无关。内置 Skill 写入 `~/.dela/skills`，两个版本会互相覆盖；改动过内置 Skill 时也应换目录。
 
 ### 更新源
 

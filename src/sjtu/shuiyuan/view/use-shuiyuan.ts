@@ -5,7 +5,7 @@ import {
   type InfiniteData,
   type QueryClient,
 } from '@tanstack/react-query';
-import { createClient, errorMessage } from '../../../core/protocol/contract';
+import { createClient, errorMessage } from '@dela/platform/contract';
 import { showToast } from '../../../ui/toast';
 import {
   shuiyuanContract,

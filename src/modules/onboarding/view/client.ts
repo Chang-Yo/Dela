@@ -1,4 +1,4 @@
-import { createClient } from '../../../core/protocol/contract';
+import { createClient } from '@dela/platform/contract';
 import { onboardingContract } from '../contract';
 
 const bridge = typeof window === 'undefined' ? undefined : window.dela?.bridge;

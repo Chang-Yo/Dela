@@ -77,12 +77,14 @@ macOS 本地验证不找签名身份、不发布：先运行 `CSC_IDENTITY_AUTO_
 
 ### 独立调试 Harness
 
-安装依赖后运行 `pnpm dev:harness`。它使用和桌面相同的 Agent 协议、Pi 执行循环、文件工具和会话存储，运行时只启动 Node。安装阶段仍沿用根项目。模型由本机随机端口的模拟服务响应，只监听 `127.0.0.1`，只有预设问题会触发工具。无需密钥。请使用虚构数据。
+安装依赖后运行 `pnpm dev:harness`。它使用和桌面相同的 Agent 协议、Pi 执行循环、文件工具和会话存储，运行时只启动 Node。模型由本机随机端口的模拟服务响应，只监听 `127.0.0.1`，只有预设问题会触发工具。无需密钥。请使用虚构数据。
+
+单独构建运行 `pnpm --filter @dela/harness build`。`pnpm smoke:harness` 会打包并在仓库外的空目录只安装该包，执行两轮演示，再清理临时目录。桌面从工作区直接加载源码，服务端安装包内联使用到的 platform 代码。产物与 Linux 连接方法见[远程运行说明](docs/remote-harness.md)。
 
 - `pnpm dev:harness --demo` 在两个独立进程里演示编辑、工具搜索、脚本批量调用、普通调用、停用、重开、取消与继续。每次使用新的 `.tools/harness/demo-*` 目录并自动导出统计。无交互终端且无参数时也运行演示。
 - 交互模式下输入 `/edit`，观察第一次编辑被拒绝、读取笔记、再次编辑成功。输入 `/tools`、`/direct` 和 `/revoked` 观察模拟工具的两种调用方式及停用结果。`/exit` 退出。管道输入请指定 `--interactive`。
 - `pnpm dev:harness --resume` 继续最近的交互会话。用 `/recall` 回顾上次修改，再用 `/editAgain` 复核重开后的读取要求。`/slow` 在收到首段回复后自动取消，`/resume` 验证下一轮仍可回答。
-- `pnpm dev:harness --debug` 在本机随机调试端口等待连接。可在 `src/core/agent/session/run.ts` 和 `src/core/harness/session-harness.ts` 设置断点。
+- `pnpm dev:harness --debug` 在本机随机调试端口等待连接。可在 `packages/harness/src/agent/session/run.ts` 和 `packages/harness/src/harness/session-harness.ts` 设置断点。
 
 交互资料在 `.tools/harness/dev`，包括原始会话和笔记。用 `/stats` 看统计，`/export` 把按次记录 CSV 和含统计的 JSON 写入 `.tools/harness/exports`。退出后可用 `pnpm dev:harness --stats` 或 `pnpm dev:harness --export`。不要分享整个调试目录。
 
@@ -116,7 +118,7 @@ pnpm test
 | 远程项目窗口冒烟         | `pnpm smoke:remote`，同样需要 `DELA_REMOTE_HOST`                                                 |
 | 打包目录启动             | `pnpm package:dir` 后运行 `dist/win-unpacked/Dela.exe --smoke-test`                              |
 
-- 修改 `src/core/remote/`、`src/modules/remotes/`、`helper/` 或远端路径与上下文镜像时，必须通过 `pnpm test:remote` 在真机上执行回归；该套件在默认测试与 CI 中均会跳过。
+- 修改 `packages/platform/src/remote/`、`src/core/remote/`、`src/modules/remotes/`、`helper/` 或远端路径与上下文镜像时，必须通过 `pnpm test:remote` 在真机上执行回归；该套件在默认测试与 CI 中均会跳过。
 - 涉及构建、原生依赖或打包时，另跑 `pnpm smoke` 并启动打包目录。
 - 通用冒烟用当前版本的入口创建和读取数据。旧格式的样本和升级断言放在负责升级的模块测试里；跨版本的整库升级放在 `src/app/main/migrations/test/`。需要操作系统密钥存储等真实环境时，由对应模块的冒烟脚本验证。
 - 冒烟脚本使用独立测试目录与脱敏数据。除显式联网的 `agent-smoke` 外，不应向真实服务发送请求；启动应用的冒烟必须把 home 指向临时目录。
@@ -152,16 +154,18 @@ pnpm test
 
 ```text
 Dela/
+├─ packages/
+│  ├─ platform/src/           通信定义、宿主端口、配置与远程文件传输
+│  │  ├─ protocol/            Agent 协议、模块契约与视图类型（只依赖 zod）
+│  │  └─ remote/              SSH、helper、远程 Harness 连接
+│  └─ harness/src/            同一份源码供桌面和 Node 使用
+│     ├─ agent/               Pi 接入、会话、旁问、子 Agent 与后台任务
+│     ├─ harness/             窗口冻结、工具按需检索、代码编排与后台压缩
+│     ├─ capabilities/        工具、Skills、MCP 与联网
+│     ├─ data/                会话表、打开数据库和执行迁移
+│     └─ node/                独立 Node 入口、调试与 Linux 常驻进程
 ├─ src/
-│  ├─ core/                   Agent 内核，不依赖 Electron、React 与业务
-│  │  ├─ protocol/            Agent 协议、模块契约工具与桌面私有视图类型（只依赖 zod）
-│  │  ├─ agent/               Pi 接入、会话、旁问、子 Agent 与后台任务
-│  │  ├─ harness/             上下文窗口冻结、工具按需检索、代码编排与后台压缩
-│  │  ├─ capabilities/        工具、Skills、MCP、联网与注册表
-│  │  ├─ remote/              远程执行后端与 helper 通道
-│  │  ├─ data/                会话表的结构与迁移
-│  │  ├─ config-files.ts      ~/.dela 下的 JSON 配置（模型服务、联网搜索、MCP）
-│  │  └─ ports.ts             宿主端口（HostPorts）
+│  ├─ core/                   桌面集成测试和协议快照
 │  ├─ ui/                     Design System（fork 自 beautiful-ui），零业务依赖
 │  │  └─ agent/               Agent 对话外观组件（消息、工具卡片、输入框）
 │  ├─ modules/                通用模块，没有交大也成立（chat、document、notifications、
@@ -195,12 +199,12 @@ Dela/
 
 依赖规则：
 
-1. `core` 不依赖 Electron、React，也不引用 `app`、`modules`、`sjtu`、`ui`，宿主能力经 `core/ports.ts` 注入；`core/protocol` 只依赖 zod
+1. `packages/harness` 和 `packages/platform` 不依赖 Electron、React，也不引用 `app`、`modules`、`sjtu`、`ui`，宿主能力经 `@dela/platform/ports` 注入；`@dela/platform/protocol` 只依赖 zod
 2. `ui` 只依赖 react、radix、Ramka、cva、lucide、zustand、DOMPurify 与样式工具；`ui/agent` 建在基础组件之上，基础组件不能反过来引用它
-3. 模块之间只通过对方的 `index.ts`、`runtime.ts`、`contract.ts` 或 `view/index.ts` 引用；`view/` 只能引用 `core/protocol`、`app/module.ts`、其他模块的 `contract.ts` 与 `ui`，不能引用本模块的 `main/`；主进程侧不能引用 `view/`
+3. 模块之间只通过对方的 `index.ts`、`runtime.ts`、`contract.ts` 或 `view/index.ts` 引用；`view/` 只能引用 `@dela/platform/protocol`、`app/module.ts`、其他模块的 `contract.ts` 与 `ui`，不能引用本模块的 `main/`；主进程侧不能引用 `view/`
 4. `core`、`modules`、`app` 都不能引用 `sjtu`，例外是 `app/modules.ts`、`app/views.ts` 两份清单。通用模块需要交大数据时，在通用模块的 `index.ts` 里开注册口，由交大模块注册进来。CI 从两份清单移除交大模块后，运行完整类型检查，再用 `tsconfig.shell.json` 检查通用界面是否依赖已移除的页面，最后构建并启动应用
 5. 模块只能引用 `app/module.ts`，不能引用 app 的其他部分
-6. `app/module.ts` 不引用任何模块，它与模块共用的类型放在 `core/protocol`
+6. `app/module.ts` 不引用任何模块，它与模块共用的类型放在 `@dela/platform/protocol`
 7. 模块自行把资料导出成项目目录中的普通文件。文件树和编辑器通过磁盘读取。
 
 ### 改动落在哪里
@@ -212,20 +216,20 @@ Dela/
 | 新增一个交大功能                   | 新建 `sjtu/x/`，并在 app 的两份清单里按需各加一行                         |
 | 让 Agent 获得某个领域的新能力      | 对应模块 `main/agent/skill/` 里的指令与 scripts                           |
 | 一个模块需要另一个模块的数据       | 调用对方的 `index.ts`；通用模块需要交大数据时开注册口                     |
-| 让 Agent 获得通用的新工具          | `core/capabilities`                                                       |
-| 移动端也需要的新能力               | `core/protocol`，**先和维护者确认版本策略**                               |
+| 让 Agent 获得通用的新工具          | `packages/harness/src/capabilities`                                       |
+| 移动端也需要的新能力               | `@dela/platform/protocol`，**先和维护者确认版本策略**                     |
 | 新的跨模块概念                     | `core` 或 `app/module.ts`，**先和维护者讨论**，结论补进下面的「设计原则」 |
 
 拿不准放 `modules` 还是 `sjtu` 时，问一句：如果交大不存在，这个功能还有意义吗？
 
 ### 设计原则
 
-- **优化目标**：单用户桌面应用，响应速度取决于 LLM。不追求可伸缩与极致性能，保持单一部署单元，脚本按需启动子进程，不引入微服务；单应用、单 `package.json`，不做 monorepo。按功能组织目录，让改动范围能从目录预测。
+- **优化目标**　以单用户为主，桌面仍由根项目打包。独立 Node 宿主可在另一台机器运行。用 pnpm 工作区管理两者共享的代码，跨包只通过包名和公开入口引用。
 - **本地优先**：无服务端与账号系统。模型服务、联网搜索与 MCP 是 `~/.dela` 下的明文 JSON，与 Claude Code、Codex 的做法一致，方便 magpie 等工具管理，读写时保留不认识的字段与条目；校园账号由所属模块管理凭据命名和登录、退出、迁移，公共 Node 函数只负责加密读写；系统钥匙串保存短密钥，较大的 token 和 Cookie 以加密文件保存。
 - **Pi 是 core 的私有引擎**：Pi 负责执行循环、会话树与重试，Dela 通过 Pi 扩展按需加载技能和工具，管理上下文窗口与压缩。Pi 的类型不出 `core`，界面只看 Dela 自己的视图类型。模型厂商以 Pi 的目录为准，Dela 不维护自己的预设。第三方能力只经 Agent Skills（项目级只认 `.agents/skills`）与 MCP 接入，不支持 Pi Packages 与代码钩子。
-- **提示卡**：Dela 的全局工作规则、摘要要求与压缩后的交接说明保存在 `src/core/agent/prompts/` 的 Markdown 文件中，随构建内联。system card 替换 Pi 默认身份前言，保留 Pi 的工具与环境信息。显式自定义 system prompt 时，system card 作为追加规则。面向模型的工具说明与操作指引用精炼英文，保留必要的参数和副作用约束。摘要要求与交接前缀改编自 Codex，来源与许可见 `LICENSES/codex.txt`。交接前缀和目录变更提醒仅进入模型请求，不写回历史。
+- **提示卡**：Dela 的全局工作规则、摘要要求与压缩后的交接说明保存在 `packages/harness/src/agent/prompts/` 的 Markdown 文件中，随构建内联。system card 替换 Pi 默认身份前言，保留 Pi 的工具与环境信息。显式自定义 system prompt 时，system card 作为追加规则。面向模型的工具说明与操作指引用精炼英文，保留必要的参数和副作用约束。摘要要求与交接前缀改编自 Codex，来源与许可见 `LICENSES/codex.txt`。交接前缀和目录变更提醒仅进入模型请求，不写回历史。
 - **领域能力外置**：校园模块交付 SKILL.md 与 scripts，Agent 用现有 Bash 工具启动 Electron 的 Node 模式执行脚本。Dela 只向本地会话提供可执行文件、数据目录与依赖路径，不传 token。脚本直接读取所属模块凭据，与桌面共用业务函数和数据库，不经命令桥，也不向界面推送刷新通知。校园 Skill 不传到远端。邮件与待办同样使用独立脚本；工作区与资源读取直接登记为本地工具。
-- **两种契约**：模块的 `contract.ts` 只连接同一模块的 main 与 view，可以随时改。Agent 协议（`core/protocol/agent.ts`）由桌面与移动端共用，只能新增，不兼容的改动要升 `AGENT_PROTOCOL_VERSION`。新功能先判断它属于 Agent 交互（进协议）还是桌面便利功能（不进协议）。协议 v1 以单用户为前提：不做多端冲突处理，不加事件序号，本地路径照传。
+- **两种契约**：模块的 `contract.ts` 只连接同一模块的 main 与 view，可以随时改。Agent 协议（`@dela/platform/protocol/agent.ts`）由桌面与移动端共用，只能新增，不兼容的改动要升 `AGENT_PROTOCOL_VERSION`。新功能先判断它属于 Agent 交互（进协议）还是桌面便利功能（不进协议）。协议 v1 以单用户为前提：不做多端冲突处理，不加事件序号，本地路径照传。
 - **进程边界**：renderer 不导入 main，不直接访问文件系统、数据库或凭据，只经 preload 按契约白名单放行的 `bridge` 通信。校园网页使用独立 Session 与 sandbox，不加载主界面 preload。
 - **数据归属**：会话与项目文件归桌面端 core，移动端经协议访问；待办、笔记、草稿只在桌面；学校数据由桌面端与移动端各自直连学校。跨部署单元时，重复比耦合好。
 - **数据库**：只有一个 `dela.db`，桌面负责建表和迁移，脚本只打开已存在的库；写入用短事务和 SQLite 的忙等待，不引入额外调度。谁的表谁在 `data/schema.ts` 声明，只有表的主人写自己表的 SQL；迁移按 `YYYYMMDD-简述` 命名登记，fork 与上游不会撞号；跨模块外键只能顺着代码的依赖方向。

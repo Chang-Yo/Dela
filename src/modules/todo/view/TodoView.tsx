@@ -13,7 +13,7 @@ import {
   RefreshCw,
   Trash2,
 } from 'lucide-react';
-import { createClient, errorMessage } from '../../../core/protocol/contract';
+import { createClient, errorMessage } from '@dela/platform/contract';
 import {
   todoContract,
   todoFinished,

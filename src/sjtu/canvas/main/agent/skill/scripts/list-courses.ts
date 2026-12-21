@@ -10,7 +10,7 @@ import {
   query,
   tool,
   toolError,
-} from '../../../../../../core/capabilities/domain-tools';
+} from '@dela/harness/domain-tools';
 import { courseSummary, requireCanvasConfigured } from './helpers';
 
 export const listCanvasCoursesTool = tool(

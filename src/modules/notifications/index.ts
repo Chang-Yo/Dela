@@ -1,6 +1,6 @@
 // 通知中心：汇总各来源（经 registerNoticeSource 注册）与待办的提醒，状态以 notifications:state 推送。
 import { defineModule } from '../../app/module';
-import { implement } from '../../core/protocol/contract';
+import { implement } from '@dela/platform/contract';
 import { onTaskNotice, onTodoChange } from '../todo';
 import { notificationsContract } from './contract';
 import { notificationsSchema } from './data/schema';

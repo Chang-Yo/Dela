@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Ellipsis, Play, Plus, Timer } from 'lucide-react';
 import { CollapsibleChevron } from '../../../ui/collapsible';
 import { defineView, type NoticeKind, type PageDefinition } from '../../../app/module';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import { Alert } from '../../../ui/alert';
 import { Button } from '../../../ui/button';
 import { ConfirmDialog } from '../../../ui/dialog';

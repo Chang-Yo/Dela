@@ -1,0 +1,92 @@
+{
+  "name": "@dela/harness",
+  "version": "4.2.0-dev.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "engines": {
+    "node": ">=24.22.1 <25"
+  },
+  "files": [
+    "index.d.cts",
+    "dist/*.cjs"
+  ],
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "bin": {
+      "dela-harness": "./dist/cli.cjs",
+      "dela-harness-demo": "./dist/demo.cjs"
+    }
+  },
+  "exports": {
+    ".": "./src/node/index.ts",
+    "./protocol": "./src/agent/protocol.ts",
+    "./chat-commands": "./src/agent/chat-commands.ts",
+    "./commands": "./src/agent/session/commands.ts",
+    "./context-directories": "./src/agent/context-directories.ts",
+    "./database": "./src/data/database.ts",
+    "./diagnostics": "./src/harness/tool-log.ts",
+    "./documents": "./src/capabilities/documents.ts",
+    "./domain-tools": "./src/capabilities/domain-tools.ts",
+    "./environment": "./src/agent/environment.ts",
+    "./instruction": "./src/agent/instruction.ts",
+    "./llm-config": "./src/agent/llm-config.ts",
+    "./mcp": "./src/capabilities/mcp.ts",
+    "./media": "./src/agent/media.ts",
+    "./pi": "./src/agent/pi.ts",
+    "./providers": "./src/agent/providers.ts",
+    "./remote-tools": "./src/agent/remote-tools.ts",
+    "./resources": "./src/capabilities/resources.ts",
+    "./run-code": "./src/harness/ptc/run-code-tool.ts",
+    "./runs": "./src/agent/session/run.ts",
+    "./schema": "./src/data/schema.ts",
+    "./session-export": "./src/agent/session-export.ts",
+    "./session-files": "./src/agent/session/files.ts",
+    "./sessions": "./src/agent/session/store.ts",
+    "./sidechat": "./src/agent/sidechat.ts",
+    "./skill-script": "./src/capabilities/skill-script.ts",
+    "./skills": "./src/capabilities/skills.ts",
+    "./subagent": "./src/agent/subagent.ts",
+    "./testing": "./src/test/host-mock.ts",
+    "./testing/model": "./src/test/mock-model.ts",
+    "./testing/server": "./src/agent/test/mock-openai-server.ts",
+    "./tools": "./src/capabilities/tools.ts",
+    "./web-search": "./src/capabilities/web-search.ts"
+  },
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@earendil-works/pi-agent-core": "1.9.1",
+    "@earendil-works/pi-ai": "1.9.1",
+    "@earendil-works/pi-codemode": "1.9.1",
+    "@earendil-works/pi-coding-agent": "1.9.1",
+    "@earendil-works/pi-mcp": "1.9.1",
+    "@mdream/js": "2.2.1",
+    "@napi-rs/keyring": "2.1.2",
+    "better-sqlite3": "13.2.0",
+    "diff": "9.0.0",
+    "file-type": "22.3.0",
+    "quickjs-wasi": "3.6.2",
+    "tar": "8.1.7",
+    "yauzl": "3.4.0",
+    "yazl": "3.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@dela/platform": "workspace:*",
+    "@types/better-sqlite3": "9.6.0",
+    "@types/node": "24.19.5",
+    "@types/yauzl": "3.4.0",
+    "@types/yazl": "3.3.1",
+    "typescript": "7.0.2",
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
+  }
+}

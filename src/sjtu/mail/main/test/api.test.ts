@@ -20,7 +20,7 @@ import {
   startMailSync,
 } from '../api';
 import { disconnectMailAccount, mailSyncStatus, updateMailPassword } from '../sync';
-import { provideTestHostPorts } from '../../../../core/test/host-mock';
+import { provideTestHostPorts } from '@dela/harness/testing';
 import { mailSchema } from '../../data/schema';
 import { clearMailCredentials, loadMailCredentials, saveMailCredentials } from '../credentials';
 import { storedMailServer } from '../server';

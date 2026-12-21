@@ -1,6 +1,6 @@
 import { CookieJar } from 'tough-cookie';
 import type { Cookie } from 'electron';
-import { readCredential, writeCredential } from '../../../core/data/credentials';
+import { readCredential, writeCredential } from '@dela/platform/data/credentials';
 
 export function readCampusCookies(): CookieJar {
   const saved = readCredential('campus-cookies');

@@ -35,12 +35,16 @@ class FakeSession {
 
 const sessions = new Map<string, FakeSession>();
 
-vi.mock('../helper', () => ({
+vi.mock('@dela/platform/remote/helper', () => ({
   helperSession: (target: { host: string }) => sessions.get(target.host)!,
 }));
 
-import { onRemoteChange } from '../events';
-import { closeRemoteWatch, unwatchRemoteProject, watchRemoteProject } from '../watch';
+import { onRemoteChange } from '@dela/platform/remote/events';
+import {
+  closeRemoteWatch,
+  unwatchRemoteProject,
+  watchRemoteProject,
+} from '@dela/platform/remote/watch';
 
 const target = { host: 'user@10.0.0.5', keyPath: null };
 const other = { host: 'user@10.0.0.6', keyPath: null };

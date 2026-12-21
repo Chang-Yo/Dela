@@ -5,7 +5,7 @@ import { extname } from 'node:path';
 import { Readable } from 'node:stream';
 import { officeZipMime } from '../../document';
 import { remoteById, remoteDocumentMime, targetOf, withinRemoteRoot } from '../../remotes';
-import { readRemoteRange, statRemoteFile } from '../../../core/remote/operations';
+import { readRemoteRange, statRemoteFile } from '@dela/platform/remote/operations';
 import { projectLocation, resolveWorkspaceAsset, workspacePreviewPath } from './api';
 
 const previewScheme = 'dela-resource';

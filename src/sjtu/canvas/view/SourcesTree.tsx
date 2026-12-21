@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Archive, Columns2, Download, Ellipsis, FileText, FolderOpen, Link2 } from 'lucide-react';
 import type { LibraryProps } from '../../../app/module';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import { showToast } from '../../../ui/toast';
 import { Explorer, type ExplorerItem } from '../../../modules/workspace/view';
 import { ConfirmDialog } from '../../../ui/dialog';

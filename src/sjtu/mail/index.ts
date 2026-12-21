@@ -1,9 +1,9 @@
 import { migrateMailCredentials } from './main/credentials';
 import { defineModule } from '../../app/module';
-import { registerBuiltinSkill } from '../../core/capabilities/skills';
-import { registerResourceResolver } from '../../core/capabilities/resources';
-import { emit, registerSecretLabel } from '../../core/ports';
-import { implement } from '../../core/protocol/contract';
+import { registerBuiltinSkill } from '@dela/harness/skills';
+import { registerResourceResolver } from '@dela/harness/resources';
+import { emit, registerSecretLabel } from '@dela/platform/ports';
+import { implement } from '@dela/platform/contract';
 import { registerSearchProvider } from '../../modules/search';
 import { registerSettingsSearch } from '../../modules/settings';
 import { mailContract } from './contract';

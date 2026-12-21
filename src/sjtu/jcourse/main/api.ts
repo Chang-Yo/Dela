@@ -4,7 +4,7 @@ import {
   readCredential,
   removeCredential,
   writeCredential,
-} from '../../../core/data/credentials';
+} from '@dela/platform/data/credentials';
 
 export const jcourseCredential = 'jcourse-key';
 

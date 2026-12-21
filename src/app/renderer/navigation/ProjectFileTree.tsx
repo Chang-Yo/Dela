@@ -54,7 +54,7 @@ import { onWorkspaceEvent, workspaceClient } from '../../../modules/workspace/vi
 import { ErrorText } from '../../../ui/error-text';
 import { Spinner } from '../../../ui/spinner';
 import { Button } from '../../../ui/button';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import { projectMenus } from '../../views';
 
 export type { EntryAction };

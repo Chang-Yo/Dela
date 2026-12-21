@@ -7,9 +7,9 @@ import {
   resourceAddressSchema,
   resourceResolver,
   type ResourceResolver,
-} from '../../../core/capabilities/resources';
-import type { ResourceAddress } from '../../../core/protocol/workbench';
-import { freshness, offset, toolError } from '../../../core/capabilities/domain-tools';
+} from '@dela/harness/resources';
+import type { ResourceAddress } from '@dela/platform/protocol/workbench';
+import { freshness, offset, toolError } from '@dela/harness/domain-tools';
 
 /** 保留业务层的中文提示，按资源读取工具的契约报告已识别的错误。 */
 function refineReadError(error: unknown): unknown {

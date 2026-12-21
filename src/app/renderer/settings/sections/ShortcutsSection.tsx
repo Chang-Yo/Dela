@@ -15,7 +15,7 @@ import { useShortcuts } from '../../shell/shortcuts';
 import { SectionHeader, SettingsGroup } from '../../../../modules/settings/view';
 import { showToast } from '../../../../ui/toast';
 import { ErrorText } from '../../../../ui/error-text';
-import { errorMessage } from '../../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 
 const platform = window.dela?.platform === 'darwin' ? 'mac' : 'other';
 

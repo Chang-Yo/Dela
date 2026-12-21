@@ -33,15 +33,15 @@ import {
   getWorkspaceState,
   entry,
 } from '../api';
-import { coreSchema } from '../../../../core/data/schema';
+import { coreSchema } from '@dela/harness/schema';
 import {
   TEXT_FILE_MAX_BYTES,
   TEXT_HIGHLIGHT_MAX_LENGTH,
   TEXT_LARGE_FILE_LINES,
-} from '../../../../core/protocol/files';
+} from '@dela/platform/protocol/files';
 import { remotesModule } from '../../../remotes';
 import { workspaceSchema } from '../../data/schema';
-import { provideTestHostPorts } from '../../../../core/test/host-mock';
+import { provideTestHostPorts } from '@dela/harness/testing';
 import {
   getLocalWorkspaceState,
   listLocalDirectory,

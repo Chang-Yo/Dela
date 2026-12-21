@@ -10,14 +10,14 @@
   },
   "overrides": [
     {
-      "files": ["src/{core,modules,sjtu,ui,app}/**"],
+      "files": ["src/{core,modules,sjtu,ui,app}/**", "packages/*/src/**"],
       "rules": {
         "react/set-state-in-effect": "error",
         "react/refs": "error"
       }
     },
     {
-      "files": ["src/{core,modules,app}/**"],
+      "files": ["src/{core,modules,app}/**", "packages/*/src/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -53,7 +53,7 @@
       }
     },
     {
-      "files": ["src/core/**"],
+      "files": ["src/core/**", "packages/*/src/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -93,7 +93,7 @@
       }
     },
     {
-      "files": ["src/core/remote/**"],
+      "files": ["src/core/remote/**", "packages/platform/src/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -128,7 +128,7 @@
                 "message": "只有 app 的两份清单（modules、views）可以引用交大模块：通用模块需要交大数据时开注册口。"
               },
               {
-                "regex": "^(\\.\\./)+(agent|capabilities)(/|$)",
+                "regex": "^(@dela/harness|(?:\\.\\./)+(?:agent|capabilities|harness))(/|$)",
                 "message": "远程执行后端不能依赖 Agent：只暴露 RemoteBackend，Pi 工具适配在 core/agent/remote-tools。"
               }
             ]
@@ -137,7 +137,7 @@
       }
     },
     {
-      "files": ["src/core/protocol/**"],
+      "files": ["src/core/protocol/**", "packages/platform/src/protocol/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -262,7 +262,7 @@
       }
     },
     {
-      "files": ["src/core/**/test/**"],
+      "files": ["src/core/**/test/**", "packages/*/src/**/test/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -438,7 +438,20 @@
                 "message": "只有 app 的两份清单（modules、views）可以引用交大模块：通用模块需要交大数据时开注册口。"
               },
               {
-                "group": ["**/core/*", "!**/core/protocol", "**/core/*/**", "!**/core/protocol/**"],
+                "group": [
+                  "**/core/*",
+                  "!**/core/protocol",
+                  "**/core/*/**",
+                  "!**/core/protocol/**",
+                  "@dela/harness",
+                  "@dela/harness/**",
+                  "@dela/platform/*",
+                  "!@dela/platform/contract",
+                  "!@dela/platform/protocol",
+                  "@dela/platform/*/**",
+                  "!@dela/platform/protocol/**",
+                  "**/packages/**"
+                ],
                 "message": "view 只能引用 core/protocol。"
               },
               {
@@ -496,7 +509,20 @@
                 "message": "只有 app 的两份清单（modules、views）可以引用交大模块：通用模块需要交大数据时开注册口。"
               },
               {
-                "group": ["**/core/*", "!**/core/protocol", "**/core/*/**", "!**/core/protocol/**"],
+                "group": [
+                  "**/core/*",
+                  "!**/core/protocol",
+                  "**/core/*/**",
+                  "!**/core/protocol/**",
+                  "@dela/harness",
+                  "@dela/harness/**",
+                  "@dela/platform/*",
+                  "!@dela/platform/contract",
+                  "!@dela/platform/protocol",
+                  "@dela/platform/*/**",
+                  "!@dela/platform/protocol/**",
+                  "**/packages/**"
+                ],
                 "message": "view 只能引用 core/protocol。"
               },
               {
@@ -577,7 +603,7 @@
                 "message": "远程模块的主进程只能引用 app/module.ts，不能引用界面。"
               },
               {
-                "regex": "^(\\.\\./)+(core/)?(agent|capabilities)(/|$)",
+                "regex": "^(@dela/harness|(?:\\.\\./)+(?:core/)?(?:agent|capabilities|harness))(/|$)",
                 "message": "远程执行后端不能依赖 Agent：只暴露 RemoteBackend，Pi 工具适配在 core/agent/remote-tools。"
               }
             ]

@@ -2,7 +2,7 @@ import { createReadStream, existsSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { hostPorts } from '../../../core/ports';
+import { hostPorts } from '@dela/platform/ports';
 import { decryptSnapshotBytes, snapshotRoot, type ShuiyuanSnapshotPost } from './snapshot-files';
 export const SHUIYUAN_SOURCE_PREFIX = 'shuiyuan-topic:';
 

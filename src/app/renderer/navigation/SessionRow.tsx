@@ -2,12 +2,12 @@ import { useRef, useState } from 'react';
 import { Button } from '../../../ui/button';
 import { useDismissOnOutsidePointer } from '../../../ui/hooks/use-dismiss-on-outside-pointer';
 import { Archive, Clock, Pin, PinOff } from 'lucide-react';
-import type { RunStatus } from '../../../core/protocol/agent';
+import type { RunStatus } from '@dela/platform/protocol/agent';
 import { cn } from '../../../ui/lib/cn';
 import { useSessionRunStatus, updateSession } from '../../../modules/chat/view';
 import { showToast } from '../../../ui/toast';
 import { navSubRow, rowActions, rowPin } from './nav-styles';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 
 export interface NavSessionSummary {
   id: string;

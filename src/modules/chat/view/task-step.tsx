@@ -3,7 +3,7 @@ import type {
   AgentToolResult,
   SubagentDetails,
   TaskNoticeDetails,
-} from '../../../core/protocol/agent';
+} from '@dela/platform/protocol/agent';
 import { SubagentCard } from '../../../ui/agent/subagent-card';
 import { ToolStep } from '../../../ui/agent/tool-step';
 import { Button } from '../../../ui/button';

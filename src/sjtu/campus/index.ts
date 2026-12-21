@@ -1,7 +1,7 @@
 import type { WebContents } from 'electron';
 import { defineModule } from '../../app/module';
-import { hostPorts } from '../../core/ports';
-import { implement } from '../../core/protocol/contract';
+import { hostPorts } from '@dela/platform/ports';
+import { implement } from '@dela/platform/contract';
 import { registerSettingsSearch } from '../../modules/settings';
 import { campusContract } from './contract';
 import { clearCampusSession, getCampusSession, hasCampusCookies } from './main/session';

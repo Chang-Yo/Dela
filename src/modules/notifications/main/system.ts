@@ -1,4 +1,4 @@
-import { emit, hostPorts } from '../../../core/ports';
+import { emit, hostPorts } from '@dela/platform/ports';
 import { notificationsContract, type NotificationTarget } from '../contract';
 
 // 系统桌面通知：启动基线与暂停是公共守卫，新消息另受提醒开关约束；

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ExternalLink } from 'lucide-react';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import { Button } from '../../../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../ui/dialog';
 import { Field } from '../../../ui/field';

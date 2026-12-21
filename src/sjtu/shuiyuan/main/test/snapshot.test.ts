@@ -12,8 +12,8 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { imageMimeOf } from '../../../../core/protocol/files';
-import { provideTestHostPorts } from '../../../../core/test/host-mock';
+import { imageMimeOf } from '@dela/platform/protocol/files';
+import { provideTestHostPorts } from '@dela/harness/testing';
 import { remotesModule } from '../../../../modules/remotes';
 import { getWorkspaceState, workspaceModule } from '../../../../modules/workspace';
 import { shuiyuanSchema } from '../../data/schema';
@@ -37,8 +37,8 @@ vi.mock('electron', () => ({
 vi.mock('../credentials', () => ({
   loadShuiyuanCredential: () => ({ key: 'user-key', clientId: 'client' }),
 }));
-vi.mock('../../../../core/ports', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../../core/ports')>()),
+vi.mock('@dela/platform/ports', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@dela/platform/ports')>()),
   emit: vi.fn(),
 }));
 vi.mock('../../../../modules/notifications', () => ({ systemNotifyToast: vi.fn() }));

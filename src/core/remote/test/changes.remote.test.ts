@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { helperSession } from '../helper';
-import { shellQuote } from '../transport';
-import { fileChangeDetailSchema } from '../../protocol/agent';
+import { helperSession } from '@dela/platform/remote/helper';
+import { shellQuote } from '@dela/platform/remote/transport';
+import { fileChangeDetailSchema } from '@dela/platform/protocol/agent';
 
 const target = { host: process.env.DELA_REMOTE_HOST!, keyPath: process.env.DELA_REMOTE_KEY };
 const cwd = `/tmp/dela-changes-${randomUUID()}`;

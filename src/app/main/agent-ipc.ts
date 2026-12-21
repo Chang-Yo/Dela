@@ -3,44 +3,44 @@ import { ipcMain, shell } from 'electron';
 import { dirname } from 'node:path';
 import { z } from 'zod';
 import { checkWorkspaceSender } from './window';
-import { deleteLlmProvider } from '../../core/agent/llm-config';
+import { deleteLlmProvider } from '@dela/harness/llm-config';
 import {
   listLlmProviders,
   saveLlmProvider,
   setLlmProviderEnabled,
   verifyLlm,
   verifyLlmModel,
-} from '../../core/agent/providers';
-import { agentContract } from '../../core/protocol/agent';
-import { capabilitiesContract } from '../../core/protocol/capabilities';
-import { channelsOf, implement, type Contract } from '../../core/protocol/contract';
-import { llmContract } from '../../core/protocol/llm';
-import { agentProtocol } from '../../core/agent/protocol';
+} from '@dela/harness/providers';
+import { agentContract } from '@dela/platform/protocol/agent';
+import { capabilitiesContract } from '@dela/platform/protocol/capabilities';
+import { channelsOf, implement, type Contract } from '@dela/platform/contract';
+import { llmContract } from '@dela/platform/protocol/llm';
+import { agentProtocol } from '@dela/harness/protocol';
 import {
   hasLiveSessions as hasLiveMainSessions,
   invalidateSessions,
   invalidateEmptySessions,
   shutdownSessions as shutdownMainSessions,
-} from '../../core/agent/session/run';
-import { preloadPi } from '../../core/agent/session/store';
-import { emit, hostPorts } from '../../core/ports';
-import { ConfigFileError, watchConfigFiles, type ConfigFileName } from '../../core/config-files';
-import { hasSidechats, shutdownSidechats } from '../../core/agent/sidechat';
-import { gcChatMedia } from '../../core/agent/media';
+} from '@dela/harness/runs';
+import { preloadPi } from '@dela/harness/sessions';
+import { emit, hostPorts } from '@dela/platform/ports';
+import {
+  ConfigFileError,
+  watchConfigFiles,
+  type ConfigFileName,
+} from '@dela/platform/config-files';
+import { hasSidechats, shutdownSidechats } from '@dela/harness/sidechat';
+import { gcChatMedia } from '@dela/harness/media';
 import {
   findSkill,
   listSkills,
   readSkill,
   revealSkill,
   setSkillEnabled,
-} from '../../core/capabilities/skills';
-import {
-  hasDocumentToken,
-  removeDocumentToken,
-  saveDocumentToken,
-} from '../../core/capabilities/documents';
+} from '@dela/harness/skills';
+import { hasDocumentToken, removeDocumentToken, saveDocumentToken } from '@dela/harness/documents';
 import { remoteById, targetOf } from '../../modules/remotes';
-import { uploadSkillToRemote } from '../../core/remote/context';
+import { uploadSkillToRemote } from '@dela/platform/remote/context';
 import { remoteProjectOf } from '../../modules/workspace';
 import {
   addMcpServer,
@@ -53,14 +53,10 @@ import {
   signInMcpServer,
   signOutMcpServer,
   updateMcpServer,
-} from '../../core/capabilities/mcp';
-import {
-  domainTools,
-  listBuiltinCapabilities,
-  setBuiltinCapabilities,
-} from '../../core/capabilities/tools';
-import { readSubagentLimit, setSubagentLimit } from '../../core/agent/subagent';
-import { llmCatalog, loadPi } from '../../core/agent/pi';
+} from '@dela/harness/mcp';
+import { domainTools, listBuiltinCapabilities, setBuiltinCapabilities } from '@dela/harness/tools';
+import { readSubagentLimit, setSubagentLimit } from '@dela/harness/subagent';
+import { llmCatalog, loadPi } from '@dela/harness/pi';
 import {
   listWebSearchEntries,
   listWebSearchKeySources,
@@ -70,7 +66,7 @@ import {
   saveWebSearchEntry,
   selectWebSearchEntry,
   webSearchEntryInputSchema,
-} from '../../core/capabilities/web-search';
+} from '@dela/harness/web-search';
 
 export { gcChatMedia, hasLiveSessions, invalidateSessions, loadPi, shutdownSessions };
 

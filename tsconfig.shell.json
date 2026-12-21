@@ -6,7 +6,7 @@
     "src/app/renderer",
     "src/app/views.ts",
     "src/ui",
-    "src/core/protocol",
+    "packages/platform/src/protocol",
     "src/modules/*/contract.ts",
     "src/modules/*/view/**/*"
   ]

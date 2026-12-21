@@ -11,7 +11,7 @@ import {
   upsertNotification,
   type NoticeSource,
 } from '../../../modules/notifications';
-import { hostPorts } from '../../../core/ports';
+import { hostPorts } from '@dela/platform/ports';
 import { getMailState, markAllMailSeen, markMailSeen, onMailCacheChanged } from './api';
 
 function mailAccount() {

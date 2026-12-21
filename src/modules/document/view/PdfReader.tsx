@@ -24,7 +24,7 @@ import { Button } from '../../../ui/button';
 import { Input } from '../../../ui/input';
 import 'pdfjs-dist/web/pdf_viewer.css';
 import { ErrorText } from '../../../ui/error-text';
-import { createClient, errorMessage } from '../../../core/protocol/contract';
+import { createClient, errorMessage } from '@dela/platform/contract';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { documentContract } from '../contract';
 import { selectionContext } from '../../chat/contract';

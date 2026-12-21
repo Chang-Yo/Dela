@@ -1,6 +1,6 @@
 import { defineModule } from '../../app/module';
-import { registerBuiltinSkill } from '../../core/capabilities/skills';
-import { implement } from '../../core/protocol/contract';
+import { registerBuiltinSkill } from '@dela/harness/skills';
+import { implement } from '@dela/platform/contract';
 import { registerSettingsSearch } from '../../modules/settings';
 import { jcourseContract } from './contract';
 import { jcourseSkill } from './main/agent';

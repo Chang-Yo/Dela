@@ -13,7 +13,7 @@ import { Alert } from '../../../ui/alert';
 import { ErrorText } from '../../../ui/error-text';
 import { Spinner } from '../../../ui/spinner';
 import { Field } from '../../../ui/field';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 
 const MAX_PORT = 65535;
 

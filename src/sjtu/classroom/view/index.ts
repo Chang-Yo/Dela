@@ -1,6 +1,6 @@
 import { MonitorPlay } from 'lucide-react';
 import { defineView } from '../../../app/module';
-import { subscribe } from '../../../core/protocol/contract';
+import { subscribe } from '@dela/platform/contract';
 import { showToast } from '../../../ui/toast';
 import { classroomContract } from '../contract';
 import { ClassroomStorage } from './ClassroomStorage';

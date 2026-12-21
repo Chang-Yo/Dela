@@ -1,6 +1,6 @@
 // 应用内更新：主进程持有状态，electron-updater 负责版本比较、校验、差分下载与 NSIS 安装。
 import { defineModule } from '../../app/module';
-import { implement } from '../../core/protocol/contract';
+import { implement } from '@dela/platform/contract';
 import { updateContract } from './contract';
 import {
   beginCheck,

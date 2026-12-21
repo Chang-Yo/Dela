@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import type { WorkspaceChat } from '../../../../core/protocol/agent';
+import type { WorkspaceChat } from '@dela/platform/protocol/agent';
 import { canSendInput, shouldRestoreDraft } from '../use-chat';
 
 function chatWith(userTexts: string[]): WorkspaceChat {

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { LlmProviderView } from '../../../core/protocol/llm';
+import type { LlmProviderView } from '@dela/platform/protocol/llm';
 import {
   PromptInputOptionList,
   PromptInputOption,

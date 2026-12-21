@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { IdCard } from 'lucide-react';
 import { defineView } from '../../../app/module';
-import { createClient, errorMessage } from '../../../core/protocol/contract';
+import { createClient, errorMessage } from '@dela/platform/contract';
 import { CredentialRow, DisconnectButton } from '../../../modules/settings/view';
 import { Button } from '../../../ui/button';
 import { showToast } from '../../../ui/toast';

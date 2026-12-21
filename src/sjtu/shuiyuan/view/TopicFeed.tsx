@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Bookmark, Lock, Mail, MessageSquare, Pin } from 'lucide-react';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import type { ShuiyuanTopicSummary } from '../contract';
 import { EmptyState } from '../../../ui/empty-state';
 import { cn } from '../../../ui/lib/cn';

@@ -11,8 +11,8 @@ import { terminalTabId } from '../../../modules/terminal/contract';
 import { showToast } from '../../../ui/toast';
 import type { NavTarget, NavTargets } from '../../module';
 import { pages, views } from '../../views';
-import { errorMessage } from '../../../core/protocol/contract';
-import type { TabId } from '../../../core/protocol/workbench';
+import { errorMessage } from '@dela/platform/contract';
+import type { TabId } from '@dela/platform/protocol/workbench';
 
 export type ShellView = 'home' | 'workbench';
 

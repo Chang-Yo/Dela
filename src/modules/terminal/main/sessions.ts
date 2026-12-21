@@ -3,13 +3,11 @@ import { spawn, type IPty } from 'node-pty';
 import { lstatSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { basename, join } from 'node:path';
-import { emit } from '../../../core/ports';
-import { locateSsh, shellQuote } from '../../../core/remote/transport';
+import { emit } from '@dela/platform/ports';
+import { locateSsh, shellQuote, sshBaseArguments } from '@dela/platform/remote/transport';
 import { remoteById } from '../../remotes';
 import { projectLocation } from '../../workspace';
 import { terminalContract, type TerminalSession } from '../contract';
-
-const SSH_CONNECT_TIMEOUT_SECONDS = 10;
 
 function systemShell(): { file: string; args: string[]; title: string } {
   if (process.platform === 'win32') {
@@ -62,10 +60,7 @@ export function createTerminal(projectId: string, id: string): TerminalSession {
     const connection = remoteById(location.remoteId);
     const sshArgs = [
       '-tt',
-      '-o',
-      `ConnectTimeout=${SSH_CONNECT_TIMEOUT_SECONDS}`,
-      ...(connection.port ? ['-p', String(connection.port)] : []),
-      ...(connection.keyPath ? ['-i', connection.keyPath] : []),
+      ...sshBaseArguments(connection, { interactive: true }),
       connection.host,
       `cd ${shellQuote(location.path)} && exec bash -li`,
     ];

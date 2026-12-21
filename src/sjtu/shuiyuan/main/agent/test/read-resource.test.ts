@@ -24,7 +24,7 @@ import {
   workspaceResourceResolver,
 } from '../../../../../modules/workspace';
 import { shuiyuanOnlineResourceResolver } from '../../resources';
-import { registerResourceResolver } from '../../../../../core/capabilities/resources';
+import { registerResourceResolver } from '@dela/harness/resources';
 import { getShuiyuanTopic } from '../../api';
 
 registerResourceResolver('workspace', workspaceResourceResolver);

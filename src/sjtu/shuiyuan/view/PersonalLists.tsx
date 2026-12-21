@@ -1,6 +1,6 @@
 import { ArrowLeft, Bookmark, CheckCheck } from 'lucide-react';
 import type * as React from 'react';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import { Button } from '../../../ui/button';
 import { EmptyState } from '../../../ui/empty-state';
 import { cn } from '../../../ui/lib/cn';

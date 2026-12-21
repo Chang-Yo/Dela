@@ -46,13 +46,8 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 import type { BackupResult } from '../../contract';
 import { excludeFromBackup, exportUserData } from '../backup';
-import { provideTestHostPorts } from '../../../../core/test/host-mock';
-import {
-  closeDatabase,
-  getDatabase,
-  openDatabase,
-  SCHEMA_VERSION,
-} from '../../../../app/main/database';
+import { provideTestHostPorts } from '@dela/harness/testing';
+import { closeDatabase, getDatabase, openDatabase, SCHEMA_VERSION } from '@dela/harness/database';
 import { settingsSchema } from '../../data/schema';
 
 let base: string;

@@ -9,7 +9,7 @@ import { Button } from '../../../ui/button';
 import { menuRow } from '../../../ui/lib/menu-styles';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
 import { showToast } from '../../../ui/toast';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import { useDocumentDrafts } from './drafts';
 import { useMomentSelection } from './moments';
 

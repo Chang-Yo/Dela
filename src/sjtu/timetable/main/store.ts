@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { localDatabase } from '../../../core/data/local';
+import { localDatabase } from '@dela/platform/data/local';
 import { currentSemester, semesterSchema } from '../../campus/contract';
 import type { TimetableLesson, TimetableState } from '../contract';
 import { lessonOccurrences } from './schedule';

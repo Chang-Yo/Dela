@@ -18,7 +18,7 @@ import { PanelHeader } from '../../../ui/panel-header';
 import { cn } from '../../../ui/lib/cn';
 import { formatSize } from './mail-format';
 import { showToast } from '../../../ui/toast';
-import { errorMessage, subscribe } from '../../../core/protocol/contract';
+import { errorMessage, subscribe } from '@dela/platform/contract';
 import { draftsKey, mailClient } from './use-mail';
 import { acceleratorFromEvent } from '../../../modules/settings/contract';
 import { ErrorText } from '../../../ui/error-text';

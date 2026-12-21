@@ -1,5 +1,5 @@
 // 渲染端清单：外壳据此渲染模块的页面；去掉一行，对应页面随之消失。
-import type { DocumentContent } from '../core/protocol/workbench';
+import type { DocumentContent } from '@dela/platform/protocol/workbench';
 import type { WorkspaceEntry } from '../modules/workspace/contract';
 import { canvasLibrary } from '../sjtu/canvas/view';
 import type { QueryClient } from '@tanstack/react-query';

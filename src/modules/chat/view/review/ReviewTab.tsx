@@ -3,15 +3,15 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FileCode2, TriangleAlert } from 'lucide-react';
-import { diffStatOf } from '../../../../core/protocol/diff';
+import { diffStatOf } from '@dela/platform/protocol/diff';
 import { PanelHeader } from '../../../../ui/panel-header';
 import { agentClient } from '../client';
 import { parseReviewTabId } from './tab-id';
 import { UncommittedReview } from './UncommittedReview';
 import { Centered, STATUS_TEXT, basenameOf, dirnameOf } from './view-utils';
 import { DiffScroller, PatchDiffView } from './pierre-diff';
-import { errorMessage } from '../../../../core/protocol/contract';
-import type { TabId } from '../../../../core/protocol/workbench';
+import { errorMessage } from '@dela/platform/contract';
+import type { TabId } from '@dela/platform/protocol/workbench';
 
 export function ReviewTab({ tabId }: { tabId: TabId; groupId: string }) {
   const target = parseReviewTabId(tabId);

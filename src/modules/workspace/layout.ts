@@ -1,6 +1,6 @@
 // 统一标签工作台的布局契约；zod schema 校验节点数上限、ratio 边界与组内标签去重。
 import { z } from 'zod';
-import { tabKinds, type TabId } from '../../core/protocol/workbench';
+import { tabKinds, type TabId } from '@dela/platform/protocol/workbench';
 
 export type SplitOrientation = 'vertical' | 'horizontal';
 

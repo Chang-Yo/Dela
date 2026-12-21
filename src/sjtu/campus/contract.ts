@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineContract } from '../../core/protocol/contract';
+import { defineContract } from '@dela/platform/contract';
 
 export type CampusLoginResult = { ok: true } | { ok: false; error: string };
 

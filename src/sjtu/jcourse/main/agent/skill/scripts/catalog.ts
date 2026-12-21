@@ -1,6 +1,6 @@
 import { load } from 'cheerio';
 import { z } from 'zod';
-import { freshness, tool } from '../../../../../../core/capabilities/domain-tools';
+import { freshness, tool } from '@dela/harness/domain-tools';
 import { currentSemester } from '../../../../../campus/contract';
 import {
   CAMPUS_ORIGIN,

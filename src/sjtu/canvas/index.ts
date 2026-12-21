@@ -1,10 +1,10 @@
-import { registerResourceResolver } from '../../core/capabilities/resources';
+import { registerResourceResolver } from '@dela/harness/resources';
 import { defineModule } from '../../app/module';
 import { migrateCanvasToken } from './main/credentials';
-import { registerBuiltinSkill } from '../../core/capabilities/skills';
-import { registerContextDirectory } from '../../core/agent/context-directories';
-import { registerSecretLabel } from '../../core/ports';
-import { implement } from '../../core/protocol/contract';
+import { registerBuiltinSkill } from '@dela/harness/skills';
+import { registerContextDirectory } from '@dela/harness/context-directories';
+import { registerSecretLabel } from '@dela/platform/ports';
+import { implement } from '@dela/platform/contract';
 import { registerNoticeSource } from '../../modules/notifications';
 import { registerPreviewHost, upgradeProjectFiles } from '../../modules/workspace';
 import { registerSearchProvider } from '../../modules/search';

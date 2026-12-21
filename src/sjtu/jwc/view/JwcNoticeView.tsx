@@ -2,7 +2,7 @@ import { useActionState, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Download, ExternalLink, Paperclip } from 'lucide-react';
 import type { Navigate } from '../../../app/module';
-import { createClient, errorMessage } from '../../../core/protocol/contract';
+import { createClient, errorMessage } from '@dela/platform/contract';
 import { showToast } from '../../../ui/toast';
 import { Button } from '../../../ui/button';
 import { HtmlFrame } from '../../../ui/html-frame';

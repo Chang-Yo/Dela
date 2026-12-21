@@ -21,7 +21,7 @@ import type {
   LlmProviderView,
   LlmVerifyInput,
   LlmVerifyResult,
-} from '../../../../core/protocol/llm';
+} from '@dela/platform/protocol/llm';
 import {
   reasoningEffortLevels,
   llmLimitError,
@@ -29,7 +29,7 @@ import {
   LLM_MODEL_LIMIT,
   LLM_DEFAULT_CONTEXT_WINDOW,
   LLM_DEFAULT_OUTPUT_TOKENS,
-} from '../../../../core/protocol/llm-models';
+} from '@dela/platform/protocol/llm-models';
 import { SectionHeader } from '../SectionHeader';
 import { SettingsGroup } from '../SettingsGroup';
 import { showToast } from '../../../../ui/toast';
@@ -45,7 +45,7 @@ import {
 } from '../../../../ui/dialog';
 import { Field } from '../../../../ui/field';
 import { llmClient } from '../../../chat/view';
-import { errorMessage } from '../../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import { InlineButton } from '../../../../ui/inline-button';
 
 type Detail = { mode: 'create' } | { mode: 'edit'; id: string };

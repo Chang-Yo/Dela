@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TEXT_FILE_MAX_BYTES } from '../../../core/protocol/files';
+import { TEXT_FILE_MAX_BYTES } from '@dela/platform/protocol/files';
 import { relocateWorkspacePath, workspaceContract } from '../contract';
 
 it('正文与图片保存接受远端文件身份', () => {

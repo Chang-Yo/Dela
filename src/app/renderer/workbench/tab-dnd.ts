@@ -1,4 +1,4 @@
-import { tabKinds, type TabId } from '../../../core/protocol/workbench';
+import { tabKinds, type TabId } from '@dela/platform/protocol/workbench';
 import type { GroupNode } from '../../../modules/workspace/contract';
 
 export const tabDragType = 'application/x-dela-tab';

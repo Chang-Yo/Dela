@@ -17,7 +17,7 @@ import {
   type ShuiyuanSnapshotPost,
 } from './snapshot-files';
 import { listSnapshotVersions, readCachedPosts, SHUIYUAN_SOURCE_PREFIX } from './legacy-snapshots';
-import { hostPorts } from '../../../core/ports';
+import { hostPorts } from '@dela/platform/ports';
 import { writeTopicMarkdown } from '../main/export';
 
 export async function exportLegacySnapshot(

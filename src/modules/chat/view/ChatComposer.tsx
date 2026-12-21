@@ -46,10 +46,10 @@ import type {
   ChatImage,
   ChatMediaView,
   ContextUsageView,
-} from '../../../core/protocol/agent';
-import type { LlmProviderView } from '../../../core/protocol/llm';
-import { SESSION_COMMANDS } from '../../../core/protocol/agent';
-import { CHAT_ATTACHMENT_MAX, CHAT_IMAGE_MAX } from '../../../core/protocol/chat-input';
+} from '@dela/platform/protocol/agent';
+import type { LlmProviderView } from '@dela/platform/protocol/llm';
+import { SESSION_COMMANDS } from '@dela/platform/protocol/agent';
+import { CHAT_ATTACHMENT_MAX, CHAT_IMAGE_MAX } from '@dela/platform/protocol/chat-input';
 import type { ChatReference } from './use-chat';
 import { ComposerEditor, type ComposerEditorHandle } from './ComposerEditor';
 import { releaseChatMedia, stageAttachmentFile } from './media';
@@ -63,7 +63,7 @@ import {
   llmClient,
   onWebSearchChanged,
 } from './client';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 
 type MenuState = { kind: 'slash' | 'mention' | 'session'; query: string; start: number } | null;
 

@@ -3,7 +3,7 @@ import { Button } from '../../../../ui/button';
 import { Card } from '../../../../ui/card';
 import { Checkbox } from '../../../../ui/checkbox';
 import { Input } from '../../../../ui/input';
-import { LLM_MODEL_LIMIT } from '../../../../core/protocol/llm-models';
+import { LLM_MODEL_LIMIT } from '@dela/platform/protocol/llm-models';
 import { capModels, selectedModels } from './model-import';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../../../../ui/dialog';
 

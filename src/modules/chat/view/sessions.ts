@@ -3,7 +3,7 @@ import type {
   AgentToolOutput,
   ChatSessionSummary,
   WorkspaceChat,
-} from '../../../core/protocol/agent';
+} from '@dela/platform/protocol/agent';
 import { agentClient, chatClient, onAgentEvent } from './client';
 
 // 会话列表镜像：会话事实（sessions 表）在 main，本模块数据全来自 list-sessions 与

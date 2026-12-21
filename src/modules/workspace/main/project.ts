@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { remoteById } from '../../remotes';
 import { workspaceEntryIdSchema } from '../contract';
-import { hostPorts } from '../../../core/ports';
+import { hostPorts } from '@dela/platform/ports';
 import { projectDirectory, projectLocation, remoteProjectOf } from './api';
 
 /** 非仓库、目录不存在、git 缺失与分离 HEAD 都算「没有分支」；symbolic-ref 让无提交的新仓库也有分支名。 */

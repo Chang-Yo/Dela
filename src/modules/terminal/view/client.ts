@@ -1,4 +1,4 @@
-import { createClient, subscribe, type EventPayload } from '../../../core/protocol/contract';
+import { createClient, subscribe, type EventPayload } from '@dela/platform/contract';
 import { terminalContract } from '../contract';
 
 const bridge = typeof window === 'undefined' ? undefined : window.dela?.bridge;

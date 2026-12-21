@@ -18,12 +18,12 @@
 
 ## 现状事实（探索结论，实施前复核）
 
-- `startRun` 每次运行 `insertSession(null, 'automation-sessions')` 造全新会话（`src/modules/automation/index.ts`）。`askSession` 对已有 sessionId 再调用即延续同一份上下文（`src/core/agent/session/run.ts` 的 `ensureLive`），共用会话无需新机制；但运行中再 prompt 会变成插队 steer，共用模式需要互斥。
+- `startRun` 每次运行 `insertSession(null, 'automation-sessions')` 造全新会话（`src/modules/automation/index.ts`）。`askSession` 对已有 sessionId 再调用即延续同一份上下文（`packages/harness/src/agent/session/run.ts` 的 `ensureLive`），共用会话无需新机制；但运行中再 prompt 会变成插队 steer，共用模式需要互斥。
 - automation 会话在 sessions 表没有分组列，唯一机器标记是 cwd 路径前缀 `<storage>/automation-sessions/<id>`；`listSessions`、`searchSessionTitles`、`archivedSessions` 都不过滤它们，所以会混进通用历史抽屉、全局搜索和归档列表。
 - 跳转泄漏：通知 link 写死 `{page:'chat'}`（automation 注册的 `registerNoticeSource.link`）、全局搜索命中（`src/modules/workspace/main/search.ts`）、ChatTab 内历史抽屉的 `openSession`。
 - `automation_runs.sessionId` 外键 `ON DELETE CASCADE`：会话被删则对应 run 一并消失，「查最近 run 复用会话」天然自愈；反查 sessionId→taskId 也经此表。
 - 隔离模式下并行运行（如每 2 分钟触发、单次执行超 2 分钟）现状可行；共用模式下并行会把两次指令搅进同一轮，必须互斥。
-- 现成的会话切换逻辑是 `setSessionModel` / `setSessionEffort`（`src/core/agent/session/commands.ts`）：只改这个会话的模型，空闲实例就地切换、运行中实例标 stale 本轮用原模型；自带校验（提供商停用/缺 Key、模型不在列表、档位未勾选都会抛错）。注意 `setSessionModel` 会把思考强度清成 null——模型与强度都变时要先切模型再补强度。会话当前设置存于 sessions 行的 provider_id/model/effort 列，可直接比对。
+- 现成的会话切换逻辑是 `setSessionModel` / `setSessionEffort`（`packages/harness/src/agent/session/commands.ts`）：只改这个会话的模型，空闲实例就地切换、运行中实例标 stale 本轮用原模型；自带校验（提供商停用/缺 Key、模型不在列表、档位未勾选都会抛错）。注意 `setSessionModel` 会把思考强度清成 null——模型与强度都变时要先切模型再补强度。会话当前设置存于 sessions 行的 provider_id/model/effort 列，可直接比对。
 
 ## 改动清单
 
@@ -38,7 +38,7 @@
   - `registerNoticeSource.link`：按 sessionId 反查 runs 得 taskId，返回 `{page:'automation', taskId, sessionId}`；查不到返回 null（通知不可点）。
   - `register()` 里注册任务搜索 provider（见下）。
 - `src/modules/automation/main/search.ts`（新文件，仿 `src/modules/todo/main/search.ts`）：按任务名 LIKE 查 `automation_tasks`，一任务一条 hit：title=任务名，subtitle=已启用/已暂停 · 触发方式，target=`{page:'automation', taskId}`。
-- `src/core/agent/session/store.ts`：三条查询排除 cwd 前缀 `automation-sessions` 的会话——`searchSessionTitles`（运行会话不逐条进搜索，由任务 provider 代表）、`listSessions`（通用池/历史抽屉）、`archivedSessions`（归档列表）；composer `#` 会话引用同步不再列它们。不碰 sessions 表结构。这是 core 行为变化：自动化会话从此只经自动化页（和未来「对话」栏目）呈现。
+- `packages/harness/src/agent/session/store.ts`：三条查询排除 cwd 前缀 `automation-sessions` 的会话——`searchSessionTitles`（运行会话不逐条进搜索，由任务 provider 代表）、`listSessions`（通用池/历史抽屉）、`archivedSessions`（归档列表）；composer `#` 会话引用同步不再列它们。不碰 sessions 表结构。这是 core 行为变化：自动化会话从此只经自动化页（和未来「对话」栏目）呈现。
 - `src/modules/search/contract.ts` + `src/modules/search/view/GlobalSearchDialog.tsx`：`SearchIcon` 联合类型加 `'timer'`，`groupIcons` 加 `timer: Timer`。
 
 ### 界面

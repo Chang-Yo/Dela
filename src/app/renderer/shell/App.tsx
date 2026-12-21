@@ -12,7 +12,7 @@ import { SettingsPage } from '../settings';
 import { Dialog, DialogContent, DialogTitle } from '../../../ui/dialog';
 import { ReleaseNotesDialog, UpdatePrompt } from '../../../modules/update/view';
 import { GlobalSearchDialog } from '../../../modules/search/view';
-import type { ChatSessionSummary } from '../../../core/protocol/agent';
+import type { ChatSessionSummary } from '@dela/platform/protocol/agent';
 import type { SearchHit } from '../../../modules/search/contract';
 import type { NavTarget, PageDrawer } from '../../module';
 import { pages, views } from '../../views';
@@ -34,7 +34,7 @@ import { useMobileDrawer } from './mobile-drawer';
 import { useNotificationCounts } from '../../../modules/notifications/view';
 import { useAppearance } from './theme';
 import { WorkbenchShell, workbenchChatSource } from '../workbench/WorkbenchShell';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 
 /** 通用池会话进导航「对话」节，镜像同时服务会话标签标题与通用聊天定位。 */
 function useSessionNavData(): { sessionsByProject: Record<string, NavSessionSummary[]> } {

@@ -3,7 +3,7 @@ import {
   writeCredential,
   removeCredential,
   migrateCredential,
-} from '../../../core/data/credentials';
+} from '@dela/platform/data/credentials';
 
 export function migrateShuiyuanCredential(): void {
   migrateCredential('shuiyuan-key');

@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react';
 import type { ControlsConfig, LinkSafetyConfig } from 'streamdown';
 import { ReferenceIcon } from './ReferenceIcon';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import { InlineButton } from '../../../ui/inline-button';
 import { showToast } from '../../../ui/toast';
 import { cn } from '../../../ui/lib/cn';

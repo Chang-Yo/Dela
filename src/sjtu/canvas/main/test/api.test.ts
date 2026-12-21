@@ -12,8 +12,8 @@ vi.mock('../credentials', () => ({
   saveCanvasToken: vi.fn(),
 }));
 
-import { closeDatabase, getDatabase, openDatabase } from '../../../../app/main/database';
-import { provideTestHostPorts } from '../../../../core/test/host-mock';
+import { closeDatabase, getDatabase, openDatabase } from '@dela/harness/database';
+import { provideTestHostPorts } from '@dela/harness/testing';
 import { canvasSchema } from '../../data/schema';
 import { cachedCourseFiles, canvasFilePath, configureCanvas, syncCanvasCourse } from '../api';
 import { saveCanvasToken } from '../credentials';

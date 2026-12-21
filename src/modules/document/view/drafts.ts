@@ -3,9 +3,9 @@ import { create } from 'zustand';
 import { useMomentSelection } from './moments';
 import { relocateWorkspacePath } from '../../workspace/contract';
 import { workspaceClient } from '../../workspace/view';
-import type { DocumentContent } from '../../../core/protocol/workbench';
+import type { DocumentContent } from '@dela/platform/protocol/workbench';
 import { updateDocumentViews } from './view-memory';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 
 export type DocumentDraft = {
   content: DocumentContent;

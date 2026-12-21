@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { X } from 'lucide-react';
-import type { ChatImage } from '../../../core/protocol/agent';
-import { imageMimeOf } from '../../../core/protocol/files';
+import type { ChatImage } from '@dela/platform/protocol/agent';
+import { imageMimeOf } from '@dela/platform/protocol/files';
 import { openLightbox } from '../../../ui/lightbox';
 import { agentClient, chatClient } from './client';
 

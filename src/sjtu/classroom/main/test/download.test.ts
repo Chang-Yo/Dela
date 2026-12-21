@@ -15,8 +15,8 @@ vi.mock('electron', () => ({
   dialog: { showSaveDialog: boundary.choose, showOpenDialog: boundary.choose },
   shell: { showItemInFolder: boundary.reveal },
 }));
-vi.mock('../../../../core/ports', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../../core/ports')>()),
+vi.mock('@dela/platform/ports', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@dela/platform/ports')>()),
   emit: boundary.notify,
 }));
 vi.mock('../../../../modules/settings', () => ({

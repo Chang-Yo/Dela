@@ -3,7 +3,7 @@ import { join, posix } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { provideTestHostPorts } from '../../../core/test/host-mock';
+import { provideTestHostPorts } from '@dela/harness/testing';
 import type { PanResult } from '../contract';
 import type { Pan, PanFile } from './api';
 

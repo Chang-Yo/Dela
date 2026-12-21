@@ -10,9 +10,9 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { provideHostPorts } from '../src/core/ports';
+import { provideHostPorts } from '@dela/platform/ports';
 import { electronPorts } from '../src/app/main/host-electron';
-import { closeDatabase, openDatabase } from '../src/app/main/database';
+import { closeDatabase, openDatabase } from '@dela/harness/database';
 import { modules } from '../src/app/modules';
 import { prepareEmail } from '../src/sjtu/mail';
 import {

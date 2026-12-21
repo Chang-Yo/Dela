@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { localDatabase } from '../../../core/data/local';
+import { localDatabase } from '@dela/platform/data/local';
 
 export const emailDraftSchema = z
   .object({

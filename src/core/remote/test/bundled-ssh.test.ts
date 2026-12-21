@@ -22,7 +22,7 @@ vi.mock('node:fs', async (importOriginal) => {
   };
 });
 
-import { locateSsh } from '../transport';
+import { locateSsh } from '@dela/platform/remote/transport';
 
 afterEach(() => vi.unstubAllGlobals());
 

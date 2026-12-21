@@ -3,8 +3,8 @@ import { act, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { FileChangeDetail } from '../../../../core/protocol/agent';
-import type { UncommittedChanges } from '../../../../core/protocol/changes';
+import type { FileChangeDetail } from '@dela/platform/protocol/agent';
+import type { UncommittedChanges } from '@dela/platform/protocol/changes';
 
 // 契约客户端在模块加载时取 bridge，须先于导入面板装好；各用例只重编程 handler。
 const { api, dela } = vi.hoisted(() => {

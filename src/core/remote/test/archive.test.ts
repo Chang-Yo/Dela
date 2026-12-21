@@ -6,7 +6,7 @@ import { Readable } from 'node:stream';
 import { buffer } from 'node:stream/consumers';
 import { gzipSync } from 'node:zlib';
 import { Header } from 'tar';
-import { packDirectory, extractDirectory } from '../archive';
+import { packDirectory, extractDirectory } from '@dela/platform/remote/archive';
 
 const directories: string[] = [];
 afterEach(async () => {

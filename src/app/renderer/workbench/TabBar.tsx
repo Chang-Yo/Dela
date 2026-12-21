@@ -36,8 +36,8 @@ import { GroupToolbar } from './GroupToolbar';
 import { useExplorerHidden } from './explorer-state';
 import { Button } from '../../../ui/button';
 import { showToast } from '../../../ui/toast';
-import { errorMessage } from '../../../core/protocol/contract';
-import type { TabId } from '../../../core/protocol/workbench';
+import { errorMessage } from '@dela/platform/contract';
+import type { TabId } from '@dela/platform/protocol/workbench';
 
 export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: boolean }) {
   const titleOf = useTabTitles();

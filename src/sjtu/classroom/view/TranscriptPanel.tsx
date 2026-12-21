@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { FileOutput, Play, RotateCcw } from 'lucide-react';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import { showToast } from '../../../ui/toast';
 import type { ClassroomVideo, VideoCourse } from '../contract';
 import { Button } from '../../../ui/button';

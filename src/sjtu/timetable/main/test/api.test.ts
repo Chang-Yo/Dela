@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { parseSemesterStart, parseWeekNumbers, syncTimetable } from '../api';
 import { fetchGraduateTimetable } from '../graduate';
 import { requestTeachingSchedule } from '../../../campus';
-import { provideTestHostPorts } from '../../../../core/test/host-mock';
+import { provideTestHostPorts } from '@dela/harness/testing';
 
 vi.mock('electron', () => ({
   BrowserWindow: {},

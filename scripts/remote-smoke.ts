@@ -5,14 +5,14 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { provideHostPorts } from '../src/core/ports';
+import { provideHostPorts } from '@dela/platform/ports';
 import { electronPorts } from '../src/app/main/host-electron';
-import { openDatabase } from '../src/app/main/database';
+import { openDatabase } from '@dela/harness/database';
 import { registerModuleIpc } from '../src/app/main/ipc';
 import { modules } from '../src/app/modules';
 import { registerAgentIpc } from '../src/app/main/agent-ipc';
-import { remoteBackend } from '../src/core/remote/operations';
-import { exec, probeRemote } from '../src/core/remote/transport';
+import { remoteBackend } from '@dela/platform/remote/operations';
+import { exec, probeRemote } from '@dela/platform/remote/transport';
 import { registerPreviewProtocol, registerPreviewScheme } from '../src/modules/workspace';
 
 const host = process.env.DELA_REMOTE_HOST;
@@ -191,7 +191,7 @@ app
       '远端文件预览标签',
     );
     await wait(
-      `document.querySelector('section[aria-label="文档：a b.txt"]')?.textContent.includes('hello')`,
+      `document.querySelector('section[aria-label="文件：a b.txt"] [role="textbox"][aria-label="文件只读预览"]')?.textContent.includes('hello')`,
       '预览里的远端文件内容',
     );
     assert.equal(
@@ -200,7 +200,7 @@ app
       '点远端文件应该新增一个预览标签',
     );
 
-    // 远端条目只给远端动作（本地的重命名/移动/移除在远端子条目上只会失败）。
+    // 远端已支持重命名和新建文件夹，删除必须显示远端语义，不能误用本机回收站。
     // Radix 的菜单在 pointerdown 上开，不是 click。
     const menuItems = `[...document.querySelectorAll('[role="menuitem"]')].map(i => i.textContent.trim()).join('|')`;
     const openMenu = (label: string) =>
@@ -215,16 +215,18 @@ app
     await wait(`${menuItems}.includes('下载到本地')`, '远端文件的下载入口');
     const fileMenu = await evaluate(menuItems);
     assert.ok(fileMenu.includes('用系统默认程序打开'), `远端文件菜单缺少打开入口：${fileMenu}`);
-    assert.ok(!fileMenu.includes('重命名'), `远端文件菜单不该出现本地动作：${fileMenu}`);
+    assert.ok(fileMenu.includes('重命名') && fileMenu.includes('永久删除'), fileMenu);
+    assert.doesNotMatch(fileMenu, /移至回收站|在文件夹中显示/);
     await evaluate(closeMenu);
     await openMenu('sub');
     await wait(`${menuItems}.includes('上传本地文件')`, '远端目录的上传入口');
     const dirMenu = await evaluate(menuItems);
-    assert.ok(!dirMenu.includes('新建文件夹'), `远端目录菜单不该出现本地动作：${dirMenu}`);
+    assert.ok(dirMenu.includes('新建文件夹') && dirMenu.includes('永久删除'), dirMenu);
+    assert.doesNotMatch(dirMenu, /移至回收站|打开所在目录|作为项目开展|导入本地文件/);
     await evaluate(closeMenu);
 
     const references = await evaluate(
-      `(async () => (await window.dela.bridge.invoke('workspace:remoteReferences', ${JSON.stringify(entry.id)})).map(r => r.title ?? r.key))()`,
+      `(async () => (await window.dela.bridge.invoke('workspace:remoteReferences', ${JSON.stringify({ projectId: entry.id, query: '' })})).map(r => r.title ?? r.key))()`,
     );
     assert.ok(references.includes('a b.txt'), `@ 候选缺少远端文件：${JSON.stringify(references)}`);
     assert.ok(

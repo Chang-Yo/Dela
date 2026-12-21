@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Lock, SlidersHorizontal } from 'lucide-react';
-import type { AgentCapabilityView } from '../../../../core/protocol/capabilities';
+import type { AgentCapabilityView } from '@dela/platform/protocol/capabilities';
 import { Button } from '../../../../ui/button';
 import { Input } from '../../../../ui/input';
 import { Switch } from '../../../../ui/switch';
@@ -13,7 +13,7 @@ import { DocumentTokenDialog } from './DocumentTokenDialog';
 import { ErrorText } from '../../../../ui/error-text';
 import { Spinner } from '../../../../ui/spinner';
 import { capabilitiesClient, onWebSearchChanged } from '../../../chat/view';
-import { errorMessage } from '../../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 
 function groupByDomain(capabilities: AgentCapabilityView[]) {
   const groups = new Map<string, { id: string; label: string; items: AgentCapabilityView[] }>();

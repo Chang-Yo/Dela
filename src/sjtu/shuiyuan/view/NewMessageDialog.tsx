@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Code, Eye, Send } from 'lucide-react';
 import { Button } from '../../../ui/button';
 import { Input } from '../../../ui/input';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import { TextEditor } from '../../../modules/document/view';
 import { MarkdownPreview } from '../../../modules/document/view';
 import { showToast } from '../../../ui/toast';

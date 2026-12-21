@@ -1,6 +1,6 @@
 import { app, BrowserWindow, shell } from 'electron';
 import { autoUpdater } from 'electron-updater';
-import { emit } from '../../../core/ports';
+import { emit } from '@dela/platform/ports';
 import {
   updateContract,
   type UpdateReason,

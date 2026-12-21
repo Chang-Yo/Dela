@@ -9,7 +9,7 @@ import {
   page,
   query,
   tool,
-} from '../../../../../../core/capabilities/domain-tools';
+} from '@dela/harness/domain-tools';
 import { requireCanvasConfigured } from './helpers';
 
 export const searchCanvasSourcesTool = tool(

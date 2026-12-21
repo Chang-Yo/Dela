@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createClient, errorMessage } from '../../../core/protocol/contract';
+import { createClient, errorMessage } from '@dela/platform/contract';
 import { showToast } from '../../../ui/toast';
 import { campusSessionKey } from '../../campus/view';
 import { classroomContract } from '../contract';

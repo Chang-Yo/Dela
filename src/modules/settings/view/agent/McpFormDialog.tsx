@@ -4,13 +4,13 @@ import { Checkbox } from '../../../../ui/checkbox';
 import { Input } from '../../../../ui/input';
 import { Textarea } from '../../../../ui/textarea';
 import { SegmentedControl } from '../../../../ui/segmented-control';
-import type { McpServerView, McpTransportConfig } from '../../../../core/protocol/capabilities';
+import type { McpServerView, McpTransportConfig } from '@dela/platform/protocol/capabilities';
 import { mcpUpdatePatch, parseMcpForm } from './mcp-logic';
 import { ErrorText } from '../../../../ui/error-text';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../../../../ui/dialog';
 import { Field } from '../../../../ui/field';
 import { capabilitiesClient } from '../../../chat/view';
-import { errorMessage } from '../../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 
 export type McpEditState = { mode: 'create' } | { mode: 'edit'; server: McpServerView } | null;
 

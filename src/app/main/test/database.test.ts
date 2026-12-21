@@ -7,11 +7,11 @@ import type { ModuleDefinition } from '../../module';
 
 vi.mock('electron', () => ({}));
 
-import { closeDatabase, getDatabase, openDatabase, SCHEMA_VERSION } from '../database';
+import { closeDatabase, getDatabase, openDatabase, SCHEMA_VERSION } from '@dela/harness/database';
 import { modules } from '../../modules';
 import { v17ToBaseline } from '../migrations/v17tobaseline';
-import { coreSchema } from '../../../core/data/schema';
-import { provideTestHostPorts } from '../../../core/test/host-mock';
+import { coreSchema } from '@dela/harness/schema';
+import { provideTestHostPorts } from '@dela/harness/testing';
 
 let root = '';
 

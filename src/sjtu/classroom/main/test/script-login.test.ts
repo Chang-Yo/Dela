@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const credentials = vi.hoisted(() => new Map<string, string>());
-vi.mock('../../../../core/data/credentials', () => ({
+vi.mock('@dela/platform/data/credentials', () => ({
   readCredential: (name: string) => credentials.get(name) ?? null,
   writeCredential: (name: string, value: string) => credentials.set(name, value),
 }));

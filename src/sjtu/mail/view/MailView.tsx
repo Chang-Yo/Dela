@@ -36,7 +36,7 @@ import {
   useMailState,
 } from './use-mail';
 import { showToast } from '../../../ui/toast';
-import { errorMessage, subscribe } from '../../../core/protocol/contract';
+import { errorMessage, subscribe } from '@dela/platform/contract';
 import { Alert } from '../../../ui/alert';
 import { ErrorText } from '../../../ui/error-text';
 

@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
-import type { AgentToolResult } from '../../../../core/protocol/agent';
+import type { AgentToolResult } from '@dela/platform/protocol/agent';
 import { ReplyTrace } from '../ToolTimeline';
 import { toolEntry } from '../tool-views';
 

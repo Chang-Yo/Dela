@@ -23,10 +23,10 @@ import {
 import { hasUnsavedText, useDocumentDrafts } from './drafts';
 import { Spinner } from '../../../ui/spinner';
 import { ConfirmDialog } from '../../../ui/dialog';
-import { errorMessage } from '../../../core/protocol/contract';
-import { formatByName, TEXT_FILE_MAX_MB } from '../../../core/protocol/files';
+import { errorMessage } from '@dela/platform/contract';
+import { formatByName, TEXT_FILE_MAX_MB } from '@dela/platform/protocol/files';
 import { InlineButton } from '../../../ui/inline-button';
-import type { DocumentContent } from '../../../core/protocol/workbench';
+import type { DocumentContent } from '@dela/platform/protocol/workbench';
 
 const imageInsert = (entryId: string) =>
   markdownImageInsert(

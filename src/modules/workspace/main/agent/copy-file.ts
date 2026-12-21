@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { copyResourceToProject } from '../resources';
 import { workspaceEntryIdSchema } from '../../contract';
-import { resourceAddressSchema } from '../../../../core/capabilities/resources';
-import { tool } from '../../../../core/capabilities/domain-tools';
+import { resourceAddressSchema } from '@dela/harness/resources';
+import { tool } from '@dela/harness/domain-tools';
 
 export const copyFileToProjectTool = tool(
   'Copy a referenced local file or attachment to a local or remote folder. Keep the source; rename duplicate imports.',

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { listShuiyuanTopics } from '../../../api';
-import { cursorPage, freshness, tool } from '../../../../../../core/capabilities/domain-tools';
+import { cursorPage, freshness, tool } from '@dela/harness/domain-tools';
 import { requireShuiyuanBound, slimTopicSummary, withShuiyuanErrors } from './helpers';
 
 export const searchShuiyuanTopicsTool = tool(

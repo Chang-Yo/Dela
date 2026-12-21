@@ -1,11 +1,11 @@
 // 远程连接契约。ssh 调用与私钥路径只存在于主进程；渲染端只拿到连接信息与目录清单。
 import { z } from 'zod';
-import { defineContract } from '../../core/protocol/contract';
+import { defineContract } from '@dela/platform/contract';
 import type {
   RemoteChannelState,
   RemoteSetupProgress,
   RemoteTask,
-} from '../../core/protocol/remote';
+} from '@dela/platform/protocol/remote';
 
 export type {
   RemoteChannelState,
@@ -13,7 +13,7 @@ export type {
   RemoteSetupProgress,
   RemoteSetupStep,
   RemoteTask,
-} from '../../core/protocol/remote';
+} from '@dela/platform/protocol/remote';
 
 export interface RemoteConnection {
   id: string;

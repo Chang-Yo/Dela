@@ -11,7 +11,7 @@ import {
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { electronPorts } from '../host-electron';
-import { CredentialDecryptionError, provideHostPorts } from '../../../core/ports';
+import { CredentialDecryptionError, provideHostPorts } from '@dela/platform/ports';
 
 const storage = vi.hoisted(() => ({ directory: '', available: true }));
 vi.mock('electron', () => ({

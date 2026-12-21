@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { academicsCommands as commands } from '../skill/scripts/commands';
 
-vi.mock('../../../../../core/data/credentials', () => ({ readCredential: () => null }));
+vi.mock('@dela/platform/data/credentials', () => ({ readCredential: () => null }));
 const fetchMock = vi.fn<typeof fetch>();
 beforeEach(() => {
   fetchMock.mockReset();

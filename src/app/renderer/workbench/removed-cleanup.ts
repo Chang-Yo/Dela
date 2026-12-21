@@ -2,7 +2,7 @@
 import { useNavigationStore } from '../navigation/view';
 import { useWorkbenchLayout } from './layout-store';
 import { walkGroups } from './layout-schema';
-import type { TabId } from '../../../core/protocol/workbench';
+import type { TabId } from '@dela/platform/protocol/workbench';
 import { parseRemoteNodeId } from '../../../modules/workspace/contract';
 import { parseTerminalTabId } from '../../../modules/terminal/contract';
 

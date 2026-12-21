@@ -62,7 +62,7 @@ jobs:
                 color: 'EE0000',
                 description: '按新增+删除行统计 801+ 行（不含锁文件、vendor 与生成物）',
               },
-              core: { color: '5319E7', description: '涉及 src/core：Agent 内核与协议' },
+              core: { color: '5319E7', description: '涉及 packages 或 src/core 的内核与协议' },
               ui: { color: 'C5DEF5', description: '涉及 src/ui：Design System' },
               app: { color: '1D76DB', description: '涉及 src/app：Electron 宿主与工作台外壳' },
               modules: { color: '0E8A16', description: '涉及 src/modules：通用功能' },
@@ -219,6 +219,7 @@ jobs:
             for (const file of files) {
               if (isDocs(file.filename)) continue
               if (file.filename.startsWith('helper/')) targets.add('helper')
+              if (file.filename.startsWith('packages/')) targets.add('core')
               const match = /^src\/(core|ui|app|modules|sjtu)\/(?:([^/]+)\/)?/.exec(file.filename)
               if (!match) continue
               const [, layer, module] = match

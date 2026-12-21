@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, isAbsolute, join, posix, relative, sep } from 'node:path';
-import { emit, hostPorts, type RemoteProject } from '../../../core/ports';
-import { helperSession } from '../../../core/remote/helper';
-import { notifyRemoteChange } from '../../../core/remote/events';
+import { emit, hostPorts, type RemoteProject } from '@dela/platform/ports';
+import { helperSession } from '@dela/platform/remote/helper';
+import { notifyRemoteChange } from '@dela/platform/remote/events';
 import { remoteNodeId } from '../../remotes/contract';
 import { workspaceContract, parseRemoteNodeId, type MomentTarget } from '../contract';
 import { localProjectOf, workspaceFilePath } from './api';

@@ -45,7 +45,7 @@ import { getStyleTags, tags } from '@lezer/highlight';
 import { codeHighlightStyle, markdownHighlightStyle } from './syntax-highlight';
 import { useEditorSettings } from './editor-settings';
 import { rememberDocumentView, scrollFractionOf, useDocumentViews } from './view-memory';
-import { formatByName } from '../../../core/protocol/files';
+import { formatByName } from '@dela/platform/protocol/files';
 import { documentSearch } from './editor-find';
 
 const editorTheme = EditorView.theme({

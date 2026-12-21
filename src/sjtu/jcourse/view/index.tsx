@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen } from 'lucide-react';
 import { defineView } from '../../../app/module';
-import { createClient } from '../../../core/protocol/contract';
+import { createClient } from '@dela/platform/contract';
 import { TokenStep } from '../../../modules/onboarding/view';
 import { CredentialDialog, CredentialRow, DisconnectButton } from '../../../modules/settings/view';
 import { Button } from '../../../ui/button';

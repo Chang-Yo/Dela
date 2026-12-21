@@ -5,7 +5,13 @@
     "types": ["node"],
     "tsBuildInfoFile": ".build/tsconfig.main.tsbuildinfo"
   },
-  "include": ["src/core/**/*.ts", "src/app/**/*.ts", "src/modules/**/*.ts", "src/sjtu/**/*.ts"],
+  "include": [
+    "src/core/**/*.ts",
+    "packages/*/src/**/*.ts",
+    "src/app/**/*.ts",
+    "src/modules/**/*.ts",
+    "src/sjtu/**/*.ts"
+  ],
   "exclude": [
     "src/app/views.ts",
     "src/app/renderer/**",

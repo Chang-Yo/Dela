@@ -2,7 +2,7 @@
 // 列表都区分开。草稿以 `sidechat:<主会话 id>` 为键（与会话草稿共用存储），附件在面板里各自暂存。
 import { useEffect, useEffectEvent, useState } from 'react';
 import { MessageCircleDashed, MessageCircleQuestion, SquareArrowOutUpRight } from 'lucide-react';
-import type { ChatMediaView, WorkspaceChat } from '../../../core/protocol/agent';
+import type { ChatMediaView, WorkspaceChat } from '@dela/platform/protocol/agent';
 import { agentClient } from './client';
 import { EmptyState } from '../../../ui/empty-state';
 import { Button } from '../../../ui/button';
@@ -17,7 +17,7 @@ import { emptyDraft, useChatDrafts, type ChatReference } from './drafts';
 import { releaseChatMedia } from './media';
 import { sidechatDraftKey, useSidechats } from './sidechat-store';
 import { canSendInput, shouldRestoreDraft } from './use-chat';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 
 export function SidechatPanel({
   parentId,

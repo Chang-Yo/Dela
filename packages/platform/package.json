@@ -1,0 +1,52 @@
+{
+  "name": "@dela/platform",
+  "version": "4.2.0-dev.0",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "engines": {
+    "node": ">=24.22.1 <25"
+  },
+  "exports": {
+    "./config-files": "./src/config-files.ts",
+    "./contract": "./src/protocol/contract.ts",
+    "./data/credentials": "./src/data/credentials.ts",
+    "./data/external-writes": "./src/data/external-writes.ts",
+    "./data/local": "./src/data/local.ts",
+    "./ports": "./src/ports.ts",
+    "./protocol/agent": "./src/protocol/agent.ts",
+    "./protocol/capabilities": "./src/protocol/capabilities.ts",
+    "./protocol/changes": "./src/protocol/changes.ts",
+    "./protocol/chat-input": "./src/protocol/chat-input.ts",
+    "./protocol/diff": "./src/protocol/diff.ts",
+    "./protocol/files": "./src/protocol/files.ts",
+    "./protocol/llm": "./src/protocol/llm.ts",
+    "./protocol/llm-models": "./src/protocol/llm-models.ts",
+    "./protocol/remote": "./src/protocol/remote.ts",
+    "./protocol/schema": "./src/protocol/schema.ts",
+    "./protocol/workbench": "./src/protocol/workbench.ts",
+    "./remote/archive": "./src/remote/archive.ts",
+    "./remote/context": "./src/remote/context.ts",
+    "./remote/events": "./src/remote/events.ts",
+    "./remote/helper": "./src/remote/helper.ts",
+    "./remote/harness": "./src/remote/harness.ts",
+    "./remote/operations": "./src/remote/operations.ts",
+    "./remote/transport": "./src/remote/transport.ts",
+    "./remote/watch": "./src/remote/watch.ts"
+  },
+  "dependencies": {
+    "@napi-rs/keyring": "2.1.2",
+    "better-sqlite3": "13.2.0",
+    "tar": "8.1.7",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "9.6.0",
+    "@types/node": "24.19.5",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

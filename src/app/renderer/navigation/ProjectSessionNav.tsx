@@ -57,7 +57,7 @@ import {
   DialogFooter,
   DialogTitle,
 } from '../../../ui/dialog';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import type { NavTargets } from '../../module';
 import { pages, projectHeaders, projectMenus } from '../../views';
 

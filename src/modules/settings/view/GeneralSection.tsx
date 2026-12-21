@@ -11,7 +11,7 @@ import { settingsClient } from './client';
 import { showToast } from '../../../ui/toast';
 import { UpdateControl } from '../../update/view';
 import { MagpieControl } from '../../onboarding/view';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 
 export function GeneralSection() {
   const queryClient = useQueryClient();

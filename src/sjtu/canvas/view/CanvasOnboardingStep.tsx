@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import { StepButton, StepGuide, type StepButtonState } from '../../../modules/onboarding/view';
 import { ErrorText } from '../../../ui/error-text';
 import { DesktopOnlyNotice } from '../../../ui/desktop-only-notice';

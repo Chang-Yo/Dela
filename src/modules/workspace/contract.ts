@@ -1,10 +1,10 @@
-import type { DocumentContent } from '../../core/protocol/workbench';
+import type { DocumentContent } from '@dela/platform/protocol/workbench';
 import type { RemotePortsState } from '../remotes/contract';
 import { parseRemoteNodeId } from '../remotes/contract';
 import { workbenchLayoutSchema, type WorkbenchLayout } from './layout';
 import { z } from 'zod';
-import { defineContract } from '../../core/protocol/contract';
-import { TEXT_FILE_MAX_BYTES, TEXT_FILE_MAX_MB } from '../../core/protocol/files';
+import { defineContract } from '@dela/platform/contract';
+import { TEXT_FILE_MAX_BYTES, TEXT_FILE_MAX_MB } from '@dela/platform/protocol/files';
 
 export * from './layout';
 export * from './note-files';
@@ -41,7 +41,7 @@ export interface WorkspaceEntry {
   id: string;
   parentId: string | null;
   name: string;
-  /** file 是磁盘上的任意文件，格式在打开时按内容判定（core/protocol/files）。 */
+  /** file 是磁盘上的任意文件，格式在打开时按内容判定（@dela/platform/protocol/files）。 */
   kind: 'folder' | 'project' | 'file';
   path?: string;
   /** 远程项目及其子条目标记：path 是远端 POSIX 绝对路径，本地磁盘上没有对应文件。 */

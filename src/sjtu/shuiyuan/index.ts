@@ -2,10 +2,10 @@ import { migrateShuiyuanCredential } from './main/credentials';
 // 水源社区：阅读、通知与帖子导出；水源链接在应用内打开。
 import { shell, type WebContents } from 'electron';
 import { defineModule } from '../../app/module';
-import { registerBuiltinSkill } from '../../core/capabilities/skills';
-import { registerResourceResolver } from '../../core/capabilities/resources';
-import { hostPorts, registerSecretLabel } from '../../core/ports';
-import { implement } from '../../core/protocol/contract';
+import { registerBuiltinSkill } from '@dela/harness/skills';
+import { registerResourceResolver } from '@dela/harness/resources';
+import { hostPorts, registerSecretLabel } from '@dela/platform/ports';
+import { implement } from '@dela/platform/contract';
 import { registerNoticeSource } from '../../modules/notifications';
 import {
   excludeFromBackup,

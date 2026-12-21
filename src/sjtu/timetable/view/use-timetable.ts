@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { createClient } from '../../../core/protocol/contract';
+import { createClient } from '@dela/platform/contract';
 import { campusClient } from '../../campus/view';
 import { timetableContract } from '../contract';
 

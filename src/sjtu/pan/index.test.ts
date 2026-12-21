@@ -31,7 +31,7 @@ beforeEach(async () => {
   fixture.settings.clear();
   panModule = (await import('./index')).panModule;
   panModule.start!();
-  const { provideTestHostPorts } = await import('../../core/test/host-mock');
+  const { provideTestHostPorts } = await import('@dela/harness/testing');
   provideTestHostPorts({ workspaceClient: () => ({}) });
   await call('dismissResult', undefined);
 });

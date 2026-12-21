@@ -23,7 +23,7 @@ import { Checkbox } from '../../../ui/checkbox';
 import { openLightbox } from '../../../ui/lightbox';
 import { cn } from '../../../ui/lib/cn';
 import { showToast } from '../../../ui/toast';
-import { errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '@dela/platform/contract';
 import { markdownAnchorTop } from './DocumentOutline';
 import { Markdown, codeBlockStyles } from './markdown';
 import { rememberDocumentView, scrollFractionOf, useDocumentViews } from './view-memory';

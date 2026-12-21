@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { z } from 'zod';
 import { workspaceEntryIdSchema } from '../contract';
-import { resourceAddressSchema, withResourceFile } from '../../../core/capabilities/resources';
+import { resourceAddressSchema, withResourceFile } from '@dela/harness/resources';
 import { entry, importWorkspaceFiles, workspaceFilePath } from './api';
 import { localFileFormat, textRevision } from './files';
 import {
@@ -9,7 +9,7 @@ import {
   formatByName,
   imageMimeOf,
   isTextContent,
-} from '../../../core/protocol/files';
+} from '@dela/platform/protocol/files';
 
 export interface ResourceContent {
   title: string;

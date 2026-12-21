@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { getShuiyuanSiteStructure } from '../../../api';
-import { freshness, tool } from '../../../../../../core/capabilities/domain-tools';
+import { freshness, tool } from '@dela/harness/domain-tools';
 import { requireShuiyuanBound, withShuiyuanErrors } from './helpers';
 
 export const listShuiyuanCategoriesTool = tool(

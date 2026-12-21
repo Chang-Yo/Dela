@@ -1,13 +1,13 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({ shell: { openExternal: vi.fn() } }));
-vi.mock('../../../../core/remote/helper', () => ({
+vi.mock('@dela/platform/remote/helper', () => ({
   helperSession: () => ({ listPorts: async () => [{ port: 3000 }] }),
   openPortTunnel: vi.fn(),
 }));
 
 import { shell } from 'electron';
-import { openPortTunnel } from '../../../../core/remote/helper';
+import { openPortTunnel } from '@dela/platform/remote/helper';
 import { closeAllPortTunnels, closeRemotePort, openRemotePort, remotePortsState } from '../ports';
 
 const target = { host: 'test-host' };

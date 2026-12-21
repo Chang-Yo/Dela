@@ -1,7 +1,7 @@
 import { tmpdir } from 'node:os';
 import Database from 'better-sqlite3';
 import { expect, it, vi } from 'vitest';
-import { provideTestHostPorts } from '../../../../core/test/host-mock';
+import { provideTestHostPorts } from '@dela/harness/testing';
 import { mailModule } from '../../index';
 import { setComposeActive } from '../actions';
 import { mailSchema } from '../../data/schema';
