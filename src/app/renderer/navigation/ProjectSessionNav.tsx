@@ -37,7 +37,7 @@ import { automationClient } from '../../../modules/automation/view';
 import { cn } from '@dela/ui/lib/cn';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { remoteAccent } from '../../../modules/remotes/view';
-import { sourcesEntry, useVisibleNavEntries } from './entries';
+import { sourcesEntry, useVisibleNavEntries, useNavigationEntries } from './entries';
 import { showToast } from '@dela/ui/toast';
 import { SessionRow, type NavSessionSummary, type SessionRunBadge } from './SessionRow';
 import { usePreferences } from '../shell/preferences';
@@ -59,13 +59,13 @@ import {
 } from '@dela/ui/dialog';
 import { errorMessage } from '@dela/platform/contract';
 import type { NavTargets } from '../../module';
-import { pages, projectHeaders, projectMenus } from '../../views';
+import { projectHeaders, projectMenus } from '../../views';
 
 const fileManagerName = window.dela?.platform === 'darwin' ? 'Finder' : '资源管理器';
 
 export type { NavSessionSummary, SessionRunBadge };
 
-export type BusinessNavId = keyof NavTargets;
+export type BusinessNavId = keyof NavTargets | `app:${string}`;
 
 const RECENT_SESSIONS = 10;
 
@@ -73,7 +73,9 @@ const labelFade = 'transition-opacity duration-slow ease-out';
 
 function NavEntriesCustomizer({ collapsed = false }: { collapsed?: boolean }) {
   const [open, setOpen] = useState(false);
-  const hiddenEntries = usePreferences((state) => state.hiddenNavEntries);
+  const entries = useNavigationEntries();
+  const pinned = usePreferences((state) => state.pinnedApps);
+  const setPreference = usePreferences((state) => state.setPreference);
   const setEntryVisible = usePreferences((state) => state.setNavEntryVisible);
   return (
     <Popover onOpenChange={setOpen} open={open}>
@@ -84,7 +86,7 @@ function NavEntriesCustomizer({ collapsed = false }: { collapsed?: boolean }) {
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-56" hideWhenDetached side="right">
-        {pages.nav.map((entry) => {
+        {entries.map((entry) => {
           const Icon = entry.icon;
           return (
             <div
@@ -95,8 +97,15 @@ function NavEntriesCustomizer({ collapsed = false }: { collapsed?: boolean }) {
               <span className="min-w-0 flex-1 truncate">{entry.label}</span>
               <Switch
                 aria-label={`在导航中显示${entry.label}`}
-                checked={!hiddenEntries.includes(entry.id)}
-                onCheckedChange={(next) => setEntryVisible(entry.id, next)}
+                checked={entry.visible}
+                onCheckedChange={(next) => {
+                  if (!('pin' in entry)) return setEntryVisible(entry.id, next);
+                  if (entry.preference) return setEntryVisible(entry.preference, next);
+                  setPreference(
+                    'pinnedApps',
+                    next ? [...pinned, entry.pin] : pinned.filter((key) => key !== entry.pin),
+                  );
+                }}
               />
             </div>
           );
@@ -479,7 +488,11 @@ export function ProjectSessionNav({
                 onClick={() => onNavigateBusiness?.(item.id)}
                 type="button"
               >
-                <Icon className={navIcon(active)} strokeWidth={1.8} />
+                {'logo' in item && item.logo ? (
+                  <img alt="" className={navIcon(active)} src={item.logo} />
+                ) : (
+                  <Icon className={navIcon(active)} strokeWidth={1.8} />
+                )}
                 <span className={hidden}>{item.label}</span>
               </button>
             );

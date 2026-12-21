@@ -1,6 +1,9 @@
 import { StrictMode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot } from 'react-dom/client';
+import { appsContract } from '../../modules/apps/contract';
+import { useChatDrafts } from '../../modules/chat/view';
+import { subscribe } from '@dela/platform/contract';
 import { views } from '../views';
 import { useUpdateState } from '../../modules/update/view';
 import { ErrorBoundary } from '@dela/ui/error-boundary';
@@ -25,6 +28,30 @@ if (bridge) connectQueryEvents(queryClient, bridge.queryEvents, bridge);
 for (const view of views) view.start?.(useNavigationStore.getState().navigate);
 useUpdateState.setState({ beforeInstall: saveWorkspace });
 if (bridge) onWorkspaceEvent('openFiles', (paths) => void openFiles(paths));
+subscribe(appsContract, bridge, 'openDocument', (path) => void openFiles([path]));
+subscribe(appsContract, bridge, 'compose', async (text) => {
+  const id = await useNavigationStore.getState().newChat(null);
+  if (!id) return;
+  const drafts = useChatDrafts.getState();
+  drafts.update(id, { prompt: [drafts.drafts[id]?.prompt, text].filter(Boolean).join('\n') });
+});
+subscribe(appsContract, bridge, 'list', (apps) => {
+  const state = useNavigationStore.getState();
+  const available = (target: typeof state.target) =>
+    target?.page !== 'application' ||
+    apps.some((a) => a.enabled && a.id === target.id && a.views.some((v) => v.id === target.view));
+  useNavigationStore.setState({
+    backStack: state.backStack.filter((r) => available(r.target)),
+    forwardStack: state.forwardStack.filter((r) => available(r.target)),
+  });
+  if (!available(state.target)) {
+    if (!state.goBack()) state.navigate({ page: 'apps' });
+    useNavigationStore.setState((s) => ({
+      forwardStack: s.forwardStack.filter((r) => available(r.target)),
+      backStack: s.backStack.filter((r) => available(r.target)),
+    }));
+  }
+});
 void useWorkspaceStore.getState().load();
 void useShortcuts.getState().load();
 

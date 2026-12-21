@@ -1,4 +1,5 @@
 import type { ModuleDefinition } from './module';
+import { appsModule } from '../modules/apps';
 import { automationModule } from '../modules/automation';
 import { chatModule } from '../modules/chat';
 import { notificationsModule } from '../modules/notifications';
@@ -14,7 +15,6 @@ import { workspaceModule } from '../modules/workspace';
 import { academicsModule } from '../sjtu/academics';
 import { campusModule } from '../sjtu/campus';
 import { canvasModule } from '../sjtu/canvas';
-import { classroomModule } from '../sjtu/classroom';
 import { jcourseModule } from '../sjtu/jcourse';
 import { jwcModule } from '../sjtu/jwc';
 import { mailModule } from '../sjtu/mail';
@@ -40,9 +40,9 @@ export const modules: ModuleDefinition[] = [
   academicsModule,
   canvasModule,
   shuiyuanModule,
-  classroomModule,
   jcourseModule,
   timetableModule,
   jwcModule,
   panModule,
+  appsModule,
 ];

@@ -1,6 +1,6 @@
 # 贡献指南
 
-欢迎参与 Dela 的开发与维护。Dela 是面向 SJTU 用户的本地优先 Agent 桌面应用：Electron 主进程与 React 渲染进程，Agent 内核为 Pi Coding Agent，校园、邮件与待办能力通过 Skills 中的独立脚本提供，工作区与资源读取登记为 Agent 工具。数据保存在本机 SQLite，校园与邮箱凭据由模块管理，系统钥匙串保存密钥，Node 加密保存凭据文件；其余凭据仍用 Electron `safeStorage`，模型服务与 MCP 配置在 `~/.dela` 下的 JSON 中，无服务端与账号系统。
+欢迎参与 Dela 的开发与维护。Dela 是面向 SJTU 用户的本地优先桌面应用。Editor、Workbench、Harness 可以分别开发。Electron 负责把它们与内置扩展组装起来。独立应用只依赖公开的 SDK，由 App Host 管理安装和运行。远程项目可以在用户指定的服务器上运行同一套 Harness。
 
 贡献形式包括代码、文档、测试、设计、问题反馈，以及向需要的用户介绍 Dela。开始之前，请先阅读本指南的[架构](#架构)与 [AGENTS.md](AGENTS.md)。如果改动只用于自己的版本、不打算合回上游，见[定制指南](CUSTOMIZING.md)。
 
@@ -88,6 +88,12 @@ macOS 本地验证不找签名身份、不发布：先运行 `CSC_IDENTITY_AUTO_
 
 交互资料在 `.tools/harness/dev`，包括原始会话和笔记。用 `/stats` 看统计，`/export` 把按次记录 CSV 和含统计的 JSON 写入 `.tools/harness/exports`。退出后可用 `pnpm dev:harness --stats` 或 `pnpm dev:harness --export`。不要分享整个调试目录。
 
+### 独立应用
+
+`pnpm build:app-host` 会分别构建 SDK 和 App Host。下载[课堂视频安装包](https://github.com/Chang-Yo/Dela-Apps/releases/tag/v1.0.0)后，运行 `pnpm smoke:apps <安装包路径>`，使用临时配置和虚构课程验证工具发现、引用、撤权与卸载。手动安装和开发入口见[应用开发说明](docs/apps.md)。
+
+### 工具诊断
+
 桌面端默认关闭工具诊断。仅在调试时为桌面进程设置 `DELA_TOOL_LOG=1`，重启生效。用 `pnpm dev:harness --desktop --stats` 查看，或用 `--desktop --export` 导出。取消环境变量并重启可停止记录。桌面日志位于 `~/.dela/diagnostics`，最多两份，每份 2 MiB，关闭后原有日志保留。导出文件另存，按需自行清理。
 
 统计按工具和主、子调用分别计算。P50 和 P95 表示一半和 95% 的调用在相应时间内结束，主调用已包含等待子调用的时间。权限未知表示没有观察到明确的授权判断。日志记录时间、耗时、结果、权限、固定错误码和本机代号，不记录工具参数、结果正文、文件路径或凭据。外部工具名和调用标识使用本机代号。导出仍会反映使用时间和频率，分享前请检查。
@@ -155,6 +161,10 @@ pnpm test
 ```text
 Dela/
 ├─ packages/
+│  ├─ editor/src/             文本、文档和标注
+│  ├─ workbench/src/          标签、分组与布局
+│  ├─ sdk/src/                独立应用可使用的清单、接口与打包工具
+│  ├─ app-host/src/           验签、版本、授权、进程与停用
 │  ├─ platform/src/           通信定义、宿主端口、配置与远程文件传输
 │  │  ├─ protocol/            Agent 协议、模块契约与视图类型（只依赖 zod）
 │  │  └─ remote/              SSH、helper、远程 Harness 连接
@@ -168,13 +178,12 @@ Dela/
 │  ├─ core/                   桌面集成测试和协议快照
 │  ├─ ui/                     Design System（fork 自 beautiful-ui），零业务依赖
 │  │  └─ agent/               Agent 对话外观组件（消息、工具卡片、输入框）
-│  ├─ modules/                通用模块，没有交大也成立（chat、document、notifications、
+│  ├─ modules/                通用模块，没有交大也成立（apps、chat、document、notifications、
 │  │                          onboarding、remotes、search、settings、terminal、
 │  │                          todo、update、workspace）
 │  ├─ sjtu/                   交大模块，离开交大就没有意义，经 register() 向通用模块登记
 │  │  ├─ campus/              校园统一身份认证会话（课表、课堂视频、水源共用）
 │  │  ├─ canvas/              Canvas 课程资料、作业与公告
-│  │  ├─ classroom/           课堂视频回看（v.sjtu.edu.cn）
 │  │  ├─ jwc/                 教务处通知
 │  │  ├─ mail/                邮件收发、草稿与附件，支持交大邮箱和手动配置其他邮箱
 │  │  ├─ shuiyuan/            水源社区
@@ -225,8 +234,8 @@ Dela/
 ### 设计原则
 
 - **优化目标**　以单用户为主，桌面仍由根项目打包。独立 Node 宿主可在另一台机器运行。用 pnpm 工作区管理两者共享的代码，跨包只通过包名和公开入口引用。
-- **本地优先**：无服务端与账号系统。模型服务、联网搜索与 MCP 是 `~/.dela` 下的明文 JSON，与 Claude Code、Codex 的做法一致，方便 magpie 等工具管理，读写时保留不认识的字段与条目；校园账号由所属模块管理凭据命名和登录、退出、迁移，公共 Node 函数只负责加密读写；系统钥匙串保存短密钥，较大的 token 和 Cookie 以加密文件保存。
-- **Pi 是 core 的私有引擎**：Pi 负责执行循环、会话树与重试，Dela 通过 Pi 扩展按需加载技能和工具，管理上下文窗口与压缩。Pi 的类型不出 `core`，界面只看 Dela 自己的视图类型。模型厂商以 Pi 的目录为准，Dela 不维护自己的预设。第三方能力只经 Agent Skills（项目级只认 `.agents/skills`）与 MCP 接入，不支持 Pi Packages 与代码钩子。
+- **本地优先**。桌面将新保存的模型、搜索与 MCP 凭据写入系统钥匙串保护的加密文件。`~/.dela` 的 JSON 保留地址、设置、引用和第三方字段。旧配置和手写条目仍可能含明文。只迁移用户保存的条目，先读回验证，再切换引用。复制配置到另一台机器需重新填写密钥。
+- **Pi 是 core 的私有引擎**：Pi 负责执行循环、会话树与重试，Dela 通过 Pi 扩展按需加载技能和工具，管理上下文窗口与压缩。Pi 的类型不出 `core`，界面只看 Dela 自己的视图类型。模型厂商以 Pi 的目录为准，Dela 不维护自己的预设。应用可通过 SDK 提供 Skill、MCP 工具和页面。项目级技能从 `.agents/skills` 发现。
 - **提示卡**：Dela 的全局工作规则、摘要要求与压缩后的交接说明保存在 `packages/harness/src/agent/prompts/` 的 Markdown 文件中，随构建内联。system card 替换 Pi 默认身份前言，保留 Pi 的工具与环境信息。显式自定义 system prompt 时，system card 作为追加规则。面向模型的工具说明与操作指引用精炼英文，保留必要的参数和副作用约束。摘要要求与交接前缀改编自 Codex，来源与许可见 `LICENSES/codex.txt`。交接前缀和目录变更提醒仅进入模型请求，不写回历史。
 - **领域能力外置**：校园模块交付 SKILL.md 与 scripts，Agent 用现有 Bash 工具启动 Electron 的 Node 模式执行脚本。Dela 只向本地会话提供可执行文件、数据目录与依赖路径，不传 token。脚本直接读取所属模块凭据，与桌面共用业务函数和数据库，不经命令桥，也不向界面推送刷新通知。校园 Skill 不传到远端。邮件与待办同样使用独立脚本；工作区与资源读取直接登记为本地工具。
 - **两种契约**：模块的 `contract.ts` 只连接同一模块的 main 与 view，可以随时改。Agent 协议（`@dela/platform/protocol/agent.ts`）由桌面与移动端共用，只能新增，不兼容的改动要升 `AGENT_PROTOCOL_VERSION`。新功能先判断它属于 Agent 交互（进协议）还是桌面便利功能（不进协议）。协议 v1 以单用户为前提：不做多端冲突处理，不加事件序号，本地路径照传。
@@ -239,7 +248,7 @@ Dela/
 - **界面状态按归属放**：后端数据只在 TanStack Query 的缓存里存一份；主进程推送的完整状态写入同名查询的缓存，增量事件流进领域 store，都只在启动时订阅一次；页面跳转只有 `navigate(target)`；外壳的接入点是视图定义里的声明式字段。
 - **不提前抽象校园**：只有交大一个样本，不建「高校兼容层」。出现第二所学校时，再从两份真实实现里提炼共性。
 - **待办是用户安排的唯一入口**：课表只显示学校课程，只读。需要同时看课程与个人安排时，由 Agent 分别读取，界面不合并。
-- **远程项目**：内核、模型密钥、会话、Skills 与系统提示都在本地；工具执行、终端、目录读取与文件预览落到 SSH 远端。传输只用一次性 `ssh` 与 helper 隧道，不引入 SFTP。
+- **远程项目**。在远端运行的会话使用服务器自己的模型、凭据、工具与会话目录，桌面经 SSH 取回状态和消息，本机持久化索引。桌面安装的应用只提供给本机会话。详见[远程运行说明](docs/remote-harness.md)。
 - **权限边界**：Agent 的 Bash 与文件工具以当前用户权限运行，没有额外沙箱。这是已知设计取舍，不应视为待修复漏洞，也不应描述为安全隔离。
 - **文件管理**：workspace 对界面提供统一的创建、查询、移动、删除与导入入口，共用路径和冲突规则；本地执行文件系统操作，远端调用 helper。项目登记与会话生命周期保留在项目管理中。回收站能力按执行端区别提示，跨本地与远端传输使用上传、下载，不隐式删除源文件。
 - **平台**：正式发布 Windows x64 与 Apple Silicon macOS，Linux 桌面端不支持。业务逻辑与数据格式共用，平台差异收在进程启动、路径与系统交互函数里。

@@ -12,6 +12,7 @@ const defaults = {
   workspaceSidebarWidth: 300,
   workspaceSidebarCollapsed: false,
   hiddenNavEntries: [] as string[],
+  pinnedApps: [] as string[],
   projectNav: {} as Record<string, ProjectNavPreference>,
   remoteLastDirectory: {} as Record<string, string>,
 };
@@ -68,6 +69,7 @@ const legacyKeys = [
 
 function migrateLegacyPreferences(): string {
   const state: PreferenceValues = {
+    pinnedApps: defaults.pinnedApps,
     shellSidebarCollapsed: localStorage.getItem('dela.shell.sidebar-collapsed') === 'true',
     projectOpenTarget:
       localStorage.getItem('dela.project.open-target') === 'explorer' ? 'explorer' : 'vscode',

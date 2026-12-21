@@ -9,6 +9,7 @@ interface SmokeConfig {
 }
 
 const smokes: Record<string, SmokeConfig> = {
+  'apps-smoke': { external: ['node-pty', /^@earendil-works\//], timeout: 60000 },
   'skills-smoke': { external: ['node-pty', /^@earendil-works\//], timeout: 60000 },
   'runtime-smoke': {
     external: ['node-pty', /^@earendil-works\//],
@@ -65,9 +66,13 @@ await build({
   },
 });
 const require = createRequire(import.meta.url);
-const result = spawnSync(require('electron') as string, [`.tools/${name}.cjs`], {
-  stdio: 'inherit',
-  timeout: smoke.timeout,
-});
+const result = spawnSync(
+  require('electron') as string,
+  [`.tools/${name}.cjs`, ...process.argv.slice(3)],
+  {
+    stdio: 'inherit',
+    timeout: smoke.timeout,
+  },
+);
 if (result.error) console.error(result.error.message);
 process.exit(result.status ?? 1);

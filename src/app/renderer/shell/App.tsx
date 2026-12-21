@@ -15,6 +15,7 @@ import { GlobalSearchDialog } from '../../../modules/search/view';
 import type { ChatSessionSummary } from '@dela/platform/protocol/agent';
 import type { SearchHit } from '../../../modules/search/contract';
 import type { NavTarget, PageDrawer } from '../../module';
+import { useApps } from '../../../modules/apps/view';
 import { pages, views } from '../../views';
 import type { NavSessionSummary } from '../navigation/ProjectSessionNav';
 import {
@@ -102,6 +103,7 @@ function ModulePage({ target, drawer }: { target: NavTarget; drawer: PageDrawer 
 }
 
 export default function App() {
+  const apps = useApps().data;
   const [searchOpen, setSearchOpen] = useState(false);
   const settingsReturnFocus = useRef<HTMLElement | null>(null);
   const [drawerSlot, setDrawerSlot] = useState<HTMLElement | null>(null);
@@ -273,9 +275,14 @@ export default function App() {
             void useNavigationStore.getState().openChat(sessionId, owner);
           }}
           onOpenGeneralChat={() => void useNavigationStore.getState().openGeneralChat(false)}
-          onNavigateBusiness={(id) =>
-            void useNavigationStore.getState().navigate({ page: id } as NavTarget)
-          }
+          onNavigateBusiness={(id) => {
+            const nav = useNavigationStore.getState();
+            if (id.startsWith('app:')) {
+              const app = apps?.find((item) => item.id === id.slice(4) && item.enabled);
+              if (app?.primary)
+                nav.navigate({ page: 'application', id: app.id, view: app.primary });
+            } else nav.navigate({ page: id } as NavTarget);
+          }}
         >
           <div
             className="flex min-h-0 flex-1 animate-view-in flex-col motion-reduce:animate-none"

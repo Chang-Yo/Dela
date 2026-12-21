@@ -13,13 +13,13 @@ import type {
   SourceDefinition,
   ViewDefinition,
 } from './module';
+import { appsView } from '../modules/apps/view';
 import { automationView } from '../modules/automation/view';
 import { notificationsView } from '../modules/notifications/view';
 import { todoView } from '../modules/todo/view';
 import { updateView } from '../modules/update/view';
 import { campusView } from '../sjtu/campus/view';
 import { canvasChatSuggestion, canvasView } from '../sjtu/canvas/view';
-import { classroomView } from '../sjtu/classroom/view';
 import { jcourseView } from '../sjtu/jcourse/view';
 import { jwcView } from '../sjtu/jwc/view';
 import { mailChatSuggestion, mailView } from '../sjtu/mail/view';
@@ -32,7 +32,6 @@ const moduleViews = [
   todoView,
   campusView,
   timetableView,
-  classroomView,
   shuiyuanView,
   canvasView,
   jcourseView,
@@ -46,6 +45,7 @@ const automation = automationView(noticeKinds);
 export const views: ViewDefinition[] = [
   automation,
   ...moduleViews,
+  appsView,
   notificationsView({ ...noticeKinds, ...automation.notices }),
   updateView,
 ];

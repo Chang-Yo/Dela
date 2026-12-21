@@ -1,6 +1,8 @@
 import { registerResourceResolver } from '@dela/harness/resources';
 import { defineModule } from '../../app/module';
-import { migrateCanvasToken } from './main/credentials';
+import { registerVideoTicket } from '../campus';
+import { classroomLoginUrl } from './main/api';
+import { loadCanvasToken, migrateCanvasToken } from './main/credentials';
 import { registerBuiltinSkill } from '@dela/harness/skills';
 import { registerContextDirectory } from '@dela/harness/context-directories';
 import { registerSecretLabel } from '@dela/platform/ports';
@@ -79,6 +81,7 @@ export const canvasModule = defineModule({
     exportCourseFiles,
   }),
   register() {
+    registerVideoTicket(async () => (loadCanvasToken() ? classroomLoginUrl() : null));
     registerSettingsSearch({
       id: 'canvas',
       section: 'connections',
@@ -110,7 +113,6 @@ export const canvasModule = defineModule({
   openLink: openCanvasLink,
 });
 
-export { classroomLoginUrl } from './main/api';
 export { loadCanvasToken } from './main/credentials';
 
 export { exportCanvasSource } from './main/resources';

@@ -56,7 +56,8 @@
     "smoke:no-agent": "electron scripts/editor-smoke.cjs",
     "smoke:workbench": "pnpm build:workbench && node scripts/check-editor.ts --workbench",
     "build:sdk": "pnpm --filter @dela/sdk build",
-    "build:app-host": "pnpm build:sdk && pnpm --filter @dela/app-host build"
+    "build:app-host": "pnpm build:sdk && pnpm --filter @dela/app-host build",
+    "smoke:apps": "node scripts/run-ts-smoke.ts apps-smoke"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "1.9.1",

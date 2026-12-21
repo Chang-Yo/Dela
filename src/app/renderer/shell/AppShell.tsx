@@ -259,6 +259,8 @@ export function AppShell({
 
   const navHidden = narrow ? !navDrawerOpen : sidebarCollapsed;
   const visibleEntries = useVisibleNavEntries();
+  const destination = useNavigationStore((state) => state.target);
+  const selected = destination?.page === 'application' ? `app:${destination.id}` : view;
   const sourcesActive = view === 'workbench' && projectId === null && !activeTabIsChat;
 
   const openProjectDirectory = (target: 'vscode' | 'explorer') => {
@@ -416,7 +418,7 @@ export function AppShell({
               </Button>
               {[sourcesEntry, ...visibleEntries].map((item) => {
                 const Icon = item.icon;
-                const active = item.id === 'sources' ? sourcesActive : view === item.id;
+                const active = item.id === 'sources' ? sourcesActive : selected === item.id;
                 return (
                   <Button
                     variant="ghost"
@@ -430,7 +432,11 @@ export function AppShell({
                     }
                     title={item.label}
                   >
-                    <Icon strokeWidth={1.8} />
+                    {'logo' in item && item.logo ? (
+                      <img alt="" className="size-4" src={item.logo} />
+                    ) : (
+                      <Icon strokeWidth={1.8} />
+                    )}
                   </Button>
                 );
               })}
@@ -685,7 +691,7 @@ export function AppShell({
             </Button>
           </div>
           <ProjectSessionNav
-            activeBusinessId={visibleEntries.find((entry) => entry.id === view)?.id ?? null}
+            activeBusinessId={visibleEntries.find((entry) => entry.id === selected)?.id ?? null}
             activeProjectId={view === 'workbench' ? projectId : null}
             activeSessionId={activeSessionId}
             collapsed={!narrow && sidebarCollapsed}

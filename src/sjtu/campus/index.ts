@@ -1,3 +1,7 @@
+import { retireClassroomScript } from './main/retire-classroom';
+import { registerVideoConnection } from './main/video';
+import { registerAppPreset, revokeConnections } from '../../modules/apps';
+export { registerVideoTicket } from './main/video';
 import type { WebContents } from 'electron';
 import { defineModule } from '../../app/module';
 import { hostPorts } from '@dela/platform/ports';
@@ -12,9 +16,18 @@ export const campusModule = defineModule({
   ipc: implement(campusContract, {
     hasCookies: hasCampusCookies,
     login: () => loginViaTeachingSite(hostPorts().workspaceClient() as WebContents),
-    logout: clearCampusSession,
+    logout: async () => {
+      revokeConnections('sjtu.campus');
+      await clearCampusSession();
+    },
   }),
   register() {
+    registerVideoConnection();
+    registerAppPreset(
+      'sjtu.classroom',
+      'ec1f2d68236007ed3487d7f1747ea0eb25190e2ee48e5789b6e88932e9a6f077',
+      'classroom',
+    );
     registerSettingsSearch({
       id: 'campus',
       section: 'connections',
@@ -38,9 +51,9 @@ export const campusModule = defineModule({
   async migrateFiles() {
     try {
       await getCampusSession();
-      return [];
+      return retireClassroomScript();
     } catch (error) {
-      return [`校园登录信息迁移失败：${error instanceof Error ? error.message : String(error)}`];
+      return [`校园数据迁移失败：${error instanceof Error ? error.message : String(error)}`];
     }
   },
 });

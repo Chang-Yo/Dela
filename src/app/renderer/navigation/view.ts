@@ -157,7 +157,14 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
       // 同一页内再次跳转只换参数、不压栈，页面据新的 target 重置。
       if (!leaveViews(() => get().navigate(next))) return false;
       set({ settingsOpen: false });
-      if (view === state.view) {
+      if (
+        view === state.view &&
+        !(
+          target?.page === 'application' &&
+          state.target?.page === 'application' &&
+          target.id !== state.target.id
+        )
+      ) {
         if (target) set({ target });
       } else {
         useMobileDrawer.getState().setDrawer(null);

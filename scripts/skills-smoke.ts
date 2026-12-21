@@ -17,6 +17,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { provideHostPorts } from '@dela/platform/ports';
+import { readConfigFile, readServiceEntry, updateServices } from '@dela/platform/config-files';
 import { electronPorts } from '../src/app/main/host-electron';
 import { openDatabase, closeDatabase } from '@dela/harness/database';
 import {
@@ -35,7 +36,8 @@ import {
   builtinSkillsDirectory,
 } from '@dela/harness/skills';
 import { canvasSkill } from '../src/sjtu/canvas/main/agent';
-import { classroomSkill } from '../src/sjtu/classroom/main/agent';
+import { requestCampusScript } from '../src/sjtu/campus/runtime';
+import { createRequire } from 'node:module';
 import { jcourseSkill } from '../src/sjtu/jcourse/main/agent';
 import { jcourseCredential } from '../src/sjtu/jcourse/main/api';
 import { shuiyuanSkill } from '../src/sjtu/shuiyuan/main/agent';
@@ -67,8 +69,7 @@ async function main() {
         name === 'skills' ? join(bundle, 'out/skills') : electronPorts.paths.bundled(name),
     },
   });
-  for (const skill of [canvasSkill, classroomSkill, jcourseSkill, shuiyuanSkill])
-    registerBuiltinSkill(skill);
+  for (const skill of [canvasSkill, jcourseSkill, shuiyuanSkill]) registerBuiltinSkill(skill);
   const mailModule = modules.find((item) => item.id === 'mail');
   assert.ok(mailModule?.migrateFiles);
   const timetable = modules.find((item) => item.id === 'timetable');
@@ -92,6 +93,20 @@ async function main() {
   migrateCredential('canvas-token');
   assert.equal(readCredential('canvas-token'), token);
   assert.equal(electronPorts.secrets.read('canvas-token'), null);
+  const service = { baseUrl: 'https://example.invalid', apiKey: 'fake-api-key' };
+  updateServices('providers', (entries) => {
+    entries.smoke = service;
+  });
+  const providers = readConfigFile('config.json').providers as Record<string, unknown>;
+  assert.ok(!JSON.stringify(providers).includes('fake-api-key'));
+  assert.equal(
+    (readServiceEntry('providers', 'smoke', providers.smoke) as typeof service).apiKey,
+    'fake-api-key',
+  );
+  updateServices('providers', (entries) => {
+    delete entries.smoke;
+  });
+  assert.equal(readServiceEntry('providers', 'smoke', providers.smoke), undefined);
   const fixture = join(profile, 'fixture.cjs');
   writeFileSync(
     fixture,
@@ -206,7 +221,7 @@ async function main() {
   assert.equal(run('grades', {}, 'academics').items[0].score, 'A');
   writeCredential(jcourseCredential, 'fake-jcourse-key');
   assert.deepEqual(run('me', {}, 'jcourse'), { id: 42, username: 'student' });
-  for (const skill of ['canvas', 'classroom', 'shuiyuan', 'todo', 'mail', 'jcourse', 'academics'])
+  for (const skill of ['canvas', 'shuiyuan', 'todo', 'mail', 'jcourse', 'academics'])
     assert.ok(run('help', {}, skill).length > 0);
   if (timetable) {
     assert.equal(run('exam_schedule', {}, 'timetable').items[0].courseName, '测试考试');
@@ -260,8 +275,17 @@ async function main() {
   const campus = await getCampusSession();
   assert.equal((await campus.cookies.get({ name: 'campus-test' }))[0]?.value, 'fake-session');
   await flushCampusSession();
-  const transcript = run('read_classroom_transcript', { videoId: 12 }, 'classroom');
-  assert.ok(transcript.text.includes('课堂测试文稿'));
+  const original = globalThis.fetch;
+  try {
+    createRequire(fixture)(fixture);
+    const transcript = await requestCampusScript(
+      'https://v.sjtu.edu.cn/jy-application-resourcemanage/v1/course/ai/translate/12?useOriginal=true',
+      { service: '交大视频', loginError: '需要登录' },
+    );
+    assert.ok(transcript.includes('课堂测试文稿'));
+  } finally {
+    globalThis.fetch = original;
+  }
   assert.ok(
     readCampusCookies().getCookieStringSync('https://v.sjtu.edu.cn/').includes('renewed=yes'),
   );

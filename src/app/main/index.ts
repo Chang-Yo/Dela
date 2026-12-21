@@ -13,7 +13,7 @@ import {
 } from 'electron';
 import { isAbsolute, join } from 'node:path';
 import { workspaceContract } from '../../modules/workspace/contract';
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { closeDatabase, openDatabase } from '@dela/harness/database';
 import { createRunCodeTool } from '@dela/harness/run-code';
@@ -64,6 +64,16 @@ if (smokeTest && !terminalSmokeTest) {
   app.setPath('home', profile);
 }
 
+if (
+  !smokeTest &&
+  process.env.DELA_USER_DATA &&
+  process.argv.some((arg) => arg.startsWith('--install-app='))
+) {
+  const profile = process.env.DELA_USER_DATA;
+  mkdirSync(profile, { recursive: true, mode: 0o700 });
+  app.setPath('userData', profile);
+  app.setPath('home', profile);
+}
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) app.quit();
 
@@ -296,6 +306,10 @@ async function createWindow(): Promise<void> {
   const openLink = (url: string) => {
     if (!modules.some((module) => module.openLink?.(url))) openExternalUrl(url);
   };
+  window.webContents.on('will-frame-navigate', (event) => {
+    if (!event.isMainFrame && event.frame?.url.startsWith('dela-resource://apps/'))
+      event.preventDefault();
+  });
   window.webContents.setWindowOpenHandler(({ url }) => {
     openLink(url);
     return { action: 'deny' };
@@ -323,14 +337,15 @@ async function createWindow(): Promise<void> {
   });
   const session = window.webContents.session;
   // 仅放行剪贴板读写与全屏（终端粘贴、课堂视频），其余权限一律拒绝。
-  const allowClipboardAndFullscreen = (_contents: unknown, permission: string) =>
-    permission === 'clipboard-sanitized-write' ||
-    permission === 'clipboard-read' ||
-    permission === 'fullscreen';
-  session.setPermissionRequestHandler((contents, permission, callback) =>
-    callback(allowClipboardAndFullscreen(contents, permission)),
+  const allowed = (permission: string, main: boolean) =>
+    permission === 'fullscreen' ||
+    (main && (permission === 'clipboard-sanitized-write' || permission === 'clipboard-read'));
+  session.setPermissionRequestHandler((_contents, permission, callback, details) =>
+    callback(allowed(permission, details.isMainFrame)),
   );
-  session.setPermissionCheckHandler(allowClipboardAndFullscreen);
+  session.setPermissionCheckHandler((_contents, permission, _origin, details) =>
+    allowed(permission, details.isMainFrame),
+  );
 
   const sendWindowState = () => {
     window.webContents.send('window:state', { maximized: window.isMaximized() });
