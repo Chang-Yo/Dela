@@ -74,6 +74,38 @@ export function buildToolSearchIndex(
       parameters: tool.definition.parameters,
     }))
     .sort((a, b) => a.name.localeCompare(b.name, 'en'));
+  return buildIndex(records, options);
+}
+
+export function searchSkillDescriptions(
+  skills: readonly { name: string; description: string }[],
+  query: string,
+  limit: number,
+) {
+  const descriptions = new Map(skills.map(({ name, description }) => [name, description]));
+  const index = buildIndex(
+    skills.map(({ name, description }) => ({ name, description })),
+    {},
+  );
+  return index
+    .search({ query })
+    .hits.slice(0, limit)
+    .map(({ name }) => ({
+      name,
+      description: descriptions.get(name)?.slice(0, 256),
+    }));
+}
+
+function buildIndex(
+  records: {
+    name: string;
+    description: string;
+    namespace?: string;
+    server?: string;
+    parameters?: unknown;
+  }[],
+  options: Record<string, unknown>,
+): ToolSearchIndex {
   const key = createHash('sha256')
     .update(
       JSON.stringify([

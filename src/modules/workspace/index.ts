@@ -12,7 +12,6 @@ import { invalidateSessions } from '@dela/harness/runs';
 import { registerResourceResolver } from '@dela/harness/resources';
 import { onRemoteChange } from '@dela/platform/remote/events';
 import { emit } from '@dela/platform/ports';
-import { registerContextDirectory } from '@dela/harness/context-directories';
 import { implement } from '@dela/platform/contract';
 import {
   closeRemotePort,
@@ -57,7 +56,6 @@ import {
   saveNoteImage,
   saveWorkspaceNote,
   updateWorkspaceEntry,
-  workspaceRootDirectory,
 } from './main/api';
 import { loadWorkspaceLayout, saveWorkspaceLayout } from './main/layout';
 import { listLocalDirectory, localEntryAncestors, searchLocalWorkspace } from './main/local-tree';
@@ -214,11 +212,6 @@ export const workspaceModule = defineModule({
   register() {
     registerWorkspaceTools();
     registerResourceResolver('workspace', workspaceResourceResolver);
-    registerContextDirectory({
-      id: 'workspace',
-      label: 'Workspace files',
-      directory: workspaceRootDirectory,
-    });
     registerSearchProvider(projectSearch);
     registerSearchProvider(chatSearch);
     onRemoteChange((path) => emit(workspaceContract, 'remoteChange', path));

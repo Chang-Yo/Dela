@@ -28,7 +28,6 @@
     "./protocol": "./src/agent/protocol.ts",
     "./chat-commands": "./src/agent/chat-commands.ts",
     "./commands": "./src/agent/session/commands.ts",
-    "./context-directories": "./src/agent/context-directories.ts",
     "./database": "./src/data/database.ts",
     "./diagnostics": "./src/harness/tool-log.ts",
     "./documents": "./src/capabilities/documents.ts",

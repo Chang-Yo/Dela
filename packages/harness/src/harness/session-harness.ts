@@ -68,6 +68,7 @@ interface HarnessOptions extends Pick<
 > {
   sessionId: string;
   isLocalReadable?: boolean;
+  appsOnDemand?: boolean;
   sessionManager: SessionManager;
   model: Model<Api>;
   customTools: SessionTool[];
@@ -299,17 +300,32 @@ export class SessionHarness {
     }
   }
 
+  private get includeAppsInPrompt() {
+    return this.options.isLocalReadable !== false && !this.options.appsOnDemand;
+  }
+
+  private get advertisedSkills() {
+    const skills = this.options.getLiveSkills();
+    return this.options.appsOnDemand
+      ? skills.filter(({ origin }) => origin !== 'app' && origin !== 'builtin')
+      : skills;
+  }
+
   private async discoverMcp(options: Parameters<typeof mcpToolDescriptors>[0]) {
     const result = await mcpToolDescriptors({
       ...options,
-      includeApps: this.options.isLocalReadable !== false,
+      includeApps: this.includeAppsInPrompt,
     });
     this.lastMcpDescriptors = result.descriptors;
     return result;
   }
 
   private async liveTools() {
-    const { descriptors, serverNames } = await this.discoverMcp({ waitForConnecting: true });
+    // 按需查询可看到应用，但结果不能进入下一轮或压缩后的系统提示。
+    const { descriptors, serverNames } = await mcpToolDescriptors({
+      waitForConnecting: true,
+      includeApps: this.options.isLocalReadable !== false,
+    });
     this.registerDeferred(descriptors);
     const tools = [...this.liveBaseTools, ...descriptors].map((tool): HarnessToolDescriptor => {
       const frozen = this.frozenInlineSignatures.get(tool.definition.name);
@@ -342,7 +358,19 @@ export class SessionHarness {
   }
 
   private readonly skill: ToolDefinition;
-  private readonly search = createToolSearchTool({ getLiveState: () => this.searchState() });
+  private readonly search = createToolSearchTool({
+    getLiveState: () => this.searchState(),
+    getSkills: () =>
+      this.options.appsOnDemand
+        ? this.options
+            .getLiveSkills()
+            .filter(
+              (item) =>
+                !item.disableModelInvocation &&
+                (item.origin === 'app' || item.origin === 'builtin'),
+            )
+        : [],
+  });
   private readonly invoke: ToolDefinition;
 
   private runCode(inlineTools: HarnessToolDescriptor[]) {
@@ -364,10 +392,13 @@ export class SessionHarness {
     frozen?: ReadonlyMap<string, string>,
   ) {
     const ptcActive = this.ptcActive;
-    const tools = [...this.liveBaseTools, ...descriptors];
+    const tools = [...this.liveBaseTools, ...descriptors].filter(
+      (tool) => !this.options.appsOnDemand || !tool.requiredSkill,
+    );
     const plan = planToolSearch(tools, this.modelContext, { ptcActive });
     const hadSearch = frozen?.has('tool_search');
     const needsSearch =
+      this.options.appsOnDemand ||
       plan.deferred ||
       hasEnabledMcpServers(this.options.isLocalReadable !== false) ||
       descriptors.length > 0;
@@ -393,7 +424,7 @@ export class SessionHarness {
       descriptors,
       this.window.snapshot && this.frozenInlineSignatures,
     );
-    const skills = buildSkillCatalog(this.options.getLiveSkills(), model.contextWindow);
+    const skills = buildSkillCatalog(this.advertisedSkills, model.contextWindow);
     const inlineTools = [
       ...plan.inlineTools.map(({ definition, serverName }) => ({
         ...definition,
@@ -844,8 +875,7 @@ export class SessionHarness {
       : (this.baseSystemPrompt ?? this.session.systemPrompt);
     const systemPrompt = wire.windowSystemPrompt(base, {
       agentsFiles: this.options.getAgentsFiles(),
-      skillCatalog: buildSkillCatalog(this.options.getLiveSkills(), this.model.contextWindow)
-        .rendered,
+      skillCatalog: buildSkillCatalog(this.advertisedSkills, this.model.contextWindow).rendered,
     });
     const catalog = renderDeferredToolCatalog(plan.deferredTools);
     const messages: AgentMessage[] = catalog
@@ -873,7 +903,7 @@ export class SessionHarness {
   }
 
   private adoptionOptions(entries: readonly SessionEntry[]): AdoptionOptions {
-    this.lastMcpDescriptors = connectedMcpTools(this.options.isLocalReadable !== false).descriptors;
+    this.lastMcpDescriptors = connectedMcpTools(this.includeAppsInPrompt).descriptors;
     const next = this.nextWindow(this.lastMcpDescriptors);
     return {
       hostContext: this.hostContext(entries),

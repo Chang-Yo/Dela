@@ -3,7 +3,6 @@ import { workspaceEntryIdSchema } from '../contract';
 import { workspaceFilePath } from './api';
 import { readWorkspaceResource, type ResourceContent } from './resources';
 import {
-  resourceAddressGuide,
   resourceAddressSchema,
   resourceResolver,
   type ResourceResolver,
@@ -90,17 +89,14 @@ async function readResource(input: unknown) {
 
 export const workspaceResourceResolver: ResourceResolver<{ type: 'workspace'; id: string }> = {
   schema: z.object({ type: z.literal('workspace'), id: workspaceEntryIdSchema }).strict(),
-  description:
-    '{"type":"workspace","id":"<entry ID or absolute path>"} — Local files and notes. Read remote files with remote file tools.',
   read: async (ref, offset, limit) =>
     readDocument(ref, await readWorkspaceResource(ref.id), offset, limit),
   path: (ref) => workspaceFilePath(ref.id),
 };
 
 export const readResourceTool = {
-  get description() {
-    return `Read text or images by reference. Pass nextOffset as offset to continue. Use read_document for PDF and Office files. Supported references:\n${resourceAddressGuide()}`;
-  },
+  description:
+    'Read text or images by reference. Pass ref unchanged, or use {"type":"workspace","id":"<entry ID or absolute path>"} for local files. Pass nextOffset as offset to continue. Use read_document for PDF and Office files.',
   schema: readResourceSchema,
   execute: readResource,
 };

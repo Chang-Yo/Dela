@@ -32,7 +32,6 @@ export async function readCanvasResource(id: string): Promise<ResourceContent> {
 
 export const canvasResourceResolver: ResourceResolver<{ type: 'canvas'; id: string }> = {
   schema: z.object({ type: z.literal('canvas'), id: z.string().min(1).max(512) }).strict(),
-  description: 'Course files and pages in Canvas.',
   read: async (ref, offset, limit) =>
     readDocument(ref, await readCanvasResource(ref.id), offset, limit),
   path: ({ id }) => canvasFilePath(id),

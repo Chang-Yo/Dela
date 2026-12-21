@@ -4,8 +4,6 @@ import type { ResourceAddress } from '@dela/platform/protocol/workbench';
 
 export interface ResourceResolver<Address extends ResourceAddress = ResourceAddress> {
   schema: z.ZodType<Address>;
-  /** 给 Agent 的一行说明：地址的写法，以及读到的是什么。 */
-  description: string;
   read(address: Address, offset: number, limit: number): Promise<unknown>;
   path?(address: Address): Promise<string>;
   withFile?<T>(address: Address, consume: (path: string) => Promise<T> | T): Promise<T>;
@@ -36,10 +34,6 @@ export async function withResourceFile<T>(
   return resolver.withFile(source, consume);
 }
 
-export function resourceAddressGuide(): string {
-  return [...resolvers].map(([type, resolver]) => `- ${type}: ${resolver.description}`).join('\n');
-}
-
 export const resourceAddressSchema = z
   .looseObject({ type: z.string().min(1).max(64) })
   .transform((value, ctx): ResourceAddress => {
@@ -56,5 +50,5 @@ export const resourceAddressSchema = z
     return parsed.data;
   })
   .meta({
-    description: `Resource reference. Fields depend on type. See read_resource for supported references.`,
+    description: `Pass the resource reference unchanged, including its type and id.`,
   });

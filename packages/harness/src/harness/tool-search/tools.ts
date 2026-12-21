@@ -3,10 +3,15 @@ import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { z } from 'zod';
 import { isJsonObject } from '@dela/platform/config-files';
 import { errorMessage } from '@dela/platform/contract';
-import type { HarnessToolDescriptor } from '../contracts';
+import type { HarnessToolDescriptor, SkillCatalogItem } from '../contracts';
 import type { ObserveTool } from '../tool-telemetry';
 import { assertSafeJsonNumbers, coerceToolArguments, parseArgumentJson } from './coercion';
-import { mcpServerName, type SearchHit, type ToolSearchIndex } from './search-index';
+import {
+  mcpServerName,
+  searchSkillDescriptions,
+  type SearchHit,
+  type ToolSearchIndex,
+} from './search-index';
 
 export const TOOL_SEARCH_MAX_RESULT_BYTES = 32 * 1024;
 
@@ -35,7 +40,11 @@ function failure(error: unknown) {
   };
 }
 
-function searchTools(state: LiveState, input: z.infer<typeof searchInput>) {
+function searchTools(
+  state: LiveState,
+  input: z.infer<typeof searchInput>,
+  skills?: readonly SkillCatalogItem[],
+) {
   const { deferredByName, inlineNames, serverNames, index } = state;
   const query = input.query?.trim() ?? '';
   const regex = input.regex?.trim() ? input.regex : undefined;
@@ -43,6 +52,16 @@ function searchTools(state: LiveState, input: z.infer<typeof searchInput>) {
   if (!query && !regex && !namespace)
     throw new Error('Provide a non-empty query, regex or namespace.');
 
+  const skillHits =
+    skills?.length &&
+    query &&
+    !regex &&
+    !namespace &&
+    !input.offset &&
+    !query.startsWith('select:') &&
+    !query.startsWith('mcp__')
+      ? searchSkillDescriptions(skills, query, Math.min(3, input.top_k ?? 3))
+      : [];
   const available: string[] = [];
   const missing: string[] = [];
   const matches: SearchHit[] = [];
@@ -101,6 +120,7 @@ function searchTools(state: LiveState, input: z.infer<typeof searchInput>) {
   function serialize() {
     return JSON.stringify({
       hits,
+      skills: skillHits.length ? skillHits : undefined,
       total: matches.length,
       returned: hits.length,
       next_offset: cursor < matches.length || oversized.length ? cursor : undefined,
@@ -170,19 +190,20 @@ function searchTools(state: LiveState, input: z.infer<typeof searchInput>) {
 
 export function createToolSearchTool(provider: {
   getLiveState(): Promise<LiveState>;
+  getSkills?(): readonly SkillCatalogItem[];
 }): ToolDefinition {
   return {
     name: 'tool_search',
     label: 'Tool search',
     description:
-      'Find deferred tools by query, regex or namespace. Use select:name1,name2 for exact names or mcp__server to list a server. Follow next_offset with offset and schema_next_offset with schema_offset. Call inline tools directly.',
+      'Find deferred tools by query, regex or namespace. For requests involving an app or service, search by keyword and load matching skills with `skill` before acting. Use select:name1,name2 for exact names or mcp__server to list a server. Follow next_offset with offset and schema_next_offset with schema_offset. Call inline tools directly.',
     parameters: z.toJSONSchema(searchInput, { io: 'input' }) as ToolDefinition['parameters'],
     exposure: 'model-only',
     executionMode: 'parallel',
     async execute(_id, params) {
       try {
         const input = searchInput.parse(params);
-        return searchTools(await provider.getLiveState(), input);
+        return searchTools(await provider.getLiveState(), input, provider.getSkills?.());
       } catch (error) {
         return failure(error);
       }

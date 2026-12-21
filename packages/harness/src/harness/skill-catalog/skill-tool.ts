@@ -121,13 +121,13 @@ export function createSkillTool(options: SkillToolOptions): ToolDefinition {
     exposure: 'model-only',
     executionMode: 'parallel',
     description:
-      'Before starting a matching workflow, call `skill` with the exact name from <available_skills> or <skill-availability-update> without a leading slash. Never claim it is loaded if found or readable is false.',
+      'Before starting a matching workflow, call `skill` with the exact name from <available_skills>, <skill-availability-update> or `tool_search` without a leading slash. Never claim it is loaded if found or readable is false.',
     parameters: {
       type: 'object',
       properties: {
         name: {
           type: 'string',
-          description: 'Skill name from available_skills (without leading slash).',
+          description: 'Exact skill name (without leading slash).',
         },
       },
       required: ['name'],

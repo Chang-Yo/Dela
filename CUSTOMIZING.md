@@ -110,26 +110,27 @@ declare module '../../app/module' {
 
 现有的注册口：
 
-| 用途                       | 调用                                                       | 引入自                              |
-| -------------------------- | ---------------------------------------------------------- | ----------------------------------- |
-| 内置 Skill                 | `registerBuiltinSkill(skill)`                              | `@dela/harness/skills`              |
-| 本地 Agent 工具            | `registerBuiltinTool(tool)`                                | `@dela/harness/tools`               |
-| Agent 读取的资源地址       | `registerResourceResolver(type, resolver)`                 | `@dela/harness/resources`           |
-| 系统提示中的资料目录       | `registerContextDirectory({ id, label, directory })`       | `@dela/harness/context-directories` |
-| 凭据的界面名称             | `registerSecretLabel(namespace, label)`                    | `@dela/platform/ports`              |
-| 通知来源                   | `registerNoticeSource(source)`                             | `src/modules/notifications`         |
-| 待办的外部来源             | `registerTaskSource(source)`                               | `src/modules/todo`                  |
-| 全局搜索                   | `registerSearchProvider(provider)`                         | `src/modules/search`                |
-| 设置搜索                   | `registerSettingsSearch({ id, section, title, keywords })` | `src/modules/settings`              |
-| 预览协议的内容             | `registerPreviewHost(hostname, host)`                      | `src/modules/workspace`             |
-| 设置页统计与清理的缓存目录 | `registerCacheDirectory(pattern)`                          | `src/modules/settings`              |
-| 不随备份导出的数据         | `excludeFromBackup(name)`                                  | `src/modules/settings`              |
+| 用途                       | 调用                                                       | 引入自                      |
+| -------------------------- | ---------------------------------------------------------- | --------------------------- |
+| 内置 Skill                 | `registerBuiltinSkill(skill)`                              | `@dela/harness/skills`      |
+| 本地 Agent 工具            | `registerBuiltinTool(tool)`                                | `@dela/harness/tools`       |
+| Agent 读取的资源地址       | `registerResourceResolver(type, resolver)`                 | `@dela/harness/resources`   |
+| 凭据的界面名称             | `registerSecretLabel(namespace, label)`                    | `@dela/platform/ports`      |
+| 通知来源                   | `registerNoticeSource(source)`                             | `src/modules/notifications` |
+| 待办的外部来源             | `registerTaskSource(source)`                               | `src/modules/todo`          |
+| 全局搜索                   | `registerSearchProvider(provider)`                         | `src/modules/search`        |
+| 设置搜索                   | `registerSettingsSearch({ id, section, title, keywords })` | `src/modules/settings`      |
+| 预览协议的内容             | `registerPreviewHost(hostname, host)`                      | `src/modules/workspace`     |
+| 设置页统计与清理的缓存目录 | `registerCacheDirectory(pattern)`                          | `src/modules/settings`      |
+| 不随备份导出的数据         | `excludeFromBackup(name)`                                  | `src/modules/settings`      |
 
 这些注册口都在主进程 `register()` 中调用。用到多数注册口的例子见 `src/sjtu/canvas/index.ts` 与 `src/sjtu/shuiyuan/index.ts`。
 
 表中没有需要的接入点时，直接调用通用模块 `index.ts` 导出的函数，或照现有写法在通用模块里加注册口（一个 Map 加一个函数）。不要引用其他模块的 `main/`、`view/` 内部文件，也不要写 SQL 读写别人的表。
 
 ### Agent Skills 与工具
+
+可独立安装的功能优先使用[应用 SDK](docs/apps.md)。通用会话按需查找内置和外部应用的技能与工具。资料路径和业务说明应随用户选择的引用、技能或工具结果提供，避免向通用会话的系统提示追加内容。
 
 Agent 内核不认识业务。模块通过 `registerBuiltinSkill` 交付 SKILL.md 与 scripts，在现有 Bash 工具中启动 Electron 的 Node 模式。脚本的依赖随应用打包，凭据由模块自行读取，脚本与桌面共享本地数据库。停用 Skill 只影响发现，不撤销凭据访问。内置 Skills 只装载到本地会话。
 
@@ -145,7 +146,7 @@ Agent 内核不认识业务。模块通过 `registerBuiltinSkill` 交付 SKILL.m
 | `userData/<命名空间>.secret` | 模块凭据密文；加密密钥在系统钥匙串，桌面与脚本使用相同读写函数                                  |
 | `userData/<命名空间>.bin`    | 尚未迁移的 Electron 凭据；迁移成功后保留改名备份                                                |
 | `userData` 其余目录          | 对话记录（`pi/sessions`）、聊天附件、邮件草稿、远端镜像、模块缓存                               |
-| `~/.dela`                    | 模型服务与 MCP 的明文 JSON（`config.json`、`mcp.json`）与 `skills/`，固定在用户主目录           |
+| `~/.dela`                    | 模型与 MCP 的配置和 `skills/`。桌面保存凭据时写入密文引用，旧配置或手写 JSON 可能仍含明文       |
 
 `data/schema.ts` 导出 `{ tables, migrations? }`，经 `defineModule` 的 `schema` 交给宿主：
 

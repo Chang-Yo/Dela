@@ -266,6 +266,7 @@ export interface OpenSessionInput {
   commandPrefix?: string;
   skillPaths: string[];
   noDefaultSkills?: boolean;
+  appsOnDemand?: boolean;
   /** 远端只返回技能目录与规则正文，技能文件由远端工具按需读取。 */
   loadRemoteContext?: () => ReturnType<HelperSession['readContext']>;
   readRemoteSkill?: (path: string) => Promise<string>;
@@ -339,6 +340,7 @@ export async function openPiSession(input: OpenSessionInput) {
   const harness = new SessionHarness({
     sessionId,
     isLocalReadable: !input.loadRemoteContext,
+    appsOnDemand: input.appsOnDemand,
     sessionManager,
     model,
     customTools: input.customTools,

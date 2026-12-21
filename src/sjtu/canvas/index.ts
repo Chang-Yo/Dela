@@ -4,7 +4,6 @@ import { registerVideoTicket } from '../campus';
 import { classroomLoginUrl } from './main/api';
 import { loadCanvasToken, migrateCanvasToken } from './main/credentials';
 import { registerBuiltinSkill } from '@dela/harness/skills';
-import { registerContextDirectory } from '@dela/harness/context-directories';
 import { registerSecretLabel } from '@dela/platform/ports';
 import { implement } from '@dela/platform/contract';
 import { registerNoticeSource } from '../../modules/notifications';
@@ -28,7 +27,6 @@ import { canvasSkill } from './main/agent';
 import {
   archiveCanvasCourse,
   cachedCourseFiles,
-  coursesDirectory,
   getCanvasState,
   readCanvasSource,
   syncCanvasCourse,
@@ -90,11 +88,6 @@ export const canvasModule = defineModule({
     });
     registerSecretLabel('canvas-token', 'Canvas 凭据');
     registerBuiltinSkill(canvasSkill);
-    registerContextDirectory({
-      id: 'canvas',
-      label: 'Canvas course materials',
-      directory: coursesDirectory,
-    });
     registerSearchProvider(courseFileSearch);
     registerTaskSource(canvasTaskSource);
     registerNoticeSource(canvasNoticeSource);

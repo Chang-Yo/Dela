@@ -8,6 +8,12 @@
 
 [课堂清单](https://github.com/Chang-Yo/Dela-Apps/blob/v1.0.0/apps/sjtu-classroom/dela.app.json) 只申请一个入口。页面、Agent 工具共用应用后端和用户登录，用户可以只停用 Agent 访问。旧版内置课堂技能只在文件完全匹配已知版本时归档，已修改的副本请自行检查，避免重复加载。
 
+## 通用会话
+
+安装应用或启用资料库不会把它的目录、技能介绍、工具列表加入通用会话。用户主动用 `@` 引用文件时，才加入选中的引用。需要课堂文稿等服务时，Agent 可用 `tool_search` 按关键词查找匹配的技能和工具，再用 `skill` 读取说明。这个过程会把匹配结果、实际调用的返回内容带入该会话。关闭 Agent 接入会阻止后续调用，已发送的历史消息照常保留。
+
+个人指令、用户自己安装的技能和手动配置的 MCP 仍遵守用户设置。本地项目沿用项目规则。远程项目不会获得电脑上安装的应用。
+
 ## 开发与验证
 
 1. 用 `pnpm build:sdk` 构建 [SDK](../packages/sdk/src/index.ts)，`pnpm --dir packages/sdk pack` 导出可供应用仓安装的包。开发应用无需引用桌面源码。清单的字段和限制见[校验规则](../packages/sdk/src/manifest.ts)。

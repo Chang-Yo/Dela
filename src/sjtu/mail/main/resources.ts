@@ -40,7 +40,6 @@ async function readMail(id: number) {
 
 export const mailResourceResolver: ResourceResolver<{ type: 'mail'; id: number }> = {
   schema: z.object({ type: z.literal('mail'), id: messageId }).strict(),
-  description: '{"type":"mail","id":<message ID>} — Message body and attachment references.',
   async read(ref, offset, limit) {
     const mail = await readMail(ref.id);
     const text = mail.bodyText ?? mail.bodyHtml ?? '';
@@ -79,8 +78,6 @@ export const attachmentResourceResolver: ResourceResolver<{
       part: z.string().regex(/^\d+(?:\.\d+)*$/),
     })
     .strict(),
-  description:
-    '{"type":"attachment","messageId":<message ID>,"part":"<attachment part>"} — Mail attachment (use read_document).',
   read: async (ref) =>
     documentHint(ref, mailAttachment(ref.messageId, ref.part).attachment.filename, 'file'),
   withFile: (ref, consume) => withAttachmentFile(ref.messageId, ref.part, consume),

@@ -12,8 +12,6 @@ export const shuiyuanOnlineResourceResolver: ResourceResolver<{
   schema: z
     .object({ type: z.literal('shuiyuan-online'), id: z.number().int().positive() })
     .strict(),
-  description:
-    '{"type":"shuiyuan-online","id":<topic ID>} — Live Shuiyuan topic (no cached fallback).',
   async read(ref, offset, limit) {
     requireShuiyuanBound();
     const detail = await withShuiyuanErrors(() => getShuiyuanTopic(ref.id));

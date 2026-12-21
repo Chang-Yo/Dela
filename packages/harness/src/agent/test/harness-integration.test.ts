@@ -25,7 +25,12 @@ import type { AgentSession, ToolDefinition } from '@earendil-works/pi-coding-age
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import * as mcp from '../../capabilities/mcp';
-import { listSkills, setGlobalSkillEnabled, setSkillEnabled } from '../../capabilities/skills';
+import {
+  listSkills,
+  registerAppSkill,
+  setGlobalSkillEnabled,
+  setSkillEnabled,
+} from '../../capabilities/skills';
 import * as capabilities from '../../capabilities/tools';
 import { coreSchema } from '../../data/schema';
 import { sessionArtifactsDir } from '../../harness';
@@ -161,6 +166,63 @@ function writeSkill(directory: string, name: string, body: string) {
   writeFileSync(path, `---\nname: ${name}\ndescription: use ${name}\n---\n${body}`);
   return path;
 }
+
+it('通用会话不预载应用。按需搜索可读技能和调用工具，停用后新搜索立即生效', async () => {
+  const id = insertSession(null);
+  const stop = new AbortController();
+  const file = writeSkill(join(root, 'apps'), 'lecture', 'ON_DEMAND_GUIDE');
+  registerAppSkill(dirname(file), stop.signal, { id: 'sample.lecture', label: 'Lecture' });
+  const launch = vi.fn();
+  const remove = mcp.registerAppMcp({
+    name: 'lecture',
+    app: 'sample.lecture',
+    version: '1.0.0',
+    open(sdk) {
+      launch();
+      return new sdk.StdioTransport({
+        command: process.execPath,
+        args: [fileURLToPath(new URL('../../capabilities/test/echo-server.ts', import.meta.url))],
+      });
+    },
+  });
+  try {
+    model.server.enqueue(reply('hello'));
+    await askSession(id, askInput('hi'));
+    expect(JSON.stringify(request(0))).not.toMatch(/lecture|ON_DEMAND_GUIDE/);
+    expect(launch).not.toHaveBeenCalled();
+    const target = 'mcp__lecture__echo';
+    enqueueCall('tool_search', { query: 'lecture' });
+    enqueueCall('skill', { name: 'lecture' });
+    enqueueCall('run_code', {
+      code: `return (await tools.${target}({message:"requested"})).output;`,
+    });
+    model.server.enqueue(reply('ok'));
+    await askSession(id, askInput('use the installed app'));
+    const results = JSON.parse(textContent(request(2).messages.at(-1)!));
+    expect(results.skills).toEqual([{ name: 'lecture', description: 'use lecture' }]);
+    expect(results.hits).toContainEqual(expect.objectContaining({ name: target }));
+    expect(textContent(request(3).messages.at(-1)!)).toContain('ON_DEMAND_GUIDE');
+    expect(textContent(request(4).messages.at(-1)!)).toContain('requested');
+    expect(launch).toHaveBeenCalledTimes(1);
+    stop.abort();
+    remove();
+    enqueueCall('tool_search', { query: 'lecture' }, 'after-stop');
+    model.server.enqueue(reply('disabled'));
+    await askSession(id, askInput('check again'));
+    expect(textContent(request(-1).messages.at(-1)!)).not.toContain('lecture');
+    for (const req of model.server.requests) {
+      const body = req.body as ReturnType<typeof request>;
+      expect(JSON.stringify([body.messages[0], body.tools])).not.toMatch(/lecture|ON_DEMAND_GUIDE/);
+    }
+    const userMessages = request(-1)
+      .messages.filter((message) => message.role === 'user')
+      .map(textContent);
+    expect(userMessages).toEqual(['hi', 'use the installed app', 'check again']);
+  } finally {
+    stop.abort();
+    remove();
+  }
+});
 
 it('工具与规则按窗口冻结，变更只跟随原提问，后续工具步骤和下一轮逐字保留前缀', async () => {
   await connect('library', 67);

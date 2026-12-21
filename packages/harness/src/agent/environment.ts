@@ -5,7 +5,6 @@ import { BUILTIN_TOOL_NAMES } from '../harness';
 import { hostPorts } from '@dela/platform/ports';
 import { remoteBackend, remotePath } from '@dela/platform/remote/operations';
 import { helperSession } from '@dela/platform/remote/helper';
-import { contextDirectories } from './context-directories';
 import { getAgentInstruction } from './instruction';
 import {
   readDisabledSkills,
@@ -86,18 +85,10 @@ export function agentEnvironment(getMaxOutputTokens?: () => number) {
       })
         .map(([key, value]) => `export ${key}='${value.replaceAll("'", "'\\''")}'`)
         .join('\n');
-      const directories = projectId === null ? contextDirectories() : [];
-      const directoryPrompt = directories.length
-        ? [
-            'External directories:',
-            ...directories.map((item) => `- ${item.label}: ${item.directory()}`),
-          ].join('\n')
-        : null;
       return {
         ...liveOptions,
-        appendSystemPrompt: [directoryPrompt, ...shared].filter((part): part is string =>
-          Boolean(part),
-        ),
+        appendSystemPrompt: shared,
+        appsOnDemand: projectId === null,
         shellPath: hostPorts().paths.bash(),
         commandPrefix: scriptEnvironment,
         skillPaths: [],
