@@ -3,11 +3,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronDown, Cloud, Folder, GitBranch, MessageSquare, Search } from 'lucide-react';
 import type { WorkspaceEntry } from '../../workspace/contract';
 import { useChatTabSource } from './chat-source';
-import { Popover, PopoverContent, PopoverTrigger } from '@dela/ui/popover';
-import { showToast } from '@dela/ui/toast';
+import { Popover, PopoverContent, PopoverTrigger } from '@dela-agent/ui/popover';
+import { showToast } from '@dela-agent/ui/toast';
 import type { ComposerContext } from './composer-context';
 import { workspaceClient, useWorkspaceStore } from '../../workspace/view';
-import { errorMessage } from '@dela/platform/contract';
+import { errorMessage } from '@dela-agent/platform/contract';
 
 const pill =
   'flex h-7 min-w-0 max-w-60 items-center gap-1.5 rounded-control border border-line bg-surface px-2 text-xs text-ink-3 transition-colors duration-base hover:bg-hover hover:text-ink';

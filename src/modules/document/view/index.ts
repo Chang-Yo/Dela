@@ -7,13 +7,13 @@ export {
   type ContentLoader,
   type LoadedDocument,
 } from './loader';
-export { revealDocumentLine } from '@dela/editor/view-memory';
-export { useEditorSettings } from '@dela/editor/editor-settings';
-export { mermaidConfig, renderMermaid } from '@dela/markdown/mermaid';
-export { codeHighlightStyle, markdownHighlightStyle } from '@dela/markdown/syntax-highlight';
-export { Markdown, codeBlockStyles } from '@dela/markdown';
-export { MarkdownPreview } from '@dela/editor/MarkdownPreview';
-export { TextEditor } from '@dela/editor/TextEditor';
+export { revealDocumentLine } from '@dela-agent/editor/view-memory';
+export { useEditorSettings } from '@dela-agent/editor/editor-settings';
+export { mermaidConfig, renderMermaid } from '@dela-agent/markdown/mermaid';
+export { codeHighlightStyle, markdownHighlightStyle } from '@dela-agent/markdown/syntax-highlight';
+export { Markdown, codeBlockStyles } from '@dela-agent/markdown';
+export { MarkdownPreview } from '@dela-agent/editor/MarkdownPreview';
+export { TextEditor } from '@dela-agent/editor/TextEditor';
 export { hasUnsavedText, useDocumentDrafts } from './drafts';
 export { MomentActions } from './MomentActions';
 

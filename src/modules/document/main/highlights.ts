@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { hostPorts } from '@dela/platform/ports';
+import { hostPorts } from '@dela-agent/platform/ports';
 import { pdfHighlightSchema, type PdfHighlight } from '../contract';
 
 function highlightPath(documentId: string, directory: string) {

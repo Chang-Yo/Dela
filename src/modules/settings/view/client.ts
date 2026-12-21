@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { createClient } from '@dela/platform/contract';
+import { createClient } from '@dela-agent/platform/contract';
 import { editorFontSizeDefault, settingsContract } from '../contract';
 
 // 快捷键与外观的 store 在模块加载时创建，node 环境的测试也会加载到这里。

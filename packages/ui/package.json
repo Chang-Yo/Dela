@@ -1,32 +1,61 @@
 {
-  "name": "@dela/ui",
-  "version": "4.3.0-dev.0",
-  "private": true,
+  "name": "@dela-agent/ui",
+  "version": "4.9.0",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json && node build.ts"
   },
   "exports": {
+    "./alert": "./src/alert.tsx",
+    "./badge": "./src/badge.tsx",
     "./base.css": "./src/base.css",
     "./button": "./src/button.tsx",
+    "./calendar": "./src/calendar.tsx",
+    "./card": "./src/card.tsx",
     "./checkbox": "./src/checkbox.tsx",
+    "./collapsible": "./src/collapsible.tsx",
+    "./connect-card": "./src/connect-card.tsx",
     "./context-menu": "./src/context-menu.tsx",
+    "./date-picker": "./src/date-picker.tsx",
+    "./desktop-only-notice": "./src/desktop-only-notice.tsx",
     "./dialog": "./src/dialog.tsx",
     "./dropdown-menu": "./src/dropdown-menu.tsx",
+    "./empty-state": "./src/empty-state.tsx",
     "./error-boundary": "./src/error-boundary.tsx",
-    "./lib/root-font-size": "./src/lib/root-font-size.ts",
+    "./error-text": "./src/error-text.tsx",
+    "./field": "./src/field.tsx",
     "./hooks/use-horizontal-wheel": "./src/hooks/use-horizontal-wheel.ts",
+    "./hooks/use-media-query": "./src/hooks/use-media-query.ts",
+    "./hooks/use-now": "./src/hooks/use-now.ts",
+    "./hooks/use-viewport-width": "./src/hooks/use-viewport-width.ts",
+    "./info-tip": "./src/info-tip.tsx",
     "./inline-button": "./src/inline-button.tsx",
     "./input": "./src/input.tsx",
+    "./lib/calendar-colors": "./src/lib/calendar-colors.ts",
     "./lib/cn": "./src/lib/cn.ts",
+    "./lib/dates": "./src/lib/dates.ts",
+    "./lib/format-bytes": "./src/lib/format-bytes.ts",
     "./lib/menu-styles": "./src/lib/menu-styles.ts",
     "./lib/motion": "./src/lib/motion.ts",
+    "./lib/root-font-size": "./src/lib/root-font-size.ts",
     "./lightbox": "./src/lightbox.tsx",
     "./panel-header": "./src/panel-header.tsx",
+    "./panel-toggle": "./src/panel-toggle.tsx",
     "./popover": "./src/popover.tsx",
+    "./progress-ring": "./src/progress-ring.tsx",
     "./resizable": "./src/resizable.tsx",
+    "./search-input": "./src/search-input.tsx",
+    "./segmented-control": "./src/segmented-control.tsx",
+    "./select": "./src/select.tsx",
+    "./shimmer": "./src/shimmer.tsx",
+    "./skeleton": "./src/skeleton.tsx",
+    "./slider": "./src/slider.tsx",
     "./spinner": "./src/spinner.tsx",
+    "./switch": "./src/switch.tsx",
+    "./textarea": "./src/textarea.tsx",
+    "./time-picker": "./src/time-picker.tsx",
     "./toast": "./src/toast.tsx",
     "./tokens.css": "./src/tokens.css",
     "./tooltip": "./src/tooltip.tsx"
@@ -51,5 +80,219 @@
     "react-dom": "19.3.1",
     "typescript": "7.0.2",
     "vite": "8.4.2"
-  }
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "exports": {
+      "./alert": {
+        "types": "./dist/alert.d.ts",
+        "default": "./dist/alert.js"
+      },
+      "./badge": {
+        "types": "./dist/badge.d.ts",
+        "default": "./dist/badge.js"
+      },
+      "./base.css": "./dist/base.css",
+      "./button": {
+        "types": "./dist/button.d.ts",
+        "default": "./dist/button.js"
+      },
+      "./calendar": {
+        "types": "./dist/calendar.d.ts",
+        "default": "./dist/calendar.js"
+      },
+      "./card": {
+        "types": "./dist/card.d.ts",
+        "default": "./dist/card.js"
+      },
+      "./checkbox": {
+        "types": "./dist/checkbox.d.ts",
+        "default": "./dist/checkbox.js"
+      },
+      "./collapsible": {
+        "types": "./dist/collapsible.d.ts",
+        "default": "./dist/collapsible.js"
+      },
+      "./connect-card": {
+        "types": "./dist/connect-card.d.ts",
+        "default": "./dist/connect-card.js"
+      },
+      "./context-menu": {
+        "types": "./dist/context-menu.d.ts",
+        "default": "./dist/context-menu.js"
+      },
+      "./date-picker": {
+        "types": "./dist/date-picker.d.ts",
+        "default": "./dist/date-picker.js"
+      },
+      "./desktop-only-notice": {
+        "types": "./dist/desktop-only-notice.d.ts",
+        "default": "./dist/desktop-only-notice.js"
+      },
+      "./dialog": {
+        "types": "./dist/dialog.d.ts",
+        "default": "./dist/dialog.js"
+      },
+      "./dropdown-menu": {
+        "types": "./dist/dropdown-menu.d.ts",
+        "default": "./dist/dropdown-menu.js"
+      },
+      "./empty-state": {
+        "types": "./dist/empty-state.d.ts",
+        "default": "./dist/empty-state.js"
+      },
+      "./error-boundary": {
+        "types": "./dist/error-boundary.d.ts",
+        "default": "./dist/error-boundary.js"
+      },
+      "./error-text": {
+        "types": "./dist/error-text.d.ts",
+        "default": "./dist/error-text.js"
+      },
+      "./field": {
+        "types": "./dist/field.d.ts",
+        "default": "./dist/field.js"
+      },
+      "./hooks/use-horizontal-wheel": {
+        "types": "./dist/hooks/use-horizontal-wheel.d.ts",
+        "default": "./dist/hooks/use-horizontal-wheel.js"
+      },
+      "./hooks/use-media-query": {
+        "types": "./dist/hooks/use-media-query.d.ts",
+        "default": "./dist/hooks/use-media-query.js"
+      },
+      "./hooks/use-now": {
+        "types": "./dist/hooks/use-now.d.ts",
+        "default": "./dist/hooks/use-now.js"
+      },
+      "./hooks/use-viewport-width": {
+        "types": "./dist/hooks/use-viewport-width.d.ts",
+        "default": "./dist/hooks/use-viewport-width.js"
+      },
+      "./info-tip": {
+        "types": "./dist/info-tip.d.ts",
+        "default": "./dist/info-tip.js"
+      },
+      "./inline-button": {
+        "types": "./dist/inline-button.d.ts",
+        "default": "./dist/inline-button.js"
+      },
+      "./input": {
+        "types": "./dist/input.d.ts",
+        "default": "./dist/input.js"
+      },
+      "./lib/calendar-colors": {
+        "types": "./dist/lib/calendar-colors.d.ts",
+        "default": "./dist/lib/calendar-colors.js"
+      },
+      "./lib/cn": {
+        "types": "./dist/lib/cn.d.ts",
+        "default": "./dist/lib/cn.js"
+      },
+      "./lib/dates": {
+        "types": "./dist/lib/dates.d.ts",
+        "default": "./dist/lib/dates.js"
+      },
+      "./lib/format-bytes": {
+        "types": "./dist/lib/format-bytes.d.ts",
+        "default": "./dist/lib/format-bytes.js"
+      },
+      "./lib/menu-styles": {
+        "types": "./dist/lib/menu-styles.d.ts",
+        "default": "./dist/lib/menu-styles.js"
+      },
+      "./lib/motion": {
+        "types": "./dist/lib/motion.d.ts",
+        "default": "./dist/lib/motion.js"
+      },
+      "./lib/root-font-size": {
+        "types": "./dist/lib/root-font-size.d.ts",
+        "default": "./dist/lib/root-font-size.js"
+      },
+      "./lightbox": {
+        "types": "./dist/lightbox.d.ts",
+        "default": "./dist/lightbox.js"
+      },
+      "./panel-header": {
+        "types": "./dist/panel-header.d.ts",
+        "default": "./dist/panel-header.js"
+      },
+      "./panel-toggle": {
+        "types": "./dist/panel-toggle.d.ts",
+        "default": "./dist/panel-toggle.js"
+      },
+      "./popover": {
+        "types": "./dist/popover.d.ts",
+        "default": "./dist/popover.js"
+      },
+      "./progress-ring": {
+        "types": "./dist/progress-ring.d.ts",
+        "default": "./dist/progress-ring.js"
+      },
+      "./resizable": {
+        "types": "./dist/resizable.d.ts",
+        "default": "./dist/resizable.js"
+      },
+      "./search-input": {
+        "types": "./dist/search-input.d.ts",
+        "default": "./dist/search-input.js"
+      },
+      "./segmented-control": {
+        "types": "./dist/segmented-control.d.ts",
+        "default": "./dist/segmented-control.js"
+      },
+      "./select": {
+        "types": "./dist/select.d.ts",
+        "default": "./dist/select.js"
+      },
+      "./shimmer": {
+        "types": "./dist/shimmer.d.ts",
+        "default": "./dist/shimmer.js"
+      },
+      "./skeleton": {
+        "types": "./dist/skeleton.d.ts",
+        "default": "./dist/skeleton.js"
+      },
+      "./slider": {
+        "types": "./dist/slider.d.ts",
+        "default": "./dist/slider.js"
+      },
+      "./spinner": {
+        "types": "./dist/spinner.d.ts",
+        "default": "./dist/spinner.js"
+      },
+      "./switch": {
+        "types": "./dist/switch.d.ts",
+        "default": "./dist/switch.js"
+      },
+      "./textarea": {
+        "types": "./dist/textarea.d.ts",
+        "default": "./dist/textarea.js"
+      },
+      "./time-picker": {
+        "types": "./dist/time-picker.d.ts",
+        "default": "./dist/time-picker.js"
+      },
+      "./toast": {
+        "types": "./dist/toast.d.ts",
+        "default": "./dist/toast.js"
+      },
+      "./tokens.css": "./dist/tokens.css",
+      "./tooltip": {
+        "types": "./dist/tooltip.d.ts",
+        "default": "./dist/tooltip.js"
+      },
+      "./beautiful-ui.txt": "./dist/beautiful-ui.txt"
+    },
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Chang-Yo/Dela.git",
+    "directory": "packages/ui"
+  },
+  "homepage": "https://github.com/Chang-Yo/Dela/tree/v4/packages/ui",
+  "description": "用于 Dela 工作台与应用页面的 React 控件和主题"
 }

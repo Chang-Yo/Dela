@@ -1,57 +1,43 @@
-// 旧加密快照用临时密钥验证 Electron 系统密钥存储和水源的首次启动迁移。
+// 用两个隔离进程验证旧版 Electron 备份恢复，避免在当前进程内复用密钥。
 import { app, safeStorage } from 'electron';
 import assert from 'node:assert/strict';
-import { createCipheriv, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { closeDatabase, openDatabase } from '@dela/harness/database';
-import { electronPorts } from '../src/app/main/host-electron';
-import { provideHostPorts } from '@dela/platform/ports';
-import { remotesModule } from '../src/modules/remotes';
-import { getWorkspaceState, workspaceModule } from '../src/modules/workspace';
-import { shuiyuanModule } from '../src/sjtu/shuiyuan';
+import { isolatedProfile, recoverOnOriginalMachine } from '../tools/upgrader/shuiyuan/electron';
+import { fixture } from '../tools/upgrader/shuiyuan/fixture';
 
-const profile = mkdtempSync(join(tmpdir(), 'dela-shuiyuan-upgrade-'));
-for (const name of ['userData', 'home', 'documents'] as const) app.setPath(name, profile);
-
-app
-  .whenReady()
-  .then(async () => {
-    provideHostPorts(electronPorts);
-    openDatabase([remotesModule, workspaceModule, shuiyuanModule]);
-    const snapshot = join(profile, 'shuiyuan-snapshots');
-    const partialDir = join(snapshot, '42.partial');
-    mkdirSync(partialDir, { recursive: true });
-    const key = randomBytes(32);
-    writeFileSync(join(snapshot, 'key.bin'), safeStorage.encryptString(key.toString('base64')));
-    const header = Buffer.from('DELA-SNAPSHOT-1'),
-      nonce = randomBytes(12);
-    const cipher = createCipheriv('aes-256-gcm', key, nonce);
-    cipher.setAAD(header);
-    const post = {
-      id: 1,
-      postNumber: 1,
-      username: 'fixture',
-      createdAt: '2026-11-01',
-      replyToPostNumber: null,
-      cooked: '<p>测试楼层</p>',
-    };
-    const bytes = Buffer.concat([cipher.update(JSON.stringify(post)), cipher.final()]);
-    writeFileSync(
-      join(partialDir, 'posts.ndjson'),
-      Buffer.concat([header, nonce, cipher.getAuthTag(), bytes]).toString('base64') + '\n',
-    );
-    assert.deepEqual(await shuiyuanModule.migrateFiles!(), []);
-    const recovered = getWorkspaceState().entries.find((item) => item.name === '水源话题 42.md');
-    assert(recovered?.path);
-    assert.match(readFileSync(recovered.path, 'utf8'), /测试楼层/);
-    assert(existsSync(join(partialDir, 'posts.ndjson')));
-    console.log('Shuiyuan upgrade smoke passed: encrypted draft recovered as Markdown.');
-  })
-  .finally(closeDatabase)
-  .then(() => app.exit(0))
-  .catch((error: unknown) => {
-    console.error(error);
-    app.exit(1);
+async function verify() {
+  const root = process.env.DELA_RECOVERY_TEMP;
+  assert(root);
+  if (process.argv.includes('--seed')) {
+    const profile = isolatedProfile('fixture');
+    await app.whenReady();
+    fixture(profile, (value) => safeStorage.encryptString(value));
+    app.quit();
+    return;
+  }
+  const backup = join(root, 'fixture'),
+    output = join(root, 'output');
+  mkdirSync(backup);
+  mkdirSync(output);
+  const seed = spawnSync(process.execPath, [process.argv[1]!, '--seed'], {
+    stdio: 'inherit',
+    timeout: 25000,
   });
+  assert.equal(seed.status, 0);
+  const { files, failed } = await recoverOnOriginalMachine(backup, output);
+  assert.deepEqual(failed, []);
+  assert.equal(files.length, 2);
+  assert.match(readFileSync(join(output, '水源话题 42.md'), 'utf8'), /测试楼层/);
+  assert.match(readFileSync(join(output, '水源话题 42（未完成）.md'), 'utf8'), /草稿楼层/);
+  const snapshots = join(backup, '应用数据', 'shuiyuan-snapshots');
+  assert(existsSync(join(snapshots, '42.partial', 'posts.ndjson')));
+  assert(existsSync(join(snapshots, '42', 'index.json')));
+  console.log('Shuiyuan upgrade smoke passed. Recovered encrypted pages and draft offline.');
+  app.exit(0);
+}
+verify().catch((error: unknown) => {
+  console.error(error);
+  app.exit(1);
+});

@@ -1,5 +1,5 @@
 import { ReferenceIcon } from './ReferenceIcon';
-import { parseRemoteSession, remoteSessionKey } from '@dela/platform/protocol/agent';
+import { parseRemoteSession, remoteSessionKey } from '@dela-agent/platform/protocol/agent';
 import { ModelOptions } from './ModelOptions';
 import { useEffect, useId, useRef, useState } from 'react';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -14,7 +14,7 @@ import {
   Sparkles,
   SquareTerminal,
 } from 'lucide-react';
-import { cn } from '@dela/ui/lib/cn';
+import { cn } from '@dela-agent/ui/lib/cn';
 import type { ComposerContext } from './composer-context';
 import { ComposerContextBar } from './composer-context-bar';
 import { MessageComments } from '../../../ui/agent/message-comments';
@@ -38,8 +38,8 @@ import {
   PromptInputTrigger,
 } from '../../../ui/agent/prompt-input';
 import { QueuedMessages } from '../../../ui/agent/queued-messages';
-import { Button } from '@dela/ui/button';
-import { Popover, PopoverContent, PopoverTrigger } from '@dela/ui/popover';
+import { Button } from '@dela-agent/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@dela-agent/ui/popover';
 import { useChatTabSource } from './chat-source';
 import type {
   BackgroundTaskView,
@@ -47,10 +47,10 @@ import type {
   ChatImage,
   ChatMediaView,
   ContextUsageView,
-} from '@dela/platform/protocol/agent';
-import type { LlmProviderView } from '@dela/platform/protocol/llm';
-import { SESSION_COMMANDS } from '@dela/platform/protocol/agent';
-import { CHAT_ATTACHMENT_MAX, CHAT_IMAGE_MAX } from '@dela/platform/protocol/chat-input';
+} from '@dela-agent/platform/protocol/agent';
+import type { LlmProviderView } from '@dela-agent/platform/protocol/llm';
+import { SESSION_COMMANDS } from '@dela-agent/platform/protocol/agent';
+import { CHAT_ATTACHMENT_MAX, CHAT_IMAGE_MAX } from '@dela-agent/platform/protocol/chat-input';
 import type { ChatReference } from './use-chat';
 import { ComposerEditor, type ComposerEditorHandle } from './ComposerEditor';
 import { releaseChatMedia, stageAttachmentFile } from './media';
@@ -64,7 +64,7 @@ import {
   llmClient,
   onWebSearchChanged,
 } from './client';
-import { errorMessage } from '@dela/platform/contract';
+import { errorMessage } from '@dela-agent/platform/contract';
 
 type MenuState = { kind: 'slash' | 'mention' | 'session'; query: string; start: number } | null;
 

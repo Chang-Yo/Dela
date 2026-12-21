@@ -14,7 +14,7 @@ import {
   runEventSchema,
   workspaceChatSchema,
   type WorkspaceChat,
-} from '@dela/platform/protocol/agent';
+} from '@dela-agent/platform/protocol/agent';
 import { notes, prompts, startHarnessModel } from './harness-model';
 
 const [phase, root = '', logDir = '', ...args] = process.argv.slice(2);

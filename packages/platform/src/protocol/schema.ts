@@ -15,7 +15,7 @@ import {
   sidechatViewSchema,
   turnChangesSchema,
   workspaceChatSchema,
-} from './agent';
+} from './agent.js';
 
 const named = {
   WorkspaceChat: workspaceChatSchema,

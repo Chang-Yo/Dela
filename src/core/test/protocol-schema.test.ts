@@ -1,6 +1,6 @@
 // 协议 schema 一变就失败：只新增时用 pnpm test -u 更新；删改字段要先升 AGENT_PROTOCOL_VERSION。
 import { expect, it } from 'vitest';
-import { agentProtocolSchema } from '@dela/platform/protocol/schema';
+import { agentProtocolSchema } from '@dela-agent/platform/protocol/schema';
 
 it('协议 schema 与仓库里的 agent.schema.json 一致', async () => {
   await expect(

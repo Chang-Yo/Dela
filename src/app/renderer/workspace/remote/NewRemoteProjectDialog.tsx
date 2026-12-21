@@ -3,16 +3,16 @@
 import { useState } from 'react';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Settings2 } from 'lucide-react';
-import { Button } from '@dela/ui/button';
-import { Input } from '@dela/ui/input';
+import { Button } from '@dela-agent/ui/button';
+import { Input } from '@dela-agent/ui/input';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '../../../../ui/select';
-import { cn } from '@dela/ui/lib/cn';
+} from '@dela-agent/ui/select';
+import { cn } from '@dela-agent/ui/lib/cn';
 import type { WorkspaceEntry } from '../../../../modules/workspace/contract';
 import type {
   RemoteConnection,
@@ -36,11 +36,11 @@ import {
 } from '../../../../modules/remotes/view';
 import { useNavigationStore } from '../../navigation/view';
 import { purgeRemovedEntries } from '../../workbench/removed-cleanup';
-import { ErrorText } from '../../../../ui/error-text';
-import { Spinner } from '@dela/ui/spinner';
-import { Dialog, DialogContent, DialogTitle } from '@dela/ui/dialog';
-import { Field } from '../../../../ui/field';
-import { errorMessage } from '@dela/platform/contract';
+import { ErrorText } from '@dela-agent/ui/error-text';
+import { Spinner } from '@dela-agent/ui/spinner';
+import { Dialog, DialogContent, DialogTitle } from '@dela-agent/ui/dialog';
+import { Field } from '@dela-agent/ui/field';
+import { errorMessage } from '@dela-agent/platform/contract';
 
 /** 下拉框的值：已保存连接用 id，ssh config 候选用 `config:<别名>`，新建用哨兵。 */
 const NEW_CONNECTION = '__new__';

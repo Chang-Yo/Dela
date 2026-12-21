@@ -1,30 +1,31 @@
+import { useAppNotices } from '../../../src/modules/apps/view';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Clock, Ellipsis, Play, Plus, Timer } from 'lucide-react';
-import { CollapsibleChevron } from '../../../src/ui/collapsible';
+import { CollapsibleChevron } from '@dela-agent/ui/collapsible';
 import { defineView, type NoticeKind, type PageDefinition } from '../../../src/app/module';
-import { errorMessage } from '@dela/platform/contract';
-import { Alert } from '../../../src/ui/alert';
-import { Button } from '@dela/ui/button';
-import { ConfirmDialog } from '@dela/ui/dialog';
-import { EmptyState } from '../../../src/ui/empty-state';
-import { cn } from '@dela/ui/lib/cn';
-import { PanelHeader } from '@dela/ui/panel-header';
-import { Resizable, useResizableWidth } from '@dela/ui/resizable';
-import { showToast } from '@dela/ui/toast';
+import { errorMessage } from '@dela-agent/platform/contract';
+import { Alert } from '@dela-agent/ui/alert';
+import { Button } from '@dela-agent/ui/button';
+import { ConfirmDialog } from '@dela-agent/ui/dialog';
+import { EmptyState } from '@dela-agent/ui/empty-state';
+import { cn } from '@dela-agent/ui/lib/cn';
+import { PanelHeader } from '@dela-agent/ui/panel-header';
+import { Resizable, useResizableWidth } from '@dela-agent/ui/resizable';
+import { showToast } from '@dela-agent/ui/toast';
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuTrigger,
-} from '@dela/ui/context-menu';
+} from '@dela-agent/ui/context-menu';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@dela/ui/dropdown-menu';
+} from '@dela-agent/ui/dropdown-menu';
 import { ChatTab } from '../../../src/modules/chat/view';
 import type { AutomationRun, AutomationTask } from '../contract';
 import { TaskEditor, automationClient, repeatLabels } from './TaskEditor';
@@ -56,12 +57,13 @@ function report(reason: unknown) {
   showToast({ variant: 'error', title: '自动化操作失败', description: errorMessage(reason) });
 }
 function AutomationPage({
-  kinds,
+  kinds: builtin,
   target,
   drawer,
 }: React.ComponentProps<PageDefinition<'automation'>['component']> & {
   kinds: Record<string, NoticeKind>;
 }) {
+  const kinds = useAppNotices(builtin);
   const { data, error } = useQuery(stateQuery);
   const [taskId, setTaskId] = useState(target.taskId);
   const [sessionId, setSessionId] = useState(target.sessionId);

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { createHash, randomUUID } from 'node:crypto';
-import { hostPorts } from '@dela/platform/ports';
+import { hostPorts } from '@dela-agent/platform/ports';
 import { updateSessionVisibility } from '../agent/session/commands';
 import { once } from 'node:events';
 import {
@@ -24,7 +24,7 @@ import {
   remoteRequestSchema,
   runEventSchema,
   workspaceChatSchema,
-} from '@dela/platform/protocol/agent';
+} from '@dela-agent/platform/protocol/agent';
 
 // 在安装暂存区验证原生库与真正的工具执行环境，不能在用户数据库上试运行。
 async function selfTest(data: string) {

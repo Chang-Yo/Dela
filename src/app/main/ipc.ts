@@ -1,11 +1,11 @@
 import { ipcMain } from 'electron';
-import { hostPorts } from '@dela/platform/ports';
+import { hostPorts } from '@dela-agent/platform/ports';
 import {
   channelsOf,
   eventChannelsOf,
   type ChannelManifest,
   type Contract,
-} from '@dela/platform/contract';
+} from '@dela-agent/platform/contract';
 import { checkWorkspaceSender } from './window';
 import type { ModuleDefinition } from '../module';
 

@@ -1,6 +1,6 @@
 {
-  "name": "@dela/sdk",
-  "version": "4.6.0-dev.1",
+  "name": "@dela-agent/sdk",
+  "version": "4.9.0",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "files": [
@@ -13,7 +13,10 @@
   "devDependencies": {
     "@types/node": "24.19.5",
     "typescript": "7.0.2",
-    "@types/yazl": "3.3.1"
+    "@types/yazl": "3.3.1",
+    "vite": "8.4.2",
+    "@vitejs/plugin-react": "6.3.1",
+    "@tailwindcss/vite": "4.3.5"
   },
   "bin": {
     "dela-app": "./dist/cli.js"
@@ -24,7 +27,8 @@
     "./manifest": "./src/manifest.ts",
     "./runtime": "./src/runtime.ts",
     "./signing": "./src/signing.ts",
-    "./channel": "./src/channel.ts"
+    "./channel": "./src/channel.ts",
+    "./contributions": "./src/contributions.ts"
   },
   "publishConfig": {
     "exports": {
@@ -51,11 +55,42 @@
       "./channel": {
         "types": "./dist/channel.d.ts",
         "default": "./dist/channel.js"
+      },
+      "./contributions": {
+        "types": "./dist/contributions.d.ts",
+        "default": "./dist/contributions.js"
       }
-    }
+    },
+    "access": "public"
   },
   "dependencies": {
     "yazl": "3.3.1",
     "zod": "4.6.7"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Chang-Yo/Dela.git",
+    "directory": "packages/sdk"
+  },
+  "homepage": "https://github.com/Chang-Yo/Dela/tree/v4/packages/sdk",
+  "peerDependencies": {
+    "vite": "^8.4.2",
+    "@vitejs/plugin-react": "^6.3.1",
+    "@tailwindcss/vite": "^4.3.5"
+  },
+  "peerDependenciesMeta": {
+    "vite": {
+      "optional": true
+    },
+    "@vitejs/plugin-react": {
+      "optional": true
+    },
+    "@tailwindcss/vite": {
+      "optional": true
+    }
+  },
+  "description": "Dela 应用开发接口和签名工具",
+  "engines": {
+    "node": ">=24"
   }
 }

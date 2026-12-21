@@ -20,7 +20,7 @@ import {
 } from '../capabilities/mcp';
 import { cleanUserMessage } from '../agent/session/message-meta';
 import { MINIMAL_TOOLS } from '../capabilities/tools';
-import { errorMessage } from '@dela/platform/contract';
+import { errorMessage } from '@dela-agent/platform/contract';
 import { type AdoptionOptions, BackgroundCompactor } from './compaction/background-compactor';
 import {
   computeCompactionBudgets,

@@ -1,4 +1,4 @@
-import type { SelectionContext } from '@dela/platform/protocol/selection';
+import type { SelectionContext } from '@dela-agent/platform/protocol/selection';
 import type { PageViewport } from 'pdfjs-dist';
 import type { PDFViewer } from 'pdfjs-dist/web/pdf_viewer.mjs';
 

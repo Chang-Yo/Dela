@@ -1,7 +1,7 @@
 /** 远端工具复用 Pi 定义；ls 用一次清单驱动 Pi 格式化，grep 由 helper 执行。 */
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
-import type { RemoteBackend } from '@dela/platform/remote/operations';
-import { remotePath } from '@dela/platform/remote/operations';
+import type { RemoteBackend } from '@dela-agent/platform/remote/operations';
+import { remotePath } from '@dela-agent/platform/remote/operations';
 import { loadPi, toolFilePath } from './pi';
 
 const GREP_MAX_LINE_LENGTH = 500;

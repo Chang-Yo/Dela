@@ -1,7 +1,7 @@
-import { Button } from '@dela/ui/button';
-import { cn } from '@dela/ui/lib/cn';
-import { Popover, PopoverContent, PopoverTrigger } from '@dela/ui/popover';
-import { ProgressRing } from '../progress-ring';
+import { Button } from '@dela-agent/ui/button';
+import { cn } from '@dela-agent/ui/lib/cn';
+import { Popover, PopoverContent, PopoverTrigger } from '@dela-agent/ui/popover';
+import { ProgressRing } from '@dela-agent/ui/progress-ring';
 
 type ContextIndicatorUsage = {
   tokens: number | null;

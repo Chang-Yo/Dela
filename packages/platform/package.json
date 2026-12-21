@@ -1,9 +1,9 @@
 {
-  "name": "@dela/platform",
-  "version": "4.2.0-dev.0",
-  "private": true,
+  "name": "@dela-agent/platform",
+  "version": "4.9.0",
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json"
   },
   "license": "GPL-3.0-or-later",
   "type": "module",
@@ -41,15 +41,82 @@
     "./remote/watch": "./src/remote/watch.ts"
   },
   "dependencies": {
-    "@napi-rs/keyring": "2.1.2",
-    "better-sqlite3": "13.2.0",
-    "tar": "8.1.7",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/better-sqlite3": "9.6.0",
     "@types/node": "24.19.5",
     "typescript": "7.0.2",
-    "vitest": "5.1.2"
-  }
+    "vitest": "5.1.2",
+    "@napi-rs/keyring": "2.1.2",
+    "better-sqlite3": "13.2.0",
+    "tar": "8.1.7"
+  },
+  "files": [
+    "dist/protocol"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      "./contract": {
+        "types": "./dist/protocol/contract.d.ts",
+        "default": "./dist/protocol/contract.js"
+      },
+      "./protocol/agent": {
+        "types": "./dist/protocol/agent.d.ts",
+        "default": "./dist/protocol/agent.js"
+      },
+      "./protocol/capabilities": {
+        "types": "./dist/protocol/capabilities.d.ts",
+        "default": "./dist/protocol/capabilities.js"
+      },
+      "./protocol/changes": {
+        "types": "./dist/protocol/changes.d.ts",
+        "default": "./dist/protocol/changes.js"
+      },
+      "./protocol/chat-input": {
+        "types": "./dist/protocol/chat-input.d.ts",
+        "default": "./dist/protocol/chat-input.js"
+      },
+      "./protocol/diff": {
+        "types": "./dist/protocol/diff.d.ts",
+        "default": "./dist/protocol/diff.js"
+      },
+      "./protocol/files": {
+        "types": "./dist/protocol/files.d.ts",
+        "default": "./dist/protocol/files.js"
+      },
+      "./protocol/llm": {
+        "types": "./dist/protocol/llm.d.ts",
+        "default": "./dist/protocol/llm.js"
+      },
+      "./protocol/llm-models": {
+        "types": "./dist/protocol/llm-models.d.ts",
+        "default": "./dist/protocol/llm-models.js"
+      },
+      "./protocol/remote": {
+        "types": "./dist/protocol/remote.d.ts",
+        "default": "./dist/protocol/remote.js"
+      },
+      "./protocol/selection": {
+        "types": "./dist/protocol/selection.d.ts",
+        "default": "./dist/protocol/selection.js"
+      },
+      "./protocol/schema": {
+        "types": "./dist/protocol/schema.d.ts",
+        "default": "./dist/protocol/schema.js"
+      },
+      "./protocol/workbench": {
+        "types": "./dist/protocol/workbench.d.ts",
+        "default": "./dist/protocol/workbench.js"
+      }
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Chang-Yo/Dela.git",
+    "directory": "packages/platform"
+  },
+  "homepage": "https://github.com/Chang-Yo/Dela/tree/v4/packages/platform",
+  "description": "Dela 共享数据类型与协议校验"
 }

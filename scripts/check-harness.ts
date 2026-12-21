@@ -14,7 +14,7 @@ delete clean.NODE_OPTIONS;
 const isolated = { cwd: scratch, env: clean, stdio: 'inherit' } as const;
 
 try {
-  execFileSync(pnpm, ['--filter', '@dela/harness', 'pack', '--pack-destination', scratch], {
+  execFileSync(pnpm, ['--filter', '@dela-agent/harness', 'pack', '--pack-destination', scratch], {
     stdio: 'inherit',
   });
   const tarball = readdirSync(scratch).find((file) => file.endsWith('.tgz'));
@@ -23,7 +23,7 @@ try {
     join(scratch, 'package.json'),
     JSON.stringify({
       private: true,
-      dependencies: { '@dela/harness': 'file:./' + tarball },
+      dependencies: { '@dela-agent/harness': 'file:./' + tarball },
     }),
   );
   writeFileSync(
@@ -37,21 +37,34 @@ try {
   execFileSync(pnpm, ['install'], isolated);
   const deps = readdirSync(join(scratch, 'node_modules/.pnpm'));
   assert(
-    !deps.some((name) => /^(electron|react|vitest|better-sqlite3|@dela\+platform)@/.test(name)),
+    !deps.some((name) =>
+      /^(electron|react|vitest|better-sqlite3|@dela-agent\+platform)@/.test(name),
+    ),
   );
   execFileSync(
     process.execPath,
     [
       '-e',
-      "require('node:assert/strict').equal(typeof require('@dela/harness').startHarness, 'function')",
+      "require('node:assert/strict').equal(typeof require('@dela-agent/harness').startHarness, 'function')",
     ],
     isolated,
   );
-  execFileSync(process.execPath, ['node_modules/@dela/harness/dist/demo.cjs', '--demo'], isolated);
+  execFileSync(
+    process.execPath,
+    ['node_modules/@dela-agent/harness/dist/demo.cjs', '--demo'],
+    isolated,
+  );
   if (process.env.DELA_HARNESS_TEST_SSH) {
     execFileSync(
       pnpm,
-      ['--filter', '@dela/harness', 'exec', 'vitest', 'run', 'src/test/daemon.remote.test.ts'],
+      [
+        '--filter',
+        '@dela-agent/harness',
+        'exec',
+        'vitest',
+        'run',
+        'src/test/daemon.remote.test.ts',
+      ],
       {
         stdio: 'inherit',
         env: { ...process.env, DELA_HARNESS_INSTALL: scratch },

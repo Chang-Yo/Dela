@@ -11,13 +11,13 @@ import {
   shell,
   Tray,
 } from 'electron';
-import { isAbsolute, join, relative } from 'node:path';
-import { createHash } from 'node:crypto';
+import { isAbsolute, join } from 'node:path';
+import { inactiveSkill } from './inactive-skill';
 import { workspaceContract } from '../../modules/workspace/contract';
-import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { closeDatabase, openDatabase } from '@dela/harness/database';
-import { createRunCodeTool } from '@dela/harness/run-code';
+import { closeDatabase, openDatabase } from '@dela-agent/harness/database';
+import { createRunCodeTool } from '@dela-agent/harness/run-code';
 import { runMigrations } from './migrations';
 import { checkWorkspaceSender } from './window';
 import type { TrayAction } from '../preload/api';
@@ -27,9 +27,9 @@ import {
   registerPreviewScheme,
 } from '../../modules/workspace';
 import { closeAllTerminals, locateBash, prependRuntimePath } from '../../modules/terminal';
-import { closeHelper } from '@dela/platform/remote/helper';
+import { closeHelper } from '@dela-agent/platform/remote/helper';
 import { closeAllPortTunnels, closeRemoteOpens } from '../../modules/remotes';
-import { closeRemoteWatch } from '@dela/platform/remote/watch';
+import { closeRemoteWatch } from '@dela-agent/platform/remote/watch';
 import { registerSearchProvider } from '../../modules/search';
 import { registerModuleIpc } from './ipc';
 import { enabledExtensions, modules } from '../modules';
@@ -40,7 +40,7 @@ import {
   registerAgentIpc,
   shutdownSessions,
 } from './agent-ipc';
-import { emit, provideHostPorts } from '@dela/platform/ports';
+import { emit, provideHostPorts } from '@dela-agent/platform/ports';
 import { electronPorts } from './host-electron';
 import {
   applyTheme,
@@ -162,23 +162,7 @@ const initialized = app
     if (!hasSingleInstanceLock) return;
     provideHostPorts({
       ...electronPorts,
-      inactiveSkill(path) {
-        if (
-          enabledExtensions.includes('todo') ||
-          relative(app.getPath('home'), path) !== join('.dela', 'skills', 'todo', 'SKILL.md')
-        )
-          return false;
-        // 只跳过随桌面生成的原版说明。个人改写和其他目录的同名技能仍参与发现。
-        try {
-          return (
-            createHash('sha256')
-              .update(readFileSync(path, 'utf8').replaceAll('\r\n', '\n'))
-              .digest('hex') === '3951a967d1ec6abd17410c12e6edaa4eac9de8b103af3bb37de9909b4fdc1d25'
-          );
-        } catch {
-          return false;
-        }
-      },
+      inactiveSkill: (path) => inactiveSkill(path, app.getPath('home'), enabledExtensions),
     });
     // Windows 通知按 AppUserModelID 识别应用，开发运行也要显式设置。
     if (process.platform === 'win32') app.setAppUserModelId('io.dela.desktop');
@@ -240,17 +224,6 @@ const initialized = app
       );
     }
     registerModuleIpc(modules, registerAgentIpc());
-    if (!smokeTest) {
-      const failures: string[] = [];
-      for (const module of modules)
-        if (module.migrateFiles) failures.push(...(await module.migrateFiles()));
-      if (failures.length)
-        void dialog.showMessageBox({
-          type: 'warning',
-          message: '部分旧资料尚未迁移，原数据已保留。下次启动将重试。',
-          detail: failures.slice(0, 8).join('\n'),
-        });
-    }
     for (const module of modules) module.register?.();
     registerSearchProvider(settingsSearch);
     gcChatMedia();
@@ -342,7 +315,6 @@ async function createWindow(): Promise<void> {
   window.webContents.on('will-prevent-unload', (event) => {
     const wasQuitting = quitting;
     quitting = false;
-    if (modules.some((module) => module.handlePreventUnload?.(wasQuitting))) return;
     const choice = dialog.showMessageBoxSync(window, {
       type: 'warning',
       buttons: ['抛弃并退出', '继续编辑'],
@@ -357,7 +329,7 @@ async function createWindow(): Promise<void> {
     }
   });
   const session = window.webContents.session;
-  // 仅放行剪贴板读写与全屏（终端粘贴、课堂视频），其余权限一律拒绝。
+  // 仅放行剪贴板读写与全屏（终端粘贴、视频播放），其余权限一律拒绝。
   const allowed = (permission: string, main: boolean) =>
     permission === 'fullscreen' ||
     (main && (permission === 'clipboard-sanitized-write' || permission === 'clipboard-read'));

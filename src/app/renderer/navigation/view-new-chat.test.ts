@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it, vi } from 'vitest';
-import type { WorkspaceChat } from '@dela/platform/protocol/agent';
+import type { WorkspaceChat } from '@dela-agent/platform/protocol/agent';
 
 // 契约客户端在模块加载时取 bridge，须先于导入装好。
 const creates = vi.hoisted(() => {
@@ -23,7 +23,7 @@ const creates = vi.hoisted(() => {
   return creates;
 });
 import { useSessions } from '../../../modules/chat/view';
-import { createDefaultLayout, walkGroups } from '@dela/workbench/layout-schema';
+import { createDefaultLayout, walkGroups } from '@dela-agent/workbench/layout-schema';
 import { useWorkbenchLayout } from '../workbench/layout-store';
 import { useNavigationStore } from './view';
 

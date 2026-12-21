@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { provideTestHostPorts } from '@dela/harness/testing';
-import { hostPorts } from '@dela/platform/ports';
+import { provideTestHostPorts } from '@dela-agent/harness/testing';
+import { hostPorts } from '@dela-agent/platform/ports';
 import {
   markAllMessagesRead,
   markMessageRead,

@@ -1,7 +1,7 @@
 import { app } from 'electron';
 import terms from '../../../../docs/terms.md?raw';
 import privacy from '../../../../docs/privacy.md?raw';
-import { hostPorts } from '@dela/platform/ports';
+import { hostPorts } from '@dela-agent/platform/ports';
 
 function revisionOf(markdown: string): string {
   const revision = /^最后更新：(\d{4}-\d{2}-\d{2})\s*$/m.exec(markdown)?.[1];

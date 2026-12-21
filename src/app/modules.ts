@@ -11,17 +11,7 @@ import { settingsModule } from '../modules/settings';
 import { terminalModule } from '../modules/terminal';
 import { updateModule } from '../modules/update';
 import { workspaceModule } from '../modules/workspace';
-import { academicsModule } from '../sjtu/academics';
-import { campusModule } from '../sjtu/campus';
-import { canvasModule, canvasLibraryModule } from '../sjtu/canvas';
-import { jcourseModule } from '../sjtu/jcourse';
-import { jwcModule } from '../sjtu/jwc';
-import { mailModule } from '../sjtu/mail';
-import { shuiyuanModule } from '../sjtu/shuiyuan';
-import { timetableModule } from '../sjtu/timetable';
-import { panModule } from '../sjtu/pan';
 
-const libraryModules: ModuleDefinition[] = [canvasLibraryModule];
 const inner = import.meta.glob<ModuleDefinition>('../../extensions/*/index.ts', {
   eager: true,
   import: 'default',
@@ -51,22 +41,12 @@ export const modules: ModuleDefinition[] = [
   remotesModule,
   terminalModule,
   chatModule,
-  mailModule,
   settingsModule,
   updateModule,
   onboardingModule,
   searchModule,
   tasksModule,
   ...active.map(({ module }) => module),
-  campusModule,
-  academicsModule,
-  canvasModule,
-  ...(libraryEnabled ? libraryModules : []),
-  shuiyuanModule,
-  jcourseModule,
-  timetableModule,
-  jwcModule,
-  panModule,
   appsModule,
   messagesModule,
 ];

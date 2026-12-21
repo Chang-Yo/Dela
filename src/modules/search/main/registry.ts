@@ -5,20 +5,25 @@ export interface SearchProvider {
   id: string;
   label: string;
   icon: SearchIcon;
-  search(query: string, limit: number): SearchHit[];
+  search(query: string, limit: number): SearchHit[] | Promise<SearchHit[]>;
 }
 
-const providers: SearchProvider[] = [];
-
-export function registerSearchProvider(provider: SearchProvider): void {
-  providers.push(provider);
+const providers = new Set<SearchProvider>();
+export function registerSearchProvider(provider: SearchProvider, signal?: AbortSignal): void {
+  providers.add(provider);
+  signal?.addEventListener('abort', () => providers.delete(provider), { once: true });
 }
-
-export function querySearch(query: string): SearchGroup[] {
-  return providers.flatMap(({ id, label, icon, search }) => {
-    const hits = search(query, SEARCH_LIMIT);
-    return hits.length ? [{ id, label, icon, truncated: hits.length >= SEARCH_LIMIT, hits }] : [];
-  });
+export async function querySearch(query: string): Promise<SearchGroup[]> {
+  const groups = await Promise.all(
+    [...providers].map(async (provider) => {
+      const { id, label, icon, search } = provider;
+      const hits = await search(query, SEARCH_LIMIT);
+      return providers.has(provider) && hits.length
+        ? [{ id, label, icon, truncated: hits.length >= SEARCH_LIMIT, hits }]
+        : [];
+    }),
+  );
+  return groups.flat();
 }
 
 /** SQLite LIKE 的字面量匹配：转义通配符，配合 `ESCAPE '!'` 使用。 */

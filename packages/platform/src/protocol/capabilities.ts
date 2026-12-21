@@ -1,7 +1,7 @@
 // 桌面私有的能力视图（Skills、MCP、联网搜索）：不进入 Agent 协议的 JSON Schema，也不带版本。
 import { z } from 'zod';
-import { providerIdSchema } from './agent';
-import { defineContract } from './contract';
+import { providerIdSchema } from './agent.js';
+import { defineContract } from './contract.js';
 
 /** Skill 来处：builtin 为 Dela 写入 ~/.dela/skills 的内置技能，user 为本机用户目录，project 为本地项目目录。 */
 export type SkillOrigin = 'builtin' | 'app' | 'user' | 'project';

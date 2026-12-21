@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { parseSessionCommand } from '@dela/platform/protocol/agent';
+import { parseSessionCommand } from '@dela-agent/platform/protocol/agent';
 
 it('recognizes session commands and keeps multiline arguments', () => {
   expect(parseSessionCommand('/compact')).toEqual({ name: 'compact', args: '' });

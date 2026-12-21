@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import type { FileFormat } from '@dela/platform/protocol/files';
+import type { FileFormat } from '@dela-agent/platform/protocol/files';
 const PdfReader = lazy(() => import('./PdfReader').then((m) => ({ default: m.PdfReader })));
 const OfficePreview = lazy(() =>
   import('./OfficePreview').then((m) => ({ default: m.OfficePreview })),

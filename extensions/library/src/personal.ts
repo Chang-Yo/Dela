@@ -1,4 +1,4 @@
-import type { WorkspaceEntry } from '@dela/platform/protocol/workbench';
+import type { WorkspaceEntry } from '@dela-agent/platform/protocol/workbench';
 
 function isInside(path: string, base: string): boolean {
   const windows = /^(?:[a-z]:[\\/]|\\\\)/i.test(base);

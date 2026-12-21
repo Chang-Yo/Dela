@@ -1,4 +1,4 @@
-import type { Schema } from '@dela/platform/ports';
+import type { Schema } from '@dela-agent/platform/ports';
 
 // Dela 不保存密码，只存连接参数与私钥路径；凭据由 ssh 从 ~/.ssh 与 agent 读取。
 export const remotesSchema: Schema = {

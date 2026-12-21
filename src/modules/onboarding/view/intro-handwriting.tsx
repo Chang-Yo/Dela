@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { cn } from '@dela/ui/lib/cn';
+import { cn } from '@dela-agent/ui/lib/cn';
 import { INTRO_LETTERING } from './intro-lettering';
 
 export type LetteringKey = keyof typeof INTRO_LETTERING;

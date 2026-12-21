@@ -7,10 +7,10 @@ import { useDocumentDrafts } from '../../../modules/document/view';
 import { useWorkbenchLayout } from '../workbench/layout-store';
 import { useTreeState, workspaceRootId } from '../navigation/store';
 import { localPathsOf, workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
-import { showToast } from '@dela/ui/toast';
-import { errorMessage } from '@dela/platform/contract';
+import { showToast } from '@dela-agent/ui/toast';
+import { errorMessage } from '@dela-agent/platform/contract';
 import { parseRemoteNodeId } from '../../../modules/remotes/contract';
-import { walkGroups } from '@dela/workbench/layout-schema';
+import { walkGroups } from '@dela-agent/workbench/layout-schema';
 
 async function saveBeforeChange(id: string) {
   const item = useWorkspaceStore.getState().workspace.entries.find((entry) => entry.id === id);

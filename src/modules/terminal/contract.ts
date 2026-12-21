@@ -1,13 +1,13 @@
 import { z } from 'zod';
-import { defineContract } from '@dela/platform/contract';
-import type { TabId } from '@dela/workbench/layout';
+import { defineContract } from '@dela-agent/platform/contract';
+import type { TabId } from '@dela-agent/workbench/layout';
 
 /** 一个终端标签对应一个 PTY；项目 id 与终端 id 都随布局持久化。 */
 export function terminalTabId(projectId: string, terminalId: string): TabId {
   return `terminal:${projectId}:${terminalId}`;
 }
 
-export { parseTerminalTabId } from '@dela/workbench/layout';
+export { parseTerminalTabId } from '@dela-agent/workbench/layout';
 
 export interface TerminalSession {
   id: string;

@@ -5,6 +5,7 @@ export const appId = z
   .string()
   .max(64)
   .regex(/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/);
+const origin = z.url({ protocol: /^https$/ }).refine((value) => new URL(value).origin === value);
 const title = z
   .string()
   .trim()
@@ -44,7 +45,23 @@ const mcp = z.union([
   }),
 ]);
 export const permission = z.union([
-  z.enum(['workspace.export', 'workspace.pickFile', 'editor.openDocument', 'secrets', 'agent.run']),
+  z.enum([
+    'workspace.export',
+    'workspace.pickFile',
+    'editor.openDocument',
+    'secrets',
+    'agent.run',
+    'agent.files',
+    'projects',
+    'search',
+    'media',
+    'browser.session',
+    'workbench.openExternal',
+    'connections.provide',
+    'notifications',
+    'tasks',
+    'library',
+  ]),
   z
     .string()
     .regex(/^connections:[a-z][a-z0-9.-]+\/[a-z][a-z0-9.-]+$/)
@@ -59,8 +76,10 @@ export const manifest = z
       .max(42)
       .regex(/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[a-z0-9.-]+)?$/),
     apiVersion: z.literal(1),
+    storageScope: z.enum(['app', 'connections']).optional(),
     icon: fileName.refine((v) => /^assets\/.*\.(?:png|svg)$/.test(v)).optional(),
     runtime: z.strictObject({ location: z.literal('local'), entry: executable }).optional(),
+    browserOrigins: z.array(origin).min(1).max(32).optional(),
     contributes: z.strictObject({
       views: z
         .array(
@@ -72,7 +91,32 @@ export const manifest = z
         )
         .max(32)
         .default([]),
-      primaryNavigation: z.strictObject({ view: part }).optional(),
+      primaryNavigation: z
+        .strictObject({ view: part, defaultVisible: z.boolean().optional() })
+        .optional(),
+      startup: z.literal(true).optional(),
+      projectMenu: z.strictObject({ view: part, label: title }).optional(),
+      search: z
+        .strictObject({
+          label: title,
+          view: part,
+          icon: z.enum(['file', 'folder', 'mail', 'message']).optional(),
+        })
+        .optional(),
+      notifications: z.strictObject({ view: part }).optional(),
+      library: z
+        .strictObject({
+          label: title,
+          references: z.literal(true).optional(),
+          linkOrigins: z.array(origin).min(1).max(8).optional(),
+        })
+        .optional(),
+      tasks: z.strictObject({ label: title, openLabel: title.optional() }).optional(),
+      connections: z
+        .array(z.string().regex(/^[a-z][a-z0-9.-]{1,44}$/))
+        .min(1)
+        .max(32)
+        .optional(),
       skills: z
         .array(fileName.refine((s) => /^skills\/[a-z0-9-]+$/.test(s)))
         .max(64)
@@ -81,10 +125,40 @@ export const manifest = z
     }),
     permissions: z.array(permission).max(32).default([]),
   })
-  .superRefine(({ runtime, contributes: c, permissions }, ctx) => {
+  .superRefine(({ id, runtime, browserOrigins, contributes: c, permissions }, ctx) => {
     const error = (message: string) => ctx.addIssue({ code: 'custom', message });
-    if (!c.skills.length && !c.views.length && !c.mcpServers.length)
-      error('需要提供页面、Skill 或 MCP 服务');
+    if (
+      !c.skills.length &&
+      !c.views.length &&
+      !c.mcpServers.length &&
+      !c.connections &&
+      !c.library &&
+      !c.tasks
+    )
+      error('需要提供页面、Skill、MCP 服务或数据来源');
+    if (c.startup && !runtime) error('启动事件需要应用后端');
+    if (
+      c.projectMenu &&
+      (!permissions.includes('projects') || !c.views.some((v) => v.id === c.projectMenu?.view))
+    )
+      error('项目菜单需要项目权限和已登记的页面');
+    if (c.library?.references && !permissions.includes('agent.files'))
+      error('资料引用需要 agent.files 权限');
+    if (c.search && !c.views.some((v) => v.id === c.search?.view))
+      error('搜索需要指向已登记的页面');
+    if (c.notifications && !c.views.some((v) => v.id === c.notifications?.view))
+      error('通知需要指向已登记的页面');
+    for (const name of ['tasks', 'notifications', 'library', 'search', 'connections'] as const) {
+      const permission = name === 'connections' ? 'connections.provide' : name;
+      if (c[name] && (!runtime || !permissions.includes(permission)))
+        error('数据来源需要应用后端及授权 ' + permission);
+    }
+    if (permissions.some((p) => p.startsWith('connections:' + id + '/'))) error('应用不能连接自身');
+    if (
+      !!browserOrigins !== permissions.includes('browser.session') ||
+      (browserOrigins && !runtime)
+    )
+      error('浏览器会话需要后端、明确的站点和权限');
     if (c.primaryNavigation && !c.views.some((v) => v.id === c.primaryNavigation?.view))
       error('主导航需要指向已登记的页面');
     const managed = c.mcpServers.filter((s) => 'managed' in s);
@@ -94,6 +168,9 @@ export const manifest = z
       c.views.map((v) => v.id),
       c.mcpServers.map((m) => m.id),
       c.skills,
+      c.connections ?? [],
+      browserOrigins ?? [],
+      c.library?.linkOrigins ?? [],
       permissions,
     ]) {
       if (new Set(ids).size !== ids.length) error('清单中存在重复条目');

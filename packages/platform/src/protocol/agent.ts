@@ -1,8 +1,8 @@
 // Agent 协议：桌面界面与移动端共用的唯一对外契约，只做向后兼容的新增。
 // 默认单用户：任一端都可以取消或撤回，事件推给所有端，重连时重取快照即可。
 import { z } from 'zod';
-import { CHAT_IMAGE_MAX } from './chat-input';
-import { defineContract } from './contract';
+import { CHAT_IMAGE_MAX } from './chat-input.js';
+import { defineContract } from './contract.js';
 
 /** 不兼容的改动才升主版本；握手时主版本不同就拒绝连接。 */
 export const AGENT_PROTOCOL_VERSION = 1;

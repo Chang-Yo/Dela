@@ -1,0 +1,12 @@
+@import 'tailwindcss';
+@import '@dela-agent/ui/tokens.css';
+@import '@dela-agent/ui/base.css';
+@source './';
+
+@layer base {
+  body {
+    margin: 0;
+    background: var(--page);
+    color: var(--ink);
+  }
+}

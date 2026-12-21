@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { getTodoState, removeTodo } from '../../../store';
-import { tool, toolError } from '@dela/harness/domain-tools';
+import { tool, toolError } from '@dela-agent/harness/domain-tools';
 import { slimTodo } from './slim';
 
 export const removeTodoTool = tool(

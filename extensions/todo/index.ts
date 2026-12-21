@@ -1,7 +1,7 @@
 import { defineModule } from '../../src/app/module';
-import { registerBuiltinSkill } from '@dela/harness/skills';
-import { emit } from '@dela/platform/ports';
-import { implement } from '@dela/platform/contract';
+import { registerBuiltinSkill } from '@dela-agent/harness/skills';
+import { emit } from '@dela-agent/platform/ports';
+import { implement } from '@dela-agent/platform/contract';
 import { registerSearchProvider } from '../../src/modules/search';
 import { onTaskSourceChange } from '../../src/modules/tasks';
 import {

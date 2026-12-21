@@ -10,7 +10,11 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileTypeFromBlob } from 'file-type';
 import { fromBufferPromise } from 'yauzl';
 import { z } from 'zod';
-import { CredentialDecryptionError, hostPorts, registerSecretLabel } from '@dela/platform/ports';
+import {
+  CredentialDecryptionError,
+  hostPorts,
+  registerSecretLabel,
+} from '@dela-agent/platform/ports';
 import { resourceAddressSchema, withResourceFile } from './resources';
 
 const API = 'https://mineru.net/api/v4';

@@ -11,11 +11,11 @@ import {
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { textRevision, writeLocalText } from '@dela/platform/data/text';
+import { textRevision, writeLocalText } from '@dela-agent/platform/data/text';
 import { expect, it, vi } from 'vitest';
-import { connectRemoteHarness, remoteIndex } from '@dela/platform/remote/harness';
-import { runEventSchema } from '@dela/platform/protocol/agent';
-import { prepareRemoteHarness, type RemoteMetric } from '@dela/platform/remote/install';
+import { connectRemoteHarness, remoteIndex } from '@dela-agent/platform/remote/harness';
+import { runEventSchema } from '@dela-agent/platform/protocol/agent';
+import { prepareRemoteHarness, type RemoteMetric } from '@dela-agent/platform/remote/install';
 import { notes, prompts, startHarnessModel } from '../node/harness-model';
 
 it('SSH 订阅者离开后仍执行，重连看到同一份状态和结果，本机只写索引', async () => {

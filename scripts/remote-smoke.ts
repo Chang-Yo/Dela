@@ -5,14 +5,14 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { provideHostPorts } from '@dela/platform/ports';
+import { provideHostPorts } from '@dela-agent/platform/ports';
 import { electronPorts } from '../src/app/main/host-electron';
-import { openDatabase } from '@dela/harness/database';
+import { openDatabase } from '@dela-agent/harness/database';
 import { registerModuleIpc } from '../src/app/main/ipc';
 import { modules } from '../src/app/modules';
 import { registerAgentIpc } from '../src/app/main/agent-ipc';
-import { remoteBackend } from '@dela/platform/remote/operations';
-import { exec, probeRemote, shellQuote } from '@dela/platform/remote/transport';
+import { remoteBackend } from '@dela-agent/platform/remote/operations';
+import { exec, probeRemote, shellQuote } from '@dela-agent/platform/remote/transport';
 import { registerPreviewProtocol, registerPreviewScheme } from '../src/modules/workspace';
 
 const host = process.env.DELA_REMOTE_HOST;

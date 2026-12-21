@@ -1,7 +1,7 @@
 // 预览隧道独立于 helper 通道；SSH 退出时清理记录，下次打开重新连接。
 import { shell } from 'electron';
-import { openPortTunnel, helperSession, type PortTunnel } from '@dela/platform/remote/helper';
-import { targetKey, type RemoteTarget } from '@dela/platform/remote/transport';
+import { openPortTunnel, helperSession, type PortTunnel } from '@dela-agent/platform/remote/helper';
+import { targetKey, type RemoteTarget } from '@dela-agent/platform/remote/transport';
 import type { RemotePortTunnel, RemotePortsState } from '../contract';
 
 interface TunnelEntry {

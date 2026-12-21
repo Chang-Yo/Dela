@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { z } from 'zod';
-import { useResizableWidth } from '@dela/ui/resizable';
+import { useResizableWidth } from '@dela-agent/ui/resizable';
 
 export type ProjectNavPreference = { pinned?: boolean; section?: string };
 
@@ -56,10 +56,6 @@ function legacyWidth(key: string, accept: (value: number) => boolean, fallback: 
 const legacyKeys = [
   'dela.shell.sidebar-collapsed',
   'dela.project.open-target',
-  'dela.mail.folders-collapsed',
-  'dela.todo.show-completed',
-  'dela.classroom.sidebarWidth',
-  'dela.classroom.sidebarCollapsed',
   'dela.workspace.sidebarWidth',
   'dela.workspace.collapsed',
   'dela.nav-entries',

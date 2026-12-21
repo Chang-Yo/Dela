@@ -1,9 +1,10 @@
 import { expect, it, vi } from 'vitest';
-import { provideTestHostPorts } from '@dela/harness/testing';
+import { provideTestHostPorts } from '@dela-agent/harness/testing';
 import {
   messagesModule,
   onNotificationArrival,
   registerNoticeSource,
+  refreshMessages,
   systemNotifyItem,
   systemNotifyToast,
 } from '..';
@@ -54,5 +55,37 @@ it('without an inbox only polls subscribed sources, still sends task alerts and 
     stop?.();
     vi.useRealTimers();
     unsubscribe();
+  }
+});
+
+it('refreshes independently registered apps and coalesces duplicate requests for the same account', async () => {
+  const controller = new AbortController();
+  let release!: () => void;
+  const slow = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const first = vi.fn(() => slow);
+  const second = vi.fn(async () => {});
+  for (const [id, refresh] of [
+    ['provider-a', first],
+    ['provider-b', second],
+  ] as const) {
+    registerNoticeSource({ id, account: () => id, refresh, link: () => null }, controller.signal);
+  }
+  try {
+    const pending = refreshMessages(false, ['provider-a']);
+    const duplicate = refreshMessages(false, ['provider-a']);
+    const next = refreshMessages(false, ['provider-b']);
+    await Promise.resolve();
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(1);
+    release();
+    await Promise.all([pending, duplicate, next]);
+    await refreshMessages(true, ['provider-b']);
+    expect(second).toHaveBeenLastCalledWith('provider-b', true);
+    expect(second).toHaveBeenCalledTimes(2);
+  } finally {
+    release();
+    controller.abort();
   }
 });

@@ -1,19 +1,19 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Lock, Pencil, PlugZap, Plus, Search, Trash2 } from 'lucide-react';
-import { Badge } from '../../../../ui/badge';
-import { Switch } from '../../../../ui/switch';
-import { Button } from '@dela/ui/button';
-import { Card } from '../../../../ui/card';
-import { Input } from '@dela/ui/input';
+import { Badge } from '@dela-agent/ui/badge';
+import { Switch } from '@dela-agent/ui/switch';
+import { Button } from '@dela-agent/ui/button';
+import { Card } from '@dela-agent/ui/card';
+import { Input } from '@dela-agent/ui/input';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '../../../../ui/select';
-import { cn } from '@dela/ui/lib/cn';
+} from '@dela-agent/ui/select';
+import { cn } from '@dela-agent/ui/lib/cn';
 import type {
   LlmCatalogModel,
   LlmCatalogProvider,
@@ -21,7 +21,7 @@ import type {
   LlmProviderView,
   LlmVerifyInput,
   LlmVerifyResult,
-} from '@dela/platform/protocol/llm';
+} from '@dela-agent/platform/protocol/llm';
 import {
   reasoningEffortLevels,
   llmLimitError,
@@ -29,12 +29,12 @@ import {
   LLM_MODEL_LIMIT,
   LLM_DEFAULT_CONTEXT_WINDOW,
   LLM_DEFAULT_OUTPUT_TOKENS,
-} from '@dela/platform/protocol/llm-models';
+} from '@dela-agent/platform/protocol/llm-models';
 import { SectionHeader } from '../SectionHeader';
 import { SettingsGroup } from '../SettingsGroup';
-import { showToast } from '@dela/ui/toast';
-import { ErrorText } from '../../../../ui/error-text';
-import { Spinner } from '@dela/ui/spinner';
+import { showToast } from '@dela-agent/ui/toast';
+import { ErrorText } from '@dela-agent/ui/error-text';
+import { Spinner } from '@dela-agent/ui/spinner';
 import {
   Dialog,
   DialogClose,
@@ -42,11 +42,11 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '@dela/ui/dialog';
-import { Field } from '../../../../ui/field';
+} from '@dela-agent/ui/dialog';
+import { Field } from '@dela-agent/ui/field';
 import { llmClient } from '../../../chat/view';
-import { errorMessage } from '@dela/platform/contract';
-import { InlineButton } from '@dela/ui/inline-button';
+import { errorMessage } from '@dela-agent/platform/contract';
+import { InlineButton } from '@dela-agent/ui/inline-button';
 
 type Detail = { mode: 'create' } | { mode: 'edit'; id: string };
 

@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { cn } from '@dela/ui/lib/cn';
+import { cn } from '@dela-agent/ui/lib/cn';
 
 type DiffCounts = { added: number; deleted: number };
 

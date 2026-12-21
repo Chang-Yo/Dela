@@ -33,7 +33,7 @@ const state = vi.hoisted(() => ({
   beforeTool: undefined as (() => Promise<void> | undefined) | undefined,
 }));
 vi.mock('electron', () => ({ app: { getPath: () => state.root }, shell: {} }));
-vi.mock('@dela/platform/remote/helper', async (importOriginal) => {
+vi.mock('@dela-agent/platform/remote/helper', async (importOriginal) => {
   const session = {
     readUncommittedChanges: vi.fn(async () => ({
       available: true,
@@ -42,7 +42,7 @@ vi.mock('@dela/platform/remote/helper', async (importOriginal) => {
     })),
   };
   return {
-    ...(await importOriginal<typeof import('@dela/platform/remote/helper')>()),
+    ...(await importOriginal<typeof import('@dela-agent/platform/remote/helper')>()),
     helperSession: vi.fn(() => session),
   };
 });
@@ -351,7 +351,7 @@ it('远程会话从远端读取工作区改动，仍不记录轮次快照', asyn
     available: true,
     reason: null,
   });
-  const { helperSession } = await import('@dela/platform/remote/helper');
+  const { helperSession } = await import('@dela-agent/platform/remote/helper');
   expect(helperSession).toHaveBeenCalledWith(expect.objectContaining({ host: expect.any(String) }));
   expect(
     vi.mocked(helperSession).mock.results.at(-1)!.value.readUncommittedChanges,

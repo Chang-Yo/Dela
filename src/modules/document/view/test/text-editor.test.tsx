@@ -9,8 +9,8 @@ import { EditorSelection, EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { SearchQuery } from '@codemirror/search';
 import { history, undo } from '@codemirror/commands';
-import { documentSearch, findInEditor } from '@dela/editor/editor-find';
-import { TextEditor, lineSeparatorOf, markdownImageInsert } from '@dela/editor/TextEditor';
+import { documentSearch, findInEditor } from '@dela-agent/editor/editor-find';
+import { TextEditor, lineSeparatorOf, markdownImageInsert } from '@dela-agent/editor/TextEditor';
 
 let root: Root;
 let container: HTMLDivElement;
@@ -193,9 +193,12 @@ it('粘贴图片：落盘后在光标处插入相对路径引用，其余正文�
 });
 
 it('图片上传期间继续输入，引用跟随插入位置且失败不插入链接', async () => {
-  const upload = Promise.withResolvers<string>();
+  let finish!: (value: string) => void;
+  const upload = new Promise<string>((resolve) => {
+    finish = resolve;
+  });
   const onError = vi.fn();
-  const save = vi.fn(() => upload.promise);
+  const save = vi.fn(() => upload);
   const view = new EditorView({
     state: EditorState.create({
       doc: '前后',
@@ -213,7 +216,7 @@ it('图片上传期间继续输入，引用跟随插入位置且失败不插入�
   };
   paste();
   view.dispatch({ changes: { from: 0, insert: '新' } });
-  upload.resolve('image.jpg');
+  finish('image.jpg');
   await vi.waitFor(() => expect(view.state.sliceDoc()).toBe('新前![x.jpg](image.jpg)后'));
   save.mockRejectedValueOnce(new Error('断线'));
   paste();

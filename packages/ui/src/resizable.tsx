@@ -1,5 +1,5 @@
 import { useRef, useState, type ComponentProps } from 'react';
-import { cn } from '@dela/ui/lib/cn';
+import { cn } from './lib/cn.js';
 
 type ResizableProps = Omit<ComponentProps<'div'>, 'onChange' | 'defaultValue'> & {
   label: string;

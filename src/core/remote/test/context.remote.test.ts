@@ -2,14 +2,14 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { uploadSkillToRemote } from '@dela/platform/remote/context';
-import { remoteBackend } from '@dela/platform/remote/operations';
-import { helperSession } from '@dela/platform/remote/helper';
-import { probeRemote, shellQuote, type RemoteTarget } from '@dela/platform/remote/transport';
-import { loadPi, openPiSession } from '@dela/harness/pi';
-import { remoteTools } from '@dela/harness/remote-tools';
-import { reply } from '@dela/harness/testing/model';
-import { MockOpenAiServer, mockFrames } from '@dela/harness/testing/server';
+import { uploadSkillToRemote } from '@dela-agent/platform/remote/context';
+import { remoteBackend } from '@dela-agent/platform/remote/operations';
+import { helperSession } from '@dela-agent/platform/remote/helper';
+import { probeRemote, shellQuote, type RemoteTarget } from '@dela-agent/platform/remote/transport';
+import { loadPi, openPiSession } from '@dela-agent/harness/pi';
+import { remoteTools } from '@dela-agent/harness/remote-tools';
+import { reply } from '@dela-agent/harness/testing/model';
+import { MockOpenAiServer, mockFrames } from '@dela-agent/harness/testing/server';
 
 let localRoot: string;
 const skill = (name: string, description: string, body: string) =>

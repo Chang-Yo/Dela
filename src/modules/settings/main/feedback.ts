@@ -1,6 +1,6 @@
 import { app } from 'electron';
 import { z } from 'zod';
-import { hostPorts } from '@dela/platform/ports';
+import { hostPorts } from '@dela-agent/platform/ports';
 import {
   feedbackStatus,
   screenshotPrefix,

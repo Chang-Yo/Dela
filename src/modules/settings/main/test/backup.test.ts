@@ -1,7 +1,15 @@
 // 导出本机数据的回归：断言落在磁盘上真实存在（或不存在）什么，而不是「某个函数被调用了」。
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import Database from 'better-sqlite3';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -45,9 +53,14 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 });
 
 import type { BackupResult } from '../../contract';
-import { excludeFromBackup, exportUserData } from '../backup';
-import { provideTestHostPorts } from '@dela/harness/testing';
-import { closeDatabase, getDatabase, openDatabase, SCHEMA_VERSION } from '@dela/harness/database';
+import { exportUserData } from '../backup';
+import { provideTestHostPorts } from '@dela-agent/harness/testing';
+import {
+  closeDatabase,
+  getDatabase,
+  openDatabase,
+  SCHEMA_VERSION,
+} from '@dela-agent/harness/database';
 import { settingsSchema } from '../../data/schema';
 
 let base: string;
@@ -182,8 +195,7 @@ it('单个条目复制失败不影响其余条目，名字如实回报', async (
   expect(existsSync(join(result.path, '应用数据', 'Partitions'))).toBe(false);
 });
 
-it('excludes snapshot content and its sealed key while keeping database metadata', async () => {
-  excludeFromBackup('snapshots');
+it('preserves archived app snapshots, their sealed key and the matching database metadata', async () => {
   const root = join(userData, 'snapshots');
   mkdirSync(join(root, '42'), { recursive: true });
   writeFileSync(join(root, 'key.bin'), 'sealed-key');
@@ -192,7 +204,9 @@ it('excludes snapshot content and its sealed key while keeping database metadata
     .prepare("INSERT INTO workspace_settings(key, value) VALUES('snapshots.meta', '标题')")
     .run();
   const result = exported(await exportUserData(null));
-  expect(existsSync(join(result.path, '应用数据', 'snapshots'))).toBe(false);
+  const copy = join(result.path, '应用数据', 'snapshots');
+  expect(readFileSync(join(copy, 'key.bin'), 'utf8')).toBe('sealed-key');
+  expect(readFileSync(join(copy, '42', 'page-0.json'), 'utf8')).toBe('encrypted-body');
   const db = new Database(join(result.path, '应用数据', 'dela.db'), { readonly: true });
   expect(
     db.prepare("SELECT value FROM workspace_settings WHERE key='snapshots.meta'").pluck().get(),

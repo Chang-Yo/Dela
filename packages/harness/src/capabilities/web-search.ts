@@ -3,8 +3,8 @@ import type {
   WebSearchEntry,
   WebSearchEntrySummary,
   WebSearchKeySource,
-} from '@dela/platform/protocol/capabilities';
-import { providerIdSchema } from '@dela/platform/protocol/agent';
+} from '@dela-agent/platform/protocol/capabilities';
+import { providerIdSchema } from '@dela-agent/platform/protocol/agent';
 import {
   isJsonObject,
   readConfigFile,
@@ -12,7 +12,7 @@ import {
   uniqueKey,
   updateServices,
   type JsonObject,
-} from '@dela/platform/config-files';
+} from '@dela-agent/platform/config-files';
 import { loadLlmConfig } from '../agent/llm-config';
 import { readDisabledTools, setBuiltinCapabilities } from './tools';
 import { searchDeepSeek } from './deepseek';

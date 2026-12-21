@@ -10,7 +10,7 @@ import {
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { provideTestHostPorts } from '@dela/harness/testing';
+import { provideTestHostPorts } from '@dela-agent/harness/testing';
 import { moments, createMoment } from '../moments';
 
 let directory: string;

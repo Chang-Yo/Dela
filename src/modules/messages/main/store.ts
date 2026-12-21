@@ -1,4 +1,4 @@
-import { hostPorts } from '@dela/platform/ports';
+import { hostPorts } from '@dela-agent/platform/ports';
 import type { NotificationCategory, NotificationItem, NotificationTarget } from '../contract';
 
 export interface NoticeSource {
@@ -30,10 +30,21 @@ export interface StoredNotice {
 }
 
 const noticeSources = new Map<string, NoticeSource>();
-let activeRefresh: Promise<void> | null = null;
+// 按来源和身份合并同一轮读取。稍后注册的应用不能被其他应用的刷新吞掉。
+const activeRefresh = new WeakMap<NoticeSource, { key: string; done: Promise<void> }>();
 
-export function registerNoticeSource(source: NoticeSource): void {
+export function registerNoticeSource(source: NoticeSource, signal?: AbortSignal): void {
   noticeSources.set(source.id, source);
+  signal?.addEventListener(
+    'abort',
+    () => {
+      if (noticeSources.get(source.id) === source) {
+        noticeSources.delete(source.id);
+        publishNotificationState();
+      }
+    },
+    { once: true },
+  );
 }
 
 interface NotificationRow {
@@ -227,6 +238,14 @@ export function upsertNotification(
     );
 }
 
+export function hasNotificationBaseline(source: string, key: string) {
+  return !!database()
+    .prepare(
+      'SELECT 1 FROM notification_refreshes WHERE source = ? AND account_key = ? AND last_success_at IS NOT NULL',
+    )
+    .get(source, key);
+}
+
 export function existingNotifications(source: string, key: string): Map<string, number> {
   return new Map(
     (
@@ -313,27 +332,31 @@ export function markNotificationsRead(ids: readonly string[]): void {
     .run(new Date().toISOString(), JSON.stringify(ids));
 }
 
-export function refreshMessages(force = false, sources?: readonly string[]): Promise<void> {
-  if (activeRefresh) return activeRefresh;
-  activeRefresh = (async () => {
-    const accounts = currentAccounts(sources);
-    await Promise.all(
-      [...noticeSources.values()].map(async (source) => {
-        const key = accounts.get(source.id);
-        if (!key || source.local) return;
-        try {
-          await source.refresh(key, force);
-        } catch (error) {
-          saveNotificationRefresh(source.id, key, errorText(error));
-        }
-      }),
-    );
-    // 首轮刷新构成启动基线；此后新增的通知才弹系统桌面通知。
-    armed = true;
-  })().finally(() => {
-    activeRefresh = null;
-  });
-  return activeRefresh;
+export async function refreshMessages(force = false, sources?: readonly string[]): Promise<void> {
+  const accounts = currentAccounts(sources);
+  await Promise.all(
+    [...noticeSources.values()].map((source) => {
+      const key = accounts.get(source.id);
+      if (!key || source.local) return;
+      const active = activeRefresh.get(source);
+      if (active?.key === key) return active.done;
+      const done = Promise.resolve()
+        .then(async () => {
+          if (noticeSources.get(source.id) === source && source.account() === key)
+            await source.refresh(key, force);
+        })
+        .catch((error: unknown) => {
+          if (noticeSources.get(source.id) === source && source.account() === key)
+            saveNotificationRefresh(source.id, key, errorText(error));
+        })
+        .finally(() => {
+          if (activeRefresh.get(source)?.done === done) activeRefresh.delete(source);
+        });
+      activeRefresh.set(source, { key, done });
+      return done;
+    }),
+  );
+  armed = true;
 }
 
 export function startMessages() {

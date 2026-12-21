@@ -7,7 +7,7 @@ vi.mock('electron', () => ({
   app: { isPackaged: false, getAppPath: () => process.cwd(), getPath: () => process.cwd() },
 }));
 
-import { shellQuote } from '@dela/platform/remote/transport';
+import { shellQuote } from '@dela-agent/platform/remote/transport';
 
 describe('shellQuote', () => {
   it('包裹单引号并转义内部单引号', () => {

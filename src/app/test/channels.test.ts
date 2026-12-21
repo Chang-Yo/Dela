@@ -19,11 +19,11 @@ vi.mock('electron', () => ({
     invoke: state.invoke,
   },
 }));
-vi.mock('@dela/harness/sessions', async (original) => ({
+vi.mock('@dela-agent/harness/sessions', async (original) => ({
   ...(await original()),
   preloadPi: async () => {},
 }));
-vi.mock('@dela/platform/config-files', async (original) => ({
+vi.mock('@dela-agent/platform/config-files', async (original) => ({
   ...(await original()),
   watchConfigFiles: () => () => {},
 }));

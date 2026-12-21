@@ -9,8 +9,8 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { z } from 'zod';
-import { provideHostPorts, type HostPorts, type SqlDatabase } from '@dela/platform/ports';
-import { AGENT_PROTOCOL_VERSION } from '@dela/platform/protocol/agent';
+import { provideHostPorts, type HostPorts, type SqlDatabase } from '@dela-agent/platform/ports';
+import { AGENT_PROTOCOL_VERSION } from '@dela-agent/platform/protocol/agent';
 import { DatabaseSync } from 'node:sqlite';
 import { initializeDatabase, remoteSchema } from '../data/schema';
 import { agentProtocol } from '../agent/protocol';

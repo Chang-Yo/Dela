@@ -10,7 +10,7 @@ import {
   page,
   query,
   tool,
-} from '@dela/harness/domain-tools';
+} from '@dela-agent/harness/domain-tools';
 import { slimTodo } from './slim';
 
 export const queryTodosTool = tool(

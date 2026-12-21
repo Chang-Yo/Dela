@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { FileText } from 'lucide-react';
-import { Input } from '@dela/ui/input';
-import { Button } from '@dela/ui/button';
+import { Input } from '@dela-agent/ui/input';
+import { Button } from '@dela-agent/ui/button';
 import { createLibrary } from '../src';
 import './style.css';
 

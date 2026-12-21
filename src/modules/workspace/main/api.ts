@@ -14,10 +14,10 @@ import { copyFile, cp, lstat, mkdir, readdir, realpath, rm } from 'node:fs/promi
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { hostPorts, type Projects } from '@dela/platform/ports';
+import { hostPorts, type Projects } from '@dela-agent/platform/ports';
 import { remoteById, targetOf } from '../../remotes';
-import { locateRemote } from '@dela/platform/remote/operations';
-import { detachProjectSessions, projectSessionIds } from '@dela/harness/sessions';
+import { locateRemote } from '@dela-agent/platform/remote/operations';
+import { detachProjectSessions, projectSessionIds } from '@dela-agent/harness/sessions';
 import { availablePath } from './disk-name';
 import { officeZipMime } from '../../document';
 import {
@@ -31,8 +31,8 @@ import {
   type WorkspaceState,
 } from '../contract';
 import { parseRemoteNodeId, remoteNodeId, withinRemotePath } from '../../remotes/contract';
-import { helperSession } from '@dela/platform/remote/helper';
-import { shellQuote } from '@dela/platform/remote/transport';
+import { helperSession } from '@dela-agent/platform/remote/helper';
+import { shellQuote } from '@dela-agent/platform/remote/transport';
 import {
   workspaceFileSystem,
   createFilePath,
@@ -44,15 +44,15 @@ import {
   imageMimeOf,
   pastedImageExtension,
   textDisplayOptions,
-} from '@dela/platform/protocol/files';
+} from '@dela-agent/platform/protocol/files';
 import {
   checkTextSaveSize,
   localFileFormat,
   readLocalText,
   textRevision,
   writeLocalText,
-} from '@dela/platform/data/text';
-import type { DocumentContent } from '@dela/platform/protocol/workbench';
+} from '@dela-agent/platform/data/text';
+import type { DocumentContent } from '@dela-agent/platform/protocol/workbench';
 
 export const idSchema = z.string().uuid();
 const nameSchema = z.string().trim().min(1).max(200);
@@ -932,33 +932,37 @@ export async function readWorkspaceEntry(id: string): Promise<DocumentContent> {
   const item = entry(id);
   if (item.kind !== 'file') throw new Error('请选择要打开的文档');
   const path = entryLocalPath(item);
+  return readLocalDocument(path, item.name, 'dela-resource://workspace/' + encodeURIComponent(id));
+}
+
+export function readLocalDocument(path: string, name: string, source: string): DocumentContent {
   const format = localFileFormat(path);
   const stats = statSync(path);
   const version = `${stats.mtimeMs}-${stats.size}`;
   if (format === 'markdown' || format === 'text') {
     const read = readLocalText(path, format);
-    if (read.kind === 'binary') return { title: item.name, format: 'binary', revision: version };
+    if (read.kind === 'binary') return { title: name, format: 'binary', revision: version };
     return {
-      title: item.name,
+      title: name,
       format: read.format,
       text: read.text,
       ...textDisplayOptions(read.text, read.byteLength),
       revision: textRevision(read.text),
     };
   }
-  if (format === 'binary') return { title: item.name, format, revision: version };
+  if (format === 'binary') return { title: name, format, revision: version };
   if (streamedFormats.has(format)) {
-    const previewUrl = `dela-resource://workspace/${encodeURIComponent(id)}?v=${version}`;
+    const previewUrl = `${source}?v=${version}`;
     if (format === 'pdf')
       return {
-        title: item.name,
+        title: name,
         format,
         previewUrl,
         mime: 'application/pdf',
         revision: version,
       };
     return {
-      title: item.name,
+      title: name,
       format,
       previewUrl,
       mime: officeZipMime[format as 'docx' | 'xlsx' | 'pptx'],
@@ -967,7 +971,7 @@ export async function readWorkspaceEntry(id: string): Promise<DocumentContent> {
   }
   if (stats.size > IMAGE_READ_MAX_BYTES) throw new Error('图片较大，请在外部应用中打开');
   return {
-    title: item.name,
+    title: name,
     format,
     bytes: new Uint8Array(readFileSync(path)),
     mime: imageMimeOf(path),
@@ -1038,8 +1042,8 @@ export async function removeWorkspaceEntry(value: unknown): Promise<void> {
     assertNoChildProjects(item.id);
     // 「移除项目」＝项目终结：名下会话（含归档）一并删除，目录与文件保留。
     // 动态导入避开 agent/session → workspace/api 的环。
-    const { deleteSession } = await import('@dela/harness/commands');
-    const { invalidateSessions } = await import('@dela/harness/runs');
+    const { deleteSession } = await import('@dela-agent/harness/commands');
+    const { invalidateSessions } = await import('@dela-agent/harness/runs');
     for (const sessionId of projectSessionIds(item.id)) await deleteSession(sessionId);
     invalidateSessions();
     hostPorts().database().prepare('DELETE FROM workspace_entries WHERE id=?').run(item.id);

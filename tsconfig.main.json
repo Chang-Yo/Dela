@@ -12,17 +12,11 @@
     "packages/app-host/src/**/*.ts",
     "src/app/**/*.ts",
     "src/modules/**/*.ts",
-    "src/sjtu/**/*.ts",
     "extensions/*/index.ts",
     "extensions/*/contract.ts",
     "extensions/*/main/**/*.ts",
     "extensions/*/data/**/*.ts",
     "extensions/*/test/**/*.ts"
   ],
-  "exclude": [
-    "src/app/views.ts",
-    "src/app/renderer/**",
-    "src/modules/*/view/**",
-    "src/sjtu/*/view/**"
-  ]
+  "exclude": ["src/app/views.ts", "src/app/renderer/**", "src/modules/*/view/**"]
 }

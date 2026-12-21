@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeEach, expect, it, vi } from 'vitest';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
-import type { BackgroundBashDetails } from '@dela/platform/protocol/agent';
-import type { HelperExecOptions, HelperExecResult } from '@dela/platform/remote/helper';
+import type { BackgroundBashDetails } from '@dela-agent/platform/protocol/agent';
+import type { HelperExecOptions, HelperExecResult } from '@dela-agent/platform/remote/helper';
 
 const root = mkdtempSync(join(tmpdir(), 'dela-remote-tasks-'));
 const helper = vi.hoisted(() => ({
@@ -21,7 +21,7 @@ const delivered: TaskNotice[] = [];
 vi.mock('electron', () => ({
   app: { getPath: () => root, isPackaged: false, getAppPath: () => root },
 }));
-vi.mock('@dela/platform/remote/helper', () => ({
+vi.mock('@dela-agent/platform/remote/helper', () => ({
   helperSession: () => ({
     exec: (command: string, options: HelperExecOptions) =>
       new Promise<HelperExecResult>((finish) => helper.execs.push({ command, options, finish })),
@@ -32,10 +32,10 @@ vi.mock('@dela/platform/remote/helper', () => ({
     },
   }),
 }));
-vi.mock('@dela/platform/remote/watch', () => ({ syncRemoteWatch: () => {} }));
+vi.mock('@dela-agent/platform/remote/watch', () => ({ syncRemoteWatch: () => {} }));
 
 import { backgroundTools, stopAllTasks, type TaskNotice } from '../tasks';
-import { remoteBackend } from '@dela/platform/remote/operations';
+import { remoteBackend } from '@dela-agent/platform/remote/operations';
 import { provideTestHostPorts } from '../../test/host-mock';
 
 provideTestHostPorts({ paths: { userData: () => root } });

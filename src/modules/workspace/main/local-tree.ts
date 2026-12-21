@@ -1,7 +1,7 @@
 import { readdir, stat } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { basename, dirname, join, relative, resolve, isAbsolute, sep } from 'node:path';
-import { hostPorts } from '@dela/platform/ports';
+import { hostPorts } from '@dela-agent/platform/ports';
 import { entry, prepareStorage, remoteProjectOf, workspaceRootDirectory } from './api';
 import { hiddenWorkspaceNames, type WorkspaceEntry, type WorkspaceState } from '../contract';
 

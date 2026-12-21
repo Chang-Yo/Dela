@@ -1,4 +1,4 @@
-import { registerBuiltinTool } from '@dela/harness/tools';
+import { registerBuiltinTool } from '@dela-agent/harness/tools';
 import { readResourceTool } from '../read-resource';
 import { copyFileToProjectTool } from './copy-file';
 import { createEntryTool, removeEntryTool, updateEntryTool } from './entries';

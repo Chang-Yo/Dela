@@ -1,4 +1,4 @@
-import { emit, hostPorts } from '@dela/platform/ports';
+import { emit, hostPorts } from '@dela-agent/platform/ports';
 import { notificationsContract, type NotificationTarget } from '../contract';
 
 const NOTIFICATIONS_SNOOZE_KEY = 'notifications-snoozed-until';

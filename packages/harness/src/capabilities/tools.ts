@@ -1,7 +1,7 @@
 // 内置工具登记与开关。基础读写工具不可关闭，模块工具按本地会话加载。
 import { z } from 'zod';
-import type { AgentCapabilityView } from '@dela/platform/protocol/capabilities';
-import { hostPorts } from '@dela/platform/ports';
+import type { AgentCapabilityView } from '@dela-agent/platform/protocol/capabilities';
+import { hostPorts } from '@dela-agent/platform/ports';
 import type { HarnessToolDescriptor } from '../harness/contracts';
 import type { Operation } from './domain-tools';
 

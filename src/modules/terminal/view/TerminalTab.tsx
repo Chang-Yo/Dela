@@ -5,9 +5,9 @@ import { FitAddon } from '@xterm/addon-fit';
 import { onTerminalEvent, terminalClient } from './client';
 import { useTerminalStore } from './store';
 import { parseTerminalTabId } from '../contract';
-import { ErrorText } from '../../../ui/error-text';
-import { cn } from '@dela/ui/lib/cn';
-import { errorMessage } from '@dela/platform/contract';
+import { ErrorText } from '@dela-agent/ui/error-text';
+import { cn } from '@dela-agent/ui/lib/cn';
+import { errorMessage } from '@dela-agent/platform/contract';
 import '@xterm/xterm/css/xterm.css';
 
 // xterm 的配色解析器不支持 oklch；借浏览器画布转换现有主题 token。

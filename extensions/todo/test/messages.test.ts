@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest';
-import { closeDatabase, getDatabase, openDatabase } from '@dela/harness/database';
-import { closeScriptDatabase } from '@dela/platform/data/local';
-import { hostPorts } from '@dela/platform/ports';
-import { provideTestHostPorts } from '@dela/harness/testing';
+import { closeDatabase, getDatabase, openDatabase } from '@dela-agent/harness/database';
+import { closeScriptDatabase } from '@dela-agent/platform/data/local';
+import { hostPorts } from '@dela-agent/platform/ports';
+import { provideTestHostPorts } from '@dela-agent/harness/testing';
 import {
   markMessageRead,
   messagesModule,

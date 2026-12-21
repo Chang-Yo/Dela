@@ -1,11 +1,11 @@
 {
-  "name": "@dela/markdown",
-  "version": "4.4.0-dev.0",
-  "private": true,
+  "name": "@dela-agent/markdown",
+  "version": "4.9.0",
   "type": "module",
   "license": "GPL-3.0-or-later",
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json"
   },
   "exports": {
     ".": "./src/markdown.tsx",
@@ -24,7 +24,8 @@
     "@streamdown/math": "1.1.0",
     "@streamdown/mermaid": "1.0.5",
     "katex": "0.19.1",
-    "streamdown": "2.7.1"
+    "streamdown": "2.7.1",
+    "type-fest": "4.41.0"
   },
   "devDependencies": {
     "@types/react": "19.3.3",
@@ -33,5 +34,32 @@
     "react-dom": "19.3.1",
     "typescript": "7.0.2",
     "vite": "8.4.2"
-  }
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/markdown.d.ts",
+        "default": "./dist/markdown.js"
+      },
+      "./mermaid": {
+        "types": "./dist/mermaid.d.ts",
+        "default": "./dist/mermaid.js"
+      },
+      "./syntax-highlight": {
+        "types": "./dist/syntax-highlight.d.ts",
+        "default": "./dist/syntax-highlight.js"
+      }
+    },
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Chang-Yo/Dela.git",
+    "directory": "packages/markdown"
+  },
+  "homepage": "https://github.com/Chang-Yo/Dela/tree/v4/packages/markdown",
+  "description": "Dela 的 Markdown 渲染、公式、Mermaid 与代码高亮"
 }

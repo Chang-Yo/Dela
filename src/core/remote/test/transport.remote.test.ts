@@ -6,7 +6,12 @@ vi.mock('electron', () => ({
   app: { isPackaged: false, getAppPath: () => process.cwd(), getPath: () => process.cwd() },
 }));
 
-import { exec, locateSsh, probeRemote, type RemoteTarget } from '@dela/platform/remote/transport';
+import {
+  exec,
+  locateSsh,
+  probeRemote,
+  type RemoteTarget,
+} from '@dela-agent/platform/remote/transport';
 
 const target: RemoteTarget = {
   host: process.env.DELA_REMOTE_HOST!,

@@ -1,9 +1,10 @@
+import { library } from '../../views';
 // 工作台目录侧栏的装配层：项目文件树 + 同步来的资料；树的展开/筛选/选中态在 navigation/store。
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import {
   ChevronsDownUp,
   ClipboardPaste,
-  Cloud,
+  Blocks,
   Download,
   FilePlus2,
   FileInput,
@@ -18,17 +19,17 @@ import {
 } from 'lucide-react';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { parseRemoteNodeId, remoteNodeId } from '../../../modules/remotes/contract';
-import { Button } from '@dela/ui/button';
-import { PanelHeader } from '@dela/ui/panel-header';
-import { SearchInput } from '../../../ui/search-input';
-import { Resizable } from '@dela/ui/resizable';
+import { Button } from '@dela-agent/ui/button';
+import { PanelHeader } from '@dela-agent/ui/panel-header';
+import { SearchInput } from '@dela-agent/ui/search-input';
+import { Resizable } from '@dela-agent/ui/resizable';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
   useAfterMenuClose,
-} from '@dela/ui/dropdown-menu';
+} from '@dela-agent/ui/dropdown-menu';
 import {
   ProjectFileTree,
   type EntryAction,
@@ -37,7 +38,7 @@ import {
 import type { ExplorerPending } from '../../../modules/workspace/view';
 import { ProjectHoverCard } from '../navigation/ProjectHoverCard';
 import { remoteDestination, useRemoteConnections } from '../navigation/remote-connections';
-import { projectMenuIcons, projectMenus, library } from '../../views';
+import { useProjectApps, ProjectAppItem } from '../navigation/ProjectApps';
 import { ancestorChainOf, workspaceRootId, useTreeState } from '../navigation/store';
 import { useNavigationStore as useAppNavigation } from '../navigation/view';
 import {
@@ -54,10 +55,10 @@ import { useMobileDrawer } from '../shell/mobile-drawer';
 import { useSessions } from '../../../modules/chat/view';
 import { RemotePortsDialog } from '../workspace/remote-ports-dialog';
 import { ExplorerToggleButton, useExplorerState } from './explorer-state';
-import { cn } from '@dela/ui/lib/cn';
-import { overlayFade } from '@dela/ui/lib/motion';
+import { cn } from '@dela-agent/ui/lib/cn';
+import { overlayFade } from '@dela-agent/ui/lib/motion';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
-import { errorMessage } from '@dela/platform/contract';
+import { errorMessage } from '@dela-agent/platform/contract';
 
 const SIDEBAR_MIN_WIDTH = 160;
 const DRAWER_WIDTH = 280;
@@ -187,6 +188,7 @@ export function WorkbenchExplorer({
   const root = entries.find((e) => e.id === rootId);
   const remoteRoot = Boolean(root?.remoteId);
   const connections = useRemoteConnections();
+  const projectMenus = useProjectApps();
   const selected = useTreeState((s) => s.selected);
   const expanded = useTreeState((s) => s.expanded);
   const search = useTreeState((s) => s.query);
@@ -441,22 +443,18 @@ export function WorkbenchExplorer({
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
-                      aria-label="项目云盘"
-                      title="项目云盘"
+                      aria-label="项目应用"
+                      title="项目应用"
                       variant="ghost"
                       size="icon-xs"
                       className="hover:bg-hover-strong"
                     >
-                      {projectMenuIcons.length > 0 ? (
-                        projectMenuIcons.map((Icon, index) => <Icon key={index} />)
-                      ) : (
-                        <Cloud strokeWidth={1.8} />
-                      )}
+                      <Blocks strokeWidth={1.8} />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    {projectMenus.map((Menu, index) => (
-                      <Menu key={index} projectId={root.id} />
+                    {projectMenus.map((app) => (
+                      <ProjectAppItem key={app.id} app={app} projectId={root.id} />
                     ))}
                   </DropdownMenuContent>
                 </DropdownMenu>

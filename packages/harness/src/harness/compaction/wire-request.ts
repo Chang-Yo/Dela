@@ -10,7 +10,7 @@ import type {
   ToolResultMessage,
 } from '@earendil-works/pi-ai';
 import type { AgentSession, BeforeAgentStartEvent } from '@earendil-works/pi-coding-agent';
-import { isJsonObject, type JsonObject } from '@dela/platform/config-files';
+import { isJsonObject, type JsonObject } from '@dela-agent/platform/config-files';
 import { computeCompactionBudgets, estimatePayloadTokens, SAFETY_MARGIN_TOKENS } from './budget';
 import { externalizedReadId } from './output-externalizer';
 

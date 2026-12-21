@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { beforeAll, expect, test, vi } from 'vitest';
-import type { SubagentDetails } from '@dela/platform/protocol/agent';
+import type { SubagentDetails } from '@dela-agent/platform/protocol/agent';
 import type { StoredLlmProvider } from '../llm-config';
 import { mockFrames, type RecordedRequest } from './mock-openai-server';
 

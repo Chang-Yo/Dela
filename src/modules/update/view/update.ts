@@ -1,6 +1,6 @@
 import { create } from 'zustand';
-import { errorMessage } from '@dela/platform/contract';
-import { showToast } from '@dela/ui/toast';
+import { errorMessage } from '@dela-agent/platform/contract';
+import { showToast } from '@dela-agent/ui/toast';
 import type { UpdateReason, UpdateSnapshot, UpdateStep } from '../contract';
 import { onUpdateEvent, updateClient } from './client';
 

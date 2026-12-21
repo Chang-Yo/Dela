@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { defineContract } from '@dela/platform/contract';
-import type { FileFormat } from '@dela/platform/protocol/files';
-import type { DocumentContent } from '@dela/platform/protocol/workbench';
+import { defineContract } from '@dela-agent/platform/contract';
+import type { FileFormat } from '@dela-agent/platform/protocol/files';
+import type { DocumentContent } from '@dela-agent/platform/protocol/workbench';
 
 export interface EditorFile {
   id: string;

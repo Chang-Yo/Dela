@@ -13,8 +13,8 @@ import {
 import { dirname, join } from 'node:path';
 import type { ImageContent, TextContent, ToolResultMessage } from '@earendil-works/pi-ai';
 import type { FileEntry } from '@earendil-works/pi-coding-agent';
-import { isJsonObject } from '@dela/platform/config-files';
-import { hostPorts } from '@dela/platform/ports';
+import { isJsonObject } from '@dela-agent/platform/config-files';
+import { hostPorts } from '@dela-agent/platform/ports';
 import type { ExternalizedOutputRef } from '../contracts';
 import { estimateJsonTextTokens, sliceTextTokens } from '../token-estimate';
 

@@ -21,7 +21,7 @@ vi.mock('electron', () => ({
   },
 }));
 vi.mock('node-pty', () => ({ spawn: mocks.spawn }));
-vi.mock('@dela/platform/ports', () => ({ emit: mocks.emit }));
+vi.mock('@dela-agent/platform/ports', () => ({ emit: mocks.emit }));
 vi.mock('../../../remotes', () => ({ remoteById: vi.fn() }));
 vi.mock('../../../workspace', () => ({
   projectLocation: (id: unknown) => ({ kind: 'local', path: mocks.directory(id) }),

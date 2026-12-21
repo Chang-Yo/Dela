@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { InfoTip } from '../../../ui/info-tip';
+import { InfoTip } from '@dela-agent/ui/info-tip';
 import { DemoMedia, releaseDemos } from '../../update/view';
 import { settingsSectionLabels } from '../contract';
 import { SectionHeader } from './SectionHeader';

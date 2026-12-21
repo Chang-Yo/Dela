@@ -1,5 +1,5 @@
 import type { SearchProvider } from '../../../src/modules/search';
-import { hostPorts } from '@dela/platform/ports';
+import { hostPorts } from '@dela-agent/platform/ports';
 import type { TaskSettings } from '../contract';
 
 // 只按任务名匹配、一任务一条：运行会话不逐条注册，会话经自动化页侧栏进入。

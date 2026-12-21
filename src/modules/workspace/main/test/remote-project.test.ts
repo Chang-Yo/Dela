@@ -28,8 +28,8 @@ vi.mock('electron', () => ({
   dialog: { showOpenDialog: state.pick },
   shell: { openPath: vi.fn(), showItemInFolder: vi.fn() },
 }));
-vi.mock('@dela/platform/remote/helper', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@dela/platform/remote/helper')>()),
+vi.mock('@dela-agent/platform/remote/helper', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@dela-agent/platform/remote/helper')>()),
   helperSession: () => ({
     mkdir: state.mkdir,
     uploadDirectory: state.upload,
@@ -40,12 +40,12 @@ vi.mock('@dela/platform/remote/helper', async (importOriginal) => ({
     writeFile: state.writeFile,
   }),
 }));
-vi.mock('@dela/platform/remote/operations', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@dela/platform/remote/operations')>()),
+vi.mock('@dela-agent/platform/remote/operations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@dela-agent/platform/remote/operations')>()),
   locateRemote: state.locate,
   readRemoteRange: state.read,
 }));
-vi.mock('@dela/platform/remote/watch', () => ({
+vi.mock('@dela-agent/platform/remote/watch', () => ({
   syncRemoteWatch: vi.fn(),
   watchRemoteProject: state.watch,
   unwatchRemoteProject: vi.fn(),
@@ -65,18 +65,18 @@ import {
   updateWorkspaceEntry,
   workspaceProjects,
 } from '../api';
-import { coreSchema } from '@dela/harness/schema';
-import { provideTestHostPorts } from '@dela/harness/testing';
+import { coreSchema } from '@dela-agent/harness/schema';
+import { provideTestHostPorts } from '@dela-agent/harness/testing';
 import { remotesModule } from '../../../remotes';
 import { workspaceSchema } from '../../data/schema';
 import { downloadRemote, remotePathIn, watchRemote } from '../actions';
 import { registerPreviewProtocol } from '../preview';
 import { noteAssetUrl } from '../../contract';
-import { remoteSessionKey } from '@dela/platform/protocol/agent';
+import { remoteSessionKey } from '@dela-agent/platform/protocol/agent';
 import { remoteAgent, remoteAgentCall } from '../remote-agent';
-import { prepareRemoteHarness } from '@dela/platform/remote/install';
-vi.mock('@dela/platform/remote/install', () => ({ prepareRemoteHarness: vi.fn() }));
-import { onRemoteChange } from '@dela/platform/remote/events';
+import { prepareRemoteHarness } from '@dela-agent/platform/remote/install';
+vi.mock('@dela-agent/platform/remote/install', () => ({ prepareRemoteHarness: vi.fn() }));
+import { onRemoteChange } from '@dela-agent/platform/remote/events';
 
 const remoteId = '11111111-1111-4111-8111-111111111111';
 

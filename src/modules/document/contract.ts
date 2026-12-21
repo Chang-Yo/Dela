@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineContract } from '@dela/platform/contract';
+import { defineContract } from '@dela-agent/platform/contract';
 
 export const pdfHighlightSchema = z.object({
   id: z.uuid(),

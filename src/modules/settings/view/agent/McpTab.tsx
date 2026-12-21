@@ -1,20 +1,20 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
-import type { McpServerView } from '@dela/platform/protocol/capabilities';
-import { Button } from '@dela/ui/button';
-import { Switch } from '../../../../ui/switch';
-import { cn } from '@dela/ui/lib/cn';
-import { showToast } from '@dela/ui/toast';
+import type { McpServerView } from '@dela-agent/platform/protocol/capabilities';
+import { Button } from '@dela-agent/ui/button';
+import { Switch } from '@dela-agent/ui/switch';
+import { cn } from '@dela-agent/ui/lib/cn';
+import { showToast } from '@dela-agent/ui/toast';
 import { SectionHeader } from '../SectionHeader';
 import { SettingsGroup } from '../SettingsGroup';
 import { mcpStatusBadge } from './mcp-logic';
 import { McpFormDialog, type McpEditState } from './McpFormDialog';
-import { ConfirmDialog } from '@dela/ui/dialog';
-import { ErrorText } from '../../../../ui/error-text';
-import { Spinner } from '@dela/ui/spinner';
+import { ConfirmDialog } from '@dela-agent/ui/dialog';
+import { ErrorText } from '@dela-agent/ui/error-text';
+import { Spinner } from '@dela-agent/ui/spinner';
 import { capabilitiesClient } from '../../../chat/view';
-import { errorMessage } from '@dela/platform/contract';
+import { errorMessage } from '@dela-agent/platform/contract';
 
 export function McpTab() {
   const queryClient = useQueryClient();

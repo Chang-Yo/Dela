@@ -3,14 +3,14 @@ import { randomUUID } from 'node:crypto';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { realpathSync, statSync, writeFileSync } from 'node:fs';
-import { implement, channelsOf } from '@dela/platform/contract';
-import { textDisplayOptions } from '@dela/platform/protocol/files';
+import { implement, channelsOf } from '@dela-agent/platform/contract';
+import { textDisplayOptions } from '@dela-agent/platform/protocol/files';
 import {
   localFileFormat,
   readLocalText,
   textRevision,
   writeLocalText,
-} from '@dela/platform/data/text';
+} from '@dela-agent/platform/data/text';
 import { documentIpc, previewFileResponse } from '../../modules/document';
 import { editorContract, type EditorFile } from '../editor-contract';
 

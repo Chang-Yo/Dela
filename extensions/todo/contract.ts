@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { defineContract } from '@dela/platform/contract';
-import { calendarColors } from '../../src/ui/lib/calendar-colors';
+import { defineContract } from '@dela-agent/platform/contract';
+import { calendarColors } from '@dela-agent/ui/lib/calendar-colors';
 import {
   localDay,
   todoTimeRange,

@@ -20,7 +20,7 @@ vi.mock('node:fs', async (importOriginal) => {
   };
 });
 
-import { exec } from '@dela/platform/remote/transport';
+import { exec } from '@dela-agent/platform/remote/transport';
 
 describe('自带 ssh 回退（真机）', () => {
   it('用自带的客户端真连一次远端', async () => {

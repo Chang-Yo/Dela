@@ -1,8 +1,8 @@
 import { ChevronRight, HardDrive, LibraryBig } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
-import type { DocumentContent, WorkspaceEntry } from '@dela/platform/protocol/workbench';
-import type { ExplorerSectionProps } from '@dela/workbench';
+import type { DocumentContent, WorkspaceEntry } from '@dela-agent/platform/protocol/workbench';
+import type { ExplorerSectionProps } from '@dela-agent/workbench';
 import { libraryEntriesOf, mergeReferences, personalRoot } from './personal.js';
 
 export interface LibrarySource {

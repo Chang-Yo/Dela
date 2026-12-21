@@ -2,8 +2,8 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
-import { DatePicker } from './date-picker';
-import { TimePicker } from './time-picker';
+import { DatePicker } from '@dela-agent/ui/date-picker';
+import { TimePicker } from '@dela-agent/ui/time-picker';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

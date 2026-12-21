@@ -29,7 +29,11 @@ import {
   signOutMcpServer,
   updateMcpServer,
 } from '../mcp';
-import { configFilePath, updateConfigFile, readServiceEntry } from '@dela/platform/config-files';
+import {
+  configFilePath,
+  updateConfigFile,
+  readServiceEntry,
+} from '@dela-agent/platform/config-files';
 import { McpClient, type Tool } from '@earendil-works/pi-mcp';
 import type { ExtensionAPI, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { loadPi, openPiSession } from '../../agent/pi';

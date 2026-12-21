@@ -1,4 +1,4 @@
-import type { FileFormat } from './files';
+import type { FileFormat } from './files.js';
 
 /** 资源地址：Agent 与界面指代一份资料的方式；type 由登记它的模块解释，其余字段也由它校验。 */
 export interface ResourceAddress {
@@ -30,7 +30,7 @@ export interface WorkspaceEntry {
   id: string;
   parentId: string | null;
   name: string;
-  /** file 是磁盘上的任意文件，格式在打开时按内容判定（@dela/platform/protocol/files）。 */
+  /** file 是磁盘上的任意文件，格式在打开时按内容判定（@dela-agent/platform/protocol/files）。 */
   kind: 'folder' | 'project' | 'file';
   path?: string;
   /** 远程项目及其子条目标记：path 是远端 POSIX 绝对路径，本地磁盘上没有对应文件。 */

@@ -3,7 +3,7 @@ import {
   CHAT_DOCUMENT_MAX_BYTES,
   CHAT_TEXT_ATTACHMENT_MAX_BYTES,
   chatFileKindOfFile,
-} from '@dela/platform/protocol/chat-input';
+} from '@dela-agent/platform/protocol/chat-input';
 import { agentClient, chatClient } from './client';
 
 /** 释放暂存附件；失败只会留下待清理的临时文件，不打扰用户。 */

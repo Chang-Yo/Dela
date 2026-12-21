@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { configFilePath } from '@dela/platform/config-files';
-import { writeLlmProvider, type StoredLlmProvider } from '@dela/harness/llm-config';
-import { MockOpenAiServer, mockFrames } from '@dela/harness/testing/server';
-import { provideTestHostPorts } from '@dela/harness/testing';
+import { configFilePath } from '@dela-agent/platform/config-files';
+import { writeLlmProvider, type StoredLlmProvider } from '@dela-agent/harness/llm-config';
+import { MockOpenAiServer, mockFrames } from '@dela-agent/harness/testing/server';
+import { provideTestHostPorts } from '@dela-agent/harness/testing';
 import { selectionHandlers } from '../main/selection';
 
 const fetch = globalThis.fetch;

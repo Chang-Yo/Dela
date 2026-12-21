@@ -1,7 +1,7 @@
 @import 'tailwindcss' source(none);
 @import 'streamdown/styles.css';
-@import '@dela/ui/tokens.css';
-@import '@dela/ui/base.css';
+@import '@dela-agent/ui/tokens.css';
+@import '@dela-agent/ui/base.css';
 @import './content.css';
 @source '../node_modules/streamdown/dist/*.js';
 @source '../../ui/src';

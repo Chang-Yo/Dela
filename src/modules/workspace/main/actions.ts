@@ -7,14 +7,14 @@ import {
   withinRemoteRoot,
 } from '../../remotes';
 import { parseRemoteNodeId } from '../../remotes/contract';
-import { listRemoteDirectory } from '@dela/platform/remote/operations';
-import { watchRemoteProject } from '@dela/platform/remote/watch';
-import type { RemoteTarget } from '@dela/platform/remote/transport';
-import { helperSession } from '@dela/platform/remote/helper';
+import { listRemoteDirectory } from '@dela-agent/platform/remote/operations';
+import { watchRemoteProject } from '@dela-agent/platform/remote/watch';
+import type { RemoteTarget } from '@dela-agent/platform/remote/transport';
+import { helperSession } from '@dela-agent/platform/remote/helper';
 import { getLocalWorkspaceState, searchLocalWorkspace } from './local-tree';
 import { workspaceContract, type WorkspaceState } from '../contract';
 import { dialog, shell } from 'electron';
-import { emit, hostPorts } from '@dela/platform/ports';
+import { emit, hostPorts } from '@dela-agent/platform/ports';
 import { watch, type FSWatcher } from 'node:fs';
 import { basename, dirname, isAbsolute, join, posix, relative } from 'node:path';
 

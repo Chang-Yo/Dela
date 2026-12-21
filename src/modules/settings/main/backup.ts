@@ -2,21 +2,15 @@ import { app, type BrowserWindow, dialog } from 'electron';
 import { cp, lstat, mkdir, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { basename, isAbsolute, join, relative } from 'node:path';
-import { builtinSkillsDirectory } from '@dela/harness/skills';
-import { configFilePath } from '@dela/platform/config-files';
-import { hostPorts } from '@dela/platform/ports';
+import { builtinSkillsDirectory } from '@dela-agent/harness/skills';
+import { configFilePath } from '@dela-agent/platform/config-files';
+import { hostPorts } from '@dela-agent/platform/ports';
 import { availablePath } from '../../workspace';
 import type { BackupResult } from '../contract';
 import { cacheDirectoryNames } from './cache';
 
 // 数据库走 VACUUM INTO 取一致快照；-wal/-shm 属于当前连接，跟着复制只会得到不自洽的副本。
 const databaseFiles = new Set(['dela.db', 'dela.db-wal', 'dela.db-shm', 'dela.db-journal']);
-const skippedDataEntries = new Set(databaseFiles);
-
-/** 模块登记不随备份导出的 userData 顶层条目名。 */
-export function excludeFromBackup(name: string): void {
-  skippedDataEntries.add(name);
-}
 
 function backupFolderName(now: Date) {
   const pad = (value: number) => String(value).padStart(2, '0');
@@ -71,7 +65,7 @@ export async function exportUserData(window: BrowserWindow | null): Promise<Back
 
   const skipped: string[] = [];
   for (const entry of await readdir(dataDirectory)) {
-    if (skippedDataEntries.has(entry)) continue;
+    if (databaseFiles.has(entry)) continue;
     try {
       await cp(join(dataDirectory, entry), join(backupData, entry), {
         recursive: true,

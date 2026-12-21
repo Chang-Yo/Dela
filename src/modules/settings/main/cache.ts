@@ -89,7 +89,7 @@ async function removeCaches(directory: string): Promise<boolean> {
 
 /**
  * 先让 Chromium 放手：缓存索引文件由它持有，不先清掉目录删不干净。Cookie、Local Storage
- * 等用户数据不碰；持久分区（如校园登录）按 Partitions 目录逐个认。
+ * 等用户数据不碰；持久分区按 Partitions 目录逐个认。
  */
 async function releaseSessions() {
   const partitions = await readdir(join(app.getPath('userData'), 'Partitions')).catch(() => []);

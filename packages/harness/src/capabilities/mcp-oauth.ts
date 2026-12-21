@@ -9,7 +9,7 @@ import {
   readCredential,
   removeCredential,
   writeCredential,
-} from '@dela/platform/data/credentials';
+} from '@dela-agent/platform/data/credentials';
 
 function credential(id: string) {
   return 'mcp-oauth-' + createHash('sha256').update(id).digest('hex');

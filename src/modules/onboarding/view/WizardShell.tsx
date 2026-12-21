@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
-import { cn } from '@dela/ui/lib/cn';
+import { cn } from '@dela-agent/ui/lib/cn';
 import { OnboardingWindowBar } from './onboarding-window-bar';
-import { Button } from '@dela/ui/button';
+import { Button } from '@dela-agent/ui/button';
 
 type WizardShellProps = {
   step: number;

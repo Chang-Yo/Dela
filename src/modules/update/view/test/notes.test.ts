@@ -49,7 +49,10 @@ it('首次安装只记录版本不弹，同版本再次启动也不弹', () => {
 
 it.each(['3.4.1', '3.4.2'])('从 %s 逐版升级只显示新增演示，同一版本不重复展示', (version) => {
   takePendingReleaseNotes(version);
-  expect(takePendingReleaseNotes('3.4.3')?.highlights).toHaveLength(3);
+  expect(takePendingReleaseNotes('3.4.3')?.highlights.map((item) => item.afterVersion)).toEqual([
+    '3.4.2',
+    '3.4.2',
+  ]);
   const release = takePendingReleaseNotes('3.4.4');
   expect(release?.highlights.map((item) => item.afterVersion)).toEqual(['3.4.3', '3.4.3']);
   expect(takePendingReleaseNotes('3.4.4')).toBeNull();

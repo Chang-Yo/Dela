@@ -4,14 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { expect, it, vi } from 'vitest';
-import { coreSchema } from '@dela/harness/schema';
-import { listSessions, preloadPi, storeActivity } from '@dela/harness/sessions';
-import { provideTestHostPorts } from '@dela/harness/testing';
+import { coreSchema } from '@dela-agent/harness/schema';
+import { listSessions, preloadPi, storeActivity } from '@dela-agent/harness/sessions';
+import { provideTestHostPorts } from '@dela-agent/harness/testing';
 import { registerNoticeSource, systemNotifyItem } from '../../../src/modules/messages';
 import { automationModule } from '..';
 import type { AutomationState, TaskSettings } from '../contract';
 
-vi.mock('@dela/harness/runs', () => ({
+vi.mock('@dela-agent/harness/runs', () => ({
   askSession: async (sessionId: string) => storeActivity(sessionId, 1),
 }));
 

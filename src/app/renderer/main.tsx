@@ -3,10 +3,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot } from 'react-dom/client';
 import { appsContract } from '../../modules/apps/contract';
 import { useChatDrafts } from '../../modules/chat/view';
-import { subscribe } from '@dela/platform/contract';
+import { subscribe } from '@dela-agent/platform/contract';
 import { views } from '../views';
 import { useUpdateState } from '../../modules/update/view';
-import { ErrorBoundary } from '@dela/ui/error-boundary';
+import { ErrorBoundary } from '@dela-agent/ui/error-boundary';
 import App from './shell/App';
 import { connectQueryEvents } from './shell/query-events';
 import { saveWorkspace } from './shell/save-workspace';
@@ -14,10 +14,10 @@ import { openFiles, useNavigationStore } from './navigation/view';
 import { useShortcuts } from './shell/shortcuts';
 import { onWorkspaceEvent, useWorkspaceStore } from '../../modules/workspace/view';
 import './styles/globals.css';
-import { useWorkbenchLayout } from './workbench/layout-store';
-import { walkGroups } from '@dela/workbench/layout-schema';
+import { closeTabEverywhere, useWorkbenchLayout } from './workbench/layout-store';
+import { walkGroups } from '@dela-agent/workbench/layout-schema';
 import { useDocumentDrafts } from '../../modules/document/view';
-import { showToast } from '@dela/ui/toast';
+import { showToast } from '@dela-agent/ui/toast';
 
 // 后端数据的查询缓存：数据都在本机主进程，失败不重试，切回窗口不重查。
 const queryClient = new QueryClient({
@@ -37,6 +37,28 @@ subscribe(appsContract, bridge, 'compose', async (text) => {
 });
 subscribe(appsContract, bridge, 'list', (apps) => {
   const state = useNavigationStore.getState();
+  const libraries = new Map(
+    apps.filter((app) => app.enabled && app.library).map((app) => [app.id, app.library!.key]),
+  );
+  const staleTab = (tab: unknown) => {
+    if (typeof tab !== 'string' || !tab.startsWith('document:source:app:')) return false;
+    const [, , , id, key] = tab.split(':');
+    return !id || !key || libraries.get(id) !== key;
+  };
+  const layout = useWorkbenchLayout.getState();
+  if (layout.ready)
+    for (const tab of new Set(walkGroups(layout.root).flatMap((group) => group.tabs))) {
+      if (staleTab(tab)) closeTabEverywhere(tab);
+    }
+  queryClient.removeQueries({
+    predicate: ({ queryKey: [scope, path, id, key] }) =>
+      (scope === 'preview' && staleTab(path)) ||
+      (scope === 'apps' &&
+        path === 'library' &&
+        typeof id === 'string' &&
+        libraries.get(id) !== key),
+  });
+  void queryClient.resetQueries({ queryKey: ['apps', 'references'] });
   const available = (target: typeof state.target) =>
     target?.page !== 'application' ||
     apps.some((a) => a.enabled && a.id === target.id && a.views.some((v) => v.id === target.view));

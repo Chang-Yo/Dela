@@ -1,14 +1,14 @@
 import { useRef, useState } from 'react';
-import { Button } from '@dela/ui/button';
+import { Button } from '@dela-agent/ui/button';
 import { useDismissOnOutsidePointer } from '../../../ui/hooks/use-dismiss-on-outside-pointer';
 import { Archive, Pin, PinOff } from 'lucide-react';
-import type { RunStatus } from '@dela/platform/protocol/agent';
-import { cn } from '@dela/ui/lib/cn';
+import type { RunStatus } from '@dela-agent/platform/protocol/agent';
+import { cn } from '@dela-agent/ui/lib/cn';
 import { useSessionRunStatus, updateSession } from '../../../modules/chat/view';
-import { showToast } from '@dela/ui/toast';
+import { showToast } from '@dela-agent/ui/toast';
 import { SessionMarker } from '../../views';
 import { navSubRow, rowActions, rowPin } from './nav-styles';
-import { errorMessage } from '@dela/platform/contract';
+import { errorMessage } from '@dela-agent/platform/contract';
 
 export interface NavSessionSummary {
   id: string;

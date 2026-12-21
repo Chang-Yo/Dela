@@ -12,8 +12,8 @@ vi.mock('electron', () => ({
   app: { isPackaged: false, getAppPath: () => process.cwd(), getPath: () => process.cwd() },
 }));
 
-import type { RemoteChannelState } from '@dela/platform/protocol/remote';
-import { sshErrorMessage } from '@dela/platform/remote/transport';
+import type { RemoteChannelState } from '@dela-agent/platform/protocol/remote';
+import { sshErrorMessage } from '@dela-agent/platform/remote/transport';
 import {
   closeHelper,
   helperSession,
@@ -22,7 +22,7 @@ import {
   readyHelper,
   retryHelper,
   setConnectorForTesting,
-} from '@dela/platform/remote/helper';
+} from '@dela-agent/platform/remote/helper';
 
 const token = 'test-token-0123456789';
 

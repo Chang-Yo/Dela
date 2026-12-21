@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Lightbulb } from 'lucide-react';
-import { Button } from '@dela/ui/button';
-import { Alert } from '../../../src/ui/alert';
-import { Shimmer } from '../../../src/ui/shimmer';
-import { useMediaQuery } from '../../../src/ui/hooks/use-media-query';
-import { createClient, errorMessage, subscribe } from '@dela/platform/contract';
+import { Button } from '@dela-agent/ui/button';
+import { Alert } from '@dela-agent/ui/alert';
+import { Shimmer } from '@dela-agent/ui/shimmer';
+import { useMediaQuery } from '@dela-agent/ui/hooks/use-media-query';
+import { createClient, errorMessage, subscribe } from '@dela-agent/platform/contract';
 import { FloatWindow } from '../../../src/ui/agent/float-window';
 import { SelectionFloat } from '../../../src/ui/selection-float';
 import {
@@ -14,7 +14,7 @@ import {
   acceptReplyComment,
 } from '../../../src/modules/chat/view';
 import { selectionContract } from '../contract';
-import type { SelectionContext } from '@dela/platform/protocol/selection';
+import type { SelectionContext } from '@dela-agent/platform/protocol/selection';
 
 const explainClient = createClient(selectionContract, window.dela?.bridge);
 const textAnimation = { animation: 'fadeIn', sep: 'char' } as const;

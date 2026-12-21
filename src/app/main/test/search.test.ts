@@ -10,62 +10,54 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
 }));
 
-import { closeDatabase, getDatabase, openDatabase } from '@dela/harness/database';
+import { closeDatabase, getDatabase, openDatabase } from '@dela-agent/harness/database';
 import type { SearchGroup } from '../../../modules/search/contract';
 import { searchModule } from '../../../modules/search';
 import { remotesModule } from '../../../modules/remotes';
 import { workspaceModule } from '../../../modules/workspace';
-import { modules } from '../../modules';
-import { provideTestHostPorts } from '@dela/harness/testing';
+import { registerSearchProvider } from '../../../modules/search';
+import { provideTestHostPorts } from '@dela-agent/harness/testing';
 
 const timestamp = '2026-09-16T12:00:00.000Z';
 const run = (sql: string, ...values: unknown[]) =>
   getDatabase()
     .prepare(sql)
     .run(...values);
-const querySearch = (query: string) => searchModule.ipc?.call('query', query) as SearchGroup[];
-const hitsOf = (query: string, group: string) =>
-  querySearch(query).find((item) => item.id === group)?.hits ?? [];
+const querySearch = (query: string) =>
+  searchModule.ipc?.call('query', query) as Promise<SearchGroup[]>;
+const hitsOf = async (query: string, group: string) =>
+  (await querySearch(query)).find((item) => item.id === group)?.hits ?? [];
 
 beforeAll(() => {
   state.root = mkdtempSync(join(tmpdir(), 'dela-search-'));
   provideTestHostPorts({ database: getDatabase, paths: { userData: () => state.root } });
-  const mailModule = modules.find((module) => module.id === 'mail')!;
-  openDatabase([remotesModule, workspaceModule, mailModule]);
+  openDatabase([remotesModule, workspaceModule]);
   workspaceModule.register?.();
-  mailModule.register?.();
-  run(
-    "INSERT INTO mail_accounts (address, imap_host, imap_port, created_at) VALUES ('a@sjtu.edu.cn', 'imap', 993, ?)",
-    timestamp,
-  );
-  run("INSERT INTO mail_folders (account_id, path, name) VALUES (1, 'INBOX', '收件箱')");
 });
 afterAll(() => {
   closeDatabase();
   rmSync(state.root, { recursive: true, force: true });
 });
 beforeEach(() => {
-  for (const table of ['sessions', 'mail_messages']) run(`DELETE FROM ${table}`);
+  run('DELETE FROM sessions');
   run("DELETE FROM workspace_entries WHERE kind='project'");
 });
 
-const insertMail = (uid: number, subject: string, deletedAt: string | null = null) =>
-  run(
-    'INSERT INTO mail_messages (folder_id, uid, subject, date, deleted_at) VALUES (1, ?, ?, ?, ?)',
-    uid,
-    subject,
-    timestamp,
-    deletedAt,
-  );
-
 describe('global search', () => {
-  it('把 LIKE 通配符当作字面量匹配', () => {
-    insertMail(1, '100%_! exact');
-    insertMail(2, '100xx exact');
-    expect(hitsOf('100%_! exact', 'mail').map((hit) => hit.title)).toEqual(['100%_! exact']);
+  it('把 LIKE 通配符当作字面量匹配', async () => {
+    for (const title of ['100%_! exact', '100xx exact'])
+      run(
+        "INSERT INTO workspace_entries (id,name,kind,updated_at) VALUES (?,?,'project',?)",
+        title,
+        title,
+        timestamp,
+      );
+    expect((await hitsOf('100%_! exact', 'project')).map((hit) => hit.title)).toEqual([
+      '100%_! exact',
+    ]);
   });
 
-  it('按标题搜到顶层会话并带上项目身份，子 Agent 会话不进搜索', () => {
+  it('按标题搜到顶层会话并带上项目身份，子 Agent 会话不进搜索', async () => {
     run(
       "INSERT INTO workspace_entries (id, name, kind, updated_at) VALUES ('p1', '毕业设计', 'project', ?)",
       timestamp,
@@ -85,7 +77,7 @@ describe('global search', () => {
     insertSession('home', null, null);
     insertSession('child', 'p1', 'in-project');
 
-    expect(hitsOf('资料讨论', 'chat')).toEqual([
+    expect(await hitsOf('资料讨论', 'chat')).toEqual([
       expect.objectContaining({
         id: 'in-project',
         subtitle: '毕业设计',
@@ -93,14 +85,33 @@ describe('global search', () => {
       }),
       expect.objectContaining({ id: 'home', subtitle: '首页' }),
     ]);
-    expect(hitsOf('', 'chat').map((hit) => hit.id)).not.toContain('child');
+    expect((await hitsOf('', 'chat')).map((hit) => hit.id)).not.toContain('child');
   });
 
-  it('已删除的邮件不出现', () => {
-    insertMail(3, '已删除的 lecture-notes.pdf', timestamp);
-    insertMail(4, '保留的 lecture-notes.pdf');
-    expect(hitsOf('lecture-notes.pdf', 'mail').map((hit) => hit.title)).toEqual([
-      '保留的 lecture-notes.pdf',
-    ]);
+  it('在搜索过程中移除来源时丢弃结果', async () => {
+    const lifetime = new AbortController();
+    registerSearchProvider(
+      {
+        id: 'demo',
+        label: '示例',
+        icon: 'file',
+        async search(query) {
+          return [
+            {
+              id: 'id',
+              title: query,
+              subtitle: null,
+              target: { page: 'application', id: 'demo.app', view: 'main' },
+            },
+          ];
+        },
+      },
+      lifetime.signal,
+    );
+    expect(await hitsOf('课程资料', 'demo')).toHaveLength(1);
+    const result = hitsOf('课程资料', 'demo');
+    lifetime.abort();
+    expect(await result).toEqual([]);
+    expect(await hitsOf('课程资料', 'demo')).toEqual([]);
   });
 });

@@ -18,11 +18,11 @@ import {
   CHAT_DOCUMENT_MAX_BYTES,
   CHAT_TEXT_ATTACHMENT_MAX_BYTES,
   chatFileKind,
-} from '@dela/platform/protocol/chat-input';
-import type { ChatMediaView } from '@dela/platform/protocol/agent';
-import { SNIFF_BYTES } from '@dela/platform/protocol/files';
+} from '@dela-agent/platform/protocol/chat-input';
+import type { ChatMediaView } from '@dela-agent/platform/protocol/agent';
+import { SNIFF_BYTES } from '@dela-agent/platform/protocol/files';
 import { readDisabledTools } from '../capabilities/tools';
-import { hostPorts } from '@dela/platform/ports';
+import { hostPorts } from '@dela-agent/platform/ports';
 
 const attachments = new Map<
   string,

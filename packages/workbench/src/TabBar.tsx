@@ -16,17 +16,17 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuTrigger,
-} from '@dela/ui/context-menu';
-import { cn } from '@dela/ui/lib/cn';
-import { useHorizontalWheel } from '@dela/ui/hooks/use-horizontal-wheel';
+} from '@dela-agent/ui/context-menu';
+import { cn } from '@dela-agent/ui/lib/cn';
+import { useHorizontalWheel } from '@dela-agent/ui/hooks/use-horizontal-wheel';
 import { useWorkbenchLayout, useWorkbench } from './host';
 
 import { encodeTabDrag, hasTabDrag, parseTabDrag, tabDragType, tabMoveIndex } from './tab-dnd';
 import { GroupToolbar } from './GroupToolbar';
 
-import { Button } from '@dela/ui/button';
-import { showToast } from '@dela/ui/toast';
-import { errorMessage } from '@dela/platform/contract';
+import { Button } from '@dela-agent/ui/button';
+import { showToast } from '@dela-agent/ui/toast';
+import { errorMessage } from '@dela-agent/platform/contract';
 import type { TabId } from './layout';
 
 function FileIcon({ className }: { className?: string }) {

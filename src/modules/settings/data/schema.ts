@@ -1,4 +1,4 @@
-import type { Schema } from '@dela/platform/ports';
+import type { Schema } from '@dela-agent/platform/ports';
 
 const feedbackHistoryTable = `CREATE TABLE IF NOT EXISTS feedback_history (
       id INTEGER PRIMARY KEY,

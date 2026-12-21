@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { readLocalText, textRevision, writeLocalText } from '@dela/platform/data/text';
-import { TEXT_FILE_MAX_BYTES } from '@dela/platform/protocol/files';
+import { readLocalText, textRevision, writeLocalText } from '@dela-agent/platform/data/text';
+import { TEXT_FILE_MAX_BYTES } from '@dela-agent/platform/protocol/files';
 import manifest from './package.json' with { type: 'json' };
 
 const external = Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies });
@@ -70,6 +70,7 @@ export default defineConfig({
     },
   ],
   build: {
+    license: { fileName: 'licenses.txt' },
     lib: { entry: 'src/browser.ts', formats: ['es'], fileName: 'index', cssFileName: 'style' },
     rolldownOptions: {
       external: (id) =>

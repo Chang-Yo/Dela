@@ -1,9 +1,9 @@
 // 模块与 app 之间唯一的中立文件：模块用它声明主进程与界面两侧，app 读取这些声明。
-import type { Implementation } from '@dela/platform/contract';
-import type { Schema } from '@dela/platform/ports';
+import type { Implementation } from '@dela-agent/platform/contract';
+import type { Schema } from '@dela-agent/platform/ports';
 import type { ComponentType, ReactNode } from 'react';
-import type { AgentToolResult } from '@dela/platform/protocol/agent';
-import type { TabId } from '@dela/workbench/layout';
+import type { AgentToolResult } from '@dela-agent/platform/protocol/agent';
+import type { TabId } from '@dela-agent/workbench/layout';
 
 /** 页面所属的模块用接口合并登记自己的跳转参数。 */
 export interface NavTargets {}
@@ -16,8 +16,6 @@ export interface ModuleDefinition {
   id: string;
   /** 本模块的表与迁移，由宿主建表并记在模块 id 名下。 */
   schema?: Schema;
-  /** 数据库打开后迁移本模块的旧文件，返回需要在下次启动重试的错误。 */
-  migrateFiles?(): Promise<string[]>;
   ipc?: Implementation;
   /** 应用就绪后、窗口创建前调用：登记 IPC、工具、Skills与各类注册口。冒烟测试同样调用。 */
   register?(): void;
@@ -25,8 +23,6 @@ export interface ModuleDefinition {
   start?(): (() => void) | void;
   /** 主窗口要打开外部链接时依次询问；返回 true 表示模块已在应用内处理。 */
   openLink?(url: string): boolean;
-  /** 页面阻止关闭时，返回 true 表示模块已接手保存或放弃的确认。 */
-  handlePreventUnload?(quitting: boolean): boolean;
 }
 
 export function defineModule(definition: ModuleDefinition): ModuleDefinition {
@@ -84,10 +80,6 @@ export interface ViewDefinition {
   noticeCenter?: NavTarget;
   navAction?: ComponentType<{ current: string; navigate: Navigate; collapsed: boolean }>;
   sessionMarker?: ComponentType<{ sessionId: string }>;
-  projectMenu?: ComponentType<{ projectId: string }>;
-  /** 项目云盘入口的图标；模块自己决定是否在任务进行中换成转圈。 */
-  projectMenuIcon?: ComponentType;
-  projectHeader?: ComponentType;
   /** 本模块通知来源的名称与图标，键为来源 id。 */
   notices?: Record<string, NoticeKind>;
   /** 渲染端启动时调用一次，承载常驻的订阅，例如系统通知被点击后的跳转。 */

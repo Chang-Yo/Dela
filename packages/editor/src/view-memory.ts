@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import type { EditorState } from '@codemirror/state';
 import type { DocumentMode } from './DocumentToolbar';
-import { relocateWorkspacePath } from '@dela/platform/protocol/files';
+import { relocateWorkspacePath } from '@dela-agent/platform/protocol/files';
 
 type DocumentView = {
   mode?: DocumentMode;

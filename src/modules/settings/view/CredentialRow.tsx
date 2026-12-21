@@ -1,10 +1,10 @@
 import { useState, type ComponentType, type ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { errorMessage } from '@dela/platform/contract';
-import { Button } from '@dela/ui/button';
-import { ConfirmDialog } from '@dela/ui/dialog';
-import { cn } from '@dela/ui/lib/cn';
-import { showToast } from '@dela/ui/toast';
+import { errorMessage } from '@dela-agent/platform/contract';
+import { Button } from '@dela-agent/ui/button';
+import { ConfirmDialog } from '@dela-agent/ui/dialog';
+import { cn } from '@dela-agent/ui/lib/cn';
+import { showToast } from '@dela-agent/ui/toast';
 
 export function CredentialRow({
   children,

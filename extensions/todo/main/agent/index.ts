@@ -1,4 +1,4 @@
-import type { BuiltinSkill } from '@dela/harness/skills';
+import type { BuiltinSkill } from '@dela-agent/harness/skills';
 import skill from './skill/SKILL.md?raw';
 export const todoSkill: BuiltinSkill = {
   name: 'todo',

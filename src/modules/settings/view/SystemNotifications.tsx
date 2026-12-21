@@ -1,10 +1,10 @@
 import { type ReactNode, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { errorMessage } from '@dela/platform/contract';
-import { showToast } from '@dela/ui/toast';
+import { errorMessage } from '@dela-agent/platform/contract';
+import { showToast } from '@dela-agent/ui/toast';
 import type { ViewDefinition } from '../../../app/module';
-import { ErrorText } from '../../../ui/error-text';
-import { Switch } from '../../../ui/switch';
+import { ErrorText } from '@dela-agent/ui/error-text';
+import { Switch } from '@dela-agent/ui/switch';
 import { SettingRow } from './SettingRow';
 import { SettingsGroup } from './SettingsGroup';
 import { settingsClient } from './client';

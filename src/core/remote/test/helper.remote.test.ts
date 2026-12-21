@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { link, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { exec, type RemoteTarget } from '@dela/platform/remote/transport';
+import { exec, type RemoteTarget } from '@dela-agent/platform/remote/transport';
 import {
   HELPER_VERSION,
   closeHelper,
@@ -19,7 +19,7 @@ import {
   helperSession,
   readyHelper,
   type WatchEvent,
-} from '@dela/platform/remote/helper';
+} from '@dela-agent/platform/remote/helper';
 
 const target: RemoteTarget = {
   host: process.env.DELA_REMOTE_HOST!,

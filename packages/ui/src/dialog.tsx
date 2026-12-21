@@ -2,9 +2,9 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { X } from 'lucide-react';
 import { AlertDialog as AlertDialogPrimitive, Dialog as DialogPrimitive } from 'radix-ui';
 import type * as React from 'react';
-import { Button } from './button';
-import { cn } from './lib/cn';
-import { dialogOverlay, dialogPanel } from './lib/motion';
+import { Button } from './button.js';
+import { cn } from './lib/cn.js';
+import { dialogOverlay, dialogPanel } from './lib/motion.js';
 
 const contentVariants = cva(dialogPanel, {
   variants: {

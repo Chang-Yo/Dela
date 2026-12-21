@@ -1,8 +1,8 @@
 import type { ComponentProps } from 'react';
 import { ArrowLeft, Bot, Square } from 'lucide-react';
-import { Badge } from '../badge';
-import { Button } from '@dela/ui/button';
-import { cn } from '@dela/ui/lib/cn';
+import { Badge } from '@dela-agent/ui/badge';
+import { Button } from '@dela-agent/ui/button';
+import { cn } from '@dela-agent/ui/lib/cn';
 
 type SubagentStatus = 'running' | 'completed' | 'failed' | 'stopped';
 

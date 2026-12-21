@@ -17,16 +17,25 @@ const {
 } = parseArgs({
   allowPositionals: true,
   options: {
+    help: { type: 'boolean', short: 'h' },
+    license: { type: 'string' },
     key: { type: 'string' },
     out: { type: 'string' },
     executable: { type: 'string' },
     app: { type: 'string' },
   },
 });
-if (!command || !['check', 'pack', 'dev'].includes(command))
-  throw new Error(
-    'dela-app check | pack [--out DIR] [--key PATH] | dev --executable PATH [--app DIR]',
-  );
+const usage =
+  'dela-app build [--license FILE] | check | pack [--out DIR] [--key PATH] | dev --executable PATH [--app DIR]';
+if (command === 'help' || values.help || !command) {
+  console.log(usage);
+  process.exit(0);
+}
+if (!['build', 'check', 'pack', 'dev'].includes(command)) throw new Error(usage);
+if (command === 'build') {
+  const { buildApp } = await import('./build.js');
+  await buildApp(values.license);
+}
 const files = new Map<string, Buffer>();
 let total = 0;
 async function collect(path: string) {
@@ -46,7 +55,7 @@ await collect('dela.app.json');
 for (const dir of ['dist', 'assets', 'skills']) if (existsSync(dir)) await collect(dir);
 const app = validateFiles(files);
 console.log(app.id, app.version, files.size, 'files');
-if (command === 'check') process.exit(0);
+if (command === 'check' || command === 'build') process.exit(0);
 const dir = join(homedir(), '.dela-dev', 'keys');
 const path = values.key ?? join(dir, app.id + '.pem');
 if (!values.key && !existsSync(path)) {

@@ -18,10 +18,10 @@ import type {
   BackgroundTaskView,
   TaskNoticeDetails,
   TaskStatus,
-} from '@dela/platform/protocol/agent';
-import type { RemoteBackend } from '@dela/platform/remote/operations';
+} from '@dela-agent/platform/protocol/agent';
+import type { RemoteBackend } from '@dela-agent/platform/remote/operations';
 import { loadPi } from './pi';
-import { hostPorts } from '@dela/platform/ports';
+import { hostPorts } from '@dela-agent/platform/ports';
 
 export interface TaskNotice {
   text: string;

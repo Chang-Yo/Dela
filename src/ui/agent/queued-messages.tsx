@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react';
 import { Undo2 } from 'lucide-react';
-import { cn } from '@dela/ui/lib/cn';
+import { cn } from '@dela-agent/ui/lib/cn';
 
 function QueuedMessages({
   messages,

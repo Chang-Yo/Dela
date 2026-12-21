@@ -2,7 +2,7 @@
 // 诊断脚本（diagnoseEnvironment）要真远端才能跑，这里不覆盖。
 import { describe, expect, it } from 'vitest';
 
-import { classifyEnvironment } from '@dela/platform/remote/helper';
+import { classifyEnvironment } from '@dela-agent/platform/remote/helper';
 
 const line = (pairs: Record<string, string>) =>
   Object.entries(pairs)

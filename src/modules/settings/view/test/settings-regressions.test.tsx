@@ -3,7 +3,11 @@ import { act } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { LlmProviderView, LlmSaveInput, LlmVerifyResult } from '@dela/platform/protocol/llm';
+import type {
+  LlmProviderView,
+  LlmSaveInput,
+  LlmVerifyResult,
+} from '@dela-agent/platform/protocol/llm';
 import type { FeedbackInput } from '../../contract';
 
 // 契约客户端在模块加载时取 bridge，须先于导入页面装好；设置用例替换 invoke 的实现，
@@ -21,7 +25,7 @@ import { DemosSection } from '../DemosSection';
 import { GeneralSection } from '../GeneralSection';
 import { NotificationsSection } from '../NotificationsSection';
 import { releaseDemos } from '../../../update/view';
-import { dismissToast, toasts } from '@dela/ui/toast';
+import { dismissToast, toasts } from '@dela-agent/ui/toast';
 
 let container: HTMLDivElement;
 let root: Root;

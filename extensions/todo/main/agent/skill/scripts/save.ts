@@ -1,6 +1,6 @@
 import { saveTodo } from '../../../store';
 import { todoSaveSchema } from '../../../../contract';
-import { tool, toolError } from '@dela/harness/domain-tools';
+import { tool, toolError } from '@dela-agent/harness/domain-tools';
 import { slimTodo } from './slim';
 
 export const saveTodoTool = tool(

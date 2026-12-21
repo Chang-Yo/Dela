@@ -42,10 +42,10 @@ import {
 import type { ViewUpdate } from '@codemirror/view';
 import { search, searchKeymap } from '@codemirror/search';
 import { getStyleTags, tags } from '@lezer/highlight';
-import { codeHighlightStyle, markdownHighlightStyle } from '@dela/markdown/syntax-highlight';
+import { codeHighlightStyle, markdownHighlightStyle } from '@dela-agent/markdown/syntax-highlight';
 import { useEditorSettings } from './editor-settings';
 import { rememberDocumentView, scrollFractionOf, useDocumentViews } from './view-memory';
-import { formatByName } from '@dela/platform/protocol/files';
+import { formatByName } from '@dela-agent/platform/protocol/files';
 import { documentSearch } from './editor-find';
 
 const editorTheme = EditorView.theme({

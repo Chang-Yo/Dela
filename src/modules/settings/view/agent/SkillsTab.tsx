@@ -5,28 +5,28 @@ import type {
   RemoteSkillUpload,
   SkillOrigin,
   SkillView,
-} from '@dela/platform/protocol/capabilities';
+} from '@dela-agent/platform/protocol/capabilities';
 import type { WorkspaceEntry } from '../../../workspace/contract';
-import { Button } from '@dela/ui/button';
-import { Card } from '../../../../ui/card';
-import { Switch } from '../../../../ui/switch';
-import { SegmentedControl } from '../../../../ui/segmented-control';
+import { Button } from '@dela-agent/ui/button';
+import { Card } from '@dela-agent/ui/card';
+import { Switch } from '@dela-agent/ui/switch';
+import { SegmentedControl } from '@dela-agent/ui/segmented-control';
 import { useWorkspaceStore } from '../../../workspace/view';
-import { showToast } from '@dela/ui/toast';
-import { cn } from '@dela/ui/lib/cn';
+import { showToast } from '@dela-agent/ui/toast';
+import { cn } from '@dela-agent/ui/lib/cn';
 import { SectionHeader } from '../SectionHeader';
 import { SettingsGroup } from '../SettingsGroup';
-import { ErrorText } from '../../../../ui/error-text';
-import { Spinner } from '@dela/ui/spinner';
+import { ErrorText } from '@dela-agent/ui/error-text';
+import { Spinner } from '@dela-agent/ui/spinner';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogTitle,
-} from '@dela/ui/dialog';
+} from '@dela-agent/ui/dialog';
 import { capabilitiesClient } from '../../../chat/view';
-import { errorMessage } from '@dela/platform/contract';
+import { errorMessage } from '@dela-agent/platform/contract';
 
 const ORIGINS = ['builtin', 'app', 'user', 'project'] as const;
 const ORIGIN_LABELS: Record<SkillOrigin, string> = {

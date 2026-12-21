@@ -1,0 +1,39 @@
+{
+  "name": "@dela-agent/create-app",
+  "version": "4.9.1",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Chang-Yo/Dela.git",
+    "directory": "packages/create-app"
+  },
+  "homepage": "https://github.com/Chang-Yo/Dela/tree/v4/packages/create-app",
+  "engines": {
+    "node": ">=24"
+  },
+  "files": [
+    "dist/cli.js",
+    "template"
+  ],
+  "bin": {
+    "create-dela-app": "./dist/cli.js"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@dela-agent/sdk": "workspace:*"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "vitest": "5.1.2",
+    "typescript": "7.0.2",
+    "@types/node": "24.19.5"
+  },
+  "description": "生成可安装的 Dela 应用项目"
+}

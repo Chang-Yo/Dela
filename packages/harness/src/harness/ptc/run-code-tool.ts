@@ -10,8 +10,8 @@ import type {
 } from '@earendil-works/pi-codemode';
 import type { SessionEntry, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { z } from 'zod';
-import { isJsonObject } from '@dela/platform/config-files';
-import { errorMessage } from '@dela/platform/contract';
+import { isJsonObject } from '@dela-agent/platform/config-files';
+import { errorMessage } from '@dela-agent/platform/contract';
 import type {
   HarnessToolDescriptor,
   PtcChildCallSummary,

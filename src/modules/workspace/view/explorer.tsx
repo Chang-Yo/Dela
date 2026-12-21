@@ -12,10 +12,10 @@ import {
 } from 'react';
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual';
 import { FileText, Folder, FolderKanban } from 'lucide-react';
-import { cn } from '@dela/ui/lib/cn';
-import { CollapsibleChevron } from '../../../ui/collapsible';
+import { cn } from '@dela-agent/ui/lib/cn';
+import { CollapsibleChevron } from '@dela-agent/ui/collapsible';
 import { fileIconUrl } from './file-icons';
-import { ErrorText } from '../../../ui/error-text';
+import { ErrorText } from '@dela-agent/ui/error-text';
 
 export interface ExplorerItem {
   gitIgnored?: boolean;

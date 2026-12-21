@@ -1,8 +1,12 @@
 import { ChevronDown } from 'lucide-react';
 import type * as React from 'react';
-import { Button } from '@dela/ui/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@dela/ui/dropdown-menu';
-import { cn } from '@dela/ui/lib/cn';
+import { Button } from '@dela-agent/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from '@dela-agent/ui/dropdown-menu';
+import { cn } from '@dela-agent/ui/lib/cn';
 
 function SplitButton({ className, ...props }: React.ComponentProps<'div'>) {
   return (

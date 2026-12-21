@@ -4,7 +4,7 @@ import type {
   BackgroundBashDetails,
   SubagentDetails,
   TaskNoticeDetails,
-} from '@dela/platform/protocol/agent';
+} from '@dela-agent/platform/protocol/agent';
 import type { ToolStepStatus } from '../../../ui/agent/tool-step';
 import { formatDuration } from './format-duration';
 

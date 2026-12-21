@@ -1,8 +1,8 @@
 import { SquarePen, SquareTerminal } from 'lucide-react';
-import { DropdownMenuItem, DropdownMenuSeparator } from '@dela/ui/dropdown-menu';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@dela-agent/ui/dropdown-menu';
 import { useNavigationStore } from '../navigation/view';
 import { useWorkbenchLayout } from './layout-store';
-import type { GroupNode } from '@dela/workbench/layout';
+import type { GroupNode } from '@dela-agent/workbench/layout';
 
 export function DesktopGroupMenu({ group }: { group: GroupNode }) {
   const projectId = useWorkbenchLayout((s) => s.projectId);

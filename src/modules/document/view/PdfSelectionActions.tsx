@@ -2,7 +2,7 @@ import { useContext, useState, type RefObject } from 'react';
 import { PdfActions, useSelectionAction } from './pdf-actions';
 import { SelectionFloat, type SelectionTarget } from '../../../ui/selection-float';
 import { CommentFloatAction } from '../../../ui/comment-float';
-import type { SelectionContext } from '@dela/platform/protocol/selection';
+import type { SelectionContext } from '@dela-agent/platform/protocol/selection';
 
 import { HighlightButton } from './HighlightButton';
 import type { PdfSelection, PdfMarkTone, PdfMarkStyle } from './pdf-selection';

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineContract } from '@dela/platform/contract';
+import { defineContract } from '@dela-agent/platform/contract';
 
 const minuteOfDay = z.number().int().min(0).max(1439);
 const days = z.array(z.number().int().min(1).max(7)).min(1);

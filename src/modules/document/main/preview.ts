@@ -3,7 +3,7 @@ import { stat as fileStat } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { Readable } from 'node:stream';
 import { officeZipMime } from './parse';
-import { imageMimeOf } from '@dela/platform/protocol/files';
+import { imageMimeOf } from '@dela-agent/platform/protocol/files';
 const previewContentType = (): Record<string, string> => ({
   '.pdf': 'application/pdf',
   '.docx': officeZipMime.docx,

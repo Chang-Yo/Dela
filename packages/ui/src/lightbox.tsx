@@ -3,7 +3,7 @@ import { X, ZoomIn, ZoomOut } from 'lucide-react';
 import { Dialog } from 'radix-ui';
 import { useRef, useState } from 'react';
 import { create } from 'zustand';
-import { Button } from './button';
+import { Button } from './button.js';
 
 type ImageRequest = {
   src?: string;

@@ -2,10 +2,10 @@
 import * as paths from 'node:path';
 import { lstat, stat, mkdir, writeFile } from 'node:fs/promises';
 import { lstatSync, realpathSync, renameSync } from 'node:fs';
-import { helperSession } from '@dela/platform/remote/helper';
-import type { RemoteTarget } from '@dela/platform/remote/transport';
-import { notifyRemoteChange } from '@dela/platform/remote/events';
-import { hostPorts } from '@dela/platform/ports';
+import { helperSession } from '@dela-agent/platform/remote/helper';
+import type { RemoteTarget } from '@dela-agent/platform/remote/transport';
+import { notifyRemoteChange } from '@dela-agent/platform/remote/events';
+import { hostPorts } from '@dela-agent/platform/ports';
 import { diskName } from './disk-name';
 
 export function workspaceFileSystem(remote?: { target: RemoteTarget; root: string }) {

@@ -2,9 +2,9 @@
 import { z } from 'zod';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { BUILTIN_TOOL_NAMES } from '../harness';
-import { hostPorts } from '@dela/platform/ports';
-import { remoteBackend, remotePath } from '@dela/platform/remote/operations';
-import { helperSession } from '@dela/platform/remote/helper';
+import { hostPorts } from '@dela-agent/platform/ports';
+import { remoteBackend, remotePath } from '@dela-agent/platform/remote/operations';
+import { helperSession } from '@dela-agent/platform/remote/helper';
 import { getAgentInstruction } from './instruction';
 import {
   readDisabledSkills,

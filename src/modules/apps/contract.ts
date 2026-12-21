@@ -1,8 +1,10 @@
 import { z } from 'zod';
-import { defineContract } from '@dela/platform/contract';
-import { appId } from '@dela/sdk/manifest';
-import { method } from '@dela/sdk/channel';
-import type { AppIdentity } from '@dela/sdk';
+import type { AppLibraryEntry } from '@dela-agent/sdk';
+import type { DocumentContent, WorkspaceEntry } from '@dela-agent/platform/protocol/workbench';
+import { defineContract } from '@dela-agent/platform/contract';
+import { appId } from '@dela-agent/sdk/manifest';
+import { method } from '@dela-agent/sdk/channel';
+import type { AppIdentity } from '@dela-agent/sdk';
 
 export interface AppInfo extends AppIdentity {
   publisher: string;
@@ -15,6 +17,9 @@ export interface AppInfo extends AppIdentity {
   views: { id: string; title: string }[];
   primary?: string;
   preset?: string;
+  library?: { label: string; key: string };
+  notices?: string;
+  projectMenu?: { label: string; view: string };
   icon?: string;
   skills: number;
   servers: number;
@@ -41,10 +46,25 @@ const target = z.object({
   link: z.string().uuid().optional(),
 });
 const token = z.string().uuid();
+const source = z.object({ id: appId, key: z.string().regex(/^[a-f0-9]{64}$/) });
+const item = source.extend({ entry: z.string().min(1).max(512) });
 export const appsContract = defineContract(
   'apps',
   {
     list: { input: z.undefined(), output: apps },
+    references: {
+      input: z.undefined(),
+      output: z.array(z.object({ path: z.string(), title: z.string() })),
+    },
+    library: {
+      input: source.extend({ force: z.boolean().optional() }),
+      output: z.custom<AppLibraryEntry[]>(),
+    },
+    read: { input: item, output: z.custom<DocumentContent>() },
+    exportToProject: {
+      input: item.extend({ parentId: z.string().min(1).max(4096) }),
+      output: z.custom<WorkspaceEntry>(),
+    },
     install: { input: z.undefined(), output: apps },
     update: {
       input: z.object({

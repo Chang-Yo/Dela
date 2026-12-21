@@ -1,4 +1,4 @@
-import { isJsonObject } from '@dela/platform/config-files';
+import { isJsonObject } from '@dela-agent/platform/config-files';
 import type { HarnessToolDescriptor } from '../contracts';
 import { collapseSingleLine } from '../token-estimate';
 import { isPtcCallable } from './policy';

@@ -1,5 +1,5 @@
 import { app, nativeTheme, type WebContents } from 'electron';
-import { hostPorts } from '@dela/platform/ports';
+import { hostPorts } from '@dela-agent/platform/ports';
 import type { ThemePreference, ZoomPreference } from '../contract';
 import { savedOpenAtLogin, writeSetting } from './prefs';
 

@@ -5,9 +5,9 @@ import {
   findGroup,
   splitDepth,
   walkGroups,
-} from '@dela/workbench/layout-schema';
-import { tabKinds } from '@dela/workbench/layout';
-import { encodeTabDrag, parseTabDrag } from '@dela/workbench/tab-dnd';
+} from '@dela-agent/workbench/layout-schema';
+import { tabKinds } from '@dela-agent/workbench/layout';
+import { encodeTabDrag, parseTabDrag } from '@dela-agent/workbench/tab-dnd';
 
 // 契约客户端在模块加载时取 bridge，须先于导入 store 装好。
 const bridge = vi.hoisted(() => {

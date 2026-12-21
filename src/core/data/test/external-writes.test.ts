@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { SqlDatabase } from '@dela/platform/ports';
-import { provideTestHostPorts } from '@dela/harness/testing';
-import { checkExternalWrites, onExternalWrites } from '@dela/platform/data/external-writes';
+import type { SqlDatabase } from '@dela-agent/platform/ports';
+import { provideTestHostPorts } from '@dela-agent/harness/testing';
+import { checkExternalWrites, onExternalWrites } from '@dela-agent/platform/data/external-writes';
 
 let directory: string;
 let main: DatabaseSync;

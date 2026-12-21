@@ -1,15 +1,15 @@
 import { defineModule } from '../../app/module';
-import { deleteChatCommand, saveChatCommand } from '@dela/harness/chat-commands';
+import { deleteChatCommand, saveChatCommand } from '@dela-agent/harness/chat-commands';
 import {
   readChatMediaBytes,
   stageChatAttachmentPath,
   stageChatMediaFiles,
-} from '@dela/harness/media';
+} from '@dela-agent/harness/media';
 import {
   archiveProjectSessions,
   deleteSession,
   updateSessionVisibility,
-} from '@dela/harness/commands';
+} from '@dela-agent/harness/commands';
 import {
   locateSessionFile,
   openSessionFile,
@@ -17,12 +17,12 @@ import {
   readSessionUncommittedFileChange,
   revealSessionFile,
   uncommittedAvailability,
-} from '@dela/harness/session-files';
-import { archivedSessions, preloadPi } from '@dela/harness/sessions';
-import { exportSession } from '@dela/harness/session-export';
-import { hostPorts } from '@dela/platform/ports';
-import { implement } from '@dela/platform/contract';
-import { parseRemoteSession } from '@dela/platform/protocol/agent';
+} from '@dela-agent/harness/session-files';
+import { archivedSessions, preloadPi } from '@dela-agent/harness/sessions';
+import { exportSession } from '@dela-agent/harness/session-export';
+import { hostPorts } from '@dela-agent/platform/ports';
+import { implement } from '@dela-agent/platform/contract';
+import { parseRemoteSession } from '@dela-agent/platform/protocol/agent';
 import { openInVsCode, updateRemoteSession } from '../workspace';
 import { chatContract } from './contract';
 

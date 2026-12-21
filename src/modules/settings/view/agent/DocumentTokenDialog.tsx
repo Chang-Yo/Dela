@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink } from 'lucide-react';
-import type { AgentCapabilityView } from '@dela/platform/protocol/capabilities';
-import { errorMessage } from '@dela/platform/contract';
-import { Button } from '@dela/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dela/ui/dialog';
-import { ErrorText } from '../../../../ui/error-text';
-import { Input } from '@dela/ui/input';
+import type { AgentCapabilityView } from '@dela-agent/platform/protocol/capabilities';
+import { errorMessage } from '@dela-agent/platform/contract';
+import { Button } from '@dela-agent/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dela-agent/ui/dialog';
+import { ErrorText } from '@dela-agent/ui/error-text';
+import { Input } from '@dela-agent/ui/input';
 import { capabilitiesClient } from '../../../chat/view';
 
 const TOKEN_PAGE = 'https://mineru.net/apiManage/token';

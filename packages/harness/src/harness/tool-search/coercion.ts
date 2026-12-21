@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { JsonObject } from '@earendil-works/pi-ai';
-import { isJsonObject } from '@dela/platform/config-files';
+import { isJsonObject } from '@dela-agent/platform/config-files';
 import { resolveSchemaRef } from '../ptc/tool-sdk';
 
 const MAX_DEPTH = 128;

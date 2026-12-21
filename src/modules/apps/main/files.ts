@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { basename, join } from 'node:path';
-import { open, readFile, stat, unlink, writeFile } from 'node:fs/promises';
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { constants } from 'node:fs';
+import { copyFile, open, readFile, realpath, stat, unlink, writeFile } from 'node:fs/promises';
 import { dialog, shell } from 'electron';
 import { z } from 'zod';
-import { emit } from '@dela/platform/ports';
-import type { ActiveApp } from '@dela/app-host';
-import type { HostFile, Download } from '@dela/sdk';
+import { emit } from '@dela-agent/platform/ports';
+import type { ActiveApp } from '@dela-agent/app-host';
+import type { HostFile, Download } from '@dela-agent/sdk';
 import { appsContract } from '../contract';
-import { requireGrant, storage } from './access';
+import { privateFolder, requireGrant, storage } from './access';
 import type { Media } from './pages';
 
 const filename = z
@@ -19,6 +20,60 @@ const document = z.object({
   name: filename.refine((s) => /\.(?:txt|md|csv|json)$/i.test(s)),
   text: z.string().max(8 * 1024 * 1024),
 });
+
+/** Backend paths are always relative to this publisher's app data. Resolve links before opening. */
+export async function appFilePath(app: ActiveApp, input: unknown): Promise<string> {
+  app.signal.throwIfAborted();
+  const name = z.string().min(1).max(4096).parse(input);
+  if (
+    isAbsolute(name) ||
+    name.includes(':') ||
+    name.split(/[\\/]/).some((part) => !part || part === '.' || part === '..')
+  )
+    throw new Error('应用文件路径无效');
+  const root = await realpath(privateFolder(app, ''));
+  const file = await realpath(resolve(root, name));
+  const rel = relative(root, file);
+  if (
+    !rel ||
+    isAbsolute(rel) ||
+    rel.startsWith('..' + sep) ||
+    rel === '..' ||
+    !(await stat(file)).isFile()
+  )
+    throw new Error('只能访问当前应用的文件');
+  app.signal.throwIfAborted();
+  return file;
+}
+
+// Every reference expires with the app instance or its account, including after a restart.
+const references = new Map<string, () => Promise<string>>();
+export async function appResource(id: string) {
+  const lookup = references.get(id);
+  if (!lookup) throw new Error('应用文件已过期，请重新获取');
+  return lookup();
+}
+
+export function fileReferences(app: ActiveApp) {
+  const ids = new Set<string>();
+  function clear() {
+    for (const id of ids) references.delete(id);
+    ids.clear();
+  }
+  app.signal.addEventListener('abort', clear, { once: true });
+  return {
+    clear,
+    async add(path: unknown) {
+      requireGrant(app, 'agent.files');
+      if (!app.agent) throw new Error('此应用的 Agent 功能已关闭');
+      await appFilePath(app, path);
+      const id = randomUUID();
+      ids.add(id);
+      references.set(id, () => appFilePath(app, path));
+      return { type: 'app-file', id };
+    },
+  };
+}
 
 interface Transfer {
   info: Download;
@@ -97,11 +152,44 @@ export function appFiles(
         throw new Error('只能读取 8 MB 以内的文本文件');
       return readFile(path, 'utf8');
     }
+    if (method === 'editor.openFile') {
+      requireGrant(app, 'editor.openDocument');
+      return emit(appsContract, 'openDocument', await appFilePath(app, input));
+    }
     if (method === 'editor.openDocument') {
       requireGrant(app, 'editor.openDocument');
       return emit(appsContract, 'openDocument', file(input));
     }
     requireGrant(app, 'workspace.export');
+    if (method === 'workspace.chooseDirectory') {
+      const { filePaths } = await dialog.showOpenDialog({
+        title: app.manifest.name + ' · 选择导出目录',
+        properties: ['openDirectory', 'createDirectory'],
+      });
+      app.signal.throwIfAborted();
+      return filePaths[0] ?? null;
+    }
+    if (method === 'workspace.exportBytes' || method === 'workspace.exportPath') {
+      const { name, path, base64 } = z
+        .object({
+          name: filename,
+          path: z.string().optional(),
+          base64: z.string().max(112_000_000).optional(),
+        })
+        .parse(input);
+      const source = method === 'workspace.exportPath' ? await appFilePath(app, path) : undefined;
+      const bytes = source ? undefined : Buffer.from(z.base64().parse(base64), 'base64');
+      if (bytes && bytes.length > 80 * 1024 * 1024) throw new Error('单次导出的内容不能超过 80 MB');
+      const { filePath } = await dialog.showSaveDialog({
+        title: app.manifest.name + ' · 导出文件',
+        defaultPath: name,
+      });
+      if (!filePath) return null;
+      app.signal.throwIfAborted();
+      if (source) await copyFile(source, filePath, constants.COPYFILE_EXCL);
+      else await writeFile(filePath, bytes!, { flag: 'wx' });
+      return reference(filePath);
+    }
     if (method === 'workspace.exportFile') {
       const { name, text } = document.parse(input);
       const { filePath } = await dialog.showSaveDialog({

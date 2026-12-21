@@ -1,12 +1,12 @@
-import type { DocumentContent, WorkspaceEntry } from '@dela/platform/protocol/workbench';
+import type { DocumentContent, WorkspaceEntry } from '@dela-agent/platform/protocol/workbench';
 import type { RemotePortsState } from '../remotes/contract';
 import { parseRemoteNodeId } from '../remotes/contract';
-import { workbenchLayoutSchema, type WorkbenchLayout } from '@dela/workbench/layout';
+import { workbenchLayoutSchema, type WorkbenchLayout } from '@dela-agent/workbench/layout';
 import { z } from 'zod';
-import { defineContract } from '@dela/platform/contract';
-import { TEXT_FILE_MAX_BYTES, TEXT_FILE_MAX_MB } from '@dela/platform/protocol/files';
+import { defineContract } from '@dela-agent/platform/contract';
+import { TEXT_FILE_MAX_BYTES, TEXT_FILE_MAX_MB } from '@dela-agent/platform/protocol/files';
 
-export * from '@dela/workbench/layout';
+export * from '@dela-agent/workbench/layout';
 export * from './note-files';
 export { parseRemoteNodeId } from '../remotes/contract';
 
@@ -28,9 +28,9 @@ export interface WorkspaceEntryUpdate {
   toPath?: string;
 }
 
-export { relocateWorkspacePath } from '@dela/platform/protocol/files';
+export { relocateWorkspacePath } from '@dela-agent/platform/protocol/files';
 
-export type { WorkspaceEntry } from '@dela/platform/protocol/workbench';
+export type { WorkspaceEntry } from '@dela-agent/platform/protocol/workbench';
 
 export const hiddenWorkspaceNames = new Set(['.git', '.svn', '.hg', '.DS_Store', 'Thumbs.db']);
 

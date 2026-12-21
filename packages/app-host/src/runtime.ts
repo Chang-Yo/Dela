@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { join } from 'node:path';
-import { channel } from '@dela/sdk/channel';
+import { channel } from '@dela-agent/sdk/channel';
 import type { ActiveApp } from './index.js';
 
 interface Output {

@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { ArrowUp, X } from 'lucide-react';
-import { Button } from '@dela/ui/button';
-import { cn } from '@dela/ui/lib/cn';
+import { Button } from '@dela-agent/ui/button';
+import { cn } from '@dela-agent/ui/lib/cn';
 
 /** 用户消息的编辑态：回车提交、Esc 取消；children 放原消息的图片。 */
 function UserMessageEditor({

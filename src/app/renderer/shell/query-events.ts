@@ -1,7 +1,7 @@
 // 状态快照的唯一副本在查询缓存：与过程同名的事件启动时订阅一次，推送直接写入
 // [namespace, 过程名] 这一键；先取消同键在途的读取，旧响应就不会覆盖新推送。空推送只让读取过期。
 import type { QueryClient } from '@tanstack/react-query';
-import type { Bridge } from '@dela/platform/contract';
+import type { Bridge } from '@dela-agent/platform/contract';
 
 export function connectQueryEvents(
   client: QueryClient,

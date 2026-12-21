@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react';
-import { Button } from '@dela/ui/button';
-import { cn } from '@dela/ui/lib/cn';
-import { DropdownMenuItem } from '@dela/ui/dropdown-menu';
+import { Button } from '@dela-agent/ui/button';
+import { cn } from '@dela-agent/ui/lib/cn';
+import { DropdownMenuItem } from '@dela-agent/ui/dropdown-menu';
 import { FileIcon } from '../file-icon';
 import { SplitButton, SplitButtonAction, SplitButtonMenu } from '../split-button';
 import { DiffStat, type DiffCounts } from './diff-stat';

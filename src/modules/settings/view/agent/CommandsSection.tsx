@@ -2,17 +2,17 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, Terminal, Trash2 } from 'lucide-react';
 import { agentClient, chatClient } from '../../../chat/view';
-import { Button } from '@dela/ui/button';
-import { Input } from '@dela/ui/input';
-import type { ChatCommandView } from '@dela/platform/protocol/agent';
+import { Button } from '@dela-agent/ui/button';
+import { Input } from '@dela-agent/ui/input';
+import type { ChatCommandView } from '@dela-agent/platform/protocol/agent';
 import { SectionHeader } from '../SectionHeader';
 import { SettingsGroup, SettingsGroupLabel } from '../SettingsGroup';
 import { settingsClient } from '../client';
-import { showToast } from '@dela/ui/toast';
-import { ErrorText } from '../../../../ui/error-text';
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@dela/ui/dialog';
-import { Field } from '../../../../ui/field';
-import { errorMessage } from '@dela/platform/contract';
+import { showToast } from '@dela-agent/ui/toast';
+import { ErrorText } from '@dela-agent/ui/error-text';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@dela-agent/ui/dialog';
+import { Field } from '@dela-agent/ui/field';
+import { errorMessage } from '@dela-agent/platform/contract';
 
 type EditState = { mode: 'create' } | { mode: 'edit'; command: ChatCommandView } | null;
 

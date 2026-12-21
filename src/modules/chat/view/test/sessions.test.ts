@@ -3,7 +3,7 @@ import type {
   ChatSessionSummary,
   ChatStreamEvent,
   WorkspaceChat,
-} from '@dela/platform/protocol/agent';
+} from '@dela-agent/platform/protocol/agent';
 
 // 契约客户端与镜像订阅在模块加载时取 bridge，须先于导入 store 装好（全文件共享）；
 // 之后各用例只重编程 invoke 的返回值。
@@ -27,7 +27,7 @@ const { invoke, listeners } = vi.hoisted(() => {
   });
   return { invoke, listeners };
 });
-import { remoteSessionKey } from '@dela/platform/protocol/agent';
+import { remoteSessionKey } from '@dela-agent/platform/protocol/agent';
 import { useChatDrafts, saveChatDrafts } from '../drafts';
 import { poolKey, useSessions } from '../sessions';
 

@@ -2,14 +2,14 @@
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { WorkspaceChat } from '@dela/platform/protocol/agent';
+import type { WorkspaceChat } from '@dela-agent/platform/protocol/agent';
 import { ChatThread } from '../ChatThread';
 
 // jsdom 不排版：Markdown 渲染与改动卡片换成占位，尺寸与滚动边界用最小桩。
 vi.mock('../markdown', () => ({
   ChatMarkdown: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }));
-vi.mock('../../../../ui/hooks/use-media-query', () => ({ useMediaQuery: () => true }));
+vi.mock('@dela-agent/ui/hooks/use-media-query', () => ({ useMediaQuery: () => true }));
 vi.mock('../TurnChangesCard', () => ({
   TurnChangesCard: ({ turnId }: { turnId: string }) => <div data-turn-card={turnId} />,
 }));

@@ -2,8 +2,8 @@ import { CircleAlert, CircleCheck, Info, TriangleAlert, X, type LucideIcon } fro
 import { Toast as ToastPrimitive } from 'radix-ui';
 import type { ReactNode } from 'react';
 import { create } from 'zustand';
-import { cn } from './lib/cn';
-import { Button } from './button';
+import { cn } from './lib/cn.js';
+import { Button } from './button.js';
 
 const tone = {
   error: { icon: CircleAlert, badge: 'bg-danger-tint text-danger', role: 'alert' },

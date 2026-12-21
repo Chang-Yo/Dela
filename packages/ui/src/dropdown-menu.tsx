@@ -2,14 +2,14 @@ import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
 import { CheckIcon, ChevronRightIcon, CircleIcon } from 'lucide-react';
 import { useRef } from 'react';
 import type * as React from 'react';
-import { cn } from './lib/cn';
+import { cn } from './lib/cn.js';
 import {
   menuCollisionPadding,
   menuItem,
   menuItemDestructive,
   menuLabel,
   menuPanel,
-} from './lib/menu-styles';
+} from './lib/menu-styles.js';
 
 const dropdownPanel = cn(
   menuPanel,

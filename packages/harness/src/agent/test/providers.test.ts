@@ -1,7 +1,7 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { hostPorts } from '@dela/platform/ports';
-import { configFilePath } from '@dela/platform/config-files';
+import { hostPorts } from '@dela-agent/platform/ports';
+import { configFilePath } from '@dela-agent/platform/config-files';
 import { deleteLlmProvider, loadLlmConfig } from '../llm-config';
 import {
   listLlmProviders,

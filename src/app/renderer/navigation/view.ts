@@ -8,11 +8,11 @@ import { useMobileDrawer } from '../shell/mobile-drawer';
 import type { SettingsSectionId } from '../../../modules/settings/contract';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import { terminalTabId } from '../../../modules/terminal/contract';
-import { showToast } from '@dela/ui/toast';
+import { showToast } from '@dela-agent/ui/toast';
 import type { NavTarget, NavTargets } from '../../module';
 import { library, pages, views } from '../../views';
-import { errorMessage } from '@dela/platform/contract';
-import type { TabId } from '@dela/workbench/layout';
+import { errorMessage } from '@dela-agent/platform/contract';
+import type { TabId } from '@dela-agent/workbench/layout';
 
 export type ShellView = 'home' | 'workbench';
 

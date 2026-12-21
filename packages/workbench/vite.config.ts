@@ -8,6 +8,7 @@ export default defineConfig({
   server: { host: '127.0.0.1', cors: false },
   plugins: [react(), tailwindcss()],
   build: {
+    license: { fileName: 'licenses.txt' },
     lib: { entry: 'src/browser.ts', formats: ['es'], fileName: 'index', cssFileName: 'style' },
     rolldownOptions: {
       external: (id) =>

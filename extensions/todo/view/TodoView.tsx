@@ -13,7 +13,7 @@ import {
   RefreshCw,
   Trash2,
 } from 'lucide-react';
-import { createClient, errorMessage } from '@dela/platform/contract';
+import { createClient, errorMessage } from '@dela-agent/platform/contract';
 import {
   todoContract,
   todoFinished,
@@ -28,27 +28,27 @@ import {
   type TodoState,
   type TodoTime,
 } from '../contract';
-import { Button } from '@dela/ui/button';
-import { useNow } from '../../../src/ui/hooks/use-now';
-import { Badge } from '../../../src/ui/badge';
-import { EmptyState } from '../../../src/ui/empty-state';
-import { Card } from '../../../src/ui/card';
-import { DatePicker } from '../../../src/ui/date-picker';
-import { Input } from '@dela/ui/input';
-import { SegmentedControl } from '../../../src/ui/segmented-control';
-import { Switch } from '../../../src/ui/switch';
-import { TimePicker } from '../../../src/ui/time-picker';
-import { cn } from '@dela/ui/lib/cn';
-import { showToast } from '@dela/ui/toast';
+import { Button } from '@dela-agent/ui/button';
+import { useNow } from '@dela-agent/ui/hooks/use-now';
+import { Badge } from '@dela-agent/ui/badge';
+import { EmptyState } from '@dela-agent/ui/empty-state';
+import { Card } from '@dela-agent/ui/card';
+import { DatePicker } from '@dela-agent/ui/date-picker';
+import { Input } from '@dela-agent/ui/input';
+import { SegmentedControl } from '@dela-agent/ui/segmented-control';
+import { Switch } from '@dela-agent/ui/switch';
+import { TimePicker } from '@dela-agent/ui/time-picker';
+import { cn } from '@dela-agent/ui/lib/cn';
+import { showToast } from '@dela-agent/ui/toast';
 import { EventColorRow } from './EventColorRow';
-import type { CalendarColor } from '../../../src/ui/lib/calendar-colors';
-import { dateKey, formatTime, roundToMinute, startOfDay } from '../../../src/ui/lib/dates';
+import type { CalendarColor } from '@dela-agent/ui/lib/calendar-colors';
+import { dateKey, formatTime, roundToMinute, startOfDay } from '@dela-agent/ui/lib/dates';
 import { TodoCalendar } from './TodoCalendar';
 import { monthLabel } from './todo-calendar';
 import { TodoDetail } from './TodoDetail';
 import { TodoSheet } from './TodoSheet';
 import { useTodoPreferences } from './preferences';
-import { ErrorText } from '../../../src/ui/error-text';
+import { ErrorText } from '@dela-agent/ui/error-text';
 import type { NavTargets } from '../../../src/app/module';
 
 const views = ['calendar', 'list'] as const;

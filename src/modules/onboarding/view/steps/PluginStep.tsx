@@ -1,5 +1,5 @@
 import { Bird } from 'lucide-react';
-import { Toast } from '@dela/ui/toast';
+import { Toast } from '@dela-agent/ui/toast';
 import { MagpieInstallButton, MagpieInstallStatus, useMagpieInstall } from '../magpie-install';
 import { StepButton } from '../step-controls';
 

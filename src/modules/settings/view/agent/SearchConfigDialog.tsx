@@ -1,28 +1,28 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
-import { Button } from '@dela/ui/button';
-import { EmptyState } from '../../../../ui/empty-state';
-import { Input } from '@dela/ui/input';
+import { Button } from '@dela-agent/ui/button';
+import { EmptyState } from '@dela-agent/ui/empty-state';
+import { Input } from '@dela-agent/ui/input';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '../../../../ui/select';
-import { Textarea } from '../../../../ui/textarea';
+} from '@dela-agent/ui/select';
+import { Textarea } from '@dela-agent/ui/textarea';
 import type {
   WebSearchEntry,
   WebSearchEntryInput,
   WebSearchKeySource,
-} from '@dela/platform/protocol/capabilities';
-import { Switch } from '../../../../ui/switch';
-import { ErrorText } from '../../../../ui/error-text';
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@dela/ui/dialog';
-import { Field } from '../../../../ui/field';
+} from '@dela-agent/platform/protocol/capabilities';
+import { Switch } from '@dela-agent/ui/switch';
+import { ErrorText } from '@dela-agent/ui/error-text';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@dela-agent/ui/dialog';
+import { Field } from '@dela-agent/ui/field';
 import { capabilitiesClient } from '../../../chat/view';
-import { errorMessage } from '@dela/platform/contract';
+import { errorMessage } from '@dela-agent/platform/contract';
 
 const webSearchProviderLabels: Record<WebSearchEntry['provider'], string> = {
   deepseek: 'DeepSeek',

@@ -1,7 +1,7 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { SessionEntry, SessionManager } from '@earendil-works/pi-coding-agent';
 import type { ImageContent, TextContent, UserMessage } from '@earendil-works/pi-ai';
-import type { WorkspaceChat } from '@dela/platform/protocol/agent';
+import type { WorkspaceChat } from '@dela-agent/platform/protocol/agent';
 
 export const USER_META = 'dela-user-meta';
 const META_PREFIX = '<dela-meta>';

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { dismissToast, toasts } from '@dela/ui/toast';
+import { dismissToast, toasts } from '@dela-agent/ui/toast';
 import { DocumentTab } from '../DocumentTab';
 import { ContentLoaderProvider, type ContentLoader } from '../loader';
 import { useWorkspaceStore } from '../../../workspace/view';
@@ -38,7 +38,7 @@ describe('parseDocumentTabId', () => {
 });
 
 vi.mock('../PdfReader', () => ({ PdfReader: () => <div aria-label="PDF 阅读器" /> }));
-vi.mock('@dela/editor/TextDocument', () => ({
+vi.mock('@dela-agent/editor/TextDocument', () => ({
   TextDocument: () => <div aria-label="文本编辑器" />,
 }));
 

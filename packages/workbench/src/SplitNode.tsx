@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { LayoutNode } from './layout';
-import { Resizable } from '@dela/ui/resizable';
-import { useRootFontSize } from '@dela/ui/lib/root-font-size';
-import { cn } from '@dela/ui/lib/cn';
+import { Resizable } from '@dela-agent/ui/resizable';
+import { useRootFontSize } from '@dela-agent/ui/lib/root-font-size';
+import { cn } from '@dela-agent/ui/lib/cn';
 import { useWorkbenchLayout } from './host';
 import { TabGroup } from './TabGroup';
 

@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react';
-import { Button } from '@dela/ui/button';
-import { cn } from '@dela/ui/lib/cn';
+import { Button } from '@dela-agent/ui/button';
+import { cn } from '@dela-agent/ui/lib/cn';
 
 function CommentFloat({
   editing,

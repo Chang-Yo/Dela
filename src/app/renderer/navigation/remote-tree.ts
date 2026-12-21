@@ -9,7 +9,7 @@ import { remoteAccent, useRemoteChannels } from '../../../modules/remotes/view';
 import type { ExplorerItem } from '../../../modules/workspace/view';
 import { useRemoteActivity } from './remote-activity';
 import { useRemoteConnections } from './remote-connections';
-import { errorMessage } from '@dela/platform/contract';
+import { errorMessage } from '@dela-agent/platform/contract';
 
 const trimSlash = (path: string) => path.replace(/\/+$/, '') || '/';
 

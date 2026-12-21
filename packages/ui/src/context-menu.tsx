@@ -1,12 +1,12 @@
 import { ContextMenu as ContextMenuPrimitive } from 'radix-ui';
 import type * as React from 'react';
-import { cn } from '@dela/ui/lib/cn';
+import { cn } from './lib/cn.js';
 import {
   menuCollisionPadding,
   menuItem,
   menuItemDestructive,
   menuPanel,
-} from '@dela/ui/lib/menu-styles';
+} from './lib/menu-styles.js';
 
 function ContextMenu({ ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Root>) {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />;

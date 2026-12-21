@@ -9,7 +9,7 @@ import type {
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { ImageContent, TextContent, ToolResultMessage } from '@earendil-works/pi-ai';
 import { z } from 'zod';
-import { emit } from '@dela/platform/ports';
+import { emit } from '@dela-agent/platform/ports';
 import {
   agentChildToolResultSchema,
   agentContract,
@@ -19,7 +19,7 @@ import {
   type ContextUsageView,
   type TaskNoticeDetails,
   type WorkspaceChat,
-} from '@dela/platform/protocol/agent';
+} from '@dela-agent/platform/protocol/agent';
 import { runningTasks } from '../tasks';
 import { live, type Live } from './live';
 import { modelChoice, requirePiSync, row, sessionCwd, type ModelChoice } from './store';

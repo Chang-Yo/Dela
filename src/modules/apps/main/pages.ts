@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join, extname } from 'node:path';
-import type { ActiveApp } from '@dela/app-host';
-import { emit } from '@dela/platform/ports';
+import type { ActiveApp } from '@dela-agent/app-host';
+import { emit } from '@dela-agent/platform/ports';
 import { appsContract, type AppPage } from '../contract';
 
 const types = new Map(

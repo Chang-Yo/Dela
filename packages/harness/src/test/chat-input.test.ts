@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chatFileKind, readLegacyChatImages } from '@dela/platform/protocol/chat-input';
+import { chatFileKind, readLegacyChatImages } from '@dela-agent/platform/protocol/chat-input';
 
 const id = '01234567-89ab-cdef-0123-456789abcdef';
 

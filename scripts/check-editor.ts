@@ -39,9 +39,9 @@ try {
     isWorkbench
       ? `import assert from 'node:assert/strict';
 import {accessSync} from 'node:fs';
-import {createWorkbenchLayout,Workbench,walkGroups} from '@dela/workbench';
+import {createWorkbenchLayout,Workbench,walkGroups} from '@dela-agent/workbench';
 assert.equal(typeof Workbench,'function');
-accessSync(new URL(import.meta.resolve('@dela/workbench/style.css')));
+accessSync(new URL(import.meta.resolve('@dela-agent/workbench/style.css')));
 const first=createWorkbenchLayout().useWorkbenchLayout;
 const second=createWorkbenchLayout().useWorkbenchLayout;
 await first.getState().init(null);
@@ -52,9 +52,9 @@ assert.equal(walkGroups(second.getState().root)[0].tabs.length,0);
 `
       : `import assert from 'node:assert/strict';
 import {accessSync} from 'node:fs';
-import {createDocumentDrafts,TextDocument} from '@dela/editor';
+import {createDocumentDrafts,TextDocument} from '@dela-agent/editor';
 assert.equal(typeof TextDocument,'function');
-accessSync(new URL(import.meta.resolve('@dela/editor/style.css')));
+accessSync(new URL(import.meta.resolve('@dela-agent/editor/style.css')));
 const store=createDocumentDrafts({
   read:async()=>({format:'markdown',title:'notes.md',text:'sample',revision:'1'}),
   saveNote:async()=>'2',

@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { app } from 'electron';
 import { z } from 'zod';
-import { AppHost, inspectPackage } from '@dela/app-host';
-import { mcpToolDescriptors, appToolOwner } from '@dela/harness/mcp';
-import { listSkills, appSkillOwner } from '@dela/harness/skills';
-import { closeDatabase, openDatabase } from '@dela/harness/database';
-import { provideHostPorts } from '@dela/platform/ports';
+import { AppHost, inspectPackage } from '@dela-agent/app-host';
+import { mcpToolDescriptors, appToolOwner } from '@dela-agent/harness/mcp';
+import { listSkills, appSkillOwner } from '@dela-agent/harness/skills';
+import { closeDatabase, openDatabase } from '@dela-agent/harness/database';
+import { provideHostPorts } from '@dela-agent/platform/ports';
 import { electronPorts } from '../src/app/main/host-electron';
 import { workspaceModule } from '../src/modules/workspace';
 import { activateApp, registerAppConnection } from '../src/modules/apps';
@@ -30,6 +30,7 @@ async function verify() {
   openDatabase([workspaceModule]);
   const grant = 'sjtu.campus/classroom.read';
   const read = {
+    publisher: pkg.publisher,
     account: async () => 'student-a',
     async call(input: unknown) {
       const url = new URL(z.string().parse(input));
@@ -54,6 +55,7 @@ async function verify() {
   };
   registerAppConnection(grant, read);
   registerAppConnection('sjtu.campus/classroom.media', {
+    publisher: pkg.publisher,
     account: read.account,
     async call() {
       throw new Error('Unexpected media');

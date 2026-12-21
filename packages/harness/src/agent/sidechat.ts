@@ -7,7 +7,7 @@ import {
   type ChatAskInput,
   type SidechatView,
   type WorkspaceChat,
-} from '@dela/platform/protocol/agent';
+} from '@dela-agent/platform/protocol/agent';
 import { agentEnvironment } from './environment';
 import { releaseChatAttachments } from './media';
 import { loadPi, openPiSession, writeSessionFile } from './pi';
@@ -17,7 +17,7 @@ import { createReplyStream, projectMessages, snapshot } from './session/projecti
 import { composePrompt } from './session/prompt';
 import { messageMetadata, readUserMessage, withUserMetadata } from './session/message-meta';
 import { adoptSessionFile, readySelection, row, sessionCwd } from './session/store';
-import { emit } from '@dela/platform/ports';
+import { emit } from '@dela-agent/platform/ports';
 import { cloneSessionArtifacts, deleteSessionArtifacts, type SessionHarness } from '../harness';
 import { runningTasks } from './tasks';
 

@@ -6,8 +6,8 @@ vi.mock('electron', () => ({
   app: { isPackaged: false, getAppPath: () => process.cwd(), getPath: () => process.cwd() },
 }));
 
-import { remoteBackend, remotePath } from '@dela/platform/remote/operations';
-import { remoteGrepTool, remoteLsTool } from '@dela/harness/remote-tools';
+import { remoteBackend, remotePath } from '@dela-agent/platform/remote/operations';
+import { remoteGrepTool, remoteLsTool } from '@dela-agent/harness/remote-tools';
 
 it.each(['src', './src', '.', '/other/src'])('grep 按远程会话目录解析 %s', async (path) => {
   const backend = remoteBackend({ host: 'unused' });

@@ -19,8 +19,8 @@ import {
   type ViewUpdate,
 } from '@codemirror/view';
 import { fileIconUrl } from '../../workspace/view';
-import { cn } from '@dela/ui/lib/cn';
-import { codeHighlightStyle, markdownHighlightStyle } from '@dela/markdown/syntax-highlight';
+import { cn } from '@dela-agent/ui/lib/cn';
+import { codeHighlightStyle, markdownHighlightStyle } from '@dela-agent/markdown/syntax-highlight';
 import type { ChatReference } from './drafts';
 import { matchReferenceTokens, referenceLabel } from './reference-tokens';
 

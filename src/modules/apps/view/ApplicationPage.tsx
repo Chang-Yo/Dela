@@ -1,14 +1,15 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { channel } from '@dela/sdk/channel';
-import { errorMessage, subscribe } from '@dela/platform/contract';
-import { Button } from '@dela/ui/button';
-import { Spinner } from '@dela/ui/spinner';
+import { channel } from '@dela-agent/sdk/channel';
+import { errorMessage, subscribe } from '@dela-agent/platform/contract';
+import { Button } from '@dela-agent/ui/button';
+import { Spinner } from '@dela-agent/ui/spinner';
 import type { Navigate } from '../../../app/module';
 import { appsContract, type AppPage, type AppTarget } from '../contract';
 import { appsClient, useApps } from './client';
 
 function Surface({ page }: { page: AppPage }) {
-  const register = (frame: HTMLIFrameElement | null) => {
+  const [register] = useState(() => (frame: HTMLIFrameElement | null) => {
     if (!frame) return;
     const { token } = page;
     const { port1, port2 } = new MessageChannel();
@@ -38,7 +39,7 @@ function Surface({ page }: { page: AppPage }) {
       port1.close();
       if (connected) void appsClient.close(token).catch(() => {});
     };
-  };
+  });
   return (
     <iframe
       title={page.app.name}
@@ -70,7 +71,7 @@ export default function ApplicationPage({
     gcTime: 0,
     retry: false,
   });
-  if (page.data && app) return <Surface page={page.data} />;
+  if (page.data && app) return <Surface key={page.data.token} page={page.data} />;
   if (list.isLoading || page.isLoading)
     return (
       <div className="grid h-full place-items-center">

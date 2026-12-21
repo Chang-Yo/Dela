@@ -2,11 +2,11 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { z } from 'zod';
-import type { SkillOrigin, SkillView } from '@dela/platform/protocol/capabilities';
+import type { SkillOrigin, SkillView } from '@dela-agent/platform/protocol/capabilities';
 import { piAgentDir } from '../agent/pi';
 import { discoverProjectSkills, discoverSkills } from './discovery';
 import { normalizeSkillKey } from '../harness/token-estimate';
-import { hostPorts } from '@dela/platform/ports';
+import { hostPorts } from '@dela-agent/platform/ports';
 export interface BuiltinSkill {
   name: string;
   settingsDescription?: string;

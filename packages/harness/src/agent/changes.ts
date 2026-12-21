@@ -7,14 +7,14 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { gzip, gunzip } from 'node:zlib';
 import { createTwoFilesPatch } from 'diff';
-import type { UncommittedChanges } from '@dela/platform/protocol/changes';
+import type { UncommittedChanges } from '@dela-agent/platform/protocol/changes';
 import type {
   FileChangeDetail,
   FileChangeSummary,
   TurnChanges,
-} from '@dela/platform/protocol/agent';
-import { diffStatOf } from '@dela/platform/protocol/diff';
-import { hostPorts } from '@dela/platform/ports';
+} from '@dela-agent/platform/protocol/agent';
+import { diffStatOf } from '@dela-agent/platform/protocol/diff';
+import { hostPorts } from '@dela-agent/platform/ports';
 
 const execute = promisify(execFile);
 const compress = promisify(gzip);

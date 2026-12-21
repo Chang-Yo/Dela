@@ -1,8 +1,8 @@
 // 草稿按文档保留；切换页面不释放，最后一个标签关闭时保存，失败则留在内存中供重开恢复。
 import { create } from 'zustand';
-import { relocateWorkspacePath } from '@dela/platform/protocol/files';
+import { relocateWorkspacePath } from '@dela-agent/platform/protocol/files';
 import { updateDocumentViews } from './view-memory';
-import { errorMessage } from '@dela/platform/contract';
+import { errorMessage } from '@dela-agent/platform/contract';
 
 // 宿主可返回其他文件类型，只有带版本的 Markdown 或纯文本允许编辑。
 export interface EditorDocument {

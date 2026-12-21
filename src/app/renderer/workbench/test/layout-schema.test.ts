@@ -4,7 +4,7 @@ import {
   countNodes,
   createDefaultLayout,
   parseWorkbenchLayout,
-} from '@dela/workbench/layout-schema';
+} from '@dela-agent/workbench/layout-schema';
 
 const group = (id: string, tabs: string[] = [], active: string | null = null): GroupNode => ({
   type: 'group',

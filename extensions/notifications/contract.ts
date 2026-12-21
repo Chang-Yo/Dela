@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineContract } from '@dela/platform/contract';
+import { defineContract } from '@dela-agent/platform/contract';
 import type { NotificationItem, NotificationTarget } from '../../src/modules/messages/contract';
 
 export type { NotificationItem, NotificationTarget };

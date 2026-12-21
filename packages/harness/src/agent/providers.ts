@@ -3,7 +3,7 @@ import type {
   LlmModelSettings,
   LlmProviderView,
   LlmVerifyResult,
-} from '@dela/platform/protocol/llm';
+} from '@dela-agent/platform/protocol/llm';
 import {
   LLM_MODEL_LIMIT,
   LLM_DEFAULT_CONTEXT_WINDOW,
@@ -11,8 +11,8 @@ import {
   llmLimitError,
   llmModelSettings,
   reasoningEffortLevels,
-} from '@dela/platform/protocol/llm-models';
-import { providerIdSchema } from '@dela/platform/protocol/agent';
+} from '@dela-agent/platform/protocol/llm-models';
+import { providerIdSchema } from '@dela-agent/platform/protocol/agent';
 import { llmCatalog, verifyModel } from './pi';
 import {
   addLlmProvider,

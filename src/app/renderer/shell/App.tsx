@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { AppShell } from './AppShell';
-import { ErrorBoundary } from '@dela/ui/error-boundary';
+import { ErrorBoundary } from '@dela-agent/ui/error-boundary';
 import {
   CompletionOverlay,
   OnboardingFlow,
@@ -9,10 +9,10 @@ import {
   readOnboardingState,
 } from '../../../modules/onboarding/view';
 import { SettingsPage } from '../settings';
-import { Dialog, DialogContent, DialogTitle } from '@dela/ui/dialog';
+import { Dialog, DialogContent, DialogTitle } from '@dela-agent/ui/dialog';
 import { ReleaseNotesDialog, UpdatePrompt } from '../../../modules/update/view';
 import { GlobalSearchDialog } from '../../../modules/search/view';
-import type { ChatSessionSummary } from '@dela/platform/protocol/agent';
+import type { ChatSessionSummary } from '@dela-agent/platform/protocol/agent';
 import type { SearchHit } from '../../../modules/search/contract';
 import type { NavTarget, PageDrawer } from '../../module';
 import { useApps } from '../../../modules/apps/view';
@@ -26,7 +26,7 @@ import {
   onAgentEvent,
 } from '../../../modules/chat/view';
 import { closeTabEverywhere, useWorkbenchLayout } from '../workbench/layout-store';
-import { walkGroups } from '@dela/workbench/layout-schema';
+import { walkGroups } from '@dela-agent/workbench/layout-schema';
 import { hasUnsavedText, useDocumentDrafts } from '../../../modules/document/view';
 import { RemoteAgentDialog } from '../workspace/remote-agent-dialog';
 import {
@@ -34,12 +34,12 @@ import {
   onWorkspaceEvent,
   useWorkspaceStore,
 } from '../../../modules/workspace/view';
-import { showToast } from '@dela/ui/toast';
+import { showToast } from '@dela-agent/ui/toast';
 import { useNavigationStore } from '../navigation/view';
 import { useMobileDrawer } from './mobile-drawer';
 import { useAppearance } from './theme';
 import { WorkbenchShell, workbenchChatSource } from '../workbench/WorkbenchShell';
-import { errorMessage } from '@dela/platform/contract';
+import { errorMessage } from '@dela-agent/platform/contract';
 
 /** 通用池会话进导航「对话」节，镜像同时服务会话标签标题与通用聊天定位。 */
 function useSessionNavData(): { sessionsByProject: Record<string, NavSessionSummary[]> } {

@@ -1,7 +1,7 @@
 // 桌面私有的模型提供商视图：不进入 Agent 协议的 JSON Schema，也不带版本。
 import { z } from 'zod';
-import { providerIdSchema } from './agent';
-import { defineContract } from './contract';
+import { providerIdSchema } from './agent.js';
+import { defineContract } from './contract.js';
 
 export interface LlmModelSettings {
   contextWindow?: number;

@@ -1,15 +1,15 @@
 import { useContext } from 'react';
-import { remoteSessionKey } from '@dela/platform/protocol/agent';
+import { remoteSessionKey } from '@dela-agent/platform/protocol/agent';
 import { Bot, SquareTerminal } from 'lucide-react';
 import type {
   AgentToolResult,
   SubagentDetails,
   TaskNoticeDetails,
-} from '@dela/platform/protocol/agent';
+} from '@dela-agent/platform/protocol/agent';
 import { SubagentCard } from '../../../ui/agent/subagent-card';
 import { ToolStep } from '../../../ui/agent/tool-step';
-import { Button } from '@dela/ui/button';
-import { useNow } from '../../../ui/hooks/use-now';
+import { Button } from '@dela-agent/ui/button';
+import { useNow } from '@dela-agent/ui/hooks/use-now';
 import { useChatTabSource } from './chat-source';
 import { formatDuration } from './format-duration';
 import { ChatMarkdown } from './markdown';

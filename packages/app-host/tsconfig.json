@@ -12,8 +12,8 @@
     "rootDir": "src",
     "outDir": "dist",
     "paths": {
-      "@dela/sdk/*": ["../sdk/dist/*.d.ts"],
-      "@dela/sdk": ["../sdk/dist/index.d.ts"]
+      "@dela-agent/sdk/*": ["../sdk/dist/*.d.ts"],
+      "@dela-agent/sdk": ["../sdk/dist/index.d.ts"]
     }
   },
   "include": ["src/**/*.ts"]

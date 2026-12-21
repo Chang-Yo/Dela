@@ -11,8 +11,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { provideTestHostPorts } from '@dela/harness/testing';
-import { closeDatabase, openDatabase } from '@dela/harness/database';
+import { provideTestHostPorts } from '@dela-agent/harness/testing';
+import { closeDatabase, openDatabase } from '@dela-agent/harness/database';
 import { v17ToBaseline } from '../v17tobaseline';
 import { runMigrations, UnsupportedDataVersionError } from '..';
 

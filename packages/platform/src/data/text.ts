@@ -9,7 +9,7 @@ import {
   formatByName,
   isTextContent,
   type FileFormat,
-} from '@dela/platform/protocol/files';
+} from '@dela-agent/platform/protocol/files';
 
 export const textRevision = (text: string) => createHash('sha256').update(text).digest('hex');
 

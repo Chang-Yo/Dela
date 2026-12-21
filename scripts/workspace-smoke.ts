@@ -10,19 +10,10 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { provideHostPorts } from '@dela/platform/ports';
+import { provideHostPorts } from '@dela-agent/platform/ports';
 import { electronPorts } from '../src/app/main/host-electron';
-import { closeDatabase, openDatabase } from '@dela/harness/database';
+import { closeDatabase, openDatabase } from '@dela-agent/harness/database';
 import { modules } from '../src/app/modules';
-import { prepareEmail } from '../src/sjtu/mail';
-import {
-  canvasNextPage,
-  cachedCourseFiles,
-  configureCanvas,
-  readCanvasSource,
-  syncCanvasCourse,
-  syncCanvasCourses,
-} from '../src/sjtu/canvas/main/api';
 import {
   createWorkspaceEntry,
   getWorkspaceState,
@@ -37,89 +28,23 @@ import {
 import { appsModule } from '../src/modules/apps';
 import { registerModuleIpc } from '../src/app/main/ipc';
 import { documentModule } from '../src/modules/document';
-import { canvasModule, canvasLibraryModule, exportCanvasSource } from '../src/sjtu/canvas';
 import { registerAgentIpc } from '../src/app/main/agent-ipc';
 
 const profile = mkdtempSync(join(tmpdir(), 'dela-workspace-test-'));
 for (const name of ['userData', 'home'] as const) app.setPath(name, profile);
 registerPreviewScheme();
 const pdf = new TextEncoder().encode('%PDF-1.4\nfixture');
-let failFiles = false;
-let storageGets = 0;
-globalThis.fetch = async (input, init) => {
+globalThis.fetch = async (input) => {
   const url = new URL(String(input));
   const json = (body: unknown, headers: Record<string, string> = {}) =>
     new Response(JSON.stringify(body), {
       headers: { 'Content-Type': 'application/json', ...headers },
     });
-  if (url.hostname === 'models.sjtu.edu.cn') {
+  if (url.hostname === 'models.example.test') {
     if (url.pathname === '/api/v1/models')
       return json({ data: [{ id: 'qwen' }, { id: 'minimax' }] });
     throw new Error(`意外的模型请求：${url.pathname}`);
   }
-  if (url.hostname === 's3.jcloud.sjtu.edu.cn') {
-    assert.equal(new Headers(init?.headers).has('Authorization'), false);
-    storageGets += 1;
-    return new Response(pdf);
-  }
-  assert.equal(url.origin, 'https://oc.sjtu.edu.cn');
-  assert.match(new Headers(init?.headers).get('Authorization') ?? '', /^Bearer /);
-  if (url.pathname === '/files/3/download')
-    return new Response(null, {
-      status: 302,
-      headers: { Location: 'https://s3.jcloud.sjtu.edu.cn/fixture.pdf' },
-    });
-  if (url.pathname.endsWith('/users/self/profile')) return json({ id: 1 });
-  if (url.pathname.endsWith('/courses')) {
-    if (url.searchParams.get('page') === '2')
-      return json([{ id: 2, name: '历史课程', term: { name: 'Michigan_2024-2025 Summer' } }]);
-    return json([{ id: 1, name: '验证课程', term: { name: '2026 秋季' } }], {
-      Link: '<https://oc.sjtu.edu.cn/api/v1/courses?page=2>; rel="next"',
-    });
-  }
-  if (url.pathname.endsWith('/courses/1/folders'))
-    return json([
-      { id: 10, parent_folder_id: null, name: 'course files' },
-      { id: 11, parent_folder_id: 10, name: '第三章' },
-    ]);
-  if (url.pathname.endsWith('/courses/1/files'))
-    return failFiles
-      ? new Response('', { status: 401 })
-      : json([
-          {
-            id: 3,
-            folder_id: 11,
-            display_name: '课件.pdf',
-            size: pdf.length,
-            'content-type': 'application/pdf',
-            updated_at: '2026-09-01',
-          },
-        ]);
-  if (url.pathname.endsWith('/files/3'))
-    return json({
-      id: 3,
-      size: pdf.length,
-      'content-type': 'application/pdf',
-      url: 'https://oc.sjtu.edu.cn/files/3/download',
-    });
-  if (url.pathname.endsWith('/assignments'))
-    return json([
-      {
-        id: 4,
-        name: '实验要求',
-        description: '<h1>实验要求</h1><p>比较分类误差。</p>',
-        due_at: null,
-        html_url: 'https://oc.sjtu.edu.cn/courses/1/assignments/4',
-      },
-    ]);
-  if (url.pathname.endsWith('/discussion_topics')) return json([]);
-  if (url.pathname.endsWith('/modules')) return json([{ id: 20, name: '分类模型' }]);
-  if (url.pathname.endsWith('/modules/20/items'))
-    return url.searchParams.get('page') === '2'
-      ? json([{ id: 22, title: '实验要求', type: 'Assignment', content_id: 4 }])
-      : json([{ id: 21, title: '课件引用', type: 'File', content_id: 3 }], {
-          Link: '<https://oc.sjtu.edu.cn/api/v1/courses/1/modules/20/items?page=2>; rel="next"',
-        });
   throw new Error(`Unexpected fixture endpoint: ${url.pathname}`);
 };
 
@@ -129,35 +54,17 @@ app
     provideHostPorts(electronPorts);
     openDatabase(modules);
     electronPorts.paths.setStorage(join(profile, 'notes'));
-    await configureCanvas('fixture-token');
-    assert.equal((await syncCanvasCourses()).courses.length, 2);
-    const synced = await syncCanvasCourse(1);
-    assert.equal(synced.items.find((item) => item.name === '课件.pdf')?.parentId, 'folder:11');
-    assert.equal(
-      synced.items.find((item) => item.id === 'canvas-module-item:21')?.sourceId,
-      'canvas-file:3',
-    );
-    assert.equal(
-      synced.items.find((item) => item.id === 'canvas-module-item:22')?.sourceId,
-      'canvas-assignment:4',
-    );
-    assert.throws(() => canvasNextPage('<https://example.com/steal>; rel="next"'), /分页地址无效/);
-    failFiles = true;
-    const partial = await syncCanvasCourse(1);
-    assert(partial.courses.find((course) => course.id === 1)?.error?.includes('401'));
-    assert(partial.items.some((item) => item.name === '课件.pdf'));
+
+    const cachedPath = join(profile, 'fixture.pdf');
+    writeFileSync(cachedPath, pdf);
     const [first, second] = await Promise.all([
-      readCanvasSource('canvas-file:3'),
-      readCanvasSource('canvas-file:3'),
+      readWorkspaceEntry(cachedPath),
+      readWorkspaceEntry(cachedPath),
     ]);
     assert.equal(first.format, 'pdf');
     assert.equal(first.bytes, undefined);
-    assert.match(second.previewUrl ?? '', /^dela-resource:\/\/canvas\/canvas-file%3A3/);
-    assert.equal(storageGets, 1);
-    const cached = cachedCourseFiles();
-    assert.equal(cached.length, 1);
-    const cachedPath = cached[0]!.path;
-    assert.deepEqual(new Uint8Array(readFileSync(cachedPath)), pdf);
+    assert.match(second.previewUrl ?? '', /^dela-resource:\/\/workspace\//);
+    workspaceModule.register?.();
     const largePdfPath = join(profile, 'large-fixture.pdf');
     const largePdfSize = 256 * 1024 * 1024;
     writeFileSync(largePdfPath, pdf);
@@ -165,8 +72,6 @@ app
     const largePdf = await readWorkspaceEntry(largePdfPath);
     assert.equal(largePdf.format, 'pdf');
     assert.equal(largePdf.bytes, undefined);
-    canvasModule.register?.();
-    canvasLibraryModule.register?.();
     registerPreviewProtocol();
     const preview = await net.fetch(second.previewUrl!);
     assert.equal(preview.status, 200);
@@ -189,15 +94,10 @@ app
           const response = await net.fetch(second.previewUrl!, { headers: { Range: 'bytes=0-4' } });
           assert.equal(response.status, 206);
           assert.equal(await response.text(), '%PDF-');
-          assert.deepEqual(
-            cachedCourseFiles().map((file) => file.path),
-            [cachedPath],
-          );
           assert.deepEqual(new Uint8Array(readFileSync(cachedPath)), pdf);
         }),
       );
     }
-    assert.equal((await readCanvasSource('canvas-assignment:4')).format, 'html');
 
     const folder = await createWorkspaceEntry({ name: '主题资料', kind: 'folder', parentId: null });
     const child = await createWorkspaceEntry({ name: '参考', kind: 'folder', parentId: folder.id });
@@ -226,7 +126,11 @@ app
       text: '# 初稿',
     });
     const other = await createWorkspaceEntry({ name: '独立项目', kind: 'project', parentId: null });
-    const ref2 = await exportCanvasSource('canvas-assignment:4', other.id);
+
+    const original = join(profile, '独立资料.md');
+    writeFileSync(original, '# 外部资料');
+    const [ref2] = await importWorkspaceFiles(other.id, [original]);
+    assert(ref2);
     assert.equal(ref2.kind, 'file');
     const opened = await readWorkspaceEntry(note.id);
     const revision = saveWorkspaceNote(note.id, '# 恢复测试', opened.revision!);
@@ -293,7 +197,6 @@ app
     const coreContracts = registerAgentIpc();
     appsModule.register?.();
     documentModule.register?.();
-    workspaceModule.register?.();
     ipcMain.handle('window:get-state', () => ({ maximized: false }));
     registerModuleIpc(modules, coreContracts);
     const win = new BrowserWindow({
@@ -330,7 +233,7 @@ app
       `await window.dela.bridge.invoke('workspace:saveLayout', { projectId: ${JSON.stringify(promoted.id)}, layout: ${JSON.stringify(layout)} });`,
     );
     const provider = await invoke(
-      `return await window.dela.bridge.invoke('llm:save', { name: '致远一号', baseUrl: 'https://models.sjtu.edu.cn/api/v1', apiKey: 'test-model-key', models: ['qwen', 'deepseek-chat', 'minimax'] });`,
+      `return await window.dela.bridge.invoke('llm:save', { name: '测试模型', baseUrl: 'https://models.example.test/api/v1', apiKey: 'test-model-key', models: ['qwen', 'deepseek-chat', 'minimax'] });`,
     );
     const providers = await invoke(`return await window.dela.bridge.invoke('llm:list');`);
     assert.equal(providers.length, 1);
@@ -348,23 +251,10 @@ app
       (await invoke(`return await window.dela.bridge.invoke('llm:list');`))[0].enabled,
       false,
     );
-    const email = prepareEmail({
-      to: ['recipient@example.com'],
-      subject: '报告草稿',
-      text: '请查看附件',
-      attachments: [{ type: 'workspace', id: moved.id }],
-    });
-    assert.equal(email.sent, false);
-    const prepared = await invoke(
-      `return await window.dela.bridge.invoke('mail:openDraft', ${JSON.stringify(email.draftId)});`,
-    );
-    assert.equal(prepared.subject, '报告草稿');
-    assert.equal(prepared.text, '请查看附件');
-    assert.equal(prepared.files.length, 1);
-    assert.equal(prepared.files[0].size, Buffer.byteLength('# 恢复测试'));
-    assert.equal('path' in prepared.files[0], false);
-    await invoke(
-      `await window.dela.bridge.invoke('mail:releaseComposeFiles', ${JSON.stringify(prepared.files.map((file: { id: string }) => file.id))});`,
+
+    assert.deepEqual(await invoke("return await window.dela.bridge.invoke('apps:list');"), []);
+    await assert.rejects(
+      invoke("return await window.dela.bridge.invoke('mail:openDraft','removed');"),
     );
     assert.equal(
       await invoke(
@@ -391,8 +281,10 @@ app
     assert.equal((await readWorkspaceEntry(moved.id)).text, '# 恢复测试');
     win.destroy();
     closeDatabase();
+
+    assert.equal(readFileSync(original, 'utf8'), '# 外部资料');
     console.log(
-      'Workspace smoke passed: pagination, partial-sync cache, independent project files, download isolation, folder conversion/moves, note conflict protection, persistent workbench layout, model provider configuration and mail draft attachments.',
+      'Workspace smoke passed with no installed apps, streamed previews, independent copies, protected edits, persistent layout and provider configuration.',
     );
     app.quit();
   })

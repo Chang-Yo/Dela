@@ -1,8 +1,8 @@
 import type { JsonObject } from '@earendil-works/pi-ai';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { z } from 'zod';
-import { isJsonObject } from '@dela/platform/config-files';
-import { errorMessage } from '@dela/platform/contract';
+import { isJsonObject } from '@dela-agent/platform/config-files';
+import { errorMessage } from '@dela-agent/platform/contract';
 import type { HarnessToolDescriptor, SkillCatalogItem } from '../contracts';
 import type { ObserveTool } from '../tool-telemetry';
 import { assertSafeJsonNumbers, coerceToolArguments, parseArgumentJson } from './coercion';

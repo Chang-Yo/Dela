@@ -9,7 +9,7 @@ const invoke = vi.hoisted(() => {
   return invoke;
 });
 import { useDocumentDrafts } from '../drafts';
-import type { DocumentContent } from '@dela/platform/protocol/workbench';
+import type { DocumentContent } from '@dela-agent/platform/protocol/workbench';
 
 const content: DocumentContent = { title: 'Note', format: 'markdown', text: 'old', revision: 'r1' };
 
@@ -162,17 +162,20 @@ describe('draft load', () => {
   });
 
   it('两次刷新重叠时，迟到的旧正文不能覆盖新版本', async () => {
-    const first = Promise.withResolvers<DocumentContent>();
+    let finish!: (value: DocumentContent) => void;
+    const first = new Promise<DocumentContent>((resolve) => {
+      finish = resolve;
+    });
     const { readMock } = installDela(
       async () => ({ ...content, text: '新版', revision: 'r2' }),
       async () => 'r3',
     );
-    readMock.mockReturnValueOnce(first.promise);
+    readMock.mockReturnValueOnce(first);
     const store = useDocumentDrafts.getState();
     await store.load('note', 'open', content);
     const focus = store.load('note', 'refresh');
     const sessionEnd = store.load('note', 'refresh');
-    first.resolve(content);
+    finish(content);
     await Promise.all([focus, sessionEnd]);
     expect(useDocumentDrafts.getState().drafts.note).toMatchObject({
       text: '新版',

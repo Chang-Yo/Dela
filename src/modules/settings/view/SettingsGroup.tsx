@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Card } from '../../../ui/card';
+import { Card } from '@dela-agent/ui/card';
 
 export function SettingsGroup({
   action,

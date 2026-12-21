@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, rmSync } from 'node:fs';
-import type { WorkspaceChat, MainSessionCommand } from '@dela/platform/protocol/agent';
-import { hostPorts } from '@dela/platform/ports';
+import type { WorkspaceChat, MainSessionCommand } from '@dela-agent/platform/protocol/agent';
+import { hostPorts } from '@dela-agent/platform/ports';
 import { cloneSessionArtifacts, deleteSessionArtifacts } from '../../harness';
 import * as changes from '../changes';
 import { forkSessionFile, loadPi, resolveModel } from '../pi';

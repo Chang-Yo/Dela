@@ -1,5 +1,5 @@
 import type * as React from 'react';
-import { cn } from './lib/cn';
+import { cn } from './lib/cn.js';
 
 /** 夹在一行文字里的操作（如错误提示后的「重试」）：沿用所在文字的颜色与字号。 */
 function InlineButton({ className, type, ...props }: React.ComponentProps<'button'>) {

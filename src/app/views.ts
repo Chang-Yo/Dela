@@ -1,6 +1,6 @@
 // 渲染端清单：外壳据此渲染模块的页面；去掉一行，对应页面随之消失。
-import type { DocumentContent, WorkspaceEntry } from '@dela/platform/protocol/workbench';
-import type { ExplorerSectionProps } from '@dela/workbench';
+import type { DocumentContent, WorkspaceEntry } from '@dela-agent/platform/protocol/workbench';
+import type { ExplorerSectionProps } from '@dela-agent/workbench';
 import type { QueryClient } from '@tanstack/react-query';
 import type { ComponentType, ReactNode } from 'react';
 import type {
@@ -12,18 +12,10 @@ import type {
   PageDrawer,
   ViewDefinition,
 } from './module';
-import { appsView } from '../modules/apps/view';
+import { appsView, appLibrary } from '../modules/apps/view';
 import type { ChatTabSource } from '../modules/chat/view';
 import type { ContentLoader } from '../modules/document/view';
 import { updateView } from '../modules/update/view';
-import { campusView } from '../sjtu/campus/view';
-import { canvasChatSuggestion, canvasLibrary, canvasView } from '../sjtu/canvas/view';
-import { jcourseView } from '../sjtu/jcourse/view';
-import { jwcView } from '../sjtu/jwc/view';
-import { mailChatSuggestion, mailView } from '../sjtu/mail/view';
-import { shuiyuanChatSuggestion, shuiyuanView } from '../sjtu/shuiyuan/view';
-import { timetableView } from '../sjtu/timetable/view';
-import { panView } from '../sjtu/pan/view';
 
 // 主进程决定实际启用的扩展。浏览器预览和组件测试按当前工作树装配。
 function optional<T>(id: string, entries: Record<string, T>) {
@@ -68,28 +60,12 @@ export const documentAgent = optional(
   }),
 );
 
-const moduleViews: ViewDefinition[] = [
-  mailView,
-  campusView,
-  timetableView,
-  shuiyuanView,
-  canvasView,
-  jcourseView,
-  jwcView,
-  panView,
-];
-
-const noticeKinds: Record<string, NoticeKind> = Object.assign(
-  {},
-  todo?.notices,
-  ...moduleViews.map((view) => view.notices),
-);
+const noticeKinds: Record<string, NoticeKind> = { ...todo?.notices };
 const automation = makeAutomation?.(noticeKinds);
 const notifications = makeNotifications?.({ ...noticeKinds, ...automation?.notices });
 export const views: ViewDefinition[] = [
   ...(todo ? [todo] : []),
   ...(automation ? [automation] : []),
-  ...moduleViews,
   appsView,
   ...(notifications ? [notifications] : []),
   updateView,
@@ -121,7 +97,7 @@ export const pages = {
   nav: pageEntries.flatMap(([id, page]) => (page.nav ? [{ id, ...page.nav }] : [])),
 };
 
-const contributions = [canvasLibrary] as const;
+const contributions = [appLibrary] as const;
 type FileReference = { key: string; title: string };
 type Candidate = { path: string; title: string };
 export type AttachLibrary = (sources: typeof contributions) => {
@@ -161,11 +137,7 @@ export function canRestoreTab(tab: string) {
   );
 }
 
-export const chatSuggestions = [shuiyuanChatSuggestion, canvasChatSuggestion, mailChatSuggestion];
 export const chatReplyActions = views.flatMap((view) => view.chatReplyActions ?? []);
-export const projectMenus = views.flatMap((view) => view.projectMenu ?? []);
-export const projectMenuIcons = views.flatMap((view) => view.projectMenuIcon ?? []);
-export const projectHeaders = views.flatMap((view) => view.projectHeader ?? []);
 
 export function opensInApp(url: string): boolean {
   return views.some((view) => view.opensLink?.(url));

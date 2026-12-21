@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { CalendarColor } from '../../ui/lib/calendar-colors';
+import type { CalendarColor } from '@dela-agent/ui/lib/calendar-colors';
 
 // 待办只认三种状态（对应 iCalendar 的 NEEDS-ACTION、COMPLETED 与不写），来源的说法放进 statusLabel。
 export type TodoStatus = 'open' | 'done' | 'unknown';

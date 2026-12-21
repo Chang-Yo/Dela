@@ -5,11 +5,11 @@ import { workspaceClient } from '../../workspace/view';
 import type { MomentTarget } from '../../workspace/contract';
 import { CommentFloatAction } from '../../../ui/comment-float';
 import { CommentInput } from '../../../ui/comment-input';
-import { Button } from '@dela/ui/button';
-import { menuRow } from '@dela/ui/lib/menu-styles';
-import { Popover, PopoverContent, PopoverTrigger } from '@dela/ui/popover';
-import { showToast } from '@dela/ui/toast';
-import { errorMessage } from '@dela/platform/contract';
+import { Button } from '@dela-agent/ui/button';
+import { menuRow } from '@dela-agent/ui/lib/menu-styles';
+import { Popover, PopoverContent, PopoverTrigger } from '@dela-agent/ui/popover';
+import { showToast } from '@dela-agent/ui/toast';
+import { errorMessage } from '@dela-agent/platform/contract';
 import { useDocumentDrafts } from './drafts';
 import { useMomentSelection } from './moments';
 

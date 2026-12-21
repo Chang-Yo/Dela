@@ -1,11 +1,11 @@
 import { isAbsolute, relative, sep } from 'node:path';
 import { createStore } from 'zustand/vanilla';
-import { llmModelSettings } from '@dela/platform/protocol/llm-models';
-import { usableLlmProviders } from '@dela/harness/providers';
-import { completeText } from '@dela/harness/pi';
-import { latestSessionModel } from '@dela/harness/sessions';
-import { emit, hostPorts } from '@dela/platform/ports';
-import type { Handlers } from '@dela/platform/contract';
+import { llmModelSettings } from '@dela-agent/platform/protocol/llm-models';
+import { usableLlmProviders } from '@dela-agent/harness/providers';
+import { completeText } from '@dela-agent/harness/pi';
+import { latestSessionModel } from '@dela-agent/harness/sessions';
+import { emit, hostPorts } from '@dela-agent/platform/ports';
+import type { Handlers } from '@dela-agent/platform/contract';
 import { entry } from '../../../src/modules/workspace';
 import { parseRemoteNodeId } from '../../../src/modules/workspace/contract';
 import { selectionContract } from '../contract';

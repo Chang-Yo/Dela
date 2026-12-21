@@ -1,9 +1,10 @@
 import { lazy } from 'react';
 import { Blocks } from 'lucide-react';
 import { defineView } from '../../../app/module';
-import { subscribe } from '@dela/platform/contract';
+import { subscribe } from '@dela-agent/platform/contract';
 import { appsContract } from '../contract';
-export { useApps, appsClient } from './client';
+export { appLibrary } from './Library';
+export { useApps, appsClient, useAppNotices } from './client';
 
 export const appsView = defineView({
   pages: {

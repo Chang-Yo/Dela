@@ -32,19 +32,19 @@ import {
   Sun,
   X,
 } from 'lucide-react';
-import { Resizable } from '@dela/ui/resizable';
+import { Resizable } from '@dela-agent/ui/resizable';
 import { useEditorSettings } from '../../../modules/document/view';
 import { FeedbackDialog, useFeedbackUpdates } from '../../../modules/settings/view';
 import { usePreferences } from './preferences';
-import { showToast, Toaster } from '@dela/ui/toast';
-import { Lightbox } from '@dela/ui/lightbox';
-import { cn } from '@dela/ui/lib/cn';
-import { useMediaQuery } from '../../../ui/hooks/use-media-query';
+import { showToast, Toaster } from '@dela-agent/ui/toast';
+import { Lightbox } from '@dela-agent/ui/lightbox';
+import { cn } from '@dela-agent/ui/lib/cn';
+import { useMediaQuery } from '@dela-agent/ui/hooks/use-media-query';
 import type { NavTarget } from '../../module';
 import { useNavigationStore, type AppView, type ShellView } from '../navigation/view';
 import type { MobileDrawer } from './mobile-drawer';
 import { useShortcuts } from './shortcuts';
-import { useViewportWidth } from '../../../ui/hooks/use-viewport-width';
+import { useViewportWidth } from '@dela-agent/ui/hooks/use-viewport-width';
 import {
   ProjectSessionNav,
   type BusinessNavId,
@@ -56,17 +56,17 @@ import {
   type ZoomPreference,
   type ThemePreference,
 } from '../../../modules/settings/contract';
-import { Popover, PopoverAnchor, PopoverContent } from '@dela/ui/popover';
-import { SegmentedControl } from '../../../ui/segmented-control';
+import { Popover, PopoverAnchor, PopoverContent } from '@dela-agent/ui/popover';
+import { SegmentedControl } from '@dela-agent/ui/segmented-control';
 import { acceleratorKeys, matchShortcut, shortcutGroups } from '../../../modules/settings/contract';
-import { DropdownMenuItem } from '@dela/ui/dropdown-menu';
+import { DropdownMenuItem } from '@dela-agent/ui/dropdown-menu';
 import { SplitButton, SplitButtonAction, SplitButtonMenu } from '../../../ui/split-button';
-import { drawerFromLeft, fadeIn, overlayFade } from '@dela/ui/lib/motion';
+import { drawerFromLeft, fadeIn, overlayFade } from '@dela-agent/ui/lib/motion';
 import { navIcon, navRow } from '../navigation/nav-styles';
 import { runUpdateAction, UpdateBadge } from '../../../modules/update/view';
 import { sourcesEntry, useVisibleNavEntries } from '../navigation/entries';
 import { NavAction, pages } from '../../views';
-import { Button } from '@dela/ui/button';
+import { Button } from '@dela-agent/ui/button';
 import { Kbd } from '../../../ui/kbd';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import {
@@ -76,8 +76,8 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '@dela/ui/dialog';
-import { errorMessage } from '@dela/platform/contract';
+} from '@dela-agent/ui/dialog';
+import { errorMessage } from '@dela-agent/platform/contract';
 
 const platform = window.dela?.platform === 'darwin' ? 'mac' : 'other';
 const fileManagerName = window.dela?.platform === 'darwin' ? 'Finder' : '资源管理器';

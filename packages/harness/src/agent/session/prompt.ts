@@ -2,9 +2,9 @@
 import { randomUUID } from 'node:crypto';
 import { posix, win32 } from 'node:path';
 import type { ImageContent } from '@earendil-works/pi-ai';
-import type { ChatAskInput } from '@dela/platform/protocol/agent';
-import { readLegacyChatImages } from '@dela/platform/protocol/chat-input';
-import { hostPorts } from '@dela/platform/ports';
+import type { ChatAskInput } from '@dela-agent/platform/protocol/agent';
+import { readLegacyChatImages } from '@dela-agent/platform/protocol/chat-input';
+import { hostPorts } from '@dela-agent/platform/ports';
 import { readChatAttachment, readChatMediaBytes } from '../media';
 import { encodeMeta } from './projection';
 

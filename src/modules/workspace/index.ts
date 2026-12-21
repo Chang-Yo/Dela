@@ -8,11 +8,11 @@ import {
   disconnectAllRemoteAgents,
 } from './main/remote-agent';
 import { moments, createMoment } from './main/moments';
-import { invalidateSessions } from '@dela/harness/runs';
-import { registerResourceResolver } from '@dela/harness/resources';
-import { onRemoteChange } from '@dela/platform/remote/events';
-import { emit } from '@dela/platform/ports';
-import { implement } from '@dela/platform/contract';
+import { invalidateSessions } from '@dela-agent/harness/runs';
+import { registerResourceResolver } from '@dela-agent/harness/resources';
+import { onRemoteChange } from '@dela-agent/platform/remote/events';
+import { emit } from '@dela-agent/platform/ports';
+import { implement } from '@dela-agent/platform/contract';
 import {
   closeRemotePort,
   openRemoteFile,
@@ -78,6 +78,7 @@ export {
   localExportDirectory,
   projectLocation,
   readWorkspaceEntry,
+  readLocalDocument,
   remoteProjectIds,
   remoteProjectOf,
   removeWorkspaceEntry,
@@ -93,10 +94,10 @@ export {
   readResourceTool,
   workspaceResourceResolver,
 } from './main/read-resource';
-export { readWorkspaceResource, type ResourceContent } from './main/resources';
+export { readLocalResource, readWorkspaceResource, type ResourceContent } from './main/resources';
 export { attachContextMenu } from './main/context-menu';
 export { availablePath, diskName } from './main/disk-name';
-export { localFileFormat, textRevision } from '@dela/platform/data/text';
+export { localFileFormat, textRevision } from '@dela-agent/platform/data/text';
 export { openInVsCode } from './main/project';
 export {
   previewFileResponse,
@@ -217,5 +218,3 @@ export const workspaceModule = defineModule({
     onRemoteChange((path) => emit(workspaceContract, 'remoteChange', path));
   },
 });
-
-export { upgradeProjectFiles } from './data/upgrade-project-files';

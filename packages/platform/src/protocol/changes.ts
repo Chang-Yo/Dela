@@ -1,5 +1,5 @@
 // 桌面私有的 Git 审阅视图：不进入 Agent 协议的 JSON Schema，也不带版本。
-import type { FileChangeSummary } from './agent';
+import type { FileChangeSummary } from './agent.js';
 
 export interface UncommittedChanges {
   /** false 时前端隐藏入口；错误与非 Git 目录通过 reason 区分。 */

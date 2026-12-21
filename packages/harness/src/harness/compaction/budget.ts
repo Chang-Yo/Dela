@@ -1,5 +1,5 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
-import { isJsonObject } from '@dela/platform/config-files';
+import { isJsonObject } from '@dela-agent/platform/config-files';
 import type { CompactionBudgets } from '../contracts';
 import { estimateTextTokens } from '../token-estimate';
 

@@ -1,3 +1,6 @@
+import { mkdtempDisposableSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { build } from 'vite';
 import { builtinModules, createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
@@ -10,6 +13,8 @@ interface SmokeConfig {
 
 const smokes: Record<string, SmokeConfig> = {
   'library-smoke': { external: [], timeout: 60000 },
+  'app-host-smoke': { external: ['node-pty', /^@earendil-works\//], timeout: 120000 },
+  'apps-suite-smoke': { external: ['node-pty', /^@earendil-works\//], timeout: 180000 },
   'apps-smoke': { external: ['node-pty', /^@earendil-works\//], timeout: 60000 },
   'skills-smoke': { external: ['node-pty', /^@earendil-works\//], timeout: 60000 },
   'runtime-smoke': {
@@ -19,6 +24,7 @@ const smokes: Record<string, SmokeConfig> = {
   },
   // 宿主端口经终端模块入口引入了 node-pty，同样要留在 node_modules。
   'workspace-smoke': { external: ['node-pty', /^@earendil-works\//], timeout: 60000 },
+  'recover-shuiyuan': { external: [], timeout: 600000 },
   'shuiyuan-upgrade-smoke': { external: ['node-pty', /^@earendil-works\//], timeout: 60000 },
   'remote-smoke': {
     external: [
@@ -39,6 +45,23 @@ if (!smoke) {
   process.exit(1);
 }
 
+if (name === 'app-host-smoke') {
+  await build({
+    configFile: false,
+    envDir: false,
+    build: {
+      target: 'node24',
+      outDir: '.tools',
+      emptyOutDir: false,
+      lib: {
+        entry: 'scripts/fixtures/app-backend.ts',
+        formats: ['cjs'],
+        fileName: () => 'fixture-app.cjs',
+      },
+      rolldownOptions: { platform: 'node', external: [...builtinModules, /^node:/] },
+    },
+  });
+}
 await build({
   configFile: false,
   envDir: false,
@@ -48,7 +71,7 @@ await build({
     emptyOutDir: false,
     ...(smoke.minify === false ? { minify: false } : {}),
     lib: {
-      entry: `scripts/${name}.ts`,
+      entry: name === 'recover-shuiyuan' ? 'tools/upgrader/shuiyuan/cli.ts' : `scripts/${name}.ts`,
       formats: ['cjs'],
       fileName: () => `${name}.cjs`,
     },
@@ -67,13 +90,25 @@ await build({
   },
 });
 const require = createRequire(import.meta.url);
-const result = spawnSync(
-  require('electron') as string,
-  [`.tools/${name}.cjs`, ...process.argv.slice(3)],
-  {
-    stdio: 'inherit',
-    timeout: smoke.timeout,
-  },
-);
-if (result.error) console.error(result.error.message);
-process.exit(result.status ?? 1);
+const recovery = name === 'recover-shuiyuan' || name === 'shuiyuan-upgrade-smoke';
+const scratch =
+  recovery || name === 'apps-suite-smoke' || name === 'app-host-smoke'
+    ? mkdtempDisposableSync(join(tmpdir(), 'dela-smoke-'))
+    : undefined;
+try {
+  const result = spawnSync(
+    require('electron') as string,
+    [`.tools/${name}.cjs`, ...process.argv.slice(3)],
+    {
+      stdio: 'inherit',
+      timeout: smoke.timeout,
+      env: scratch
+        ? { ...process.env, [recovery ? 'DELA_RECOVERY_TEMP' : 'DELA_SMOKE_TEMP']: scratch.path }
+        : process.env,
+    },
+  );
+  if (result.error) console.error(result.error.message);
+  process.exitCode = result.status ?? 1;
+} finally {
+  scratch?.remove();
+}

@@ -13,7 +13,7 @@ import {
   WholeWord,
   X,
 } from 'lucide-react';
-import { Button } from '@dela/ui/button';
+import { Button } from '@dela-agent/ui/button';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -21,11 +21,11 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@dela/ui/dropdown-menu';
-import { Input } from '@dela/ui/input';
-import { cn } from '@dela/ui/lib/cn';
-import { showToast } from '@dela/ui/toast';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@dela/ui/tooltip';
+} from '@dela-agent/ui/dropdown-menu';
+import { Input } from '@dela-agent/ui/input';
+import { cn } from '@dela-agent/ui/lib/cn';
+import { showToast } from '@dela-agent/ui/toast';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@dela-agent/ui/tooltip';
 import { useDocumentFind } from './DocumentToolbar';
 import { useEditorHost } from './host';
 import { findInEditor } from './editor-find';

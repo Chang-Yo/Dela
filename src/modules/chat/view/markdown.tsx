@@ -1,11 +1,11 @@
 import type { ComponentProps, ReactNode } from 'react';
 import type { ControlsConfig, LinkSafetyConfig } from 'streamdown';
 import { ReferenceIcon } from './ReferenceIcon';
-import { errorMessage } from '@dela/platform/contract';
-import { InlineButton } from '@dela/ui/inline-button';
-import { showToast } from '@dela/ui/toast';
-import { cn } from '@dela/ui/lib/cn';
-import { Markdown, codeBlockStyles } from '@dela/markdown';
+import { errorMessage } from '@dela-agent/platform/contract';
+import { InlineButton } from '@dela-agent/ui/inline-button';
+import { showToast } from '@dela-agent/ui/toast';
+import { cn } from '@dela-agent/ui/lib/cn';
+import { Markdown, codeBlockStyles } from '@dela-agent/markdown';
 import { useChatTabSource } from './chat-source';
 
 const chatControls: ControlsConfig = {

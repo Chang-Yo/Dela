@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as fsPromises from 'node:fs/promises';
-import { diffStatOf } from '@dela/platform/protocol/diff';
+import { diffStatOf } from '@dela-agent/platform/protocol/diff';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 // 逐个 spawn git 并比对真实文件，慢机器上超过默认 5s，整文件放宽到 30s。

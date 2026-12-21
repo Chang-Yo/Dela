@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UpdateSnapshot } from '../../contract';
 
 const toast = vi.hoisted(() => vi.fn());
-vi.mock('@dela/ui/toast', () => ({ showToast: toast }));
+vi.mock('@dela-agent/ui/toast', () => ({ showToast: toast }));
 
 const base: UpdateSnapshot = {
   revision: 0,

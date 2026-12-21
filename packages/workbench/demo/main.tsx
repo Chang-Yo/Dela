@@ -1,14 +1,14 @@
 import { createRoot } from 'react-dom/client';
 import { FileText } from 'lucide-react';
-import { Button } from '@dela/ui/button';
+import { Button } from '@dela-agent/ui/button';
 import {
   createDocumentDrafts,
   EditorProvider,
   TextDocument,
   Toaster,
   Lightbox,
-} from '@dela/editor';
-import '@dela/editor/style.css';
+} from '@dela-agent/editor';
+import '@dela-agent/editor/style.css';
 import { Workbench, createWorkbenchLayout, type TabId } from '../src/browser';
 
 const examples = new Map([

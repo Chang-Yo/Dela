@@ -1,9 +1,10 @@
-// 内置扩展须能逐个移除。校园登录独立于各项业务，其他交大模块不能引用课表。
+// 内置扩展须能逐个移除。校园应用只能通过 SDK 接入。
 import { parseSync, traverse } from '@babel/core';
-import { globSync, readFileSync } from 'node:fs';
+import { existsSync, globSync, readFileSync } from 'node:fs';
 import { dirname, relative, resolve, sep } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
+if (existsSync(resolve(root, 'src/sjtu'))) throw new Error('校园应用的实现应位于 Dela-Apps');
 const sources = [
   'src/**/*',
   'packages/*/src/**/*',
@@ -14,8 +15,7 @@ for (const file of globSync(
   sources.map((path) => path + '.{ts,tsx}'),
   { cwd: root },
 )) {
-  const [area, name, owner] = file.split(sep);
-  const campus = area === 'src' && name === 'sjtu';
+  const [area, name] = file.split(sep);
   const text = readFileSync(resolve(root, file), 'utf8');
   const ast = parseSync(text, {
     configFile: false,
@@ -37,9 +37,9 @@ for (const file of globSync(
       return;
     const source = node.type === 'TSImportType' ? node.argument : node.source;
     if (source?.type !== 'StringLiteral') return;
-    const [folder, module, target] = source.value.startsWith('.')
+    const [folder, module] = source.value.startsWith('.')
       ? relative(root, resolve(root, dirname(file), source.value)).split(sep)
-      : source.value === '@dela/library'
+      : source.value === '@dela-agent/library'
         ? ['extensions', 'library']
         : [];
     if (folder === 'extensions' && (area !== 'extensions' || name !== module)) {
@@ -48,10 +48,12 @@ for (const file of globSync(
       );
       process.exitCode = 1;
     }
-    if (!campus || folder !== 'src' || module !== 'sjtu' || target === owner) return;
-    if (owner === 'campus' || target === 'timetable') {
+    if (
+      (folder === 'src' && module === 'sjtu') ||
+      /(^|[\\/])(?:Dela-Apps|@dela-apps)(?:[\\/]|$)/i.test(source.value)
+    ) {
       console.error(
-        `${file}:${source.loc?.start.line} 不能从 ${owner} 引用 ${target}，校园登录由 campus 提供。`,
+        `${file}:${source.loc?.start.line} 禁止直接导入校园应用，请使用 SDK 提供的扩展点。`,
       );
       process.exitCode = 1;
     }

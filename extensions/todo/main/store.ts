@@ -1,7 +1,7 @@
-import { localDatabase } from '@dela/platform/data/local';
-import { onExternalWrites } from '@dela/platform/data/external-writes';
+import { localDatabase } from '@dela-agent/platform/data/local';
+import { onExternalWrites } from '@dela-agent/platform/data/external-writes';
 import { randomUUID } from 'node:crypto';
-import { hostPorts } from '@dela/platform/ports';
+import { hostPorts } from '@dela-agent/platform/ports';
 import { todoSaveSchema, type TodoItem, type TodoSaveInput, type TodoState } from '../contract';
 import { taskSources as sources, type TaskSource } from '../../../src/modules/tasks';
 import {
@@ -83,7 +83,10 @@ export function publishTodoState(): TodoState {
     hostPorts()
       .database()
       .prepare('INSERT OR REPLACE INTO workspace_settings(key, value) VALUES (?, ?)')
-      .run('todo-active-sources', JSON.stringify(activeSources()));
+      .run(
+        'todo-active-sources',
+        JSON.stringify(activeSources().filter((source) => sources.get(source.id)?.agent !== false)),
+      );
   }
   const state = getTodoState();
   publishToDesktop?.(state);

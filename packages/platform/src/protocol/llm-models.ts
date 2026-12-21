@@ -1,5 +1,5 @@
 /** 模型设置的默认值与推理档位；内置厂商的默认参数来自 Pi 目录，用户可以覆盖上下文与最大输出。 */
-import type { LlmModelSettings } from './llm';
+import type { LlmModelSettings } from './llm.js';
 
 export const LLM_MODEL_LIMIT = 64;
 export const LLM_DEFAULT_CONTEXT_WINDOW = 256000;

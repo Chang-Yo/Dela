@@ -1,21 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 
-vi.mock('@dela/platform/remote/operations', () => ({
+vi.mock('@dela-agent/platform/remote/operations', () => ({
   statRemoteFile: vi.fn(),
   readRemoteRange: vi.fn(),
 }));
 
 const saveText = vi.hoisted(() => vi.fn());
-vi.mock('@dela/platform/remote/helper', () => ({ helperSession: () => ({ saveText }) }));
+vi.mock('@dela-agent/platform/remote/helper', () => ({ helperSession: () => ({ saveText }) }));
 
 import { readRemoteDocument, saveRemoteDocument } from '../documents';
-import { readRemoteRange, statRemoteFile } from '@dela/platform/remote/operations';
+import { readRemoteRange, statRemoteFile } from '@dela-agent/platform/remote/operations';
 import {
   TEXT_FILE_MAX_BYTES,
   TEXT_HIGHLIGHT_MAX_LENGTH,
   TEXT_LARGE_FILE_LINES,
-} from '@dela/platform/protocol/files';
+} from '@dela-agent/platform/protocol/files';
 
 const target = { host: 'user@host', port: null, keyPath: null };
 const stat = vi.mocked(statRemoteFile);

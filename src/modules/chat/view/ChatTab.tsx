@@ -1,13 +1,17 @@
-import { parseRemoteSession } from '@dela/platform/protocol/agent';
+import { parseRemoteSession } from '@dela-agent/platform/protocol/agent';
 import { useRuns } from './runs';
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Download, GitCompare, MessageCircleQuestion, SquarePen } from 'lucide-react';
-import type { ChatComment, ChatSessionSummary, WorkspaceChat } from '@dela/platform/protocol/agent';
+import type {
+  ChatComment,
+  ChatSessionSummary,
+  WorkspaceChat,
+} from '@dela-agent/platform/protocol/agent';
 import { chatClient } from './client';
-import { Button } from '@dela/ui/button';
-import { cn } from '@dela/ui/lib/cn';
-import { PanelHeader } from '@dela/ui/panel-header';
+import { Button } from '@dela-agent/ui/button';
+import { cn } from '@dela-agent/ui/lib/cn';
+import { PanelHeader } from '@dela-agent/ui/panel-header';
 import { SubagentBanner, type SubagentStatus } from '../../../ui/agent/subagent-banner';
 import { ChatComposer } from './ChatComposer';
 import { composerContext } from './composer-context';
@@ -22,12 +26,12 @@ import { useChat, useChatDraft, type ChatReference } from './use-chat';
 import { sessionReferences } from './reference-tokens';
 import { poolKey, useSessions } from './sessions';
 import { workspaceClient, useWorkspaceStore } from '../../workspace/view';
-import { showToast } from '@dela/ui/toast';
+import { showToast } from '@dela-agent/ui/toast';
 import { reviewTabId } from './review/tab-id';
 import { SidechatPanel } from './SidechatPanel';
 import { openSidechat, useSidechats } from './sidechat-store';
-import { errorMessage } from '@dela/platform/contract';
-import type { TabId } from '@dela/workbench/layout';
+import { errorMessage } from '@dela-agent/platform/contract';
+import type { TabId } from '@dela-agent/workbench/layout';
 
 function parseChatTabId(tabId: string): string | null {
   if (!tabId.startsWith('chat:')) return null;

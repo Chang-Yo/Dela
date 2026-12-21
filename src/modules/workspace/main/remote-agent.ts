@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { emit, hostPorts } from '@dela/platform/ports';
+import { emit, hostPorts } from '@dela-agent/platform/ports';
 import {
   agentContract,
   agentEvents,
@@ -11,10 +11,10 @@ import {
   remoteSessionKey,
   workspaceChatSchema,
   type WorkspaceChat,
-} from '@dela/platform/protocol/agent';
-import { targetKey } from '@dela/platform/remote/transport';
-import { remoteIndex } from '@dela/platform/remote/harness';
-import { prepareRemoteHarness } from '@dela/platform/remote/install';
+} from '@dela-agent/platform/protocol/agent';
+import { targetKey } from '@dela-agent/platform/remote/transport';
+import { remoteIndex } from '@dela-agent/platform/remote/harness';
+import { prepareRemoteHarness } from '@dela-agent/platform/remote/install';
 import {
   workspaceContract,
   parseRemoteNodeId,

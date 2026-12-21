@@ -4,10 +4,10 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
-import type { ChatSessionSummary } from '@dela/platform/protocol/agent';
-import { llmModelSettings } from '@dela/platform/protocol/llm-models';
+import type { ChatSessionSummary } from '@dela-agent/platform/protocol/agent';
+import { llmModelSettings } from '@dela-agent/platform/protocol/llm-models';
 import type { StoredLlmProvider } from '../llm-config';
-import { hostPorts } from '@dela/platform/ports';
+import { hostPorts } from '@dela-agent/platform/ports';
 import { llmProviders, usableLlmProviders } from '../providers';
 import type { SessionModel } from '../pi';
 

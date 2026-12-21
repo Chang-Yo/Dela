@@ -1,19 +1,19 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Lock, SlidersHorizontal } from 'lucide-react';
-import type { AgentCapabilityView } from '@dela/platform/protocol/capabilities';
-import { Button } from '@dela/ui/button';
-import { Input } from '@dela/ui/input';
-import { Switch } from '../../../../ui/switch';
+import type { AgentCapabilityView } from '@dela-agent/platform/protocol/capabilities';
+import { Button } from '@dela-agent/ui/button';
+import { Input } from '@dela-agent/ui/input';
+import { Switch } from '@dela-agent/ui/switch';
 import { SectionHeader } from '../SectionHeader';
 import { SettingsGroup } from '../SettingsGroup';
-import { showToast } from '@dela/ui/toast';
+import { showToast } from '@dela-agent/ui/toast';
 import { SearchConfigDialog } from './SearchConfigDialog';
 import { DocumentTokenDialog } from './DocumentTokenDialog';
-import { ErrorText } from '../../../../ui/error-text';
-import { Spinner } from '@dela/ui/spinner';
+import { ErrorText } from '@dela-agent/ui/error-text';
+import { Spinner } from '@dela-agent/ui/spinner';
 import { capabilitiesClient, onWebSearchChanged } from '../../../chat/view';
-import { errorMessage } from '@dela/platform/contract';
+import { errorMessage } from '@dela-agent/platform/contract';
 
 function groupByDomain(capabilities: AgentCapabilityView[]) {
   const groups = new Map<string, { id: string; label: string; items: AgentCapabilityView[] }>();

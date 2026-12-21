@@ -1,7 +1,7 @@
 // 用户附加指令（设置 › 自定义指令）：随系统提示注入每次 Run，空串不注入。
 // 上限与自定义指令正文一致，避免一条偏好挤占过多上下文预算。
 import { z } from 'zod';
-import { hostPorts } from '@dela/platform/ports';
+import { hostPorts } from '@dela-agent/platform/ports';
 
 const instructionSchema = z.string().trim().max(2000);
 

@@ -6,7 +6,7 @@ import {
   findGroup,
   maxLayoutNodes,
   walkGroups,
-} from '@dela/workbench/layout-schema';
+} from '@dela-agent/workbench/layout-schema';
 import { useWorkbenchLayout } from '../layout-store';
 import { openTarget } from '../open-target';
 

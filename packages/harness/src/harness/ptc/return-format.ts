@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { CodemodeOutputItem } from '@earendil-works/pi-codemode';
-import { isJsonObject } from '@dela/platform/config-files';
+import { isJsonObject } from '@dela-agent/platform/config-files';
 import {
   DEFAULT_TOOL_OUTPUT_MAX_BYTES,
   externalizeLargeToolOutput,

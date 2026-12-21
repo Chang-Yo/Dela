@@ -1,4 +1,4 @@
-import type { Schema } from '@dela/platform/ports';
+import type { Schema } from '@dela-agent/platform/ports';
 
 export const todoSchema: Schema = {
   tables: [

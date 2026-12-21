@@ -10,8 +10,18 @@ export const tasksModule = defineModule({ id: 'todo', schema: todoSchema });
 const sources = new Map<string, TaskSource>();
 export const taskSources: ReadonlyMap<string, TaskSource> = sources;
 
-export function registerTaskSource(source: TaskSource) {
+export function registerTaskSource(source: TaskSource, signal?: AbortSignal) {
   sources.set(source.id, source);
+  signal?.addEventListener(
+    'abort',
+    () => {
+      if (sources.get(source.id) === source) {
+        sources.delete(source.id);
+        notifyTaskSourceChange(false);
+      }
+    },
+    { once: true },
+  );
 }
 
 let sourceChanged: ((connected: boolean) => void) | undefined;

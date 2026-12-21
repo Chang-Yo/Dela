@@ -3,7 +3,7 @@ import { act, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { ContextUsageView } from '@dela/platform/protocol/agent';
+import type { ContextUsageView } from '@dela-agent/platform/protocol/agent';
 
 // 契约客户端在模块加载时取 bridge，须先于导入装好。
 vi.hoisted(() => {

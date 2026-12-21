@@ -1,16 +1,16 @@
 import { useState } from 'react';
-import { Button } from '@dela/ui/button';
-import { Checkbox } from '@dela/ui/checkbox';
-import { Input } from '@dela/ui/input';
-import { Textarea } from '../../../../ui/textarea';
-import { SegmentedControl } from '../../../../ui/segmented-control';
-import type { McpServerView, McpTransportConfig } from '@dela/platform/protocol/capabilities';
+import { Button } from '@dela-agent/ui/button';
+import { Checkbox } from '@dela-agent/ui/checkbox';
+import { Input } from '@dela-agent/ui/input';
+import { Textarea } from '@dela-agent/ui/textarea';
+import { SegmentedControl } from '@dela-agent/ui/segmented-control';
+import type { McpServerView, McpTransportConfig } from '@dela-agent/platform/protocol/capabilities';
 import { mcpUpdatePatch, parseMcpForm } from './mcp-logic';
-import { ErrorText } from '../../../../ui/error-text';
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@dela/ui/dialog';
-import { Field } from '../../../../ui/field';
+import { ErrorText } from '@dela-agent/ui/error-text';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@dela-agent/ui/dialog';
+import { Field } from '@dela-agent/ui/field';
 import { capabilitiesClient } from '../../../chat/view';
-import { errorMessage } from '@dela/platform/contract';
+import { errorMessage } from '@dela-agent/platform/contract';
 
 export type McpEditState = { mode: 'create' } | { mode: 'edit'; server: McpServerView } | null;
 

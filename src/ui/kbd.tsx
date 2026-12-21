@@ -1,5 +1,5 @@
 import type * as React from 'react';
-import { cn } from '@dela/ui/lib/cn';
+import { cn } from '@dela-agent/ui/lib/cn';
 
 function Kbd({ className, ...props }: React.ComponentProps<'kbd'>) {
   return (

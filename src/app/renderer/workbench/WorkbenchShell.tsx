@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
-import type { TabId } from '@dela/workbench/layout';
+import type { TabId } from '@dela-agent/workbench/layout';
 import {
   ChatTabSourceProvider,
   type ChatTabSource,
@@ -24,7 +24,7 @@ import { closeTabEverywhere, useWorkbenchLayout } from './layout-store';
 import { useShortcuts } from '../shell/shortcuts';
 import { parseRemoteNodeId, remoteNodeId } from '../../../modules/remotes/contract';
 import { matchShortcut, acceleratorKeys } from '../../../modules/settings/contract';
-import { walkGroups } from '@dela/workbench/layout-schema';
+import { walkGroups } from '@dela-agent/workbench/layout-schema';
 import { purgeRemovedEntries } from './removed-cleanup';
 import { Workbench } from './Workbench';
 import { EntryDialogs } from '../workspace/entry-dialogs';
@@ -35,15 +35,8 @@ import { useLocalReferences } from '../navigation/remote-references';
 import { documentTabId, useNavigationStore } from '../navigation/view';
 import { currentContainerOf, WorkbenchExplorer } from './WorkbenchExplorer';
 import { openTarget } from './open-target';
-import { ErrorText } from '../../../ui/error-text';
-import {
-  documentAgent,
-  canRestoreTab,
-  chatReplyActions,
-  chatSuggestions,
-  opensInApp,
-  library,
-} from '../../views';
+import { ErrorText } from '@dela-agent/ui/error-text';
+import { documentAgent, canRestoreTab, chatReplyActions, opensInApp, library } from '../../views';
 import {
   onWorkspaceEvent,
   workspaceClient,
@@ -160,7 +153,6 @@ const referenceSource: ReferenceSource = {
 export const workbenchChatSource: ChatTabSource = {
   MomentActions: documentAgent?.MomentActions,
   referenceSource,
-  suggestions: chatSuggestions,
   replyActions: chatReplyActions,
   navigate: (target) => useNavigationStore.getState().navigate(target),
   workbench: {

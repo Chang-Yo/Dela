@@ -1,7 +1,6 @@
 {
-  "name": "@dela/editor",
-  "version": "4.3.0-dev.0",
-  "private": true,
+  "name": "@dela-agent/editor",
+  "version": "4.9.0",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
@@ -19,7 +18,8 @@
         "default": "./dist/index.js"
       },
       "./style.css": "./dist/style.css"
-    }
+    },
+    "access": "public"
   },
   "exports": {
     ".": "./src/index.ts",
@@ -67,9 +67,9 @@
     "zustand": "5.1.0"
   },
   "devDependencies": {
-    "@dela/markdown": "workspace:*",
-    "@dela/platform": "workspace:*",
-    "@dela/ui": "workspace:*",
+    "@dela-agent/markdown": "workspace:*",
+    "@dela-agent/platform": "workspace:*",
+    "@dela-agent/ui": "workspace:*",
     "@tailwindcss/vite": "4.3.5",
     "@types/mdast": "4.0.4",
     "@types/node": "24.19.5",
@@ -82,5 +82,12 @@
     "typescript": "7.0.2",
     "vite": "8.4.2",
     "vitest": "5.1.2"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Chang-Yo/Dela.git",
+    "directory": "packages/editor"
+  },
+  "homepage": "https://github.com/Chang-Yo/Dela/tree/v4/packages/editor",
+  "description": "独立的 React 文本编辑器、Markdown 预览与草稿状态"
 }

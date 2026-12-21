@@ -2,18 +2,18 @@
 import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
-import { Button } from '@dela/ui/button';
-import { Card } from '../../../ui/card';
-import { Input } from '@dela/ui/input';
+import { Button } from '@dela-agent/ui/button';
+import { Card } from '@dela-agent/ui/card';
+import { Input } from '@dela-agent/ui/input';
 import type { RemoteConnection, RemoteDraft } from '../contract';
 import { useWorkspaceStore } from '../../workspace/view';
 import { remotesClient } from './client';
 import { refreshRemoteConnections } from './remote-state';
-import { Alert } from '../../../ui/alert';
-import { ErrorText } from '../../../ui/error-text';
-import { Spinner } from '@dela/ui/spinner';
-import { Field } from '../../../ui/field';
-import { errorMessage } from '@dela/platform/contract';
+import { Alert } from '@dela-agent/ui/alert';
+import { ErrorText } from '@dela-agent/ui/error-text';
+import { Spinner } from '@dela-agent/ui/spinner';
+import { Field } from '@dela-agent/ui/field';
+import { errorMessage } from '@dela-agent/platform/contract';
 
 const MAX_PORT = 65535;
 

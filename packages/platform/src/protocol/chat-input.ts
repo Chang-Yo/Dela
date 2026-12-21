@@ -1,4 +1,4 @@
-import { SNIFF_BYTES, formatByName, imageMimeOf, isTextContent } from './files';
+import { SNIFF_BYTES, formatByName, imageMimeOf, isTextContent } from './files.js';
 
 export const CHAT_IMAGE_MAX = 6;
 export const CHAT_ATTACHMENT_MAX = 5;

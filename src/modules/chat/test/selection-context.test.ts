@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { selectionContext } from '@dela/platform/protocol/selection';
+import { selectionContext } from '@dela-agent/platform/protocol/selection';
 
 it('limits each neighboring side to 1000 characters and the complete context to 2000', () => {
   const full = selectionContext('a'.repeat(8000), 'quote', 'b'.repeat(8000));

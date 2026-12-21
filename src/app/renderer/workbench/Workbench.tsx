@@ -4,7 +4,7 @@ import { type KeyboardEvent } from 'react';
 import type { KeybindingMap } from '../../../modules/settings/contract';
 import { digitFromEvent, matchShortcut } from '../../../modules/settings/contract';
 import { useWorkbenchLayout } from './layout-store';
-import { findGroup, walkGroups } from '@dela/workbench/layout-schema';
+import { findGroup, walkGroups } from '@dela-agent/workbench/layout-schema';
 import { DesktopTabs } from './DesktopTabs';
 
 export function Workbench({

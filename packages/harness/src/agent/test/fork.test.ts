@@ -32,7 +32,7 @@ vi.mock('../environment', () => ({
 
 import { provideTestHostPorts } from '../../test/host-mock';
 import { reply, startMockModel, stopMockModel } from '../../test/mock-model';
-import { hostPorts } from '@dela/platform/ports';
+import { hostPorts } from '@dela-agent/platform/ports';
 
 import { forkSession, newSession, openSession, runSessionCommand } from '../session/commands';
 import { askSession, shutdownSessions } from '../session/run';

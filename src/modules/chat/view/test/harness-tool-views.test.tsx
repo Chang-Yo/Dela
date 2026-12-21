@@ -2,11 +2,11 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
-import type { AgentToolResult } from '@dela/platform/protocol/agent';
+import type { AgentToolResult } from '@dela-agent/platform/protocol/agent';
 import { ReplyTrace } from '../ToolTimeline';
 import { toolEntry } from '../tool-views';
 
-vi.mock('../../../../ui/hooks/use-media-query', () => ({ useMediaQuery: () => true }));
+vi.mock('@dela-agent/ui/hooks/use-media-query', () => ({ useMediaQuery: () => true }));
 vi.mock('../markdown', () => ({ ChatMarkdown: () => null }));
 vi.mock('../review/pierre-diff', () => ({
   CodeFileCard: ({ content }: { content: string }) => <pre>{content}</pre>,

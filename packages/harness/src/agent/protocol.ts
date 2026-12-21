@@ -1,6 +1,6 @@
 // Agent 协议接入：复用契约入参校验，将协议请求交给会话与任务实现。
-import { AGENT_PROTOCOL_VERSION, agentContract } from '@dela/platform/protocol/agent';
-import { implement } from '@dela/platform/contract';
+import { AGENT_PROTOCOL_VERSION, agentContract } from '@dela-agent/platform/protocol/agent';
+import { implement } from '@dela-agent/platform/contract';
 import { listChatCommands } from './chat-commands';
 import { readChatMediaPreview, releaseChatMedia, stageChatMedia } from './media';
 import { usableLlmProviders } from './providers';

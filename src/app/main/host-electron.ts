@@ -19,8 +19,12 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import { readCredential, writeCredential, removeCredential } from '@dela/platform/data/credentials';
-import { createToolLog } from '@dela/harness/diagnostics';
+import {
+  readCredential,
+  writeCredential,
+  removeCredential,
+} from '@dela-agent/platform/data/credentials';
+import { createToolLog } from '@dela-agent/harness/diagnostics';
 import { randomUUID } from 'node:crypto';
 import {
   CredentialDecryptionError,
@@ -29,8 +33,8 @@ import {
   type Desktop,
   type HostPorts,
   type SecretNamespace,
-} from '@dela/platform/ports';
-import { getDatabase } from '@dela/harness/database';
+} from '@dela-agent/platform/ports';
+import { getDatabase } from '@dela-agent/harness/database';
 import { workspaceWindow } from './window';
 import { notifyRunFinished } from '../../modules/settings';
 import { setStorageDirectory, storageDirectory } from './storage';

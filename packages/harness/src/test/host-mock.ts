@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { vi } from 'vitest';
-import { provideHostPorts, type BundledResource, type HostPorts } from '@dela/platform/ports';
+import { provideHostPorts, type BundledResource, type HostPorts } from '@dela-agent/platform/ports';
 
 // 默认把用户数据目录指到临时目录，避免相对路径把测试产物写进仓库。
 const scratch = mkdtempSync(join(tmpdir(), 'dela-test-'));

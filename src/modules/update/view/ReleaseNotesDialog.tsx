@@ -1,15 +1,15 @@
 import { useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Pause, Play } from 'lucide-react';
-import { Button } from '@dela/ui/button';
+import { Button } from '@dela-agent/ui/button';
 import {
   Dialog,
   DialogClose,
   DialogContent,
   DialogDescription,
   DialogTitle,
-} from '@dela/ui/dialog';
-import { useMediaQuery } from '../../../ui/hooks/use-media-query';
-import { cn } from '@dela/ui/lib/cn';
+} from '@dela-agent/ui/dialog';
+import { useMediaQuery } from '@dela-agent/ui/hooks/use-media-query';
+import { cn } from '@dela-agent/ui/lib/cn';
 import { takePendingReleaseNotes, type Highlight, type ReleaseNote } from './notes';
 
 export function DemoMedia({ item, autoPlay = false }: { item: Highlight; autoPlay?: boolean }) {

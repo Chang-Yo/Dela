@@ -7,11 +7,11 @@ import type {
   ChatQueuedDraft,
   SessionCommandName,
   WorkspaceChat,
-} from '@dela/platform/protocol/agent';
-import type { LlmProviderView } from '@dela/platform/protocol/llm';
-import { parseRemoteSession, parseSessionCommand } from '@dela/platform/protocol/agent';
+} from '@dela-agent/platform/protocol/agent';
+import type { LlmProviderView } from '@dela-agent/platform/protocol/llm';
+import { parseRemoteSession, parseSessionCommand } from '@dela-agent/platform/protocol/agent';
 import { agentClient } from './client';
-import { showToast } from '@dela/ui/toast';
+import { showToast } from '@dela-agent/ui/toast';
 import { useChatTabSource } from './chat-source';
 import { useSessions } from './sessions';
 import { isSessionViewed, useRuns } from './runs';
@@ -25,7 +25,7 @@ import type { ReferenceSource } from './chat-source';
 import { releaseChatMedia } from './media';
 import { referenceContext, savedReferenceOptions } from './reference-tokens';
 import { openSidechat } from './sidechat-store';
-import { errorMessage } from '@dela/platform/contract';
+import { errorMessage } from '@dela-agent/platform/contract';
 
 export type { ChatReference };
 

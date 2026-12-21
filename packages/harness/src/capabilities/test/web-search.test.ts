@@ -47,7 +47,7 @@ import {
   webSearchEntryInputSchema,
 } from '../web-search';
 import { provideTestHostPorts } from '../../test/host-mock';
-import { configFilePath, updateConfigFile } from '@dela/platform/config-files';
+import { configFilePath, updateConfigFile } from '@dela-agent/platform/config-files';
 
 provideTestHostPorts({ database: () => database as never });
 

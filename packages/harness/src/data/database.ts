@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { initializeDatabase } from './schema';
 export { SCHEMA_VERSION } from './schema';
-import { hostPorts, type Schema } from '@dela/platform/ports';
+import { hostPorts, type Schema } from '@dela-agent/platform/ports';
 
 let database: Database.Database | null = null;
 

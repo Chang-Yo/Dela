@@ -3,17 +3,17 @@
 import { useState, type KeyboardEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, Clock, Folder, FolderPlus, House } from 'lucide-react';
-import { Card } from '../../../ui/card';
-import { Checkbox } from '@dela/ui/checkbox';
-import { Input } from '@dela/ui/input';
-import { SearchInput } from '../../../ui/search-input';
-import { Skeleton } from '../../../ui/skeleton';
-import { cn } from '@dela/ui/lib/cn';
+import { Card } from '@dela-agent/ui/card';
+import { Checkbox } from '@dela-agent/ui/checkbox';
+import { Input } from '@dela-agent/ui/input';
+import { SearchInput } from '@dela-agent/ui/search-input';
+import { Skeleton } from '@dela-agent/ui/skeleton';
+import { cn } from '@dela-agent/ui/lib/cn';
 import type { RemoteDraft } from '../contract';
-import { showToast } from '@dela/ui/toast';
+import { showToast } from '@dela-agent/ui/toast';
 import { remotesClient } from './client';
-import { Button } from '@dela/ui/button';
-import { errorMessage } from '@dela/platform/contract';
+import { Button } from '@dela-agent/ui/button';
+import { errorMessage } from '@dela-agent/platform/contract';
 
 function crumbs(path: string): { name: string; path: string }[] {
   const parts = path.split('/').filter(Boolean);

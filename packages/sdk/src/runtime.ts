@@ -1,4 +1,4 @@
-import { channel, type Packet } from './channel.js';
+import { method as methodName, channel, type Packet } from './channel.js';
 import { serverContext, type AppBackend, type AppContext, type AppIdentity } from './index.js';
 
 export function startApp(start: (context: AppContext) => AppBackend | Promise<AppBackend>) {
@@ -9,7 +9,13 @@ export function startApp(start: (context: AppContext) => AppBackend | Promise<Ap
   };
   const rpc = channel(
     send,
-    async (method, input) => (await backend).call(method, input),
+    async (method, input) => {
+      const instance = await backend;
+      if (method !== 'host.provide') return instance.call(method, input);
+      if (!instance.provide) throw new Error('应用没有提供此功能');
+      const request = input as { method: unknown; input: unknown };
+      return instance.provide(methodName.parse(request.method), request.input);
+    },
     () => {},
   );
   process.on('message', rpc.receive);

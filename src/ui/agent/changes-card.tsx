@@ -1,7 +1,7 @@
 import { useState, type ComponentProps } from 'react';
-import { Card } from '../card';
-import { cn } from '@dela/ui/lib/cn';
-import { Collapsible, CollapsibleChevron } from '../collapsible';
+import { Card } from '@dela-agent/ui/card';
+import { cn } from '@dela-agent/ui/lib/cn';
+import { Collapsible, CollapsibleChevron } from '@dela-agent/ui/collapsible';
 import { DiffStat, type DiffCounts } from './diff-stat';
 
 /** 回答末尾的改动卡片：默认折叠，防止大轮次刷屏；children 是 ChangedFile 列表。 */

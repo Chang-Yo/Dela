@@ -8,7 +8,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock('electron', () => ({ app: { getPath: () => 'C:\\data' } }));
-vi.mock('@dela/harness/remote-tools', () => ({
+vi.mock('@dela-agent/harness/remote-tools', () => ({
   remoteTools: async (_cwd: string, _backend: unknown): Promise<ToolDefinition[]> =>
     ['read', 'write', 'edit', 'bash', 'ls', 'find', 'grep'].map((name) => ({
       name,
@@ -18,20 +18,20 @@ vi.mock('@dela/harness/remote-tools', () => ({
       execute: async () => ({ content: [], details: undefined }),
     })),
 }));
-vi.mock('@dela/harness/skills', () => ({
+vi.mock('@dela-agent/harness/skills', () => ({
   builtinSkillsDirectory: () => 'C:\\skills',
   ensureBuiltinSkills: () => {},
   readDisabledSkills: () => new Set<string>(),
   globalSkillDirectories: () => ['C:\\skills'],
   readDisabledSkillPaths: () => new Set<string>(),
 }));
-vi.mock('@dela/harness/tools', () => ({
+vi.mock('@dela-agent/harness/tools', () => ({
   readDisabledTools: () => state.disabled,
   builtinToolDefinitions: () => [],
 }));
 
-import { agentEnvironment } from '@dela/harness/environment';
-import { provideTestHostPorts } from '@dela/harness/testing';
+import { agentEnvironment } from '@dela-agent/harness/environment';
+import { provideTestHostPorts } from '@dela-agent/harness/testing';
 
 provideTestHostPorts({
   paths: { bash: () => 'C:\\Git\\bash.exe' },

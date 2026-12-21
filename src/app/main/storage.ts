@@ -1,6 +1,6 @@
 import { join } from 'node:path';
-import { getDatabase } from '@dela/harness/database';
-import { hostPorts } from '@dela/platform/ports';
+import { getDatabase } from '@dela-agent/harness/database';
+import { hostPorts } from '@dela-agent/platform/ports';
 
 export function storageDirectory() {
   const row = getDatabase()

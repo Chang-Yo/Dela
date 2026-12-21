@@ -59,7 +59,8 @@ jobs:
           node scripts/ci-smoke.ts "Agent runtime" pnpm smoke:runtime
           node scripts/ci-smoke.ts "Desktop behavior" pnpm smoke:desktop
           node scripts/ci-smoke.ts "Workspace behavior" pnpm smoke:workspace
-          node scripts/ci-smoke.ts "Shuiyuan snapshot upgrade" node scripts/run-ts-smoke.ts shuiyuan-upgrade-smoke
+          node scripts/ci-smoke.ts "App Host" pnpm smoke:app-host
+          node scripts/ci-smoke.ts "Shuiyuan snapshot upgrade" pnpm smoke:upgrade
       - name: Prepare Linux agent
         run: pnpm build:remote-harness
       - name: Fetch remote rg
@@ -80,7 +81,7 @@ jobs:
         run: |
           node scripts/ci-smoke.ts "Packaged Electron and native dependencies" "$PACKAGED_APP/Contents/MacOS/Dela" --smoke-test
           node scripts/ci-smoke.ts "Packaged desktop behavior" pnpm smoke:desktop "$PACKAGED_APP/Contents/Resources/app.asar"
-          node scripts/ci-smoke.ts "Packaged shuiyuan authorization window" pnpm exec electron scripts/shuiyuan-auth-smoke.cjs "$PACKAGED_APP/Contents/Resources/app.asar"
+          node scripts/ci-smoke.ts "Packaged application host and authorization" pnpm smoke:app-host "$PACKAGED_APP/Contents/Resources/app.asar"
           node scripts/ci-smoke.ts "Packaged terminal behavior" pnpm exec electron scripts/terminal-smoke.cjs "$PACKAGED_APP/Contents/Resources/app.asar"
       - name: Smoke test packaged skill scripts
         env:

@@ -5,8 +5,8 @@ let database: DatabaseSync;
 
 vi.mock('../../../messages', () => ({ systemNotifyToast: vi.fn() }));
 
-import { coreSchema } from '@dela/harness/schema';
-import { provideTestHostPorts } from '@dela/harness/testing';
+import { coreSchema } from '@dela-agent/harness/schema';
+import { provideTestHostPorts } from '@dela-agent/harness/testing';
 import { systemNotifyToast } from '../../../messages';
 import { notifyRunFinished } from '../task-notify';
 import { setTaskNotificationPrefs } from '../prefs';

@@ -4,8 +4,8 @@
  */
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { z } from 'zod';
-import type { TaskStatus, SubagentDetails } from '@dela/platform/protocol/agent';
-import { hostPorts } from '@dela/platform/ports';
+import type { TaskStatus, SubagentDetails } from '@dela-agent/platform/protocol/agent';
+import { hostPorts } from '@dela-agent/platform/ports';
 import { sessionRunning } from './session/live';
 import { insertSubagentSession, row } from './session/store';
 import { taskRunning, trackTask, type TaskParent } from './tasks';

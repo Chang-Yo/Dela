@@ -4,10 +4,10 @@ import { Copy, WrapText } from 'lucide-react';
 import { EditorView } from '@codemirror/view';
 import { DocumentFind } from './DocumentFind';
 
-import { Button } from '@dela/ui/button';
-import { showToast } from '@dela/ui/toast';
+import { Button } from '@dela-agent/ui/button';
+import { showToast } from '@dela-agent/ui/toast';
 import { DocumentToolbar } from './DocumentToolbar';
-import { DropdownMenuItem } from '@dela/ui/dropdown-menu';
+import { DropdownMenuItem } from '@dela-agent/ui/dropdown-menu';
 import { MarkdownPreview } from './MarkdownPreview';
 import { useEditorSettings } from './editor-settings';
 import { useEditorHost, type EditorHost } from './host';
@@ -19,7 +19,7 @@ import {
   useDocumentViews,
 } from './view-memory';
 import { hasUnsavedText } from './drafts';
-import { Spinner } from '@dela/ui/spinner';
+import { Spinner } from '@dela-agent/ui/spinner';
 import {
   ConfirmDialog,
   Dialog,
@@ -28,10 +28,10 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
-} from '@dela/ui/dialog';
-import { errorMessage } from '@dela/platform/contract';
-import { formatByName, TEXT_FILE_MAX_MB } from '@dela/platform/protocol/files';
-import { InlineButton } from '@dela/ui/inline-button';
+} from '@dela-agent/ui/dialog';
+import { errorMessage } from '@dela-agent/platform/contract';
+import { formatByName, TEXT_FILE_MAX_MB } from '@dela-agent/platform/protocol/files';
+import { InlineButton } from '@dela-agent/ui/inline-button';
 import type { EditorDocument } from './drafts';
 
 const imageInsert = (entryId: string, insert: NonNullable<EditorHost['saveImage']>) =>

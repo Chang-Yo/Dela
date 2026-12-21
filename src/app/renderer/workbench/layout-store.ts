@@ -1,10 +1,10 @@
-import { createWorkbenchLayout } from '@dela/workbench';
+import { createWorkbenchLayout } from '@dela-agent/workbench';
 import { workspaceClient } from '../../../modules/workspace/view';
 import { useTerminalStore } from '../../../modules/terminal/view';
 import { parseTerminalTabId } from '../../../modules/terminal/contract';
-import { showToast } from '@dela/ui/toast';
-import { errorMessage } from '@dela/platform/contract';
-export { previewable } from '@dela/workbench';
+import { showToast } from '@dela-agent/ui/toast';
+import { errorMessage } from '@dela-agent/platform/contract';
+export { previewable } from '@dela-agent/workbench';
 export const { useWorkbenchLayout, closeTabEverywhere, saveWorkbenchLayout } =
   createWorkbenchLayout({
     load: (projectId) => workspaceClient.layout(projectId),

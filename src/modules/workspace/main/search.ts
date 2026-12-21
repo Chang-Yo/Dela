@@ -1,6 +1,6 @@
 import { likePattern, type SearchProvider } from '../../search';
-import { hostPorts } from '@dela/platform/ports';
-import { searchSessionTitles } from '@dela/harness/sessions';
+import { hostPorts } from '@dela-agent/platform/ports';
+import { searchSessionTitles } from '@dela-agent/harness/sessions';
 
 export const projectSearch: SearchProvider = {
   id: 'project',

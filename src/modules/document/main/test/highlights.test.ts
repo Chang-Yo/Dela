@@ -6,7 +6,7 @@ import { readHighlights, updateHighlights } from '../highlights';
 import type { PdfHighlight } from '../../contract';
 
 let directory: string;
-vi.mock('@dela/platform/ports', () => ({
+vi.mock('@dela-agent/platform/ports', () => ({
   hostPorts: () => ({ paths: { storage: () => directory } }),
 }));
 beforeEach(() => {

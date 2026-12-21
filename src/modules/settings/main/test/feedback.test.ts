@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { provideTestHostPorts } from '@dela/harness/testing';
+import { provideTestHostPorts } from '@dela-agent/harness/testing';
 import type { FeedbackInput } from '../../contract';
 import { settingsSchema } from '../../data/schema';
 import {

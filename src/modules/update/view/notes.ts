@@ -15,8 +15,6 @@ import codeCompletion from '../../../../assets/release-notes/code-completion.web
 import codeCompletionPoster from '../../../../assets/release-notes/code-completion.webp';
 import markdownTasks from '../../../../assets/release-notes/markdown-tasks.webm';
 import markdownTasksPoster from '../../../../assets/release-notes/markdown-tasks.webp';
-import jcourse from '../../../../assets/release-notes/jcourse.webm';
-import jcoursePoster from '../../../../assets/release-notes/jcourse.webp';
 import tabLock from '../../../../assets/release-notes/tab-lock.webm';
 import tabLockPoster from '../../../../assets/release-notes/tab-lock.webp';
 import chatTitle from '../../../../assets/release-notes/chat-title.webm';
@@ -102,14 +100,6 @@ export const highlights: readonly Highlight[] = [
     title: '在 Markdown 预览中勾选任务',
     description:
       '预览 Markdown 文件时，点击任务前的复选框即可勾选或取消勾选。改动会自动保存到原文件。',
-  },
-  {
-    afterVersion: '3.4.2',
-    video: jcourse,
-    image: jcoursePoster,
-    title: '接入选课社区',
-    description:
-      '在引导页验证选课社区 API Key 后，可让 Dela 查询课程、比较不同教师的课程评价，也可在对话中关注课程、发布评价和投票。',
   },
   {
     afterVersion: '3.4.2',

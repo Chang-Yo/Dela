@@ -1,9 +1,0 @@
-import { CalendarDays } from 'lucide-react';
-import { defineView } from '../../../app/module';
-import { TimetableOnboardingStep } from './TimetableOnboardingStep';
-import { TimetableView } from './TimetableView';
-
-export const timetableView = defineView({
-  pages: { timetable: { component: TimetableView, nav: { label: '课表', icon: CalendarDays } } },
-  onboarding: { component: TimetableOnboardingStep },
-});

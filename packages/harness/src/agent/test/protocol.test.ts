@@ -12,7 +12,7 @@ vi.mock('../session/store', () => ({}));
 vi.mock('../sidechat', () => ({}));
 vi.mock('../tasks', () => ({}));
 
-import { AGENT_PROTOCOL_VERSION } from '@dela/platform/protocol/agent';
+import { AGENT_PROTOCOL_VERSION } from '@dela-agent/platform/protocol/agent';
 import { agentProtocol } from '../protocol';
 
 const sessionId = '0b9c6f6e-2a51-4d8e-9a39-5f0a4c1e7d21';

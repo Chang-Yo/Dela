@@ -8,7 +8,7 @@ async function loadPreferences() {
 
 beforeEach(() => localStorage.clear());
 
-it('旧键的值并入新 store，之后旧键被删', async () => {
+it('合并并清理桌面偏好，扩展和应用的旧数据由各自的升级工具处理', async () => {
   localStorage.setItem('dela.shell.sidebar-collapsed', 'true');
   localStorage.setItem('dela.project.open-target', 'explorer');
   localStorage.setItem('dela.mail.folders-collapsed', 'false');
@@ -32,7 +32,15 @@ it('旧键的值并入新 store，之后旧键被删', async () => {
     projectNav: { p1: { pinned: true } },
     remoteLastDirectory: { 'gpu-box': '/home/me' },
   });
-  expect(Object.keys(localStorage)).toEqual(['dela.preferences']);
+  expect(Object.keys(localStorage).sort()).toEqual([
+    'dela.classroom.sidebarCollapsed',
+    'dela.classroom.sidebarWidth',
+    'dela.mail.folders-collapsed',
+    'dela.preferences',
+    'dela.todo.show-completed',
+  ]);
+  expect(localStorage.getItem('dela.classroom.sidebarWidth')).toBe('280');
+  expect(localStorage.getItem('dela.mail.folders-collapsed')).toBe('false');
 });
 
 it('旧值不合法时取默认值', async () => {

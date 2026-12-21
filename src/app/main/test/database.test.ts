@@ -7,11 +7,16 @@ import type { ModuleDefinition } from '../../module';
 
 vi.mock('electron', () => ({}));
 
-import { closeDatabase, getDatabase, openDatabase, SCHEMA_VERSION } from '@dela/harness/database';
+import {
+  closeDatabase,
+  getDatabase,
+  openDatabase,
+  SCHEMA_VERSION,
+} from '@dela-agent/harness/database';
 import { modules } from '../../modules';
 import { v17ToBaseline } from '../migrations/v17tobaseline';
-import { coreSchema } from '@dela/harness/schema';
-import { provideTestHostPorts } from '@dela/harness/testing';
+import { coreSchema } from '@dela-agent/harness/schema';
+import { provideTestHostPorts } from '@dela-agent/harness/testing';
 
 let root = '';
 
@@ -127,7 +132,7 @@ describe('module schemas', () => {
     expect(openDatabase([notes])).toBeTruthy();
   });
 
-  it('暂时移除邮箱再启用时沿用原表，旧版待确认邮件只升级一次', () => {
+  it('校园应用独立后原邮箱表和待确认邮件保持原样，供升级器读取', () => {
     const old = new Database(join(freshRoot(), 'dela.db'));
     try {
       v17ToBaseline(old);
@@ -149,7 +154,7 @@ describe('module schemas', () => {
     const history =
       "SELECT name, applied_at FROM schema_migrations WHERE module = 'mail' ORDER BY name";
     const records = restored.prepare(history).all();
-    expect(applied()).toContain('mail/20261121-rename-prepared-setting');
+    expect(applied()).not.toContain('mail/20261121-rename-prepared-setting');
     const reopened = openDatabase(modules);
     expect(reopened.prepare(history).all()).toEqual(records);
     expect(
@@ -165,8 +170,8 @@ describe('module schemas', () => {
         )
         .all(),
     ).toEqual([
+      { key: 'email-draft:2', value: '待确认' },
       { key: 'mail-draft:1', value: '本地草稿' },
-      { key: 'mail-prepared:2', value: '待确认' },
     ]);
     expect(reopened.pragma('foreign_key_check')).toEqual([]);
     expect(reopened.pragma('integrity_check', { simple: true })).toBe('ok');

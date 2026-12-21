@@ -1,7 +1,7 @@
 import type { AssistantMessage, ToolResultMessage } from '@earendil-works/pi-ai';
 import type { SessionEntry, ToolDefinition } from '@earendil-works/pi-coding-agent';
-import type { TaskNoticeDetails } from '@dela/platform/protocol/agent';
-import { isJsonObject } from '@dela/platform/config-files';
+import type { TaskNoticeDetails } from '@dela-agent/platform/protocol/agent';
+import { isJsonObject } from '@dela-agent/platform/config-files';
 import { estimatePayloadTokens } from '../harness/compaction/budget';
 import {
   externalizedReadId,
@@ -10,7 +10,7 @@ import {
   sliceToolOutput,
 } from '../harness/compaction/output-externalizer';
 import { sliceTextTokens } from '../harness/token-estimate';
-import { hostPorts } from '@dela/platform/ports';
+import { hostPorts } from '@dela-agent/platform/ports';
 import { sessionBranch, sessionRunning } from './session/live';
 import { textOf, TASK_NOTICE } from './session/projection';
 import { messageMetadata, readUserMessage } from './session/message-meta';

@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { hostPorts } from '@dela/platform/ports';
+import { hostPorts } from '@dela-agent/platform/ports';
 import type { Skill } from '@earendil-works/pi-coding-agent';
 import { isPiProjectSkill, loadPi, piAgentDir } from '../agent/pi';
 import { normalizeSkillKey } from '../harness/token-estimate';

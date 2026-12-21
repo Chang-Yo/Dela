@@ -1,12 +1,12 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Blocks, ChevronDown, PackagePlus, RotateCcw, Trash2 } from 'lucide-react';
-import { Button } from '@dela/ui/button';
-import { Switch } from '../../../ui/switch';
-import { Spinner } from '@dela/ui/spinner';
-import { showToast } from '@dela/ui/toast';
-import { cn } from '@dela/ui/lib/cn';
-import { errorMessage } from '@dela/platform/contract';
+import { Blocks, ChevronDown, ExternalLink, PackagePlus, RotateCcw, Trash2 } from 'lucide-react';
+import { Button } from '@dela-agent/ui/button';
+import { Switch } from '@dela-agent/ui/switch';
+import { Spinner } from '@dela-agent/ui/spinner';
+import { showToast } from '@dela-agent/ui/toast';
+import { cn } from '@dela-agent/ui/lib/cn';
+import { errorMessage } from '@dela-agent/platform/contract';
 import type { Navigate } from '../../../app/module';
 import type { AppInfo } from '../contract';
 import { appsClient, useApps } from './client';
@@ -144,9 +144,21 @@ export default function AppsPage({ navigate }: { navigate: Navigate }) {
       <div className="mx-auto max-w-3xl px-6 py-8">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-xl font-semibold">应用</h1>
-          <Button size="sm" disabled={install.isPending} onClick={() => install.mutate()}>
-            {install.isPending ? <Spinner /> : <PackagePlus />}从本地安装
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild size="sm" variant="ghost">
+              <a
+                href="https://github.com/Chang-Yo/Dela-Apps/releases/latest"
+                rel="noreferrer"
+                target="_blank"
+              >
+                获取应用
+                <ExternalLink />
+              </a>
+            </Button>
+            <Button size="sm" disabled={install.isPending} onClick={() => install.mutate()}>
+              {install.isPending ? <Spinner /> : <PackagePlus />}从本地安装
+            </Button>
+          </div>
         </header>
         {list.isLoading ? (
           <Spinner />
@@ -156,7 +168,7 @@ export default function AppsPage({ navigate }: { navigate: Navigate }) {
           <div className="flex flex-col items-center gap-2 py-24 text-ink-3">
             <Blocks className="mb-2 size-8" strokeWidth={1.5} />
             <p className="font-medium text-ink">还没有安装应用</p>
-            <p className="text-sm">选择信任的 .delaapp 文件进行安装。</p>
+            <p className="text-sm">下载后选择一个或多个可信的 .delaapp 文件进行安装。</p>
           </div>
         ) : (
           <>

@@ -6,7 +6,7 @@ import {
   fileFormatOf,
   isTextContent,
   textDisplayOptions,
-} from '@dela/platform/protocol/files';
+} from '@dela-agent/platform/protocol/files';
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
 

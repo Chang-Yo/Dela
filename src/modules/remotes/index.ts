@@ -1,13 +1,13 @@
-// 远程连接：SSH 连接的登记、探测、目录浏览与 helper 通道状态；远程执行后端在 @dela/platform/remote。
+// 远程连接：SSH 连接的登记、探测、目录浏览与 helper 通道状态；远程执行后端在 @dela-agent/platform/remote。
 import { defineModule } from '../../app/module';
 import {
   helperSession,
   helperStates,
   onHelperState,
   retryHelper,
-} from '@dela/platform/remote/helper';
-import { emit } from '@dela/platform/ports';
-import { implement } from '@dela/platform/contract';
+} from '@dela-agent/platform/remote/helper';
+import { emit } from '@dela-agent/platform/ports';
+import { implement } from '@dela-agent/platform/contract';
 import { remotesContract } from './contract';
 import { remotesSchema } from './data/schema';
 import { pickKeyFile } from './main/actions';

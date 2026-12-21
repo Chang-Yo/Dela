@@ -1,6 +1,6 @@
 import { Feather, Globe, Heart } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Button } from '@dela/ui/button';
+import { Button } from '@dela-agent/ui/button';
 import { DelaBrand } from './dela-brand';
 import {
   creditSections,
@@ -18,7 +18,7 @@ import {
   DialogTitle,
   DialogDescription,
   DialogClose,
-} from '@dela/ui/dialog';
+} from '@dela-agent/ui/dialog';
 
 // lucide 不再提供品牌图标，GitHub/知乎/B 站标记内联自 simple-icons。
 function GithubMark() {

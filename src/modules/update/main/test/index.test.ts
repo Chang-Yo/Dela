@@ -35,7 +35,7 @@ vi.mock('electron-updater', () => ({
     },
   },
 }));
-vi.mock('@dela/platform/ports', () => ({ emit: vi.fn() }));
+vi.mock('@dela-agent/platform/ports', () => ({ emit: vi.fn() }));
 vi.mock('../pending', () => ({
   savedPendingInstall: () => false,
   setPendingInstall: mocks.setPendingInstall,

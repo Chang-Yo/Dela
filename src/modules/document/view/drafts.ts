@@ -1,8 +1,8 @@
-import { createDocumentDrafts } from '@dela/editor/drafts';
+import { createDocumentDrafts } from '@dela-agent/editor/drafts';
 import { workspaceClient } from '../../workspace/view';
 import { useMomentSelection } from './moments';
 
-export { hasUnsavedText, type DocumentDraft } from '@dela/editor/drafts';
+export { hasUnsavedText, type DocumentDraft } from '@dela-agent/editor/drafts';
 
 export const useDocumentDrafts = createDocumentDrafts({
   read: (id) => workspaceClient.read(id),

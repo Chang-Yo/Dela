@@ -11,6 +11,7 @@ export {
   systemNotifyToast,
   deleteNotifications,
   existingNotifications,
+  hasNotificationBaseline,
   onNotificationArrival,
   insertNotificationIfAbsent,
   markNotificationsRead,

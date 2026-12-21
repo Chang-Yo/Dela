@@ -1,17 +1,17 @@
 import { useState } from 'react';
 import { useSessions } from '../../../modules/chat/view';
 import { useNavigationStore } from '../navigation/view';
-import { Button } from '@dela/ui/button';
+import { Button } from '@dela-agent/ui/button';
 import {
   Dialog,
   DialogContent,
   DialogTitle,
   DialogDescription,
   DialogFooter,
-} from '@dela/ui/dialog';
-import { Spinner } from '@dela/ui/spinner';
-import { ErrorText } from '../../../ui/error-text';
-import { errorMessage } from '@dela/platform/contract';
+} from '@dela-agent/ui/dialog';
+import { Spinner } from '@dela-agent/ui/spinner';
+import { ErrorText } from '@dela-agent/ui/error-text';
+import { errorMessage } from '@dela-agent/platform/contract';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 
 export function RemoteAgentDialog() {

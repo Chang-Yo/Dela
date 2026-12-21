@@ -1,7 +1,7 @@
-import type { UncommittedChanges } from '@dela/platform/protocol/changes';
-import { hostPorts } from '@dela/platform/ports';
+import type { UncommittedChanges } from '@dela-agent/platform/protocol/changes';
+import { hostPorts } from '@dela-agent/platform/ports';
 import * as changes from '../changes';
-import { helperSession } from '@dela/platform/remote/helper';
+import { helperSession } from '@dela-agent/platform/remote/helper';
 import { resolveSessionFile } from '../session-path';
 import { isRemoteSession, row, sessionCwd } from './store';
 

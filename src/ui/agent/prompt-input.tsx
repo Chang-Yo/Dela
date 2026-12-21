@@ -1,8 +1,8 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { ArrowUp, Check, CircleAlert, Settings, Square, X } from 'lucide-react';
-import { Button } from '@dela/ui/button';
-import { cn } from '@dela/ui/lib/cn';
-import { menuRow } from '@dela/ui/lib/menu-styles';
+import { Button } from '@dela-agent/ui/button';
+import { cn } from '@dela-agent/ui/lib/cn';
+import { menuRow } from '@dela-agent/ui/lib/menu-styles';
 import { Chip } from './chip';
 
 // 底色与候选行共用高度，移动一项就是自身高度的 100%。

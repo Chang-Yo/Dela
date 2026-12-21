@@ -1,28 +1,28 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { NoticeKind } from '../../../src/app/module';
-import { createClient, errorMessage } from '@dela/platform/contract';
-import { llmModelSettings } from '@dela/platform/protocol/llm-models';
+import { createClient, errorMessage } from '@dela-agent/platform/contract';
+import { llmModelSettings } from '@dela-agent/platform/protocol/llm-models';
 import { ChevronDown } from 'lucide-react';
-import { Popover, PopoverContent, PopoverTrigger } from '@dela/ui/popover';
+import { Popover, PopoverContent, PopoverTrigger } from '@dela-agent/ui/popover';
 import { ModelOptions, llmClient } from '../../../src/modules/chat/view';
 import { SettingRow } from '../../../src/modules/settings/view';
 import { useWorkspaceStore } from '../../../src/modules/workspace/view';
-import { Button } from '@dela/ui/button';
-import { Card } from '../../../src/ui/card';
-import { ErrorText } from '../../../src/ui/error-text';
-import { Input } from '@dela/ui/input';
-import { TimePicker } from '../../../src/ui/time-picker';
-import { Switch } from '../../../src/ui/switch';
-import { Checkbox } from '@dela/ui/checkbox';
-import { Textarea } from '../../../src/ui/textarea';
+import { Button } from '@dela-agent/ui/button';
+import { Card } from '@dela-agent/ui/card';
+import { ErrorText } from '@dela-agent/ui/error-text';
+import { Input } from '@dela-agent/ui/input';
+import { TimePicker } from '@dela-agent/ui/time-picker';
+import { Switch } from '@dela-agent/ui/switch';
+import { Checkbox } from '@dela-agent/ui/checkbox';
+import { Textarea } from '@dela-agent/ui/textarea';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '../../../src/ui/select';
+} from '@dela-agent/ui/select';
 import {
   Dialog,
   DialogContent,
@@ -30,7 +30,7 @@ import {
   DialogHeader,
   DialogClose,
   DialogFooter,
-} from '@dela/ui/dialog';
+} from '@dela-agent/ui/dialog';
 import { automationContract, type AutomationTask, type Trigger } from '../contract';
 
 export const automationClient = createClient(

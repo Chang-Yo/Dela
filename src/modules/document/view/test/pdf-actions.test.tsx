@@ -3,7 +3,7 @@ import { act, type ComponentProps } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { selectionContext } from '@dela/platform/protocol/selection';
+import { selectionContext } from '@dela-agent/platform/protocol/selection';
 import type { SelectionFloat } from '../../../../ui/selection-float';
 import { ContentLoaderProvider, type ContentLoader } from '../loader';
 import { PdfSelectionActions } from '../PdfSelectionActions';

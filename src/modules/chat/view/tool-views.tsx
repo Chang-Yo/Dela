@@ -14,13 +14,13 @@ import {
   TextSearch,
   Wrench,
 } from 'lucide-react';
-import type { AgentToolResult } from '@dela/platform/protocol/agent';
+import type { AgentToolResult } from '@dela-agent/platform/protocol/agent';
 import { DiffStat } from '../../../ui/agent/diff-stat';
 import { PlainLines } from '../../../ui/agent/plain-lines';
 import { SourceList } from '../../../ui/agent/source-list';
 import { ToolStep, type ToolStepStatus } from '../../../ui/agent/tool-step';
 import { ToolCard } from '../../../ui/agent/tool-card';
-import { openLightbox } from '@dela/ui/lightbox';
+import { openLightbox } from '@dela-agent/ui/lightbox';
 import { agentClient } from './client';
 import type { Navigate } from '../../../app/module';
 import { useSessions } from './sessions';
@@ -44,7 +44,7 @@ const CodeFileCard = lazy(() =>
 );
 
 // 工具在回复轨迹里的呈现：一张表定义每种工具的图标、动词、对象、折叠行结果与展开视图。
-// 输出形状见 @dela/platform/protocol/agent 的 AgentToolOutput（text + image + 工具 details）。
+// 输出形状见 @dela-agent/platform/protocol/agent 的 AgentToolOutput（text + image + 工具 details）。
 
 type ToolTarget = { text: string; title?: string; key?: string };
 

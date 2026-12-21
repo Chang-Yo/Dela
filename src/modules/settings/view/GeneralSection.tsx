@@ -1,17 +1,17 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button } from '@dela/ui/button';
-import { InfoTip } from '../../../ui/info-tip';
-import { Switch } from '../../../ui/switch';
+import { Button } from '@dela-agent/ui/button';
+import { InfoTip } from '@dela-agent/ui/info-tip';
+import { Switch } from '@dela-agent/ui/switch';
 import { FeedbackDialog } from './FeedbackDialog';
 import { SectionHeader } from './SectionHeader';
 import { SettingRow } from './SettingRow';
 import { SettingsGroup } from './SettingsGroup';
 import { settingsClient } from './client';
-import { showToast } from '@dela/ui/toast';
+import { showToast } from '@dela-agent/ui/toast';
 import { UpdateControl } from '../../update/view';
 import { MagpieControl } from '../../onboarding/view';
-import { errorMessage } from '@dela/platform/contract';
+import { errorMessage } from '@dela-agent/platform/contract';
 
 export function GeneralSection() {
   const queryClient = useQueryClient();

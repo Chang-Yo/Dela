@@ -19,13 +19,13 @@ import {
   type ExtraProps,
 } from 'streamdown';
 import { isMap, isScalar, isSeq, parseDocument } from 'yaml';
-import { Checkbox } from '@dela/ui/checkbox';
-import { openLightbox } from '@dela/ui/lightbox';
-import { cn } from '@dela/ui/lib/cn';
-import { showToast } from '@dela/ui/toast';
-import { errorMessage } from '@dela/platform/contract';
+import { Checkbox } from '@dela-agent/ui/checkbox';
+import { openLightbox } from '@dela-agent/ui/lightbox';
+import { cn } from '@dela-agent/ui/lib/cn';
+import { showToast } from '@dela-agent/ui/toast';
+import { errorMessage } from '@dela-agent/platform/contract';
 import { markdownAnchorTop } from './DocumentOutline';
-import { Markdown, codeBlockStyles } from '@dela/markdown';
+import { Markdown, codeBlockStyles } from '@dela-agent/markdown';
 import { rememberDocumentView, scrollFractionOf, useDocumentViews } from './view-memory';
 
 type PreviewResources = {

@@ -1,8 +1,8 @@
 // 顶部功能入口与按项目分组的会话历史；会话数据与运行徽标由接入方注入。
 import { useState, type ReactNode } from 'react';
-import { Button } from '@dela/ui/button';
+import { Button } from '@dela-agent/ui/button';
 import { useDismissOnOutsidePointer } from '../../../ui/hooks/use-dismiss-on-outside-pointer';
-import { CollapsibleChevron } from '../../../ui/collapsible';
+import { CollapsibleChevron } from '@dela-agent/ui/collapsible';
 import {
   MessageCirclePlus,
   Server,
@@ -19,8 +19,8 @@ import {
   Trash2,
   List,
 } from 'lucide-react';
-import { Popover, PopoverContent, PopoverTrigger } from '@dela/ui/popover';
-import { Switch } from '../../../ui/switch';
+import { Popover, PopoverContent, PopoverTrigger } from '@dela-agent/ui/popover';
+import { Switch } from '@dela-agent/ui/switch';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,19 +30,19 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-} from '@dela/ui/dropdown-menu';
+} from '@dela-agent/ui/dropdown-menu';
 import { EntryDialogs, type EntryDialogRequest } from '../workspace/entry-dialogs';
-import { cn } from '@dela/ui/lib/cn';
+import { cn } from '@dela-agent/ui/lib/cn';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { remoteAccent } from '../../../modules/remotes/view';
 import { sourcesEntry, useVisibleNavEntries, useNavigationEntries } from './entries';
-import { showToast } from '@dela/ui/toast';
+import { showToast } from '@dela-agent/ui/toast';
 import { SessionRow, type NavSessionSummary, type SessionRunBadge } from './SessionRow';
 import { usePreferences } from '../shell/preferences';
 import { useTreeState } from './store';
 import { refreshSessionLists, chatClient } from '../../../modules/chat/view';
 import { closeTabEverywhere } from '../workbench/layout-store';
-import { Input } from '@dela/ui/input';
+import { Input } from '@dela-agent/ui/input';
 import { purgeRemovedEntries } from '../workbench/removed-cleanup';
 import { navIcon, navRow, navSectionTitle, rowActions } from './nav-styles';
 import { ProjectHoverCard } from './ProjectHoverCard';
@@ -54,10 +54,10 @@ import {
   DialogDescription,
   DialogFooter,
   DialogTitle,
-} from '@dela/ui/dialog';
-import { errorMessage } from '@dela/platform/contract';
+} from '@dela-agent/ui/dialog';
+import { errorMessage } from '@dela-agent/platform/contract';
 import type { NavTargets } from '../../module';
-import { projectHeaders, projectMenus } from '../../views';
+import { useProjectApps, ProjectAppItem } from './ProjectApps';
 
 const fileManagerName = window.dela?.platform === 'darwin' ? 'Finder' : '资源管理器';
 
@@ -184,6 +184,7 @@ export function ProjectSessionNav({
 }) {
   const entries = useWorkspaceStore((s) => s.workspace.entries);
   const visibleEntries = useVisibleNavEntries();
+  const projectMenus = useProjectApps();
   const openProjects = useTreeState((s) => s.openProjects);
   const toggleProject = useTreeState((s) => s.toggleProject);
   const fullSessionLists = useTreeState((s) => s.fullSessionLists);
@@ -352,8 +353,8 @@ export function ProjectSessionNav({
                   {!project.remoteId && projectMenus.length > 0 && (
                     <>
                       <DropdownMenuSeparator />
-                      {projectMenus.map((Menu, index) => (
-                        <Menu key={index} projectId={key} />
+                      {projectMenus.map((app) => (
+                        <ProjectAppItem key={app.id} app={app} projectId={key} />
                       ))}
                     </>
                   )}
@@ -549,9 +550,6 @@ export function ProjectSessionNav({
             open={projectsOpen}
             sectionId="projects"
           >
-            {projectHeaders.map((Header, index) => (
-              <Header key={index} />
-            ))}
             <Button
               variant="ghost"
               size="icon-xs"

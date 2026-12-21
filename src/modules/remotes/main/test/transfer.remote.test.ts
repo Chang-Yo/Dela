@@ -16,8 +16,8 @@ vi.mock('electron', () => ({
 }));
 
 import { closeRemoteOpens, downloadRemoteFile, openRemoteFile, uploadLocalFile } from '../transfer';
-import { readRemoteRange, statRemoteFile } from '@dela/platform/remote/operations';
-import type { RemoteTarget } from '@dela/platform/remote/transport';
+import { readRemoteRange, statRemoteFile } from '@dela-agent/platform/remote/operations';
+import type { RemoteTarget } from '@dela-agent/platform/remote/transport';
 
 const target: RemoteTarget = {
   host: process.env.DELA_REMOTE_HOST!,

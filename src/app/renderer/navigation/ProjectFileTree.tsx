@@ -40,7 +40,7 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
   useAfterMenuClose,
-} from '@dela/ui/dropdown-menu';
+} from '@dela-agent/ui/dropdown-menu';
 import { pasteEntries, type EntryAction } from '../workspace/entry-actions';
 import { useEntryDialog } from '../workspace/entry-dialog-store';
 import { useTreeState } from './store';
@@ -48,13 +48,13 @@ import { openFiles } from './view';
 import { remoteAccent } from '../../../modules/remotes/view';
 import { remoteTitle, useRemoteTree } from './remote-tree';
 import { parseRemoteNodeId, remoteNodeId } from '../../../modules/remotes/contract';
-import { showToast } from '@dela/ui/toast';
+import { showToast } from '@dela-agent/ui/toast';
 import { onWorkspaceEvent, workspaceClient } from '../../../modules/workspace/view';
-import { ErrorText } from '../../../ui/error-text';
-import { Spinner } from '@dela/ui/spinner';
-import { Button } from '@dela/ui/button';
-import { errorMessage } from '@dela/platform/contract';
-import { projectMenus } from '../../views';
+import { ErrorText } from '@dela-agent/ui/error-text';
+import { Spinner } from '@dela-agent/ui/spinner';
+import { Button } from '@dela-agent/ui/button';
+import { errorMessage } from '@dela-agent/platform/contract';
+import { useProjectApps, ProjectAppItem } from './ProjectApps';
 
 export type { EntryAction };
 export type RemoteEntryAction = 'download' | 'open';
@@ -120,6 +120,7 @@ export function ProjectFileTree({
   // 名称输入框空名失焦即取消，必须等菜单的焦点回收结束再建行。
   const afterMenuClose = useAfterMenuClose();
   const queryClient = useQueryClient();
+  const projectMenus = useProjectApps();
   const [localError, setLocalError] = useState<string | null>(null);
   const trimmedQuery = query.trim();
   const [term] = useDebounce(trimmedQuery, 250);
@@ -462,8 +463,8 @@ export function ProjectFileTree({
                   {onOpenToSide && !item.container && openToSideItem(item.id)}
                   {item.project && !remoteProjects.has(item.id) && projectMenus.length > 0 && (
                     <>
-                      {projectMenus.map((Menu, index) => (
-                        <Menu key={index} projectId={item.id} />
+                      {projectMenus.map((app) => (
+                        <ProjectAppItem key={app.id} app={app} projectId={item.id} />
                       ))}
                       <DropdownMenuSeparator />
                     </>

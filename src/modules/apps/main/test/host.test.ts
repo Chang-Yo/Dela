@@ -5,11 +5,11 @@ import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import { ZipFile } from 'yazl';
 import { expect, it, onTestFinished, vi } from 'vitest';
-import { AppHost, inspectPackage, type ActiveApp } from '@dela/app-host';
-import { manifest } from '@dela/sdk/manifest';
-import { signature, signaturePath } from '@dela/sdk/signing';
-import { appSkillDirectories } from '@dela/harness/skills';
-import { hostPorts } from '@dela/platform/ports';
+import { AppHost, inspectPackage, type ActiveApp } from '@dela-agent/app-host';
+import { manifest } from '@dela-agent/sdk/manifest';
+import { signature, signaturePath } from '@dela-agent/sdk/signing';
+import { appSkillDirectories } from '@dela-agent/harness/skills';
+import { hostPorts } from '@dela-agent/platform/ports';
 import { activate } from '../runtime';
 import { connections, registerAppConnection } from '../access';
 import { appFiles } from '../files';
@@ -17,13 +17,13 @@ import { Page } from '../pages';
 
 const dialogs = vi.hoisted(() => ({ showSaveDialog: vi.fn(), showOpenDialog: vi.fn() }));
 vi.mock('electron', () => ({ dialog: dialogs }));
-const id = 'sjtu.classroom';
-const base = { id, name: '课堂视频', version: '1.0.0', apiVersion: 1 };
-const view = { id: 'main', title: '课堂视频', entry: 'dist/index.html' };
-const permission = 'connections:sjtu.campus/classroom.read';
+const id = 'demo.player';
+const base = { id, name: '视频演示', version: '1.0.0', apiVersion: 1 };
+const view = { id: 'main', title: '视频演示', entry: 'dist/index.html' };
+const permission = 'connections:demo.source/video.read';
 const source = {
   ...base,
-  contributes: { views: [view], primaryNavigation: { view: 'main' }, skills: ['skills/classroom'] },
+  contributes: { views: [view], primaryNavigation: { view: 'main' }, skills: ['skills/video'] },
   permissions: [permission, 'workspace.export'],
 };
 function profile() {
@@ -44,10 +44,10 @@ async function bundle(
 ) {
   const files = new Map([
     ['dela.app.json', Buffer.from(JSON.stringify(description))],
-    [view.entry, Buffer.from('<!doctype html><p>课堂视频</p>')],
+    [view.entry, Buffer.from('<!doctype html><p>视频演示</p>')],
     [
-      'skills/classroom/SKILL.md',
-      Buffer.from('---\nname: classroom\ndescription: SJTU classroom\n---\nRead the transcript.'),
+      'skills/video/SKILL.md',
+      Buffer.from('---\nname: video\ndescription: Video\n---\nRead the transcript.'),
     ],
   ]);
   if (options.extra) files.set(options.extra, Buffer.from('additional file'));
@@ -67,15 +67,15 @@ it('supports a standalone skill, MCP or view, and rejects undeclared navigation 
   const dir = profile();
   for (const contributes of [
     { views: [view] },
-    { skills: ['skills/classroom'] },
-    { mcpServers: [{ id: 'classroom', url: 'https://app.dela.invalid/mcp' }] },
+    { skills: ['skills/video'] },
+    { mcpServers: [{ id: 'video', url: 'https://app.dela.invalid/mcp' }] },
   ]) {
     expect(manifest.parse({ ...base, contributes }).id).toBe(id);
   }
   expect(() =>
     manifest.parse({
       ...source,
-      contributes: { skills: ['skills/classroom'], primaryNavigation: { view: 'main' } },
+      contributes: { skills: ['skills/video'], primaryNavigation: { view: 'main' } },
     }),
   ).toThrow();
   expect(() =>
@@ -129,13 +129,15 @@ it('preserves revocations, validates publisher, reloads, rolls back and rejects 
 
 it('isolates account data and references, and revokes the old page, media and skills together', async () => {
   const dir = profile();
+  const pkg = await bundle(dir);
   let account = 'A';
-  registerAppConnection('sjtu.campus/classroom.read', {
+  registerAppConnection('demo.source/video.read', {
+    publisher: pkg.publisher,
     account: async () => account,
     call: async () => null,
   });
   onTestFinished(() => {
-    connections.delete('sjtu.campus/classroom.read');
+    connections.delete('demo.source/video.read');
   });
   let running: ReturnType<typeof activate>;
   const host = new AppHost(dir, (app) => {
@@ -147,7 +149,7 @@ it('isolates account data and references, and revokes the old page, media and sk
     return running.dispose;
   });
   onTestFinished(() => host.close());
-  host.install(await bundle(dir));
+  host.install(pkg);
   const app = running!;
   const target = { id, view: 'main' };
   const info = await app.open(target);
@@ -194,7 +196,7 @@ it('serves only signed assets and saves only new files chosen by the user', asyn
   const get = (path: string) => page.serve(new Request(page.url + path), new URL(page.url + path));
   const document = await get(view.entry);
   expect(document.headers.get('content-security-policy')).toContain('sandbox allow-scripts');
-  expect((await get('skills/classroom/SKILL.md')).status).toBe(404);
+  expect((await get('skills/video/SKILL.md')).status).toBe(404);
   const files = appFiles(
     active!,
     () => async () => new Response(null, { status: 404 }),

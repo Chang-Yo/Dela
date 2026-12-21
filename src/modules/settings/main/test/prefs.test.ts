@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 let database: Database.Database;
 
-import { provideTestHostPorts } from '@dela/harness/testing';
-import { getAgentInstruction, setAgentInstruction } from '@dela/harness/instruction';
+import { provideTestHostPorts } from '@dela-agent/harness/testing';
+import { getAgentInstruction, setAgentInstruction } from '@dela-agent/harness/instruction';
 import { settingsSchema } from '../../data/schema';
 import { settingsContract } from '../../contract';
 import {

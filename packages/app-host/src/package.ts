@@ -2,8 +2,8 @@ import { lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from '
 import { join, dirname } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import { fromBufferPromise } from 'yauzl';
-import { fileName, validateFiles } from '@dela/sdk/manifest';
-import { maxBytes, maxFiles, signaturePath, verifyFiles } from '@dela/sdk/signing';
+import { fileName, validateFiles } from '@dela-agent/sdk/manifest';
+import { maxBytes, maxFiles, signaturePath, verifyFiles } from '@dela-agent/sdk/signing';
 
 function checked(files: Map<string, Buffer>) {
   const proof = files.get(signaturePath);

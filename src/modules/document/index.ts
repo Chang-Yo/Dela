@@ -1,5 +1,5 @@
 import { defineModule } from '../../app/module';
-import { implement } from '@dela/platform/contract';
+import { implement } from '@dela-agent/platform/contract';
 import { documentContract } from './contract';
 import { readHighlights, updateHighlights } from './main/highlights';
 

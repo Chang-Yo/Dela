@@ -1,14 +1,14 @@
-import { parseRemoteSession } from '@dela/platform/protocol/agent';
-// 桌面私有的会话操作：Agent 交互本身走 @dela/platform/protocol 的 agentContract，这里只放文件、归档等桌面便利。
+import { parseRemoteSession } from '@dela-agent/platform/protocol/agent';
+// 桌面私有的会话操作：Agent 交互本身走 @dela-agent/platform/protocol 的 agentContract，这里只放文件、归档等桌面便利。
 import { z } from 'zod';
 import type {
   ChatCommandView,
   ChatMediaView,
   ChatSessionSummary,
   FileChangeDetail,
-} from '@dela/platform/protocol/agent';
-import type { UncommittedChanges } from '@dela/platform/protocol/changes';
-import { defineContract } from '@dela/platform/contract';
+} from '@dela-agent/platform/protocol/agent';
+import type { UncommittedChanges } from '@dela-agent/platform/protocol/changes';
+import { defineContract } from '@dela-agent/platform/contract';
 
 const sessionId = z.uuid();
 /** 会话内文件：相对路径按会话 cwd 解析，主进程要求文件真实存在。 */

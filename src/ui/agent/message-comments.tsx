@@ -1,9 +1,9 @@
 import { useState, type ComponentProps } from 'react';
-import { cn } from '@dela/ui/lib/cn';
+import { cn } from '@dela-agent/ui/lib/cn';
 import { MessageSquareText, X } from 'lucide-react';
 import { HoverCard, HoverCardTrigger, HoverCardContent } from '../hover-card';
-import { Popover, PopoverContent, PopoverTrigger } from '@dela/ui/popover';
-import { Button } from '@dela/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@dela-agent/ui/popover';
+import { Button } from '@dela-agent/ui/button';
 import { Chip } from './chip';
 import { CommentInput } from '../comment-input';
 import { QuoteBlock } from './quote-block';

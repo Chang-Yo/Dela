@@ -3,7 +3,7 @@ import { act } from 'react';
 import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { WorkspaceChat } from '@dela/platform/protocol/agent';
+import type { WorkspaceChat } from '@dela-agent/platform/protocol/agent';
 
 // 契约客户端在模块加载时取 bridge，须先于导入装好；各用例按通道替换或监视 handler。
 const { api, dela, listeners } = vi.hoisted(() => {
@@ -27,10 +27,10 @@ const { api, dela, listeners } = vi.hoisted(() => {
 });
 import { useNavigationStore } from '../navigation/view';
 import { useWorkbenchLayout } from './layout-store';
-import { walkGroups } from '@dela/workbench/layout-schema';
-import { Workbench } from '@dela/workbench';
+import { walkGroups } from '@dela-agent/workbench/layout-schema';
+import { Workbench } from '@dela-agent/workbench';
 import { useTabTitles, iconOf } from './registry';
-import { toasts } from '@dela/ui/toast';
+import { toasts } from '@dela-agent/ui/toast';
 import {
   ChatHome,
   ChatTabSourceProvider,

@@ -1,4 +1,4 @@
-import { Workbench, walkGroups, type WorkbenchProps, type TabId } from '@dela/workbench';
+import { Workbench, walkGroups, type WorkbenchProps, type TabId } from '@dela-agent/workbench';
 import { parseRemoteNodeId } from '../../../modules/remotes/contract';
 import {
   explorerFileDragType,
@@ -7,9 +7,9 @@ import {
   workspaceClient,
 } from '../../../modules/workspace/view';
 import { openFiles } from '../navigation/view';
-import { formatByName } from '@dela/platform/protocol/files';
-import { showToast } from '@dela/ui/toast';
-import { errorMessage } from '@dela/platform/contract';
+import { formatByName } from '@dela-agent/platform/protocol/files';
+import { showToast } from '@dela-agent/ui/toast';
+import { errorMessage } from '@dela-agent/platform/contract';
 import { GroupEmptyState } from './GroupEmptyState';
 import { useWorkbenchLayout } from './layout-store';
 import { DesktopGroupMenu } from './GroupToolbar';

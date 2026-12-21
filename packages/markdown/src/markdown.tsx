@@ -5,7 +5,7 @@ import { code } from '@streamdown/code';
 import { createMathPlugin } from '@streamdown/math';
 import type { MermaidConfig } from '@streamdown/mermaid';
 import { Streamdown, defaultTranslations, type DiagramPlugin } from 'streamdown';
-import { mermaidConfig, renderMermaid } from './mermaid';
+import { mermaidConfig, renderMermaid } from './mermaid.js';
 
 const mermaid: DiagramPlugin = {
   name: 'mermaid',

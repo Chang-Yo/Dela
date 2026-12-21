@@ -1,5 +1,13 @@
 export type { AppManifest, McpServer } from './manifest.js';
 
+export type {
+  AppSearchHit,
+  AppTask,
+  AppTaskGroup,
+  AppLibraryEntry,
+  AppNotice,
+} from './contributions.js';
+
 export interface AppIdentity {
   id: string;
   name: string;
@@ -13,6 +21,11 @@ export interface Download {
   received: number;
   total: number;
   state: 'progressing' | 'completed' | 'cancelled' | 'interrupted';
+}
+export interface AppProject {
+  id: string;
+  name: string;
+  path: string;
 }
 export interface HostFile {
   id: string;
@@ -55,6 +68,7 @@ export function appContext(app: AppIdentity, call: Call) {
     },
     editor: { openDocument: (file: HostFile) => call<void>('editor.openDocument', file.id) },
     workbench: {
+      openExternal: (url: string) => call<void>('workbench.openExternal', url),
       openView: (view: string, params?: unknown) =>
         call<void>('workbench.openView', { view, params }),
       link: (view: string, params?: unknown) => call<string>('workbench.link', { view, params }),
@@ -73,6 +87,65 @@ export function serverContext(
     ...client,
     signal,
     publish,
+    invalidate: () => call<void>('app.invalidate'),
+    storage: {
+      ...client.storage,
+      directory: () => call<string>('storage.directory'),
+    },
+    workspace: {
+      ...client.workspace,
+      exportBytes: (name: string, base64: string) =>
+        call<HostFile | null>('workspace.exportBytes', { name, base64 }),
+      exportPath: (name: string, path: string) =>
+        call<HostFile | null>('workspace.exportPath', { name, path }),
+      chooseDirectory: () => call<string | null>('workspace.chooseDirectory'),
+    },
+    editor: {
+      ...client.editor,
+      openFile: (path: string) => call<void>('editor.openFile', path),
+    },
+    dialog: {
+      confirm: (title: string, detail: string) =>
+        call<boolean>('dialog.confirm', { title, detail }),
+    },
+    projects: {
+      list: () => call<AppProject[]>('projects.list'),
+      create: (name: string) => call<AppProject>('projects.create', name),
+      changed: () => call<void>('projects.changed'),
+    },
+    browser: {
+      open: (options: {
+        url: string;
+        title: string;
+        finish?: string[];
+        hidden?: boolean;
+        capture?: string[];
+        probe?: boolean;
+      }) => call<string | null>('browser.open', options),
+      request: (
+        url: string,
+        options?: {
+          method?: 'GET' | 'POST';
+          headers?: Record<string, string>;
+          body?: string;
+          redirect?: 'manual' | 'follow';
+          encoding?: 'utf8' | 'base64';
+        },
+      ) =>
+        call<{ url: string; status: number; headers: Record<string, string>; body: string }>(
+          'browser.request',
+          { url, ...options },
+        ),
+      hasCookies: (url?: string) => call<boolean>('browser.hasCookies', url),
+      clear: () => call<void>('browser.clear'),
+    },
+    media: {
+      issue: (
+        url: string,
+        headers?: Record<string, string>,
+        options?: { recipient?: string; refresh?: unknown; session?: boolean },
+      ) => call<string>('media.issue', { url, headers, ...options }),
+    },
     connections: {
       list: () => call<string[]>('connections.list'),
       request: (name: string) => client.permissions.request('connections:' + name),
@@ -87,6 +160,7 @@ export function serverContext(
       delete: (key: string) => call<void>('secrets.delete', { key }),
     },
     agent: {
+      file: (path: string) => call<{ type: 'app-file'; id: string }>('agent.file', path),
       run: (prompt: string) => call<string>('agent.run', prompt),
       observe: (id: string) => call<{ status: string; result?: string }>('agent.observe', id),
       cancel: (id: string) => call<void>('agent.cancel', id),
@@ -97,5 +171,7 @@ export function serverContext(
 export type AppContext = ReturnType<typeof serverContext>;
 export type AppBackend = {
   call: (method: string, input: unknown) => unknown;
+  /** Host-only contributions are never forwarded from view calls. */
+  provide?: (method: string, input: unknown) => unknown;
   dispose?: () => unknown;
 };

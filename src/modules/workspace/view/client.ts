@@ -1,4 +1,4 @@
-import { createClient, subscribe, type EventPayload } from '@dela/platform/contract';
+import { createClient, subscribe, type EventPayload } from '@dela-agent/platform/contract';
 import { workspaceContract } from '../contract';
 
 const bridge = typeof window === 'undefined' ? undefined : window.dela?.bridge;

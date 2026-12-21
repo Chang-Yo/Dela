@@ -1,6 +1,6 @@
 import type { Components } from 'streamdown';
 import { Markdown } from '../../document/view';
-import { Card } from '../../../ui/card';
+import { Card } from '@dela-agent/ui/card';
 
 /**
  * 条款正文到界面的元素级映射，隐私页、使用条款页与首次启动接受页共用；行宽、字号、颜色由容器给。

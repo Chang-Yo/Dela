@@ -1,4 +1,4 @@
-import { implement } from '@dela/platform/contract';
+import { implement } from '@dela-agent/platform/contract';
 import { defineModule } from '../../src/app/module';
 import { selectionContract } from './contract';
 import { selectionHandlers } from './main/selection';

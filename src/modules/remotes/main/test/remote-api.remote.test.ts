@@ -27,15 +27,15 @@ import {
   removeRemote,
   saveRemote,
 } from '../api';
-import { listRemoteDirectory, writeRemoteFile } from '@dela/platform/remote/operations';
-import { coreSchema } from '@dela/harness/schema';
-import { provideTestHostPorts } from '@dela/harness/testing';
+import { listRemoteDirectory, writeRemoteFile } from '@dela-agent/platform/remote/operations';
+import { coreSchema } from '@dela-agent/harness/schema';
+import { provideTestHostPorts } from '@dela-agent/harness/testing';
 import { importRemoteProject, projectLocation, workspaceModule } from '../../../workspace';
 import { remoteNodeId } from '../../contract';
 import { remotesSchema } from '../../data/schema';
 import { parentOf, targetOf } from '../api';
 import { remoteReferences, searchRemote } from '../../../workspace/main/actions';
-import { helperSession } from '@dela/platform/remote/helper';
+import { helperSession } from '@dela-agent/platform/remote/helper';
 
 const host = process.env.DELA_REMOTE_HOST!;
 const keyPath = process.env.DELA_REMOTE_KEY ?? null;

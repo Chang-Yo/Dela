@@ -1,4 +1,4 @@
-import { parseRemoteSession } from '@dela/platform/protocol/agent';
+import { parseRemoteSession } from '@dela-agent/platform/protocol/agent';
 import type { RemoteAgentState } from '../../workspace/contract';
 import { useChatDrafts } from './drafts';
 import { useRuns } from './runs';
@@ -7,7 +7,7 @@ import type {
   AgentToolOutput,
   ChatSessionSummary,
   WorkspaceChat,
-} from '@dela/platform/protocol/agent';
+} from '@dela-agent/platform/protocol/agent';
 import { agentClient, chatClient, onAgentEvent } from './client';
 
 // 会话列表镜像：会话事实（sessions 表）在 main，本模块数据全来自 list-sessions 与

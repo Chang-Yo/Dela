@@ -11,12 +11,12 @@ import {
   type RunStatus,
   type TaskNoticeDetails,
   type WorkspaceChat,
-} from '@dela/platform/protocol/agent';
-import { emit, hostPorts } from '@dela/platform/ports';
-import { remoteBackend } from '@dela/platform/remote/operations';
+} from '@dela-agent/platform/protocol/agent';
+import { emit, hostPorts } from '@dela-agent/platform/ports';
+import { remoteBackend } from '@dela-agent/platform/remote/operations';
 import * as changes from '../changes';
 import { agentEnvironment } from '../environment';
-import { readLegacyChatImages } from '@dela/platform/protocol/chat-input';
+import { readLegacyChatImages } from '@dela-agent/platform/protocol/chat-input';
 import { chatAttachmentView, releaseChatAttachments } from '../media';
 import { openPiSession, rewindLastUser } from '../pi';
 import titlePrompt from '../prompts/title.md?raw';

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Check, Copy } from 'lucide-react';
-import { Button } from '@dela/ui/button';
+import { Button } from '@dela-agent/ui/button';
 
 const COPY_FEEDBACK_MS = 1500;
 

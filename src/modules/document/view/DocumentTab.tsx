@@ -1,27 +1,31 @@
 import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { EditorView } from '@codemirror/view';
-import { DocumentFind } from '@dela/editor/DocumentFind';
-import { MarkdownOutline } from '@dela/editor/DocumentOutline';
+import { DocumentFind } from '@dela-agent/editor/DocumentFind';
+import { MarkdownOutline } from '@dela-agent/editor/DocumentOutline';
 import { useQuery } from '@tanstack/react-query';
 import { Copy } from 'lucide-react';
 
-import { Button } from '@dela/ui/button';
-import { Card } from '../../../ui/card';
+import { Button } from '@dela-agent/ui/button';
+import { Card } from '@dela-agent/ui/card';
 import { HtmlFrame } from '../../../ui/html-frame';
-import { showToast } from '@dela/ui/toast';
-import { TextEditor } from '@dela/editor/TextEditor';
-import { TextDocument } from '@dela/editor/TextDocument';
+import { showToast } from '@dela-agent/ui/toast';
+import { TextEditor } from '@dela-agent/editor/TextEditor';
+import { TextDocument } from '@dela-agent/editor/TextDocument';
 import { useDocumentDrafts } from './drafts';
 import { workspaceClient } from '../../workspace/view';
 import { useContentLoader, type LoadedDocument } from './loader';
-import { documentScrollOf, documentViewKey, rememberDocumentView } from '@dela/editor/view-memory';
+import {
+  documentScrollOf,
+  documentViewKey,
+  rememberDocumentView,
+} from '@dela-agent/editor/view-memory';
 import { parseDocumentTabId } from './tab-id';
-import { Spinner } from '@dela/ui/spinner';
-import { errorMessage } from '@dela/platform/contract';
-import type { TabId } from '@dela/workbench/layout';
-import { DocumentToolbar, type DocumentToolbarSlots } from '@dela/editor/DocumentToolbar';
+import { Spinner } from '@dela-agent/ui/spinner';
+import { errorMessage } from '@dela-agent/platform/contract';
+import type { TabId } from '@dela-agent/workbench/layout';
+import { DocumentToolbar, type DocumentToolbarSlots } from '@dela-agent/editor/DocumentToolbar';
 import { parseRemoteNodeId } from '../../workspace/contract';
-import { MarkdownPreview } from '@dela/editor/MarkdownPreview';
+import { MarkdownPreview } from '@dela-agent/editor/MarkdownPreview';
 
 const PdfReader = lazy(() =>
   import('./PdfReader').then((module) => ({ default: module.PdfReader })),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { diffStatOf } from '@dela/platform/protocol/diff';
+import { diffStatOf } from '@dela-agent/platform/protocol/diff';
 
 const patch = [
   '--- a/src/app.ts',

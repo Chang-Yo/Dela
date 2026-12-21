@@ -2,8 +2,8 @@
 import { canRestoreTab } from '../../views';
 import { useNavigationStore } from '../navigation/view';
 import { useWorkbenchLayout } from './layout-store';
-import { walkGroups } from '@dela/workbench/layout-schema';
-import type { TabId } from '@dela/workbench/layout';
+import { walkGroups } from '@dela-agent/workbench/layout-schema';
+import type { TabId } from '@dela-agent/workbench/layout';
 import { parseRemoteNodeId } from '../../../modules/workspace/contract';
 import { parseTerminalTabId } from '../../../modules/terminal/contract';
 

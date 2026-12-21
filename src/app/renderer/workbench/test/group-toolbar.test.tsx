@@ -36,8 +36,8 @@ const handlers = vi.hoisted(() => {
 import { useSessions } from '../../../../modules/chat/view';
 import { useNavigationStore } from '../../navigation/view';
 import { DesktopGroupMenu } from '../GroupToolbar';
-import { Workbench } from '@dela/workbench';
-import { walkGroups } from '@dela/workbench/layout-schema';
+import { Workbench } from '@dela-agent/workbench';
+import { walkGroups } from '@dela-agent/workbench/layout-schema';
 import { useWorkbenchLayout } from '../layout-store';
 
 const projectId = '00000000-0000-4000-8000-000000000001';

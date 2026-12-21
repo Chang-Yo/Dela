@@ -1,3 +1,4 @@
+@source "./";
 /* token 的主要定义处：浅色写在 :root 与 .theme-light（固定浅色作用域），深色写在 .dark。
    基于 beautiful-ui（MIT，见 LICENSES/beautiful-ui.txt）。 */
 @custom-variant dark (&:where(.dark, .dark *));

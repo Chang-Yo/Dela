@@ -9,8 +9,8 @@ vi.mock('electron', () => ({
   app: { getPath: () => state.root, getVersion: () => '1.1.0', isPackaged: false },
 }));
 
-import { closeDatabase, getDatabase, openDatabase } from '@dela/harness/database';
-import { provideTestHostPorts } from '@dela/harness/testing';
+import { closeDatabase, getDatabase, openDatabase } from '@dela-agent/harness/database';
+import { provideTestHostPorts } from '@dela-agent/harness/testing';
 import { settingsSchema } from '../../data/schema';
 import { hasConsented, recordConsent } from '../consent';
 

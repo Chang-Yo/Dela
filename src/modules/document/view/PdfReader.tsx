@@ -16,24 +16,24 @@ import {
   PDFViewer,
 } from 'pdfjs-dist/web/pdf_viewer.mjs';
 import type { SearchQuery } from '@codemirror/search';
-import { DocumentFind, type FindCount } from '@dela/editor/DocumentFind';
+import { DocumentFind, type FindCount } from '@dela-agent/editor/DocumentFind';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { BookMarked, Minus, MoveHorizontal, Plus, X } from 'lucide-react';
-import { DocumentToolbar, type DocumentToolbarSlots } from '@dela/editor/DocumentToolbar';
-import { Button } from '@dela/ui/button';
-import { Input } from '@dela/ui/input';
+import { DocumentToolbar, type DocumentToolbarSlots } from '@dela-agent/editor/DocumentToolbar';
+import { Button } from '@dela-agent/ui/button';
+import { Input } from '@dela-agent/ui/input';
 import 'pdfjs-dist/web/pdf_viewer.css';
-import { ErrorText } from '../../../ui/error-text';
-import { createClient, errorMessage } from '@dela/platform/contract';
+import { ErrorText } from '@dela-agent/ui/error-text';
+import { createClient, errorMessage } from '@dela-agent/platform/contract';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { documentContract } from '../contract';
-import { selectionContext } from '@dela/platform/protocol/selection';
+import { selectionContext } from '@dela-agent/platform/protocol/selection';
 import { useSelectionAction } from './pdf-actions';
 import { PdfSelectionActions } from './PdfSelectionActions';
-import { DocumentOutline, type OutlineItem } from '@dela/editor/DocumentOutline';
-import { Popover, PopoverContent, PopoverTrigger } from '@dela/ui/popover';
-import { showToast } from '@dela/ui/toast';
-import { InlineButton } from '@dela/ui/inline-button';
+import { DocumentOutline, type OutlineItem } from '@dela-agent/editor/DocumentOutline';
+import { Popover, PopoverContent, PopoverTrigger } from '@dela-agent/ui/popover';
+import { showToast } from '@dela-agent/ui/toast';
+import { InlineButton } from '@dela-agent/ui/inline-button';
 import { pdfRectToViewport, readPdfSelection, type PdfSelection } from './pdf-selection';
 
 const documentClient = createClient(documentContract, window.dela?.bridge);

@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react';
 import { Brain } from 'lucide-react';
-import { cn } from '@dela/ui/lib/cn';
-import { Shimmer } from '../shimmer';
+import { cn } from '@dela-agent/ui/lib/cn';
+import { Shimmer } from '@dela-agent/ui/shimmer';
 import { TraceDisclosure } from './trace';
 
 function Reasoning({

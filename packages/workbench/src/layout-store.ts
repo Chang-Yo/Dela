@@ -24,9 +24,9 @@ import {
   withGroupFocus,
 } from './layout-schema';
 import { tabMoveIndex, type EdgeZone, type TabDragPayload } from './tab-dnd';
-import { relocateWorkspacePath } from '@dela/platform/protocol/files';
-import { showToast } from '@dela/ui/toast';
-import { errorMessage } from '@dela/platform/contract';
+import { relocateWorkspacePath } from '@dela-agent/platform/protocol/files';
+import { showToast } from '@dela-agent/ui/toast';
+import { errorMessage } from '@dela-agent/platform/contract';
 import type { TabId } from './layout';
 
 const PERSIST_DEBOUNCE_MS = 800;

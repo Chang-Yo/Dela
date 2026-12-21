@@ -6,7 +6,7 @@ import { Readable } from 'node:stream';
 import { previewFileResponse, rangePlan } from '../../document';
 export { previewFileResponse };
 import { remoteById, remoteDocumentMime, targetOf, withinRemoteRoot } from '../../remotes';
-import { readRemoteRange, statRemoteFile } from '@dela/platform/remote/operations';
+import { readRemoteRange, statRemoteFile } from '@dela-agent/platform/remote/operations';
 import { projectLocation, resolveWorkspaceAsset, workspacePreviewPath } from './api';
 
 const previewScheme = 'dela-resource';

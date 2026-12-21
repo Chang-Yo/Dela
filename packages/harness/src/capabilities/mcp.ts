@@ -11,13 +11,13 @@ import type {
   McpServerInput,
   McpServerPatch,
   McpServerView,
-} from '@dela/platform/protocol/capabilities';
+} from '@dela-agent/platform/protocol/capabilities';
 import {
   isJsonObject,
   readConfigFile,
   readServiceEntry,
   updateServices,
-} from '@dela/platform/config-files';
+} from '@dela-agent/platform/config-files';
 import {
   forgetMcpLogin,
   hasMcpLogin,

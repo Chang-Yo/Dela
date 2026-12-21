@@ -7,8 +7,8 @@ vi.mock('electron', () => ({
 }));
 
 import { shell } from 'electron';
-import { helperSession, closeHelper } from '@dela/platform/remote/helper';
-import { shellQuote } from '@dela/platform/remote/transport';
+import { helperSession, closeHelper } from '@dela-agent/platform/remote/helper';
+import { shellQuote } from '@dela-agent/platform/remote/transport';
 import { closeAllPortTunnels, openRemotePort, remotePortsState } from '../ports';
 
 it('真实网页通过 SSH 打开，预览隧道退出后可以重新打开', async () => {

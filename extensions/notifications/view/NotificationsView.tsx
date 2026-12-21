@@ -1,11 +1,12 @@
+import { useAppNotices } from '../../../src/modules/apps/view';
 import type { ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Bell, BellOff, Check, CheckCheck, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import type { Navigate, NoticeKind, ViewDefinition } from '../../../src/app/module';
-import { errorMessage } from '@dela/platform/contract';
-import { Alert } from '../../../src/ui/alert';
-import { Button } from '@dela/ui/button';
-import { cn } from '@dela/ui/lib/cn';
+import { errorMessage } from '@dela-agent/platform/contract';
+import { Alert } from '@dela-agent/ui/alert';
+import { Button } from '@dela-agent/ui/button';
+import { cn } from '@dela-agent/ui/lib/cn';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -14,9 +15,9 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@dela/ui/dropdown-menu';
-import { EmptyState } from '../../../src/ui/empty-state';
-import { Badge } from '../../../src/ui/badge';
+} from '@dela-agent/ui/dropdown-menu';
+import { EmptyState } from '@dela-agent/ui/empty-state';
+import { Badge } from '@dela-agent/ui/badge';
 import type { NotificationItem } from '../contract';
 import { groupNotifications, likeGroupSummary } from './group-notifications';
 import { useNotificationSourceFilter } from './source-filter';
@@ -149,7 +150,8 @@ export function notificationsPage(kinds: Kinds) {
   };
 }
 
-function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kinds }) {
+function NotificationsView({ navigate, kinds: builtin }: { navigate: Navigate; kinds: Kinds }) {
+  const kinds = useAppNotices(builtin);
   const all = Object.keys(kinds);
   const hidden = useNotificationSourceFilter((store) => store.hidden);
   const toggleSource = useNotificationSourceFilter((store) => store.toggleSource);

@@ -4,7 +4,7 @@ import type { TodoStatus } from '../contract';
 import { tasksModule, registerTaskSource, type SourceTask } from '../../../src/modules/tasks';
 
 const database = vi.hoisted(() => vi.fn());
-vi.mock('@dela/platform/ports', () => ({ emit: vi.fn(), hostPorts: () => ({ database }) }));
+vi.mock('@dela-agent/platform/ports', () => ({ emit: vi.fn(), hostPorts: () => ({ database }) }));
 import {
   announceExternalNotices,
   getTodoState,

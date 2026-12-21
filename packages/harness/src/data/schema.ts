@@ -1,6 +1,6 @@
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { hostPorts, type Schema, type SqlDatabase } from '@dela/platform/ports';
+import { hostPorts, type Schema, type SqlDatabase } from '@dela-agent/platform/ports';
 
 const createSkillUsage = `CREATE TABLE IF NOT EXISTS skill_usage (
   skill_key TEXT PRIMARY KEY,

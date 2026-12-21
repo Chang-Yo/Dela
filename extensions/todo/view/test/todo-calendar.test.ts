@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TodoItem } from '../../contract';
-import { dateKey } from '../../../../src/ui/lib/dates';
+import { dateKey } from '@dela-agent/ui/lib/dates';
 import { groupTodosByDay, monthGridDays } from '../todo-calendar';
 
 function todo(overrides: Partial<TodoItem> = {}): TodoItem {

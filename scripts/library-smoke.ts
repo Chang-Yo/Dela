@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { app, type BrowserWindow } from 'electron';
-import { workspaceChatSchema } from '@dela/platform/protocol/agent';
-import type { WorkspaceEntry } from '@dela/platform/protocol/workbench';
+import { workspaceChatSchema } from '@dela-agent/platform/protocol/agent';
+import type { WorkspaceEntry } from '@dela-agent/platform/protocol/workbench';
 import { notes, prompts, startHarnessModel } from '../packages/harness/src/node/harness-model';
 
 const profile = mkdtempSync(join(tmpdir(), 'dela-library-'));
@@ -95,10 +95,7 @@ async function verify(
     await until(
       `[...document.querySelectorAll('button')].filter(b=>b.textContent.trim()==='我的文件').length===1`,
     );
-    assert.equal(
-      await js(`document.querySelectorAll('[aria-label="刷新课程资料"]').length`),
-      process.argv.includes('--no-campus') ? 0 : 1,
-    );
+    assert.equal(await js(`document.querySelectorAll('[aria-label="刷新课程资料"]').length`), 0);
   }
   const general = workspaceChatSchema.parse(
     await invoke('agent:create-session', { projectId: null }),
@@ -150,7 +147,9 @@ async function verify(
     text: '从资料导出的副本',
   });
   const documentTab = 'document:' + file.id;
-  const tabs = enabled ? [documentTab] : ['document:source:canvas-file:42', documentTab];
+  const tabs = enabled
+    ? [documentTab]
+    : ['document:source:app:example.reader:offline:42', documentTab];
   await invoke('workspace:saveLayout', {
     projectId,
     layout: { focus: 'primary', root: { type: 'group', id: 'primary', tabs, active: tabs[0] } },

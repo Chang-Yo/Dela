@@ -228,18 +228,14 @@ async function run(window) {
   app.emit('activate', {}, false);
   await wait(() => window.isVisible(), 'reopen after cancelled exit');
 
-  await js(
-    "window.dela.bridge.subscribe('mail:requestClose', quitting => { window.mailQuitRequested = quitting; }); window.dela.bridge.invoke('mail:setComposeActive', true)",
-  );
+  assert.deepEqual(await js("window.dela.bridge.invoke('apps:list')"), []);
   app.quit();
-  await wait(() => js('window.mailQuitRequested === true'), 'mail receives quit request');
-  await checkRuntime('AFTER_MAIL_CANCEL');
+  await wait(() => declined === 2, 'cancel second exit after reopening');
+  await checkRuntime('AFTER_SECOND_CANCEL');
   window.close();
   assert.equal(window.isVisible(), false);
-  await js(
-    "window.onbeforeunload = null; window.dela.bridge.invoke('mail:setComposeActive', false)",
-  );
+  await js('window.onbeforeunload=null;void 0');
   console.log(
-    'Desktop smoke passed: Mac titlebar safe area/zoom/font sizing, platform preload/menu, unsupported Mac conversion guard, focused-window close, close/reopen, cancelled note/mail exit preserves live PTY; no login registration.',
+    'Desktop smoke passed: Mac titlebar safe area/zoom/font sizing, platform preload/menu, unsupported Mac conversion guard, focused-window close, close/reopen, repeated cancelled exit preserves live PTY; no login registration.',
   );
 }

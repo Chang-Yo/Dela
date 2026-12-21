@@ -1,15 +1,15 @@
 import { readFile, stat } from 'node:fs/promises';
 import { z } from 'zod';
 import { workspaceEntryIdSchema } from '../contract';
-import { resourceAddressSchema, withResourceFile } from '@dela/harness/resources';
+import { resourceAddressSchema, withResourceFile } from '@dela-agent/harness/resources';
 import { entry, importWorkspaceFiles, workspaceFilePath } from './api';
-import { localFileFormat, textRevision } from '@dela/platform/data/text';
+import { localFileFormat, textRevision } from '@dela-agent/platform/data/text';
 import {
   TEXT_FILE_MAX_BYTES,
   formatByName,
   imageMimeOf,
   isTextContent,
-} from '@dela/platform/protocol/files';
+} from '@dela-agent/platform/protocol/files';
 
 export interface ResourceContent {
   title: string;
@@ -29,23 +29,27 @@ export async function readWorkspaceResource(id: string): Promise<ResourceContent
   if (named && named !== 'markdown' && named !== 'image')
     return { title: item.name, format: 'file' };
   const path = await workspaceFilePath(id);
+  return readLocalResource(path, item.name);
+}
+
+export async function readLocalResource(path: string, title: string): Promise<ResourceContent> {
   const format = localFileFormat(path);
   if (format !== 'text' && format !== 'markdown' && format !== 'image')
-    return { title: item.name, format: 'file' };
+    return { title, format: 'file' };
   const stats = await stat(path);
   if (stats.size > TEXT_FILE_MAX_BYTES) throw new Error('文件较大，请在外部应用中打开');
   const bytes = await readFile(path);
   if (format === 'image')
     return {
-      title: item.name,
+      title,
       format: 'image',
       bytes,
       mime: imageMimeOf(path),
       revision: `${stats.mtimeMs}-${stats.size}`,
     };
-  if (!isTextContent(bytes)) return { title: item.name, format: 'file' };
+  if (!isTextContent(bytes)) return { title, format: 'file' };
   const content = bytes.toString('utf8');
-  return { title: item.name, format, text: content, revision: textRevision(content) };
+  return { title, format, text: content, revision: textRevision(content) };
 }
 
 export async function copyResourceToProject(input: unknown) {

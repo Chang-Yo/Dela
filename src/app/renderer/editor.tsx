@@ -3,7 +3,7 @@ import { createContext, useContext, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { FilePlus2, FolderOpen } from 'lucide-react';
-import { createClient, errorMessage } from '@dela/platform/contract';
+import { createClient, errorMessage } from '@dela-agent/platform/contract';
 import {
   createDocumentDrafts,
   hasUnsavedText,
@@ -11,10 +11,10 @@ import {
   TextDocument,
   Lightbox,
   Toaster,
-} from '@dela/editor';
-import { Workbench, createWorkbenchLayout, type TabId } from '@dela/workbench';
-import { Button } from '@dela/ui/button';
-import { showToast } from '@dela/ui/toast';
+} from '@dela-agent/editor';
+import { Workbench, createWorkbenchLayout, type TabId } from '@dela-agent/workbench';
+import { Button } from '@dela-agent/ui/button';
+import { showToast } from '@dela-agent/ui/toast';
 import { StandalonePreview } from '../../modules/document/view';
 import { editorContract, type EditorFile } from '../editor-contract';
 

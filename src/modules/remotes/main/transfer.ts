@@ -4,9 +4,9 @@ import { mkdir, rename, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { app, shell } from 'electron';
 import { remoteJoin } from './api';
-import { helperSession } from '@dela/platform/remote/helper';
-import { notifyRemoteChange } from '@dela/platform/remote/events';
-import type { RemoteTarget } from '@dela/platform/remote/transport';
+import { helperSession } from '@dela-agent/platform/remote/helper';
+import { notifyRemoteChange } from '@dela-agent/platform/remote/events';
+import type { RemoteTarget } from '@dela-agent/platform/remote/transport';
 
 export async function downloadRemoteFile(
   target: RemoteTarget,

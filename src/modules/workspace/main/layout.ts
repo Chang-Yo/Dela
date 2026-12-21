@@ -1,5 +1,5 @@
 // 损坏的布局回退 null，由界面重新种子。
-import { hostPorts } from '@dela/platform/ports';
+import { hostPorts } from '@dela-agent/platform/ports';
 import { workbenchLayoutSchema, type WorkbenchLayout } from '../contract';
 
 const layoutKey = (projectId: string | null) => `layout:${projectId ?? '_general'}`;

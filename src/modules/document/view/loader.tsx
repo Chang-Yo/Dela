@@ -1,12 +1,12 @@
 import { PdfActions } from './pdf-actions';
 import { MomentActions } from './MomentActions';
-import { EditorProvider } from '@dela/editor/host';
+import { EditorProvider } from '@dela-agent/editor/host';
 import { workspaceClient } from '../../workspace/view';
 import { parseRemoteNodeId, noteAssetUrl } from '../../workspace/contract';
 import { useDocumentDrafts } from './drafts';
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
-import type { DocumentContent } from '@dela/platform/protocol/workbench';
-import type { TabId } from '@dela/workbench/layout';
+import type { DocumentContent } from '@dela-agent/platform/protocol/workbench';
+import type { TabId } from '@dela-agent/workbench/layout';
 import type { ShortcutActionId } from '../../settings/contract';
 
 export interface LoadedDocument {
@@ -22,7 +22,7 @@ export interface ContentLoader {
     Panel: ComponentType<{
       title: string;
       selection: string;
-      context: import('@dela/platform/protocol/selection').SelectionContext;
+      context: import('@dela-agent/platform/protocol/selection').SelectionContext;
       entryId?: string;
       onClose: () => void;
     }>;

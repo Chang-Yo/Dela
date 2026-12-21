@@ -1,7 +1,6 @@
 {
-  "name": "@dela/library",
-  "version": "4.7.0-dev.0",
-  "private": true,
+  "name": "@dela-agent/library",
+  "version": "4.9.0",
   "type": "module",
   "license": "GPL-3.0-or-later",
   "scripts": {
@@ -22,19 +21,20 @@
         "types": "./dist/index.d.ts",
         "default": "./dist/index.js"
       }
-    }
+    },
+    "access": "public"
   },
   "dependencies": {
-    "lucide-react": "1.90.0"
+    "lucide-react": "1.90.0",
+    "@dela-agent/workbench": "workspace:*",
+    "@dela-agent/platform": "workspace:*",
+    "@tanstack/react-query": "5.108.7"
   },
   "peerDependencies": {
     "react": "19.3.1"
   },
   "devDependencies": {
-    "@dela/workbench": "workspace:*",
-    "@dela/platform": "workspace:*",
-    "@dela/ui": "workspace:*",
-    "@tanstack/react-query": "5.108.7",
+    "@dela-agent/ui": "workspace:*",
     "@tailwindcss/vite": "4.3.5",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
@@ -45,5 +45,12 @@
     "typescript": "7.0.2",
     "vite": "8.4.2",
     "vitest": "5.1.2"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Chang-Yo/Dela.git",
+    "directory": "extensions/library"
+  },
+  "homepage": "https://github.com/Chang-Yo/Dela/tree/v4/extensions/library",
+  "description": "Dela 的可选资料库面板与资料来源组合"
 }

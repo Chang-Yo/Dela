@@ -17,7 +17,7 @@ vi.mock('../api', () => ({
 vi.mock('../../../remotes', () => ({ remoteById: () => ({ host: 'gpu-box' }) }));
 
 import { openProjectDirectory } from '../project';
-import { provideTestHostPorts } from '@dela/harness/testing';
+import { provideTestHostPorts } from '@dela-agent/harness/testing';
 provideTestHostPorts({ paths: { home: () => '/Users/test' } });
 const id = '11111111-1111-4111-8111-111111111111';
 

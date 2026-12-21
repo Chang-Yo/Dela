@@ -1,20 +1,20 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { CircleCheck, CircleX, Eye, EyeOff, ListPlus, PlugZap } from 'lucide-react';
-import { DesktopOnlyNotice } from '../../../../ui/desktop-only-notice';
-import { SelectItem } from '../../../../ui/select';
+import { DesktopOnlyNotice } from '@dela-agent/ui/desktop-only-notice';
+import { SelectItem } from '@dela-agent/ui/select';
 import { StepButton, StepSelect, type StepButtonState } from '../step-controls';
 import { StepGuide } from '../step-guide';
 import { StepModelImportDialog } from './step-model-import';
 import { capModels } from './model-import';
-import type { LlmCatalogProvider, LlmVerifyResult } from '@dela/platform/protocol/llm';
-import { ErrorText } from '../../../../ui/error-text';
-import { Spinner } from '@dela/ui/spinner';
-import { Button } from '@dela/ui/button';
-import { Collapsible } from '../../../../ui/collapsible';
-import { Input } from '@dela/ui/input';
+import type { LlmCatalogProvider, LlmVerifyResult } from '@dela-agent/platform/protocol/llm';
+import { ErrorText } from '@dela-agent/ui/error-text';
+import { Spinner } from '@dela-agent/ui/spinner';
+import { Button } from '@dela-agent/ui/button';
+import { Collapsible } from '@dela-agent/ui/collapsible';
+import { Input } from '@dela-agent/ui/input';
 import { llmClient } from '../../../chat/view';
-import { errorMessage } from '@dela/platform/contract';
+import { errorMessage } from '@dela-agent/platform/contract';
 
 const CUSTOM = 'custom';
 

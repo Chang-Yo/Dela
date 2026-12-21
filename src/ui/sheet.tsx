@@ -1,7 +1,7 @@
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import type * as React from 'react';
-import { cn } from '@dela/ui/lib/cn';
-import { sheetUp } from '@dela/ui/lib/motion';
+import { cn } from '@dela-agent/ui/lib/cn';
+import { sheetUp } from '@dela-agent/ui/lib/motion';
 
 const Sheet = DialogPrimitive.Root;
 

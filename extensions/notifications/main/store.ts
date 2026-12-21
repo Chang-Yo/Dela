@@ -1,4 +1,4 @@
-import { emit } from '@dela/platform/ports';
+import { emit } from '@dela-agent/platform/ports';
 import { readMessages } from '../../../src/modules/messages';
 import { notificationsContract, type NotificationState } from '../contract';
 import { snoozedUntil } from './system';

@@ -9,7 +9,7 @@ import { sessionExportBranch } from './session/commands';
 import { textOf } from './session/projection';
 import { messageMetadata, readUserMessage } from './session/message-meta';
 import { row } from './session/store';
-import { hostPorts, type ClientHandle } from '@dela/platform/ports';
+import { hostPorts, type ClientHandle } from '@dela-agent/platform/ports';
 
 const imageExtensions: Record<string, string> = {
   'image/png': 'png',

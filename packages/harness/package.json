@@ -1,7 +1,6 @@
 {
-  "name": "@dela/harness",
-  "version": "4.2.0-dev.0",
-  "private": true,
+  "name": "@dela-agent/harness",
+  "version": "4.9.0",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "engines": {
@@ -21,7 +20,8 @@
     "bin": {
       "dela-harness": "./dist/cli.cjs",
       "dela-harness-demo": "./dist/demo.cjs"
-    }
+    },
+    "access": "public"
   },
   "exports": {
     ".": "./src/node/index.ts",
@@ -78,7 +78,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@dela/platform": "workspace:*",
+    "@dela-agent/platform": "workspace:*",
     "@types/better-sqlite3": "9.6.0",
     "@types/node": "24.19.5",
     "@types/yauzl": "3.4.0",
@@ -88,5 +88,12 @@
     "vite": "8.4.2",
     "vitest": "5.1.2",
     "yaml": "2.9.1"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Chang-Yo/Dela.git",
+    "directory": "packages/harness"
+  },
+  "homepage": "https://github.com/Chang-Yo/Dela/tree/v4/packages/harness",
+  "description": "可独立运行的 Dela Agent 内核与命令行"
 }

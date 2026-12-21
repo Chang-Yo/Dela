@@ -1,5 +1,5 @@
 import { defineView, type NoticeKind } from '../../../src/app/module';
-import { subscribe } from '@dela/platform/contract';
+import { subscribe } from '@dela-agent/platform/contract';
 import { notificationsContract } from '../contract';
 import { NotificationButton, notificationsPage } from './NotificationsView';
 import { MessageSettings } from './MessageSettings';

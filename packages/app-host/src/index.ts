@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { appId, permission, type AppManifest } from '@dela/sdk/manifest';
+import { appId, permission, type AppManifest } from '@dela-agent/sdk/manifest';
 import { readInstalled, unpack, type AppPackage } from './package.js';
 
 export { inspectPackage, type AppPackage } from './package.js';

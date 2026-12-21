@@ -1,5 +1,5 @@
 import type { ToolExecutionEndEvent } from '@earendil-works/pi-coding-agent';
-import { hostPorts, type ToolTelemetry } from '@dela/platform/ports';
+import { hostPorts, type ToolTelemetry } from '@dela-agent/platform/ports';
 
 export const TOOL_ERROR_CODES = [
   'EDIT_REQUIRES_READ',
@@ -21,7 +21,7 @@ export const TOOL_ERROR_CODES = [
 type Call = Pick<ToolExecutionEndEvent, 'toolName' | 'toolCallId' | 'parentToolCallId'>;
 export type ToolTelemetryError = (typeof TOOL_ERROR_CODES)[number];
 
-export type { ToolTelemetry } from '@dela/platform/ports';
+export type { ToolTelemetry } from '@dela-agent/platform/ports';
 
 type Outcome = Call & {
   guardCall?: Call;

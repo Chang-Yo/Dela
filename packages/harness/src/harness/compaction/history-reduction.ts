@@ -1,7 +1,7 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { TextContent, ImageContent, ToolResultMessage } from '@earendil-works/pi-ai';
 import { readUserMessage } from '../../agent/session/message-meta';
-import { isJsonObject } from '@dela/platform/config-files';
+import { isJsonObject } from '@dela-agent/platform/config-files';
 import { shortenJsonText } from '../token-estimate';
 import { estimateMessageTokens } from './budget';
 

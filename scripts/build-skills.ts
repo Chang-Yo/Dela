@@ -7,7 +7,7 @@ export async function buildSkills(watch = false): Promise<Rolldown.RolldownWatch
   const watchers: Rolldown.RolldownWatcher[] = [];
   const pending = new Set(globSync('out/skills/*/scripts/run.cjs').map((path) => resolve(path)));
   try {
-    for (const area of ['src/modules', 'src/sjtu', 'extensions']) {
+    for (const area of ['src/modules', 'extensions']) {
       if (!existsSync(area)) continue;
       for (const name of readdirSync(area)) {
         const entry = join(area, name, 'main/agent/skill/scripts/run.ts');
@@ -27,8 +27,6 @@ export async function buildSkills(watch = false): Promise<Rolldown.RolldownWatch
                 'electron',
                 'better-sqlite3',
                 '@napi-rs/keyring',
-                'turndown',
-                'imapflow',
                 ...builtinModules,
                 /^node:/,
               ],

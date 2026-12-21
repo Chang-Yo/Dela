@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { provideTestHostPorts } from '@dela/harness/testing';
-import { helperSession, closeHelper } from '@dela/platform/remote/helper';
-import { shellQuote } from '@dela/platform/remote/transport';
+import { provideTestHostPorts } from '@dela-agent/harness/testing';
+import { helperSession, closeHelper } from '@dela-agent/platform/remote/helper';
+import { shellQuote } from '@dela-agent/platform/remote/transport';
 import { readRemoteDocument, saveRemoteDocument } from '../../../remotes';
 import { remoteNodeId, parseRemoteNodeId } from '../../../remotes/contract';
 import { moments, createMoment } from '../moments';

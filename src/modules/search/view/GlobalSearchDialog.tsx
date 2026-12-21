@@ -12,19 +12,19 @@ import {
   Timer,
   type LucideIcon,
 } from 'lucide-react';
-import { createClient } from '@dela/platform/contract';
-import { cn } from '@dela/ui/lib/cn';
+import { createClient } from '@dela-agent/platform/contract';
+import { cn } from '@dela-agent/ui/lib/cn';
 import { SEARCH_LIMIT, searchContract, type SearchHit, type SearchIcon } from '../contract';
-import { ErrorText } from '../../../ui/error-text';
-import { EmptyState } from '../../../ui/empty-state';
-import { Spinner } from '@dela/ui/spinner';
+import { ErrorText } from '@dela-agent/ui/error-text';
+import { EmptyState } from '@dela-agent/ui/empty-state';
+import { Spinner } from '@dela-agent/ui/spinner';
 import {
   Dialog,
   DialogContent,
   DialogTitle,
   DialogDescription,
   DialogClose,
-} from '@dela/ui/dialog';
+} from '@dela-agent/ui/dialog';
 
 const search = createClient(searchContract, window.dela?.bridge);
 

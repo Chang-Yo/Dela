@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { text } from 'node:stream/consumers';
 import type { Operation } from './domain-tools';
-import { closeScriptDatabase } from '@dela/platform/data/local';
+import { closeScriptDatabase } from '@dela-agent/platform/data/local';
 
 export async function runSkillScript(commands: Record<string, Operation>): Promise<void> {
   try {

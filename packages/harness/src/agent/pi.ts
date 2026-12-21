@@ -11,14 +11,14 @@ import type {
   SessionManager,
 } from '@earendil-works/pi-coding-agent';
 import type { Api, Model, UserMessage } from '@earendil-works/pi-ai';
-import type { LlmCatalogProvider } from '@dela/platform/protocol/llm';
+import type { LlmCatalogProvider } from '@dela-agent/platform/protocol/llm';
 import type { StoredLlmProvider } from './llm-config';
 import {
   llmModelSettings,
   LLM_DEFAULT_CONTEXT_WINDOW,
   LLM_DEFAULT_OUTPUT_TOKENS,
-} from '@dela/platform/protocol/llm-models';
-import { hostPorts } from '@dela/platform/ports';
+} from '@dela-agent/platform/protocol/llm-models';
+import { hostPorts } from '@dela-agent/platform/ports';
 import { discoverSkills } from '../capabilities/discovery';
 import {
   appSkillDirectories,
@@ -34,8 +34,8 @@ import {
   type SessionTool,
   type SkillCatalogItem,
 } from '../harness';
-import type { BackgroundTaskView } from '@dela/platform/protocol/agent';
-import type { HelperSession } from '@dela/platform/remote/helper';
+import type { BackgroundTaskView } from '@dela-agent/platform/protocol/agent';
+import type { HelperSession } from '@dela-agent/platform/remote/helper';
 import systemPrompt from './prompts/system.md?raw';
 import {
   cleanSessionHistory,

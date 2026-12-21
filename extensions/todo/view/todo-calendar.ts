@@ -1,6 +1,6 @@
 import { todoTimeRange, type TodoItem, type TodoTime } from '../contract';
-import { colorFor, type CalendarColor } from '../../../src/ui/lib/calendar-colors';
-import { addDays, dateKey, dayMilliseconds, formatTime, mondayOf } from '../../../src/ui/lib/dates';
+import { colorFor, type CalendarColor } from '@dela-agent/ui/lib/calendar-colors';
+import { addDays, dateKey, dayMilliseconds, formatTime, mondayOf } from '@dela-agent/ui/lib/dates';
 
 /** 来源条目按分组配色，同一分组颜色固定；个人待办沿用自身颜色。 */
 export function todoCalendarColor(item: TodoItem): CalendarColor {

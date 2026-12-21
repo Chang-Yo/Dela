@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { cn } from '@dela/ui/lib/cn';
+import { cn } from '@dela-agent/ui/lib/cn';
 
 /** 消息操作栏：位于 UserMessage 或 AssistantMessage 内，悬停或聚焦时出现。 */
 function MessageActions({ className, ...props }: ComponentProps<'div'>) {

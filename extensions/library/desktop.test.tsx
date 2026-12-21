@@ -100,7 +100,11 @@ describe('从资料库导出到项目', () => {
       root.render(
         <QueryClientProvider client={new QueryClient()}>
           <EntryDialogs
-            request={{ action: 'link', id: 'source:canvas-file:123', initialTarget }}
+            request={{
+              action: 'link',
+              id: 'source:app:demo.catalog:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:file:123',
+              initialTarget,
+            }}
             onClose={() => {}}
           />
         </QueryClientProvider>,
@@ -127,7 +131,9 @@ describe('从资料库导出到项目', () => {
     expect(exportToProject).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         parentId,
-        sourceId: 'canvas-file:123',
+        id: 'demo.catalog',
+        entry: 'file:123',
+        key: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       }),
     );
   });

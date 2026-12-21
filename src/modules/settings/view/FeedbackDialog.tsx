@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Bug, History, ImagePlus, Lightbulb, MessageSquareText, RefreshCw, X } from 'lucide-react';
-import { errorMessage } from '@dela/platform/contract';
-import { Badge } from '../../../ui/badge';
-import { Button } from '@dela/ui/button';
-import { Collapsible, CollapsibleChevron } from '../../../ui/collapsible';
-import { EmptyState } from '../../../ui/empty-state';
-import { ErrorText } from '../../../ui/error-text';
+import { errorMessage } from '@dela-agent/platform/contract';
+import { Badge } from '@dela-agent/ui/badge';
+import { Button } from '@dela-agent/ui/button';
+import { Collapsible, CollapsibleChevron } from '@dela-agent/ui/collapsible';
+import { EmptyState } from '@dela-agent/ui/empty-state';
+import { ErrorText } from '@dela-agent/ui/error-text';
 import {
   Dialog,
   DialogClose,
@@ -14,13 +14,13 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@dela/ui/dialog';
-import { InfoTip } from '../../../ui/info-tip';
-import { Input } from '@dela/ui/input';
-import { openLightbox } from '@dela/ui/lightbox';
-import { SegmentedControl } from '../../../ui/segmented-control';
-import { Textarea } from '../../../ui/textarea';
-import { showToast } from '@dela/ui/toast';
+} from '@dela-agent/ui/dialog';
+import { InfoTip } from '@dela-agent/ui/info-tip';
+import { Input } from '@dela-agent/ui/input';
+import { openLightbox } from '@dela-agent/ui/lightbox';
+import { SegmentedControl } from '@dela-agent/ui/segmented-control';
+import { Textarea } from '@dela-agent/ui/textarea';
+import { showToast } from '@dela-agent/ui/toast';
 import {
   feedbackTypes,
   screenshotMaxLength,

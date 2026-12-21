@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { defineContract } from '@dela/platform/contract';
-import { selectionContextSchema } from '@dela/platform/protocol/selection';
+import { defineContract } from '@dela-agent/platform/contract';
+import { selectionContextSchema } from '@dela-agent/platform/protocol/selection';
 
 export const selectionContract = defineContract(
   'document-agent',

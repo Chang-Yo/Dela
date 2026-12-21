@@ -1,8 +1,8 @@
 import { ChevronDown, Highlighter } from 'lucide-react';
-import { Button } from '@dela/ui/button';
-import { Popover, PopoverContent, PopoverTrigger } from '@dela/ui/popover';
+import { Button } from '@dela-agent/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@dela-agent/ui/popover';
 import { CommentFloatAction } from '../../../ui/comment-float';
-import { cn } from '@dela/ui/lib/cn';
+import { cn } from '@dela-agent/ui/lib/cn';
 import type { PdfMarkTone, PdfMarkStyle } from './pdf-selection';
 const TONES: PdfMarkTone[] = ['blue', 'yellow', 'orange', 'pink', 'green'];
 const TONE_LABELS: Record<PdfMarkTone, string> = {
