@@ -1,0 +1,35 @@
+{
+  "name": "@dela/app-host",
+  "version": "4.6.0-dev.1",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "7.0.2",
+    "@types/yauzl": "3.4.0"
+  },
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
+  },
+  "dependencies": {
+    "@dela/sdk": "workspace:*",
+    "yauzl": "3.4.0",
+    "zod": "4.6.7"
+  }
+}

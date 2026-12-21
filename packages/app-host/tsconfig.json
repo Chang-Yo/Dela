@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "NodeNext",
+    "lib": ["ES2023"],
+    "types": ["node"],
+    "strict": true,
+    "declaration": true,
+    "skipLibCheck": true,
+    "noUncheckedIndexedAccess": true,
+    "verbatimModuleSyntax": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "paths": {
+      "@dela/sdk/*": ["../sdk/dist/*.d.ts"],
+      "@dela/sdk": ["../sdk/dist/index.d.ts"]
+    }
+  },
+  "include": ["src/**/*.ts"]
+}

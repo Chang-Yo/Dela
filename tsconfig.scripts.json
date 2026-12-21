@@ -8,6 +8,8 @@
   },
   "include": [
     "scripts/**/*.ts",
+    "packages/sdk/src/cli.ts",
+    "packages/sdk/src/runtime.ts",
     "*.config.ts",
     "packages/*/vite.config.ts",
     "packages/harness/build-remote.ts",

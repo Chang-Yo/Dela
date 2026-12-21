@@ -1,0 +1,61 @@
+{
+  "name": "@dela/sdk",
+  "version": "4.6.0-dev.1",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "7.0.2",
+    "@types/yazl": "3.3.1"
+  },
+  "bin": {
+    "dela-app": "./dist/cli.js"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./client": "./src/client.ts",
+    "./manifest": "./src/manifest.ts",
+    "./runtime": "./src/runtime.ts",
+    "./signing": "./src/signing.ts",
+    "./channel": "./src/channel.ts"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./client": {
+        "types": "./dist/client.d.ts",
+        "default": "./dist/client.js"
+      },
+      "./manifest": {
+        "types": "./dist/manifest.d.ts",
+        "default": "./dist/manifest.js"
+      },
+      "./runtime": {
+        "types": "./dist/runtime.d.ts",
+        "default": "./dist/runtime.js"
+      },
+      "./signing": {
+        "types": "./dist/signing.d.ts",
+        "default": "./dist/signing.js"
+      },
+      "./channel": {
+        "types": "./dist/channel.d.ts",
+        "default": "./dist/channel.js"
+      }
+    }
+  },
+  "dependencies": {
+    "yazl": "3.3.1",
+    "zod": "4.6.7"
+  }
+}

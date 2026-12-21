@@ -24,6 +24,7 @@
     "src/ui/**/*.tsx",
     "packages/platform/src/protocol/**/*.ts",
     "src/app/views.ts",
+    "packages/sdk/src/client.ts",
     "src/modules/*/contract.ts",
     "src/modules/*/view/**/*.ts",
     "src/modules/*/view/**/*.tsx",

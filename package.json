@@ -54,7 +54,9 @@
     "build:workbench": "pnpm --filter @dela/workbench build",
     "start:editor": "electron . --no-agent",
     "smoke:no-agent": "electron scripts/editor-smoke.cjs",
-    "smoke:workbench": "pnpm build:workbench && node scripts/check-editor.ts --workbench"
+    "smoke:workbench": "pnpm build:workbench && node scripts/check-editor.ts --workbench",
+    "build:sdk": "pnpm --filter @dela/sdk build",
+    "build:app-host": "pnpm build:sdk && pnpm --filter @dela/app-host build"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "1.9.1",
@@ -86,10 +88,12 @@
     "@codemirror/search": "6.7.3",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.3",
+    "@dela/app-host": "workspace:*",
     "@dela/editor": "workspace:*",
     "@dela/harness": "workspace:*",
     "@dela/markdown": "workspace:*",
     "@dela/platform": "workspace:*",
+    "@dela/sdk": "workspace:*",
     "@dela/ui": "workspace:*",
     "@dela/workbench": "workspace:*",
     "@lezer/highlight": "1.2.5",

@@ -82,6 +82,8 @@ jobs:
           cache: true
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Build the SDK and App Host independently
+        run: pnpm build:app-host
       - name: Build
         run: pnpm build:bundle
       - name: Unit tests

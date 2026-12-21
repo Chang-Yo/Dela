@@ -9,6 +9,7 @@
     "src/core/**/*.ts",
     "packages/platform/src/**/*.ts",
     "packages/harness/src/**/*.ts",
+    "packages/app-host/src/**/*.ts",
     "src/app/**/*.ts",
     "src/modules/**/*.ts",
     "src/sjtu/**/*.ts"
