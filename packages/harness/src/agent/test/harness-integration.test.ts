@@ -186,9 +186,10 @@ it('通用会话不预载应用。按需搜索可读技能和调用工具，停�
     },
   });
   try {
-    model.server.enqueue(reply('hello'));
-    await askSession(id, askInput('hi'));
-    expect(JSON.stringify(request(0))).not.toMatch(/lecture|ON_DEMAND_GUIDE/);
+    enqueueCall('run_code', { code: 'return 1 + 1;' }, 'math');
+    model.server.enqueue(reply('two'));
+    await askSession(id, askInput('calculate 1 + 1'));
+    expect(JSON.stringify(model.server.requests)).not.toMatch(/lecture|ON_DEMAND_GUIDE/);
     expect(launch).not.toHaveBeenCalled();
     const target = 'mcp__lecture__echo';
     enqueueCall('tool_search', { query: 'lecture' });
@@ -198,11 +199,11 @@ it('通用会话不预载应用。按需搜索可读技能和调用工具，停�
     });
     model.server.enqueue(reply('ok'));
     await askSession(id, askInput('use the installed app'));
-    const results = JSON.parse(textContent(request(2).messages.at(-1)!));
+    const results = JSON.parse(textContent(request(-3).messages.at(-1)!));
     expect(results.skills).toEqual([{ name: 'lecture', description: 'use lecture' }]);
     expect(results.hits).toContainEqual(expect.objectContaining({ name: target }));
-    expect(textContent(request(3).messages.at(-1)!)).toContain('ON_DEMAND_GUIDE');
-    expect(textContent(request(4).messages.at(-1)!)).toContain('requested');
+    expect(textContent(request(-2).messages.at(-1)!)).toContain('ON_DEMAND_GUIDE');
+    expect(textContent(request(-1).messages.at(-1)!)).toContain('requested');
     expect(launch).toHaveBeenCalledTimes(1);
     stop.abort();
     remove();
@@ -217,7 +218,7 @@ it('通用会话不预载应用。按需搜索可读技能和调用工具，停�
     const userMessages = request(-1)
       .messages.filter((message) => message.role === 'user')
       .map(textContent);
-    expect(userMessages).toEqual(['hi', 'use the installed app', 'check again']);
+    expect(userMessages).toEqual(['calculate 1 + 1', 'use the installed app', 'check again']);
   } finally {
     stop.abort();
     remove();

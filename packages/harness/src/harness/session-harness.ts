@@ -320,11 +320,16 @@ export class SessionHarness {
     return result;
   }
 
-  private async liveTools() {
+  private async liveTools(purpose: 'search' | 'code') {
     // 按需查询可看到应用，但结果不能进入下一轮或压缩后的系统提示。
     const { descriptors, serverNames } = await mcpToolDescriptors({
       waitForConnecting: true,
-      includeApps: this.options.isLocalReadable !== false,
+      includeApps:
+        this.options.isLocalReadable === false
+          ? false
+          : this.options.appsOnDemand && purpose === 'code'
+            ? 'connected'
+            : true,
     });
     this.registerDeferred(descriptors);
     const tools = [...this.liveBaseTools, ...descriptors].map((tool): HarnessToolDescriptor => {
@@ -339,7 +344,7 @@ export class SessionHarness {
   }
 
   private async searchState() {
-    const { tools, serverNames } = await this.liveTools();
+    const { tools, serverNames } = await this.liveTools('search');
     const inlineNames = new Set(this.frozenInlineSignatures.keys());
     const unavailable = new Set(inlineNames);
     for (const name of ['run_code', 'skill', 'tool_search', 'mcp_invoke']) unavailable.delete(name);
@@ -379,7 +384,7 @@ export class SessionHarness {
       getOutputLimits: () => this.toolOutputLimits,
       inlineTools,
       compactDescription: this.smallWindow,
-      getLiveTools: async () => (await this.liveTools()).tools,
+      getLiveTools: async () => (await this.liveTools('code')).tools,
       appendEntry: (type, data) => sessionManager.appendCustomEntry(type, data),
       sessionId,
       isLocalReadable: this.options.isLocalReadable,

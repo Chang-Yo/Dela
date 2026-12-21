@@ -465,7 +465,8 @@ export function hasEnabledMcpServers(includeApps = true): boolean {
 export async function mcpToolDescriptors(options?: {
   waitForDiscovery?: boolean;
   waitForConnecting?: boolean;
-  includeApps?: boolean;
+  // 通用会话运行普通代码时只借用已发现的工具，避免为一次计算启动所有应用。
+  includeApps?: boolean | 'connected';
 }): Promise<{ descriptors: HarnessToolDescriptor[]; serverNames: string[] }> {
   try {
     syncFromConfigs();
@@ -477,7 +478,8 @@ export async function mcpToolDescriptors(options?: {
   for (const entry of servers.values()) {
     if (
       !entry.config.enabled ||
-      (options?.includeApps === false && entry.config.transport === 'app')
+      ((options?.includeApps === false || options?.includeApps === 'connected') &&
+        entry.config.transport === 'app')
     )
       continue;
     if (entry.connecting) pending.push(entry.connecting);
@@ -499,7 +501,7 @@ export async function mcpToolDescriptors(options?: {
       clearTimeout(timer);
     }
   }
-  return connectedMcpTools(options?.includeApps);
+  return connectedMcpTools(options?.includeApps !== false);
 }
 
 export function connectedMcpTools(includeApps = true) {
