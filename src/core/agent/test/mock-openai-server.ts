@@ -3,12 +3,13 @@ import type { AddressInfo } from 'node:net';
 import titlePrompt from '../prompts/title.md?raw';
 
 export interface SseFrame {
+  event?: string;
   data: unknown;
   delayMs?: number;
 }
 
 export type ScriptedResponse =
-  | { kind: 'sse'; frames: SseFrame[] }
+  | { kind: 'sse'; frames: SseFrame[]; sendDone?: boolean }
   | { kind: 'status'; status: number; json?: unknown };
 
 export interface RecordedRequest {
@@ -75,7 +76,7 @@ export class MockOpenAiServer {
     frames: [textDelta('{}'), finishFrame('stop')],
   };
   private readonly server: Server;
-  private readonly queue: ScriptedResponse[] = [];
+  private readonly queue: (ScriptedResponse | Promise<ScriptedResponse>)[] = [];
   private readonly timers = new Set<NodeJS.Timeout>();
   private readonly listeners = new Set<(request: RecordedRequest) => void>();
   private closed = false;
@@ -99,7 +100,7 @@ export class MockOpenAiServer {
     return `http://127.0.0.1:${address.port}/v1`;
   }
 
-  enqueue(response: ScriptedResponse): void {
+  enqueue(response: ScriptedResponse | Promise<ScriptedResponse>): void {
     this.queue.push(response);
   }
 
@@ -154,7 +155,7 @@ export class MockOpenAiServer {
       this.requests.push(recorded);
       for (const listener of this.listeners) listener(recorded);
     }
-    const scripted = isTitle ? await this.titleResponse : this.queue.shift();
+    const scripted = await (isTitle ? this.titleResponse : this.queue.shift());
     if (!scripted) {
       response.writeHead(500, { 'Content-Type': 'application/json' });
       response.end(JSON.stringify({ error: { message: 'mock: no scripted response' } }));
@@ -175,11 +176,12 @@ export class MockOpenAiServer {
     for (const frame of scripted.frames) {
       if (frame.delayMs) await this.delay(frame.delayMs);
       if (this.closed || response.destroyed || response.writableEnded) return;
+      if (frame.event) response.write(`event: ${frame.event}\n`);
       response.write(
         `data: ${typeof frame.data === 'string' ? frame.data : JSON.stringify(frame.data)}\n\n`,
       );
     }
-    response.write('data: [DONE]\n\n');
+    if (scripted.sendDone !== false) response.write('data: [DONE]\n\n');
     response.end();
   }
 }

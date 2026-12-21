@@ -1,6 +1,8 @@
-import { existsSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, rmSync } from 'node:fs';
 import type { WorkspaceChat, MainSessionCommand } from '../../protocol/agent';
 import { hostPorts } from '../../ports';
+import { cloneSessionArtifacts, deleteSessionArtifacts } from '../../harness';
 import * as changes from '../changes';
 import { forkSessionFile, loadPi, resolveModel } from '../pi';
 import { usableLlmProviders } from '../providers';
@@ -36,7 +38,17 @@ export async function forkSession(id: string, entryId: string): Promise<Workspac
   const meta = row(id);
   if (!meta.file || !existsSync(meta.file)) throw new Error('会话还没有可分支的记录');
   const file = await forkSessionFile(meta.file, sessionCwd(meta.project_id, meta.cwd), entryId);
-  return snapshot(adoptSessionFile(meta, file, '分支：'));
+  const forkedId = randomUUID();
+  try {
+    const branch = (await loadPi()).SessionManager.open(file).getBranch();
+    cloneSessionArtifacts(id, forkedId, branch);
+    adoptSessionFile(meta, file, '分支：', forkedId);
+  } catch (error) {
+    deleteSessionArtifacts(forkedId);
+    rmSync(file, { force: true });
+    throw error;
+  }
+  return snapshot(forkedId);
 }
 
 export async function sessionExportBranch(id: string) {
@@ -88,6 +100,7 @@ export async function deleteSession(id: string) {
   for (const child of childSessionIds(id)) await deleteSession(child);
   const { file } = row(id);
   removeSession(id);
+  deleteSessionArtifacts(id);
   await changes.deleteTurnChanges(id);
   if (file && existsSync(file)) await hostPorts().desktop.trash(file);
 }
@@ -122,9 +135,12 @@ export async function runSessionCommand(
   } else {
     const entry = await ensureLive(id);
     busy(entry);
+    entry.harness.compactionFailure = undefined;
     try {
       await entry.session.compact(args || undefined);
     } catch (error) {
+      if (entry.harness.compactionFailure)
+        throw new Error(compactionError(entry.harness.compactionFailure));
       // 用户在压缩中点了停止（cancelRun → abort）：不算失败。
       if (!/Compaction cancelled/i.test(error instanceof Error ? error.message : '')) {
         throw new Error(compactionError(error));

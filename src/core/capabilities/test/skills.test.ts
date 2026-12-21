@@ -13,7 +13,7 @@ const projectPort = { find: () => null, local: () => localProjects, remoteOf: ()
 vi.mock('electron', () => ({ app: { getPath: () => home }, shell: {} }));
 
 import { provideTestHostPorts } from '../../test/host-mock';
-import { registerBuiltinSkill } from '../skills';
+import { isRegisteredBuiltinSkill, registerBuiltinSkill, setGlobalSkillEnabled } from '../skills';
 import { listSkills, readDisabledSkillPaths, readDisabledSkills, setSkillEnabled } from '../skills';
 
 function registerBuiltins(register: typeof registerBuiltinSkill) {
@@ -87,10 +87,63 @@ describe('分组', () => {
     expect(readDisabledSkills().has('lint')).toBe(false);
   });
 
+  it('内置身份要求注册和实际安装路径，开关只匹配声明名称', async () => {
+    const directory = join(home, '.dela', 'skills');
+    const file = writeSkill(directory, 'old-name');
+    writeFileSync(file, '---\nname: alias\ndescription: alias skill\n---\n');
+    await setGlobalSkillEnabled('old-name', false);
+    expect(await byName('alias')).toMatchObject([{ enabled: true, origin: 'user' }]);
+    await setSkillEnabled(file, false);
+    expect(await byName('alias')).toMatchObject([{ enabled: false }]);
+    expect(await setSkillEnabled(file, true)).toContainEqual(
+      expect.objectContaining({ name: 'alias', enabled: true }),
+    );
+    expect([...readDisabledSkills()]).toEqual(['old-name']);
+    expect(isRegisteredBuiltinSkill('canvas', (await byName('canvas'))[0]!.path)).toBe(true);
+    expect(isRegisteredBuiltinSkill('canvas', file)).toBe(false);
+    expect(isRegisteredBuiltinSkill('canvas', writeSkill(projects, 'canvas'))).toBe(false);
+  });
+
+  it('读取折叠和带引号的文件头，缺少名称时使用目录名，按规范化名称去重', async () => {
+    const directory = join(home, '.dela', 'skills');
+    const file = writeSkill(directory, 'older');
+    writeFileSync(file, "---\nname: '／Alpha'\ndescription: >-\n  first\n  second\n---\n");
+    const other = writeSkill(directory, 'alpha');
+    writeFileSync(other, '---\nname: beta\ndescription: "value: beta"\n---\n');
+    const fallback = writeSkill(directory, 'fallback');
+    writeFileSync(fallback, '---\ndescription: fallback skill\n---\n');
+    writeSkill(join(home, '.agents', 'skills'), 'ALPHA');
+    await setSkillEnabled(file, false);
+    expect(await byName('／Alpha')).toMatchObject([
+      { path: file, description: 'first second', enabled: false },
+    ]);
+    expect(await byName('beta')).toMatchObject([
+      { path: other, description: 'value: beta', enabled: true },
+    ]);
+    expect(await byName('fallback')).toMatchObject([{ path: fallback }]);
+    expect(await byName('ALPHA')).toHaveLength(0);
+    await setSkillEnabled(other, false);
+    await setSkillEnabled(other, true);
+    expect(await byName('／Alpha')).toMatchObject([{ enabled: false }]);
+    expect([...readDisabledSkills()]).toEqual(['alpha']);
+  });
+
   it('只认清单里的 id，不接受任意路径', async () => {
     await expect(setSkillEnabled(join(home, 'elsewhere', 'SKILL.md'), false)).rejects.toThrow(
       'Skill 不存在',
     );
+  });
+
+  it('旧名单里的大小写变体共用同一个全局开关', async () => {
+    database
+      .prepare('INSERT INTO workspace_settings VALUES (?, ?)')
+      .run('skills-disabled', JSON.stringify(['Legacy', 'LEGACY', 'other']));
+    const file = writeSkill(join(home, '.dela', 'skills'), 'legacy');
+    expect(await byName('legacy')).toMatchObject([{ enabled: false }]);
+    await setSkillEnabled(file, true);
+    expect([...readDisabledSkills()]).toEqual(['other']);
+    await setGlobalSkillEnabled('LEGACY', false);
+    expect([...readDisabledSkills()]).toEqual(['other', 'legacy']);
   });
 });
 

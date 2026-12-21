@@ -19,6 +19,7 @@ import { agentProtocol } from '../../core/agent/protocol';
 import {
   hasLiveSessions as hasLiveMainSessions,
   invalidateSessions,
+  invalidateEmptySessions,
   shutdownSessions as shutdownMainSessions,
 } from '../../core/agent/session/run';
 import { preloadPi } from '../../core/agent/session/store';
@@ -91,6 +92,10 @@ function invalidating<T>(fn: () => T): T {
   return result;
 }
 
+function changingCatalog<T>(fn: () => Promise<T>): Promise<T> {
+  return fn().finally(invalidateEmptySessions);
+}
+
 function changingWebSearch<T>(fn: () => T): T {
   const result = invalidating(fn);
   emit(capabilitiesContract, 'webSearchChanged', undefined);
@@ -120,11 +125,11 @@ const llm = implement(llmContract, {
 
 const capabilities = implement(capabilitiesContract, {
   listSkills,
-  setSkillEnabled: ({ id, enabled }) => invalidating(() => setSkillEnabled(id, enabled)),
+  setSkillEnabled: ({ id, enabled }) => changingCatalog(() => setSkillEnabled(id, enabled)),
   readSkill,
   revealSkill,
   uploadSkillToRemote: ({ id, remotePath, overwrite }) =>
-    invalidating(async () => {
+    changingCatalog(async () => {
       const found = await findSkill(id);
       const skillName = z
         .string()
@@ -144,15 +149,15 @@ const capabilities = implement(capabilitiesContract, {
       });
     }),
   listMcpServers,
-  addMcpServer: (config) => invalidating(() => addMcpServer(mcpServerInputSchema.parse(config))),
+  addMcpServer: (config) => changingCatalog(() => addMcpServer(mcpServerInputSchema.parse(config))),
   updateMcpServer: ({ id, patch }) =>
-    invalidating(() => updateMcpServer(id, mcpServerPatchSchema.parse(patch))),
-  removeMcpServer: (id) => invalidating(() => removeMcpServer(id)),
-  refreshMcpServer: (id) => invalidating(() => refreshMcpServer(id)),
+    changingCatalog(() => updateMcpServer(id, mcpServerPatchSchema.parse(patch))),
+  removeMcpServer: (id) => changingCatalog(() => removeMcpServer(id)),
+  refreshMcpServer: (id) => changingCatalog(() => refreshMcpServer(id)),
   signInMcpServer: (id) =>
-    invalidating(() => signInMcpServer(id, (url) => shell.openExternal(url))),
+    changingCatalog(() => signInMcpServer(id, (url) => shell.openExternal(url))),
   cancelMcpSignIn,
-  signOutMcpServer: (id) => invalidating(() => signOutMcpServer(id)),
+  signOutMcpServer: (id) => changingCatalog(() => signOutMcpServer(id)),
   listBuiltinCapabilities,
   setBuiltinCapability: ({ name, enabled }) =>
     changingWebSearch(() => setBuiltinCapabilities([name], enabled)),
@@ -181,9 +186,9 @@ const capabilities = implement(capabilitiesContract, {
   readWebSearchKey,
 });
 
-/** 用户或 magpie 直接改了 ~/.dela 下的文件：会话按新配置重建，各窗口的列表跟着刷新。 */
 function onConfigFileChanged(name: ConfigFileName) {
-  invalidateSessions();
+  if (name === 'mcp.json') invalidateEmptySessions();
+  else invalidateSessions();
   try {
     if (name === 'mcp.json') emit(capabilitiesContract, 'listMcpServers', listMcpServers());
     else {

@@ -73,13 +73,18 @@ export const agentToolOutputSchema = z.object({
   image: z.object({ mimeType: z.string(), data: z.string() }).optional(),
 });
 
-export const agentToolResultSchema = z.object({
+export const agentChildToolResultSchema = z.object({
   id: z.string(),
   name: z.string(),
   input: z.unknown(),
   output: agentToolOutputSchema.optional(),
   startedAt: z.number().optional(),
   finishedAt: z.number().optional(),
+});
+
+export const agentToolResultSchema = agentChildToolResultSchema.extend({
+  parentToolCallId: z.string().optional(),
+  children: z.array(agentChildToolResultSchema).optional(),
 });
 
 export const taskStatusSchema = z.enum(['running', 'completed', 'failed', 'stopped']);
@@ -257,6 +262,7 @@ export type FileChangeSummary = z.infer<typeof fileChangeSummarySchema>;
 export type FileChangeDetail = z.infer<typeof fileChangeDetailSchema>;
 export type TurnChanges = z.infer<typeof turnChangesSchema>;
 export type AgentToolOutput = z.infer<typeof agentToolOutputSchema>;
+export type AgentChildToolResult = z.infer<typeof agentChildToolResultSchema>;
 export type AgentToolResult = z.infer<typeof agentToolResultSchema>;
 export type TaskStatus = z.infer<typeof taskStatusSchema>;
 export type TaskNoticeDetails = z.infer<typeof taskNoticeDetailsSchema>;
@@ -282,8 +288,7 @@ export interface BackgroundBashDetails {
   background: true;
 }
 
-/** Dela 自己实现的会话命令（对应 Pi 终端界面的同名命令）：输入以它们开头时不发给模型，
- * 优先级 Dela 命令 > 扩展命令 > 提示模板 > 普通消息。 */
+/** Dela 会话命令在本地处理，优先级依次为会话命令、扩展命令、提示模板和普通消息。 */
 export const SESSION_COMMANDS = [
   { name: 'compact', description: '压缩上下文', argumentHint: '[压缩时的说明]' },
   { name: 'reload', description: '重新加载 Skills、扩展与 AGENTS.md' },

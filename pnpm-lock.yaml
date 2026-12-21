@@ -197,6 +197,9 @@ importers:
       '@earendil-works/pi-ai':
         specifier: 1.9.1
         version: 1.9.1(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@7.2.0))(supports-color@7.2.0)(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)
+      '@earendil-works/pi-codemode':
+        specifier: 1.9.1
+        version: 1.9.1
       '@earendil-works/pi-coding-agent':
         specifier: 1.9.1
         version: 1.9.1(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1(supports-color@7.2.0))(supports-color@7.2.0)(ws@8.23.2)(zod@4.6.7)
@@ -224,6 +227,9 @@ importers:
       nodemailer:
         specifier: 10.6.6
         version: 10.6.6
+      quickjs-wasi:
+        specifier: 3.6.2
+        version: 3.6.2
       tar:
         specifier: 8.1.7
         version: 8.1.7

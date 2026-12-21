@@ -1,5 +1,6 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import {
+  BookOpen,
   Bot,
   CodeXml,
   FilePen,
@@ -17,7 +18,7 @@ import type { AgentToolResult } from '../../../core/protocol/agent';
 import { DiffStat } from '../../../ui/agent/diff-stat';
 import { PlainLines } from '../../../ui/agent/plain-lines';
 import { SourceList } from '../../../ui/agent/source-list';
-import type { ToolStepStatus } from '../../../ui/agent/tool-step';
+import { ToolStep, type ToolStepStatus } from '../../../ui/agent/tool-step';
 import { ToolCard } from '../../../ui/agent/tool-card';
 import { openLightbox } from '../../../ui/lightbox';
 import { agentClient } from './client';
@@ -30,6 +31,7 @@ import {
   lineCount,
   listingCount,
   parseReadOutput,
+  parseToolHits,
   parseWebSearch,
   prettyJson,
 } from './tool-output';
@@ -288,7 +290,166 @@ const listingBody =
     return text ? <TextView failed={failed} text={text} title={title(result)} /> : null;
   };
 
+function durationMeta({ startedAt, finishedAt }: AgentToolResult) {
+  return startedAt !== undefined && finishedAt !== undefined && finishedAt - startedAt >= 2000
+    ? formatDuration(finishedAt - startedAt)
+    : undefined;
+}
+
+function RunCodeView({ result, failed }: { result: AgentToolResult; failed: boolean }) {
+  const code = inputText(result, 'code');
+  const output = outputText(result);
+  return (
+    <Body>
+      {code && (
+        <Suspense fallback={null}>
+          <CodeFileCard content={code} failed={false} path="script.js" />
+        </Suspense>
+      )}
+      {result.children?.length ? (
+        <div className="space-y-1">
+          {result.children.map((child, index) => {
+            const entry = toolEntry(child.name);
+            const details = child.output?.details;
+            const state =
+              details && typeof details === 'object' && 'status' in details
+                ? details.status
+                : undefined;
+            const unknown =
+              state === 'unknown' ||
+              state === 'unfinished' ||
+              (details &&
+                typeof details === 'object' &&
+                'outcomeUnknown' in details &&
+                details.outcomeUnknown === true);
+            const meta = unknown
+              ? '状态未知，重试前请先核实'
+              : state === 'cancelled'
+                ? '已取消'
+                : undefined;
+            const status = meta
+              ? 'interrupted'
+              : child.finishedAt === undefined && result.finishedAt === undefined
+                ? 'running'
+                : child.output?.isError
+                  ? 'error'
+                  : 'done';
+            const preview = outputText(child);
+            return (
+              <ToolStep
+                key={`${child.id}:${index}`}
+                icon={entry.icon}
+                label={
+                  status === 'running'
+                    ? entry.doing
+                    : status === 'interrupted'
+                      ? entry.noun
+                      : entry.done
+                }
+                status={status}
+                meta={meta}
+                target={{ ...entry.target(child), mono: entry.mono }}
+              >
+                {preview && (
+                  <TextView title="子调用结果" text={preview} failed={status === 'error'} />
+                )}
+              </ToolStep>
+            );
+          })}
+        </div>
+      ) : null}
+      {output && <TextView failed={failed} text={output} title="执行结果" />}
+    </Body>
+  );
+}
+
 const toolEntries: Record<string, ToolEntry> = {
+  skill: {
+    icon: <BookOpen />,
+    doing: '正在加载技能',
+    done: '加载技能',
+    noun: '个技能',
+    target: (result) => {
+      const text = inputText(result, 'name');
+      return { text, title: text, key: 'name' };
+    },
+    meta: (result) => {
+      const details = result.output?.details;
+      if (!details || typeof details !== 'object' || !('unlockedTools' in details)) return;
+      const { unlockedTools } = details;
+      return Array.isArray(unlockedTools) && unlockedTools.length
+        ? `解锁 ${unlockedTools.length} 个工具`
+        : undefined;
+    },
+    body: listingBody((result) => inputText(result, 'name') || '技能'),
+  },
+  tool_search: {
+    icon: <Search />,
+    doing: '正在搜索工具',
+    done: '搜索工具',
+    noun: '次',
+    mono: true,
+    target: (result) => {
+      const key = ['query', 'regex', 'namespace'].find((field) => inputText(result, field).trim());
+      const text = key ? inputText(result, key) : '';
+      return { text, title: text, key };
+    },
+    meta: (result) => {
+      const hits = parseToolHits(outputText(result));
+      if (hits) return hits.length ? `${hits.length} 个工具` : '无匹配';
+    },
+    body: (result, failed) => {
+      const hits = parseToolHits(outputText(result));
+      if (!hits?.length) return genericBody(result, failed);
+      const lines = hits.map(({ name, description }) => {
+        const first = description?.split(/\r?\n/, 1)[0];
+        return first ? `${name} — ${first}` : name;
+      });
+      return (
+        <ToolCard
+          title="匹配工具"
+          copyText={outputText(result)}
+          icon={<Search aria-hidden className="size-3.5 shrink-0 text-ink-3" />}
+          bodyClassName="max-h-64 overflow-y-auto"
+          failed={failed}
+        >
+          <PlainLines lines={lines} />
+        </ToolCard>
+      );
+    },
+  },
+  mcp_invoke: {
+    icon: <Wrench />,
+    doing: '正在调用工具',
+    done: '调用工具',
+    noun: '次',
+    mono: true,
+    target: (result) => {
+      const text = inputText(result, 'tool_name');
+      return { text, title: text, key: 'tool_name' };
+    },
+    meta: durationMeta,
+    body: genericBody,
+  },
+  run_code: {
+    icon: <CodeXml />,
+    doing: '正在编排执行',
+    done: '编排执行',
+    noun: '段脚本',
+    target: (result) => {
+      const description = inputText(result, 'description').trim();
+      const text = description || inputText(result, 'code').split(/\r?\n/, 1)[0]!;
+      return { text, title: text, key: description ? 'description' : 'code' };
+    },
+    meta: (result) => {
+      const count = result.children?.length ?? 0;
+      return (
+        [count ? `${count} 次子调用` : '', durationMeta(result)].filter(Boolean).join(' · ') ||
+        undefined
+      );
+    },
+    body: (result, failed) => <RunCodeView result={result} failed={failed} />,
+  },
   read: {
     icon: <FileText />,
     doing: '正在读取',
@@ -353,10 +514,7 @@ const toolEntries: Record<string, ToolEntry> = {
       const command = inputText(result, 'command');
       return { text: command.split('\n')[0]!, title: command, key: 'command' };
     },
-    meta: ({ startedAt, finishedAt }) =>
-      startedAt !== undefined && finishedAt !== undefined && finishedAt - startedAt >= 2000
-        ? formatDuration(finishedAt - startedAt)
-        : undefined,
+    meta: durationMeta,
     failure: (result) => {
       const code = bashExitCode(outputText(result));
       return code === undefined ? undefined : `退出码 ${code}`;

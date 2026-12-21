@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import type { AssistantMessage } from '@earendil-works/pi-ai';
 import type { AgentSession, AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 import { z } from 'zod';
 import {
@@ -19,7 +20,13 @@ import { chatAttachmentView, releaseChatAttachments } from '../media';
 import { openPiSession, rewindLastUser } from '../pi';
 import titlePrompt from '../prompts/title.md?raw';
 import { taskTool, type SubagentResult } from '../subagent';
-import { backgroundTools, stopAllTasks, type TaskNotice, type TaskParent } from '../tasks';
+import {
+  backgroundTools,
+  runningTasks,
+  stopAllTasks,
+  type TaskNotice,
+  type TaskParent,
+} from '../tasks';
 import { live, type Live, type Run } from './live';
 import {
   encodeMeta,
@@ -32,6 +39,7 @@ import {
 import { composePrompt } from './prompt';
 import { messageMetadata, readUserMessage } from './message-meta';
 import {
+  countBranchUserMessages,
   isRemoteSession,
   readySelection,
   row,
@@ -43,16 +51,29 @@ import {
   storeTitle,
 } from './store';
 
-export async function ensureLive(id: string): Promise<Live> {
+const opening = new Map<string, Promise<Live>>();
+
+export function ensureLive(id: string): Promise<Live> {
   const existing = live.get(id);
-  if (existing) return existing;
+  if (existing) return Promise.resolve(existing);
+  let pending = opening.get(id);
+  if (!pending) {
+    pending = openLive(id).finally(() => opening.delete(id));
+    opening.set(id, pending);
+  }
+  return pending;
+}
+
+async function openLive(id: string): Promise<Live> {
   const meta = row(id);
   const choice = readySelection(meta);
   const { selection } = choice;
   // 沿用来的选择在会话开始使用时写下，之后别的会话换模型不再影响它。
   if (!choice.stored) storeModel(id, selection.provider.id, selection.model, selection.effort);
   const cwd = sessionCwd(meta.project_id, meta.cwd);
-  const options = await agentEnvironment().sessionOptions(meta.project_id, cwd);
+  const options = await agentEnvironment(
+    (): number => harness.toolOutputLimits.maxTokens,
+  ).sessionOptions(meta.project_id, cwd, id);
   const delegates = !meta.parent_id;
   const remote = meta.project_id ? hostPorts().projects.remoteOf(meta.project_id) : null;
   const parent: TaskParent = {
@@ -60,11 +81,12 @@ export async function ensureLive(id: string): Promise<Live> {
     publish: () => publish(id),
     deliver: (notice) => deliverTaskNotice(id, notice, true),
   };
-  const { session, refreshContext } = await openPiSession({
+  const { session, refreshContext, harness } = await openPiSession({
     cwd,
     file: existsSync(meta.file) ? meta.file : undefined,
     selection,
     ...options,
+    getActiveTasks: () => runningTasks(id),
     ...(delegates
       ? {
           customTools: [
@@ -87,6 +109,7 @@ export async function ensureLive(id: string): Promise<Live> {
     storeSessionFile(id, session.sessionFile);
   const entry: Live = {
     session,
+    harness,
     refreshContext,
     cwd,
     providerId: selection.provider.id,
@@ -98,6 +121,7 @@ export async function ensureLive(id: string): Promise<Live> {
 }
 
 export function disposeLive(id: string, entry: Live): void {
+  entry.harness.dispose();
   entry.unsubscribe();
   live.delete(id);
   entry.session.dispose();
@@ -114,6 +138,12 @@ export async function shutdownSessions(timeoutMs: number): Promise<void> {
 
 export function hasLiveSessions(): boolean {
   return live.size > 0;
+}
+
+export function invalidateEmptySessions() {
+  for (const [id, entry] of live)
+    if (!entry.run && entry.session.isIdle && entry.session.messages.length === 0)
+      disposeLive(id, entry);
 }
 
 /** 模型或能力配置改变：空闲实例立即丢弃，运行中的轮末丢弃，下次使用时按新配置重建。
@@ -219,7 +249,7 @@ function stream(id: string, entry: Live) {
 }
 
 function touch(id: string, entry: Live) {
-  storeActivity(id, entry.session.messages.filter((m) => m.role === 'user').length);
+  storeActivity(id, countBranchUserMessages(entry.session.sessionManager.getBranch()));
 }
 
 function runEvent(
@@ -249,15 +279,13 @@ export async function runSubagent(
     throw new Error('这个子 Agent 还在运行，等它结束再续接');
   if (signal?.aborted) return { status: 'stopped', reply: null };
   const turnId = randomUUID();
-  const priorCount = entry.session.messages.length;
   const stop = () => cancelRun(id);
   signal?.addEventListener('abort', stop, { once: true });
   try {
-    const status = await runTurn(id, entry, turnId, [], () =>
+    const { status, last } = await runTurn(id, entry, turnId, [], () =>
       entry.session.prompt(`${encodeMeta({ turnId, body: prompt })}${prompt}`),
     );
-    const last = entry.session.messages.slice(priorCount).findLast((m) => m.role === 'assistant');
-    if (last?.role !== 'assistant') return { status, reply: null };
+    if (!last) return { status, reply: null };
     const reply = last.content
       .flatMap((block) => (block.type === 'text' ? [block.text] : []))
       .join('\n\n')
@@ -398,7 +426,7 @@ export async function askSession(
     previous?.attachments,
   );
   const firstMessage = !input.replaceLastUser && entry.session.messages.length === 0;
-  const result = await runTurn(
+  const { status } = await runTurn(
     id,
     entry,
     turnId,
@@ -418,14 +446,13 @@ export async function askSession(
     },
     { replaceLastUser: input.replaceLastUser, notify: !onFinish },
   );
-  onFinish?.(result);
+  onFinish?.(status);
   return snapshot(id);
 }
 
 type TurnStatus = 'completed' | 'failed' | 'stopped';
 
-/** 一轮执行的记账（登记 run、快照、冻结改动、推送状态、轮末释放附件）；不经这里开的一轮界面不显示运行中。
- * 子 Agent 的改动落在父会话这一轮的快照里，自己不拍快照、不弹提醒。 */
+/** 子 Agent 的改动落在父会话这一轮的快照里，自己不拍快照、不弹提醒。 */
 async function runTurn(
   id: string,
   entry: Live,
@@ -433,7 +460,7 @@ async function runTurn(
   attachments: string[],
   start: (run: Run) => Promise<void>,
   options: { replaceLastUser?: boolean; notify?: boolean } = {},
-): Promise<TurnStatus> {
+): Promise<{ status: TurnStatus; last?: AssistantMessage }> {
   const meta = row(id);
   const child = meta.parent_id !== null;
   let finishRun!: () => void;
@@ -466,15 +493,31 @@ async function runTurn(
           captureError = error instanceof Error ? error.message : String(error);
         },
       );
-    // 只看本轮新产生的回复：扩展命令可能一条消息都不发，不能拿上一轮的结果来判本轮成败。
     if (options.replaceLastUser) await rewindLastUser(entry.session);
-    const priorCount = entry.session.messages.length;
-    if (run.cancelled) status = 'stopped';
-    else await start(run);
-    const last = entry.session.messages.slice(priorCount).findLast((m) => m.role === 'assistant');
-    if (run.cancelled || (last?.role === 'assistant' && last.stopReason === 'aborted'))
-      status = 'stopped';
-    else if (last?.role === 'assistant' && last.stopReason === 'error') status = 'failed';
+    else if (!run.cancelled) {
+      const adopted = entry.harness.adoptReadyCompaction();
+      if (adopted !== undefined) {
+        entry.compactedTokens = adopted;
+        touch(id, entry);
+        publish(id);
+      }
+    }
+    // 压缩会缩短模型上下文，分支条目的 ID 仍能区分本轮和旧回复。
+    const { sessionManager } = entry.session;
+    const priorBranchIds = new Set(sessionManager.getBranch().map((item) => item.id));
+    if (!run.cancelled) await start(run);
+    let last: AssistantMessage | undefined;
+    for (const item of sessionManager.getBranch()) {
+      if (
+        item.type === 'message' &&
+        item.message.role === 'assistant' &&
+        !priorBranchIds.has(item.id)
+      )
+        last = item.message;
+    }
+    if (run.cancelled || last?.stopReason === 'aborted') status = 'stopped';
+    else if (last?.stopReason === 'error') status = 'failed';
+    return { status, last };
   } catch (error) {
     status = 'failed';
     throw error;
@@ -513,6 +556,8 @@ async function runTurn(
       if (options.notify !== false && status !== 'stopped' && !child)
         hostPorts().notifier.notifyRunFinished(id, status);
       if (entry.stale) disposeLive(id, entry);
+      else if (!child && status === 'completed')
+        entry.harness.maybeStartBackgroundCompaction({ activeTasks: runningTasks(id) });
     } finally {
       finishRun();
     }
@@ -525,7 +570,6 @@ async function runTurn(
         console.error('后台任务通知投递失败', error),
       );
   }
-  return status;
 }
 
 async function steerRun(id: string, entry: Live, run: Run, input: ChatAskInput) {

@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { locateBash, prependRuntimePath } from '../src/modules/terminal';
 import { locateSsh } from '../src/core/remote/transport';
 import { loadPi } from '../src/core/agent/pi';
+import { createRunCodeTool } from '../src/core/harness/ptc/run-code-tool';
 import { agentEnvironment } from '../src/core/agent/environment';
 import { closeDatabase, openDatabase } from '../src/app/main/database';
 import { modules } from '../src/app/modules';
@@ -65,6 +66,15 @@ app.whenReady().then(async () => {
     execFileSync(locateSsh(), ['-V'], { stdio: 'pipe', timeout: 5000 });
     const options = await agentEnvironment().sessionOptions(null, profile);
     const pi = await loadPi();
+    const runCode = createRunCodeTool({ inlineTools: [], getLiveTools: async () => [] });
+    const computed = await runCode.execute(
+      'smoke-code',
+      { code: 'return 6 * 7' },
+      undefined,
+      undefined,
+      undefined as never,
+    );
+    assert.equal(text(computed), '42');
     const bash = pi.createBashTool(profile, {
       shellPath: locateBash(),
       commandPrefix: options.commandPrefix,
@@ -118,7 +128,7 @@ app.whenReady().then(async () => {
       imageResult.content.some((item) => item.type === 'image' && item.mimeType === 'image/png'),
     );
     console.log(
-      'Runtime smoke passed: platform Bash/SSH, bundled rg/fd, Pi bash/grep/find, native resource tool and Electron Node script.',
+      'Runtime smoke passed: QuickJS worker, platform Bash/SSH, bundled rg/fd, Pi bash/grep/find, native resource tool and Electron Node script.',
     );
     exitCode = 0;
   } catch (error) {

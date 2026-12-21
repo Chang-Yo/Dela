@@ -1,20 +1,19 @@
 /** Dela 对 Pi 会话的全部附加物（系统提示、skills 与工具开关）都在这里组装。 */
-import { join } from 'node:path';
 import { z } from 'zod';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
+import { BUILTIN_TOOL_NAMES } from '../harness';
 import { hostPorts } from '../ports';
 import { remoteBackend, remotePath } from '../remote/operations';
 import { helperSession } from '../remote/helper';
 import { contextDirectories } from './context-directories';
 import { getAgentInstruction } from './instruction';
 import {
-  builtinSkillsDirectory,
   readDisabledSkills,
   ensureBuiltinSkills,
   globalSkillDirectories,
   readDisabledSkillPaths,
 } from '../capabilities/skills';
-import { piAgentDir, type OpenSessionInput } from './pi';
+import type { OpenSessionInput } from './pi';
 import { readDisabledTools, builtinToolDefinitions } from '../capabilities/tools';
 import { readWebSearchConfig, webSearch } from '../capabilities/web-search';
 import { fetchWebPage } from '../capabilities/web-fetch';
@@ -28,14 +27,13 @@ function projectContext(projectId: string | null): string | null {
   return `Project: ${project?.name ?? ''}\nUse project-relative paths for project files and absolute paths for external files and skill scripts.`;
 }
 
-/** 内置工具名：远程会话用同名自定义工具覆盖它们，所以绝不能进 excludeTools（会被一起过滤掉）。 */
-const BUILTIN_TOOL_NAMES = ['read', 'write', 'edit', 'bash', 'grep', 'find', 'ls'];
-
-export function agentEnvironment() {
+export function agentEnvironment(getMaxOutputTokens?: () => number) {
   return {
     async sessionOptions(
       projectId: string | null,
       cwd: string,
+      sessionId?: string,
+      sideSessionId?: string,
     ): Promise<Omit<OpenSessionInput, 'cwd' | 'file' | 'selection'>> {
       const instruction = getAgentInstruction();
       const project = projectContext(projectId);
@@ -44,10 +42,19 @@ export function agentEnvironment() {
       const shared = [project, instruction && `User instructions:\n${instruction}`].filter(
         (part): part is string => Boolean(part),
       );
-      const disabledSkillPaths = readDisabledSkillPaths();
+      const liveOptions = {
+        sessionId,
+        disabledSkills: readDisabledSkills(),
+        disabledSkillPaths: readDisabledSkillPaths(),
+        getDisabledSkills: readDisabledSkills,
+        getDisabledSkillPaths: readDisabledSkillPaths,
+        getDisabledTools: readDisabledTools,
+      };
       if (remote && projectId) {
         const { target } = remote;
+        const backend = remoteBackend(target);
         return {
+          ...liveOptions,
           appendSystemPrompt: [
             'Bash and file tools run in the remote Linux project. Use remote paths, files, and skills.',
             `Remote connection: ${remote.label} (${target.host})`,
@@ -59,17 +66,16 @@ export function agentEnvironment() {
           skillPaths: [],
           globalSkillDirs: [],
           loadRemoteContext: () => helperSession(target).readContext(cwd),
-          disabledSkills: readDisabledSkills(),
+          readRemoteSkill: async (path) => (await backend.read.readFile(path)).toString('utf8'),
           disabledTools: [...readDisabledTools()].filter(
             (name) => !BUILTIN_TOOL_NAMES.includes(name),
           ),
           customTools: [
             // read_document 依赖本机文件，接通远端资源读取前不在远端会话注册。
             ...webTools.filter((tool) => tool.name !== 'read_document'),
-            ...sessionTools(projectId),
-            ...(await remoteTools(cwd, remoteBackend(target))),
+            ...sessionTools(projectId, sessionId, getMaxOutputTokens, sideSessionId),
+            ...(await remoteTools(cwd, backend)),
           ],
-          disabledSkillPaths,
         };
       }
       const scriptEnvironment = Object.entries({
@@ -88,17 +94,20 @@ export function agentEnvironment() {
           ].join('\n')
         : null;
       return {
+        ...liveOptions,
         appendSystemPrompt: [directoryPrompt, ...shared].filter((part): part is string =>
           Boolean(part),
         ),
         shellPath: hostPorts().paths.bash(),
         commandPrefix: scriptEnvironment,
-        skillPaths: [builtinSkillsDirectory()],
-        globalSkillDirs: [...globalSkillDirectories(), join(piAgentDir(), 'skills')],
-        disabledSkills: readDisabledSkills(),
+        skillPaths: [],
+        globalSkillDirs: globalSkillDirectories(),
         disabledTools: [...readDisabledTools()],
-        customTools: [...moduleTools(), ...webTools, ...sessionTools(projectId)],
-        disabledSkillPaths,
+        customTools: [
+          ...moduleTools(),
+          ...webTools,
+          ...sessionTools(projectId, sessionId, getMaxOutputTokens, sideSessionId),
+        ],
       };
     },
   };
@@ -109,10 +118,11 @@ const text = (value: unknown) => ({
   details: undefined,
 });
 
-function moduleTools(): ToolDefinition[] {
+function moduleTools(): OpenSessionInput['customTools'] {
   return builtinToolDefinitions().map((tool) => ({
     name: tool.name,
     label: tool.label,
+    requiredSkill: tool.requiredSkill,
     description: tool.description,
     parameters: z.toJSONSchema(tool.schema, { io: 'input' }) as ToolDefinition['parameters'],
     async execute(_id, input) {

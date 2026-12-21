@@ -1,5 +1,5 @@
 // 真实 Pi 会话加本地 mock 模型。
-import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import fs, { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
@@ -13,6 +13,14 @@ const state = vi.hoisted(() => ({
   provider: null as StoredLlmProvider | null,
 }));
 vi.mock('electron', () => ({ app: { getPath: () => root }, shell: {} }));
+vi.mock('node:fs', async (importOriginal) => {
+  const original = await importOriginal<typeof import('node:fs')>();
+  return {
+    ...original,
+    writeFileSync: vi.fn(original.writeFileSync),
+    rmSync: vi.fn(original.rmSync),
+  };
+});
 vi.mock('../providers', () => ({
   llmProviders: () => (state.provider ? [state.provider] : []),
   usableLlmProviders: () =>
@@ -34,6 +42,7 @@ vi.mock('../environment', () => ({
 
 import { provideTestHostPorts } from '../../test/host-mock';
 import { askInput as input, reply, startMockModel, stopMockModel } from '../../test/mock-model';
+import { loadPi, writeSessionFile } from '../pi';
 import { newSession, openSession } from '../session/commands';
 import { askSession, invalidateSessions, shutdownSessions } from '../session/run';
 import { preloadPi } from '../session/store';
@@ -129,6 +138,43 @@ it('旁问沿用主会话的系统提示与历史，不写文件、不进数据�
   await expect(askSidechat(parent, input('还在吗'))).rejects.toThrow('旁问已关闭');
   expect((await openSidechat(parent)).messages).toEqual([]);
   await closeSidechat(parent);
+});
+
+it('旁问写到一半磁盘满时不留下文件或记录，原旁问可以直接重试', async () => {
+  const parent = newSession(null).sessionId!;
+  await openSidechat(parent);
+  server.enqueue(reply('side answer'));
+  await askSidechat(parent, input('旁问'));
+  const files = sessionFiles();
+  const rows = rowCount();
+  vi.mocked(writeFileSync).mockImplementationOnce((path, _data, options) => {
+    fs.writeFileSync(path, 'partial', options);
+    throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+  });
+  await expect(keepSidechat(parent)).rejects.toMatchObject({ code: 'ENOSPC' });
+  expect(sessionFiles()).toBe(files);
+  expect(rowCount()).toBe(rows);
+  const kept = await keepSidechat(parent);
+  expect(openSession(kept.sessionId!).messages.at(-1)?.content).toBe('side answer');
+  const file = fileOf(kept.sessionId!);
+  const saved = readFileSync(file, 'utf8');
+  const header = (await loadPi()).SessionManager.open(file).getHeader()!;
+  expect(() => writeSessionFile(header, [])).toThrow(expect.objectContaining({ code: 'EEXIST' }));
+  expect(readFileSync(file, 'utf8')).toBe(saved);
+  expect(sessionFiles()).toBe(files + 1);
+});
+
+it('临时文件被占用时照常返回会话文件，重名仍报告 EEXIST', async () => {
+  fs.mkdirSync(join(root, 'pi', 'sessions'), { recursive: true });
+  const header = (await loadPi()).SessionManager.inMemory(root).getHeader()!;
+  const busy = () => {
+    throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+  };
+  vi.mocked(rmSync).mockImplementationOnce(busy).mockImplementationOnce(busy);
+  const file = writeSessionFile(header, []);
+  expect(rmSync).toHaveBeenLastCalledWith(expect.stringMatching(/\.tmp$/), { force: true });
+  expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(header);
+  expect(() => writeSessionFile(header, [])).toThrow(expect.objectContaining({ code: 'EEXIST' }));
 });
 
 it('保留旁问：成为带「旁问：」前缀的新会话，含借来的历史与旁问内容，之后各自继续', async () => {

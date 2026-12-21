@@ -2,6 +2,13 @@ import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { hostPorts, type Schema } from '../ports';
 
+const createSkillUsage = `CREATE TABLE IF NOT EXISTS skill_usage (
+  skill_key TEXT PRIMARY KEY,
+  use_count INTEGER NOT NULL DEFAULT 0,
+  last_used_at_ms INTEGER NOT NULL DEFAULT 0,
+  first_seen_at_ms INTEGER NOT NULL
+)`;
+
 // 会话索引：完整记录在 file 指向的 Pi JSONL 里；cwd 为 NULL 时按项目目录解析。
 // parent_id 非空的是子 Agent 会话：不进会话列表与搜索，随父会话归档、删除。
 export const coreSchema: Schema = {
@@ -23,6 +30,7 @@ export const coreSchema: Schema = {
       parent_id TEXT
     )`,
     `CREATE INDEX IF NOT EXISTS idx_sessions_visibility ON sessions(project_id, archived, pinned, updated_at DESC)`,
+    createSkillUsage,
   ],
   migrations: {
     // core 不指向模块的表：项目移除或降为文件夹时，由 workspace 处理名下会话。
@@ -63,6 +71,9 @@ export const coreSchema: Schema = {
       db.exec(
         `UPDATE workspace_settings SET value=(SELECT json_group_array(value) FROM json_each(workspace_settings.value) WHERE value != 'document-reading') WHERE key='skills-disabled'`,
       );
+    },
+    '20261219-skill-usage': (db) => {
+      db.exec(createSkillUsage);
     },
   },
 };

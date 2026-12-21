@@ -122,6 +122,7 @@ Dela/
 │  ├─ core/                   Agent 内核，不依赖 Electron、React 与业务
 │  │  ├─ protocol/            Agent 协议、模块契约工具与桌面私有视图类型（只依赖 zod）
 │  │  ├─ agent/               Pi 接入、会话、旁问、子 Agent 与后台任务
+│  │  ├─ harness/             上下文窗口冻结、工具按需检索、代码编排与后台压缩
 │  │  ├─ capabilities/        工具、Skills、MCP、联网与注册表
 │  │  ├─ remote/              远程执行后端与 helper 通道
 │  │  ├─ data/                会话表的结构与迁移

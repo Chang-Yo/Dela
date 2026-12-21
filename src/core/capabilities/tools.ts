@@ -2,9 +2,12 @@
 import { z } from 'zod';
 import type { AgentCapabilityView } from '../protocol/capabilities';
 import { hostPorts } from '../ports';
+import type { HarnessToolDescriptor } from '../harness/contracts';
 import type { Operation } from './domain-tools';
 
-type BuiltinTool = Omit<AgentCapabilityView, 'enabled' | 'lockedReason'> & Operation;
+type BuiltinTool = Omit<AgentCapabilityView, 'enabled' | 'lockedReason'> &
+  Operation &
+  Pick<HarnessToolDescriptor, 'requiredSkill'>;
 const registeredTools: BuiltinTool[] = [];
 
 export function registerBuiltinTool(tool: BuiltinTool): void {
@@ -27,6 +30,13 @@ export function builtinToolDefinitions(): readonly BuiltinTool[] {
 
 const KEY = 'tools-disabled';
 const DEFAULT_DISABLED = ['web_search', 'read_document'];
+export const MINIMAL_TOOLS: ReadonlySet<string> = new Set([
+  'read',
+  'write',
+  'edit',
+  'bash',
+  'skill',
+]);
 
 const tools: Omit<AgentCapabilityView, 'enabled'>[] = [
   {
@@ -59,6 +69,20 @@ const tools: Omit<AgentCapabilityView, 'enabled'>[] = [
         : '在 Git Bash 中执行命令和技能脚本',
     domain: 'core',
     domainLabel: '基础',
+  },
+  {
+    name: 'skill',
+    label: '加载技能',
+    description: '按需读取已启用的 Skill 指令与配套工具',
+    domain: 'core',
+    domainLabel: '基础',
+  },
+  {
+    name: 'run_code',
+    label: '代码编排',
+    description: '在隔离的 QuickJS 沙箱中批量编排并行读取、过滤大输出与多步工具调用',
+    domain: 'code',
+    domainLabel: '代码编排',
   },
   {
     name: 'grep',
@@ -110,9 +134,7 @@ const tools: Omit<AgentCapabilityView, 'enabled'>[] = [
     domainLabel: '子 Agent',
   },
 ].map((tool) =>
-  ['read', 'write', 'edit', 'bash'].includes(tool.name)
-    ? { ...tool, lockedReason: 'Agent 最小工具集，不可关闭' }
-    : tool,
+  MINIMAL_TOOLS.has(tool.name) ? { ...tool, lockedReason: 'Agent 最小工具集，不可关闭' } : tool,
 );
 
 export function readDisabledTools(): Set<string> {

@@ -42,11 +42,12 @@ export default defineConfig({
     outDir: 'out/main',
     lib: { entry: 'src/app/main/index.ts', formats: ['cjs'], fileName: () => 'index.cjs' },
     rolldownOptions: {
+      platform: 'node',
       external: [
         'electron',
         'electron-updater',
-        // Pi 由安装包提供，子路径导入也要保留为外部依赖。
         /^@earendil-works\//,
+        'quickjs-wasi',
         'better-sqlite3',
         '@napi-rs/keyring',
         'node-pty',

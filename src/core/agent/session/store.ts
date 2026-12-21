@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { join, sep } from 'node:path';
+import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import type { ChatSessionSummary } from '../../protocol/agent';
 import { llmModelSettings } from '../../protocol/llm-models';
 import type { StoredLlmProvider } from '../llm-config';
@@ -45,8 +46,7 @@ function chatSessionDirectory(id: string, directory: string) {
   return dir;
 }
 
-/** 会话工作目录：会话自己的 cwd 优先；为 NULL 时按项目条目解析（通用会话用工作区根）。缺失即报错。
- *  远程项目的路径在远端，本地没有对应目录，因此跳过本地存在性检查。 */
+/** 会话优先使用自己的 cwd，否则取项目目录或工作区根目录。远程路径只能在远端检查。 */
 export function sessionCwd(projectId: string | null, stored: string | null): string {
   if (stored) return stored;
   const path = projectId === null ? workspaceRoot() : hostPorts().projects.find(projectId)?.path;
@@ -310,12 +310,23 @@ export function insertSession(projectId: string | null, directory = 'chat-sessio
   return id;
 }
 
-export function adoptSessionFile(meta: SessionRow, file: string, titlePrefix: string): string {
-  const id = randomUUID();
-  const userMessages = requirePiSync()
-    .SessionManager.open(file)
-    .buildSessionContext()
-    .messages.filter((message) => message.role === 'user').length;
+export function countBranchUserMessages(branch: readonly SessionEntry[]): number {
+  let count = 0;
+  for (const entry of branch) {
+    if (entry.type === 'message' && entry.message.role === 'user') count++;
+  }
+  return count;
+}
+
+export function adoptSessionFile(
+  meta: SessionRow,
+  file: string,
+  titlePrefix: string,
+  id: string = randomUUID(),
+): string {
+  const userMessages = countBranchUserMessages(
+    requirePiSync().SessionManager.open(file).getBranch(),
+  );
   const now = new Date().toISOString();
   hostPorts()
     .database()

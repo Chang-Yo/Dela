@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,9 +20,12 @@ import { loadPi } from '../pi';
 import { preloadPi } from '../session/store';
 import { pageTurns, sessionTools, sessionTurns, type SessionTurn } from '../session-read';
 import { coreSchema } from '../../data/schema';
+import { computeCompactionBudgets } from '../../harness/compaction/budget';
+import { externalizeLargeToolOutput } from '../../harness/compaction/output-externalizer';
+import { estimateTextTokens } from '../../harness/token-estimate';
 import { provideTestHostPorts } from '../../test/host-mock';
 
-provideTestHostPorts({ database: () => state.db! });
+provideTestHostPorts({ database: () => state.db!, paths: { userData: () => root } });
 
 let SessionManager: typeof Manager;
 let clock = 1_000;
@@ -237,19 +241,19 @@ describe('pageTurns', () => {
 });
 
 describe('session_search / session_read', () => {
-  const tool = (projectId: string | null, name: string) =>
-    sessionTools(projectId).find((item) => item.name === name)!;
-  const call = async (projectId: string | null, name: string, params: object) =>
+  const output = 'a'.repeat(35_000) + 'ExactMarker📄' + 'b'.repeat(36_000);
+  const call = async (
+    projectId: string | null,
+    name: string,
+    params: object,
+    currentSessionId?: string,
+  ) =>
     JSON.parse(
       (
         (
-          await tool(projectId, name).execute(
-            'id',
-            params as never,
-            undefined,
-            undefined,
-            {} as never,
-          )
+          await sessionTools(projectId, currentSessionId)
+            .find((item) => item.name === name)!
+            .execute('id', params as never, undefined, undefined, {} as never)
         ).content[0] as { text: string }
       ).text,
     );
@@ -268,6 +272,45 @@ describe('session_search / session_read', () => {
     insert.run('s2', 'p1', '', '复习归档', 1, '2026-11-01', '2026-11-04');
     insert.run('s3', 'p2', '', '复习别的项目', 0, '2026-11-01', '2026-11-05');
     insert.run('s4', 'p1', '', '期中整理', 0, '2026-11-01', '2026-11-02');
+    const tools = SessionManager.create(root, join(root, 'sessions'));
+    tools.appendMessage(user('Check logs', 'old'));
+    tools.appendMessage(
+      assistant('', 'toolUse', {
+        content: [
+          { type: 'thinking', thinking: 'internal' },
+          { type: 'toolCall', id: 'raw', name: 'bash', arguments: { command: 'cat build.log' } },
+          { type: 'toolCall', id: 'big', name: 'read', arguments: { path: 'large.json' } },
+        ],
+      }),
+    );
+    tools.appendMessage(toolResult('raw'));
+    const saved = externalizeLargeToolOutput({
+      sessionId: 's5',
+      toolCallId: 'big',
+      toolName: 'read',
+      isLocalReadable: false,
+      content: [{ type: 'text', text: output }],
+    });
+    tools.appendMessage({
+      ...toolResult('big'),
+      toolName: 'read',
+      content: saved.content,
+      details: saved.details,
+    } as Message);
+    tools.appendMessage(assistant('Logs checked'));
+    tools.appendCompaction('摘要', null, 9_000);
+    tools.appendMessage(user('Next check', 'new'));
+    tools.appendMessage(assistant('完成'));
+    insert.run('s5', 'tools', tools.getSessionFile(), '日志', 0, '2026-11-01', '2026-11-06');
+    insert.run(
+      's6',
+      'tools',
+      tools.getSessionFile(),
+      '缺少原文件的副本',
+      1,
+      '2026-11-01',
+      '2026-11-06',
+    );
   });
 
   it('只在当前项目内按标题查找，不含归档会话，不带正文', async () => {
@@ -308,5 +351,167 @@ describe('session_search / session_read', () => {
     await expect(
       call('p1', 'session_read', { sessionId: 's1', turnId: 't1', turns: 2 }),
     ).rejects.toThrow('Use turnId without turns or before');
+  });
+
+  it('按关键词查压缩前的原文、工具名、输入和完整输出，按最近命中轮次限制数量', async () => {
+    const search = (query: string, turns?: number) =>
+      call('tools', 'session_read', { sessionId: 's5', query, turns });
+    expect((await search('LOG')).matches).toMatchObject([
+      {
+        turnId: 'old',
+        at: expect.any(String),
+        matchedIn: ['user', 'reply', 'tool'],
+        userSnippet: 'Check logs',
+        replySnippet: 'Logs checked',
+        toolMatches: [
+          { toolCallId: 'raw', name: 'bash', snippet: expect.stringContaining('build.log') },
+        ],
+      },
+    ]);
+    for (const query of ['BASH', '工具输出', 'exactmarker']) {
+      expect((await search(query)).matches).toMatchObject([{ turnId: 'old', matchedIn: ['tool'] }]);
+    }
+    expect((await search('CHECK', 1)).matches).toMatchObject([{ turnId: 'new' }]);
+    expect((await search('internal')).matches).toEqual([]);
+    await expect(search('x'.repeat(201))).rejects.toThrow('200');
+  });
+
+  it('只有按轮请求工具时才返回调用与输出预览，默认读法保持原样', async () => {
+    const params = { sessionId: 's5', turnId: 'old' };
+    const plain = await call('tools', 'session_read', params);
+    expect(plain.turns[0]).not.toHaveProperty('tools');
+    const inspected = await call('tools', 'session_read', { ...params, includeTools: true });
+    expect(inspected.turns[0].tools).toMatchObject([
+      {
+        toolCallId: 'raw',
+        name: 'bash',
+        inputPreview: expect.stringContaining('build.log'),
+        outputPreview: '工具输出不该出现',
+        isError: false,
+      },
+      {
+        toolCallId: 'big',
+        name: 'read',
+        inputPreview: expect.stringContaining('large.json'),
+        externalized: true,
+      },
+    ]);
+    expect(JSON.stringify(inspected)).not.toContain('internal');
+  });
+
+  it('按工具调用 ID 从原文和外置文件分页读回完整结果', async () => {
+    const read = (toolCallId: string, offset: number, limit?: number) =>
+      call('tools', 'session_read', { sessionId: 's5', toolCallId, offset, limit });
+    expect(await read('raw', 2, 2)).toMatchObject({
+      found: true,
+      text: '输出',
+      nextOffset: 4,
+      externalized: false,
+    });
+    const first = await read('big', 0, 64_000);
+    expect(first).toMatchObject({ verified: true, externalized: true, nextOffset: 64_000 });
+    const last = await read('big', first.nextOffset);
+    expect(last.nextOffset).toBeNull();
+    expect(first.text + last.text).toBe(output);
+    expect((await read('missing', 0)).found).toBe(false);
+  });
+
+  it('按摘要前缀或完整摘要读取压缩前的输出，带调用编号时两者都须匹配', async () => {
+    const digest = createHash('sha256').update(output).digest('hex');
+    const read = (toolCallId: string) =>
+      call('tools', 'session_read', {
+        sessionId: 's5',
+        toolCallId,
+        offset: 35_000,
+        limit: 12,
+      });
+    for (const toolCallId of ['sha256:' + digest, 'big#' + digest.slice(0, 32)])
+      expect(await read(toolCallId)).toMatchObject({
+        toolCallId,
+        contentSha256: digest,
+        verified: true,
+        text: 'ExactMarker📄',
+      });
+    expect(await read('raw#' + digest)).toMatchObject({ found: false });
+    expect(await read('big#' + '0'.repeat(16))).toMatchObject({ found: false });
+  });
+
+  it('小窗口下历史、工具预览、搜索和未外置的工具输出都按完整 JSON 限制大小', async () => {
+    const manager = SessionManager.inMemory(root);
+    let { maxToolOutputTokens } = computeCompactionBudgets(8192, 2048);
+    const content = '查📄"\n'.repeat(4000);
+    for (let i = 0; i < 10; i++) {
+      manager.appendMessage(user(content, 't' + i));
+      manager.appendMessage({
+        ...toolResult('tool' + i),
+        content: [{ type: 'text', text: content }],
+      } as Message);
+      manager.appendMessage(assistant(content));
+    }
+    const read = sessionTools('p1', 's1', () => maxToolOutputTokens, 'side').find(
+      (tool) => tool.name === 'session_read',
+    )!;
+    const page = async (params: object) => {
+      const result = await read.execute('id', params, undefined, undefined, {
+        sessionManager: manager,
+      } as never);
+      const block = result.content[0]!;
+      if (block.type !== 'text') throw new Error('Expected session JSON');
+      if (maxToolOutputTokens > 64)
+        expect(estimateTextTokens(block.text)).toBeLessThanOrEqual(maxToolOutputTokens);
+      return JSON.parse(block.text);
+    };
+    const recent = await page({});
+    expect(recent).toMatchObject({ before: 't9', turns: [{ turnId: 't9', truncated: true }] });
+    expect((await page({ before: recent.before })).turns[0].turnId).toBe('t8');
+    const detail = await page({ turnId: 't9', includeTools: true });
+    expect(detail.turns[0].tools[0].toolCallId).toBe('tool9');
+    const matches = await page({ query: '查' });
+    expect(matches.matches[0].turnId).toBe('t9');
+    const slice = await page({ toolCallId: 'tool9', limit: 64_000 });
+    expect(slice.nextOffset).toBe(Array.from(slice.text).length);
+    expect(slice.text).toBe(Array.from(content).slice(0, slice.nextOffset).join(''));
+    maxToolOutputTokens = 0;
+    await expect(page({ query: 'missing' })).rejects.toThrow('context');
+    expect(await page({ toolCallId: 'tool9', offset: slice.nextOffset })).toEqual({
+      found: true,
+      budgetExhausted: true,
+      nextOffset: slice.nextOffset,
+    });
+  });
+
+  it('当前会话可以读自身，其他会话仍要在同一项目下才能搜索和取外置文件', async () => {
+    await expect(call('p1', 'session_read', {})).rejects.toThrow('sessionId is required.');
+    const self = await call('p1', 'session_read', { sessionId: 's5', query: 'logs' }, 's5');
+    expect(self.matches).toMatchObject([{ turnId: 'old' }]);
+    for (const params of [{ query: 'logs' }, { toolCallId: 'big' }]) {
+      await expect(
+        call('p1', 'session_read', { sessionId: 's5', ...params }, 's1'),
+      ).rejects.toThrow('Conversation unavailable');
+    }
+  });
+
+  it('归档会话可自查，外置文件缺失时明确区分预览和原文', async () => {
+    externalizeLargeToolOutput({
+      sessionId: 's6',
+      toolCallId: 'big',
+      toolName: 'read',
+      content: [{ type: 'text', text: 'unrelated'.repeat(10000) }],
+    });
+    const search = await call(
+      'tools',
+      'session_read',
+      { sessionId: 's6', query: 'unrelated' },
+      's6',
+    );
+    expect(search.matches).toEqual([]);
+    const preview = await call(
+      'tools',
+      'session_read',
+      { sessionId: 's6', toolCallId: 'big' },
+      's6',
+    );
+    expect(preview).toMatchObject({ externalized: true, verified: false, complete: false });
+    expect(preview.text).toContain('session_read');
   });
 });

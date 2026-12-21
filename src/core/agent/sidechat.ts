@@ -1,6 +1,6 @@
-/** 旁问：借主会话当前位置的上下文问一句，会话记录只放内存、不进数据库；每个主会话最多一个，「保留」时才写成文件。
- * 实例走与主会话相同的 openPiSession，缓存前缀因此对得上。 */
-import { existsSync } from 'node:fs';
+// 旁问借用主会话的历史，独立保存工具输出，保留时才写出会话记录。
+import { randomUUID } from 'node:crypto';
+import { existsSync, rmSync } from 'node:fs';
 import type { AgentSession, AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 import {
   agentContract,
@@ -18,9 +18,13 @@ import { composePrompt } from './session/prompt';
 import { messageMetadata, readUserMessage, withUserMetadata } from './session/message-meta';
 import { adoptSessionFile, readySelection, row, sessionCwd } from './session/store';
 import { emit } from '../ports';
+import { cloneSessionArtifacts, deleteSessionArtifacts, type SessionHarness } from '../harness';
+import { runningTasks } from './tasks';
 
 interface Side {
+  sessionId: string;
   cwd: string;
+  harness: SessionHarness;
   session: AgentSession;
   refreshContext: () => Promise<void>;
   providerId: string;
@@ -126,14 +130,32 @@ async function createSide(parentId: string): Promise<Side> {
     meta.file ? { parentSession: meta.file } : undefined,
     branch,
   );
-  const { session, refreshContext } = await openPiSession({
+  const sideSessionId = `sidechat-${parentId}`;
+  const { session, refreshContext, harness } = await openPiSession({
     cwd,
     inMemory,
     selection,
-    ...(await agentEnvironment().sessionOptions(meta.project_id, cwd)),
+    ...(await agentEnvironment((): number => harness.toolOutputLimits.maxTokens).sessionOptions(
+      meta.project_id,
+      cwd,
+      parentId,
+      sideSessionId,
+    )),
+    sessionId: sideSessionId,
+    getActiveTasks: () => runningTasks(parentId),
   });
+  try {
+    cloneSessionArtifacts(parentId, sideSessionId, branch);
+  } catch (error) {
+    harness.dispose();
+    session.dispose();
+    deleteSessionArtifacts(sideSessionId);
+    throw error;
+  }
   const side: Side = {
+    sessionId: sideSessionId,
     cwd,
+    harness,
     session,
     refreshContext,
     providerId: selection.provider.id,
@@ -179,7 +201,13 @@ export async function askSidechat(parentId: string, input: ChatAskInput): Promis
   publish(parentId, side);
   try {
     await side.refreshContext();
-    if (!run.cancelled) await side.session.prompt(prompt, images.length ? { images } : undefined);
+    if (!run.cancelled) {
+      side.harness.adoptReadyCompaction();
+      await side.session.prompt(prompt, images.length ? { images } : undefined);
+      const last = side.session.messages.findLast((message) => message.role === 'assistant');
+      if (!run.cancelled && last && last.stopReason !== 'error' && last.stopReason !== 'aborted')
+        side.harness.maybeStartBackgroundCompaction();
+    }
   } finally {
     releaseChatAttachments(input.attachments);
     side.run = undefined;
@@ -199,6 +227,7 @@ export async function closeSidechat(parentId: string): Promise<void> {
   const side = sides.get(parentId) ?? (await opening.get(parentId)?.catch(() => undefined));
   if (!side) return;
   sides.delete(parentId);
+  side.harness.dispose();
   if (side.run) {
     side.run.cancelled = true;
     await side.session.abort();
@@ -206,6 +235,7 @@ export async function closeSidechat(parentId: string): Promise<void> {
   }
   side.unsubscribe();
   side.session.dispose();
+  deleteSessionArtifacts(side.sessionId);
   emit(agentContract, 'sidechat-closed', { parentId });
 }
 
@@ -216,10 +246,21 @@ export async function keepSidechat(parentId: string): Promise<WorkspaceChat> {
   const manager = side.session.sessionManager;
   const header = manager.getHeader();
   if (!header) throw new Error('旁问记录缺少会话头');
-  const file = writeSessionFile(header, manager.getEntries());
-  const chat = snapshot(adoptSessionFile(row(parentId), file, '旁问：'));
+  const keptId = randomUUID();
+  let file: string | undefined;
+  try {
+    file = writeSessionFile(header, manager.getEntries());
+    const branch = manager.getBranch();
+    cloneSessionArtifacts(parentId, keptId, branch);
+    cloneSessionArtifacts(side.sessionId, keptId, branch);
+    adoptSessionFile(row(parentId), file, '旁问：', keptId);
+  } catch (error) {
+    deleteSessionArtifacts(keptId);
+    if (file) rmSync(file, { force: true });
+    throw error;
+  }
   await closeSidechat(parentId);
-  return chat;
+  return snapshot(keptId);
 }
 
 export function hasSidechats(): boolean {

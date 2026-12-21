@@ -90,8 +90,8 @@ function ChatToolGroup({
       summary={fold ? summarize(results) : undefined}
       tone={running ? 'accent' : failed ? 'danger' : 'neutral'}
     >
-      {results.map((result) => (
-        <ChatToolStep key={result.id} live={live} result={result} />
+      {results.map((result, index) => (
+        <ChatToolStep key={`${result.id}:${index}`} live={live} result={result} />
       ))}
     </ToolGroup>
   );
