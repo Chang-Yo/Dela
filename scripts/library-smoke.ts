@@ -118,8 +118,7 @@ async function verify(
     /External directories:|Workspace files:|Canvas course materials:|canvas|shuiyuan|jcourse|timetable|sjtu[.]/i,
   );
 
-  if (!expected.includes('todo'))
-    assert.doesNotMatch(prompt, /Manage personal tasks and read schedules/i);
+  assert.doesNotMatch(prompt, /Manage personal tasks and read schedules/i);
   if (simulateUpgrade) {
     assert.equal(
       readFileSync(oldTodo, 'utf8'),

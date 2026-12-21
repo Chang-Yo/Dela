@@ -68,7 +68,7 @@ export const documentAgent = optional(
   }),
 );
 
-const moduleViews = [
+const moduleViews: ViewDefinition[] = [
   mailView,
   campusView,
   timetableView,
@@ -79,7 +79,11 @@ const moduleViews = [
   panView,
 ];
 
-const noticeKinds = Object.assign({}, todo?.notices, ...moduleViews.map((view) => view.notices));
+const noticeKinds: Record<string, NoticeKind> = Object.assign(
+  {},
+  todo?.notices,
+  ...moduleViews.map((view) => view.notices),
+);
 const automation = makeAutomation?.(noticeKinds);
 const notifications = makeNotifications?.({ ...noticeKinds, ...automation?.notices });
 export const views: ViewDefinition[] = [

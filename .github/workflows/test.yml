@@ -101,6 +101,7 @@ jobs:
           pnpm smoke:library
           pnpm smoke:no-library
           pnpm smoke:no-extensions
+          pnpm smoke:library --no-notifications
       - uses: actions/upload-artifact@v6
         with:
           name: windows-build
@@ -119,6 +120,7 @@ jobs:
         run: |
           mv extensions .tools/removed-extensions
           pnpm build
+          pnpm exec tsc -p tsconfig.shell.json
           test ! -e out/skills/todo/scripts/run.cjs
           pnpm smoke:library --expect-no-extensions
           pnpm smoke:no-agent
