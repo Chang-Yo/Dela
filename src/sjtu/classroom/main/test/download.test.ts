@@ -65,7 +65,14 @@ it('returns available views and duration with an opaque playback route, never th
   const [stream] = streams;
   expect(stream?.view).toBe(5);
   expect(stream?.duration).toBe(3283);
-  expect(stream?.playbackUrl).toMatch(/^dela-resource:\/\/vsjtu\/video\/60\/5\?t=[0-9a-f]{32}$/);
+  expect(stream?.playbackUrl).toMatch(
+    /^dela-resource:\/\/vsjtu\/video\/course\/60\/5\?t=[0-9a-f]{32}$/,
+  );
+  // 旁听录像与选课录像分开命名，避免编号撞号时串流。
+  const audited = await issuePlayback(61, true);
+  expect(audited[0]?.playbackUrl).toMatch(
+    /^dela-resource:\/\/vsjtu\/video\/audited\/61\/5\?t=[0-9a-f]{32}$/,
+  );
 });
 
 it('reports network interruption distinctly from a user cancellation and never reveals an incomplete file', async () => {
@@ -95,4 +102,7 @@ it('reports network interruption distinctly from a user cancellation and never r
   expect(boundary.notify.mock.calls.filter(([, name]) => name === 'downloadEnded')).toHaveLength(1);
   revealDownload('61/5');
   expect(boundary.reveal).not.toHaveBeenCalled();
+  // 旁听录像的下载键与选课录像分开，编号撞号也不互相顶掉。
+  await downloadVideo(62, 5, '录像', true);
+  expect(listDownloads().some((entry) => entry.id === 'audited:62/5')).toBe(true);
 });

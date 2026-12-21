@@ -11,31 +11,52 @@ const VIDEO_HOME = 'https://v.sjtu.edu.cn/jy-application-resourcemanage-ui/';
 const BASE = 'https://v.sjtu.edu.cn/jy-application-resourcemanage/v1';
 // 官方页面自用的身份接口；Canvas LTI 取得的会话 Cookie 只作用于该路径，/cloud-rbac 不认。
 const ME = 'https://v.sjtu.edu.cn/jy-application-resourcemanage/authority/me';
+// 旁听（audit-course 系列）走资源门户后端，除 Cookie 外还要求登录跳转里下发的 jwt-token 头（2026-12 实测）。
+const RESMGR = 'https://v.sjtu.edu.cn/jy-application-resmgr';
+const RESMGR_HOME = 'https://v.sjtu.edu.cn/jy-application-resmgr-ui/';
 const loginError = () => new Error('校园会话已失效，请登录交大视频');
-const requestOptions = {
+interface RequestOptions {
+  service: string;
+  loginError: string;
+  loginStatus?: number;
+  headers?: Record<string, string>;
+  method?: 'GET' | 'POST';
+  body?: string;
+}
+const requestOptions: RequestOptions = {
   service: '交大视频',
   loginError: loginError().message,
   headers: { Accept: 'application/json', Referer: VIDEO_HOME },
 };
 // 身份接口未登录时返回 500 与 code -1，而不是 401。
-const identityOptions = { ...requestOptions, loginStatus: 500 };
+const identityOptions: RequestOptions = { ...requestOptions, loginStatus: 500 };
+const resmgrOptions: RequestOptions = {
+  service: '交大视频',
+  loginError: loginError().message,
+  headers: {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    Origin: 'https://v.sjtu.edu.cn',
+    Referer: RESMGR_HOME,
+  },
+};
 const object = z.record(z.string(), z.unknown());
 const id = z.coerce.number().int().positive();
 const requests = new Map<string, Promise<unknown>>();
 let campusApi: Promise<typeof import('../../campus')> | undefined;
 const desktopCampus = () => (campusApi ??= import('../../campus'));
 
-function requestJson(url: string, key = url): Promise<unknown> {
+function requestJson(url: string, key = url, init?: RequestOptions): Promise<unknown> {
   const pending = requests.get(key);
   if (pending) return pending;
   const task = (async () => {
     try {
       try {
-        return await requestOnce(url);
+        return await requestOnce(url, init);
       } catch (error) {
         if (!(error instanceof Error) || error.cause !== 'transient') throw error;
         await delay(250);
-        return await requestOnce(url);
+        return await requestOnce(url, init);
       }
     } finally {
       requests.delete(key);
@@ -45,8 +66,8 @@ function requestJson(url: string, key = url): Promise<unknown> {
   return task;
 }
 
-async function requestOnce(url: string): Promise<unknown> {
-  const options = url === ME ? identityOptions : requestOptions;
+async function requestOnce(url: string, init?: RequestOptions): Promise<unknown> {
+  const options = init ?? (url === ME ? identityOptions : requestOptions);
   let text: string;
   if (process.env.ELECTRON_RUN_AS_NODE === '1') {
     const { loadCanvasToken } = await import('../../canvas/runtime');
@@ -90,10 +111,13 @@ async function loginWithCanvas(): Promise<void> {
         await desktopCampus();
       const { classroomLoginUrl } = await import('../../canvas');
       // 探测直接请求，不经 requestOnce，避免等待自身这次登录。
-      await hiddenCampusLogin(await classroomLoginUrl(), async () =>
-        checkIdentity(
-          JSON.parse(await campusRequest(await getCampusSession(), ME, identityOptions)),
-        ),
+      await hiddenCampusLogin(
+        await classroomLoginUrl(),
+        async () =>
+          checkIdentity(
+            JSON.parse(await campusRequest(await getCampusSession(), ME, identityOptions)),
+          ),
+        captureResmgrToken,
       );
       await flushCampusSession();
     } catch (error) {
@@ -116,6 +140,7 @@ async function loginWithCanvasScript(): Promise<void> {
   for (let step = 0; step < 15; step++) {
     if (!['https://oc.sjtu.edu.cn', 'https://v.sjtu.edu.cn'].includes(url.origin))
       throw new Error('课堂登录跳转到了非预期站点，请在课堂视频页面重新登录');
+    captureResmgrToken(url.href);
     if (url.origin === 'https://v.sjtu.edu.cn' && url.pathname === new URL(VIDEO_HOME).pathname) {
       const token =
         url.searchParams.get('jwt_token') ??
@@ -203,11 +228,108 @@ export async function connectClassroom(parent: WebContents) {
     url: VIDEO_HOME,
     reached: (url) => url.startsWith(VIDEO_HOME),
     retryProbe: true,
+    observe: captureResmgrToken,
     probe: async () => {
       await checkVideoLogin();
       await flushCampusSession();
     },
   });
+}
+
+let resmgrToken: string | null = null;
+let exchangedResmgrCode: string | undefined;
+
+/** 登录跳转地址里带 jwt_token（或 OAuth code）时捕获取自；两条登录路径共用（桌面窗口通知 / 脚本自己走跳转）。 */
+function captureResmgrToken(url: string): void {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return;
+  }
+  if (parsed.origin !== 'https://v.sjtu.edu.cn') return;
+  const hash = new URLSearchParams(parsed.hash.split('?')[1] ?? '');
+  const token = parsed.searchParams.get('jwt_token') ?? hash.get('jwt_token');
+  if (token) {
+    resmgrToken = token;
+    return;
+  }
+  const code = parsed.searchParams.get('code') ?? hash.get('code');
+  if (code && code !== exchangedResmgrCode) {
+    exchangedResmgrCode = code;
+    void exchangeResmgrCode(code);
+  }
+}
+
+/** 部分登录路径以 OAuth code 收尾，用它与门户换取 jwt（参考实现记录的形态，未在实机验证）；失败不阻塞登录。 */
+async function exchangeResmgrCode(code: string): Promise<void> {
+  const url = `${RESMGR}/sso/login?code=${encodeURIComponent(code)}`;
+  try {
+    const text =
+      process.env.ELECTRON_RUN_AS_NODE === '1'
+        ? await requestCampusScript(url, resmgrOptions)
+        : await (async () => {
+            const { campusRequest, getCampusSession } = await desktopCampus();
+            return await campusRequest(await getCampusSession(), url, resmgrOptions);
+          })();
+    const payload = z
+      .object({ data: z.object({ jwt_token: z.string().min(1) }).nullish() })
+      .safeParse(JSON.parse(text));
+    if (payload.success && payload.data.data?.jwt_token) resmgrToken = payload.data.data.jwt_token;
+  } catch {
+    /* 兑换失败不阻塞登录：其余入口的跳转地址多数直接带 jwt_token。 */
+  }
+}
+
+class ResmgrUnavailableError extends Error {}
+
+/** 旁听接口要求 jwt-token；拿不到凭据时静默视作没有旁听课程（没连 Canvas 的账号本来也没有）。 */
+async function ensureResmgrToken(): Promise<boolean> {
+  if (resmgrToken) return true;
+  const loadCanvasToken =
+    process.env.ELECTRON_RUN_AS_NODE === '1'
+      ? (await import('../../canvas/runtime')).loadCanvasToken
+      : (await import('../../canvas')).loadCanvasToken;
+  if (!loadCanvasToken()) return false;
+  try {
+    await loginWithCanvas();
+  } catch {
+    return false;
+  }
+  return resmgrToken !== null;
+}
+
+async function resmgrJson(path: string, body?: unknown): Promise<unknown> {
+  const url = `${RESMGR}${path}`;
+  const options: RequestOptions = {
+    ...resmgrOptions,
+    method: body === undefined ? 'GET' : 'POST',
+    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: { ...resmgrOptions.headers, ...(resmgrToken ? { 'jwt-token': resmgrToken } : {}) },
+  };
+  const response = await requestJson(url, `resmgr:${url}:${JSON.stringify(body ?? null)}`, options);
+  const envelope = z
+    .object({ code: z.union([z.string(), z.number()]), data: z.unknown().nullish() })
+    .safeParse(response);
+  if (!envelope.success) throw new Error('交大视频旁听数据格式已变化');
+  if (String(envelope.data.code) !== '0') throw new ResmgrUnavailableError(loginError().message);
+  return envelope.data.data;
+}
+
+/** jwt 过期或凭据被拒时静默重登一次再试；仍不可用抛出，由调用方决定降级还是报错。 */
+async function resmgrRetrieve(path: string, body?: unknown): Promise<unknown> {
+  try {
+    return await resmgrJson(path, body);
+  } catch (error) {
+    if (!(error instanceof ResmgrUnavailableError)) throw error;
+    try {
+      await loginWithCanvas();
+    } catch {
+      throw error;
+    }
+    if (!resmgrToken) throw error;
+    return await resmgrJson(path, body);
+  }
 }
 
 function unwrap(payload: unknown): unknown {
@@ -260,19 +382,104 @@ async function allPages(path: string, params: Record<string, string>): Promise<u
   }
 }
 
+function pad(value: number): string {
+  return String(value).padStart(2, '0');
+}
+
+/** 毫秒时间戳按本地时区展开；服务端要的是 "YYYY-MM-DD HH:mm:ss" 文本（2026-12 实测其它格式返回零记录）。 */
+function formatMs(ms: number): string {
+  const date = new Date(ms);
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
+/** 学期查询的时间边界：开学日当天零时到结束日当天最后一秒。 */
+function formatTermBound(ms: number, endOfDay: boolean): string {
+  const day = formatMs(ms).slice(0, 10);
+  return `${day} ${endOfDay ? '23:59:59' : '00:00:00'}`;
+}
+
+const RESMGR_PAGE_SIZE = 100;
+const RESMGR_MAX_PAGES = 20;
+
+/** 已批准的旁听课程（applyStatus=1）；resourceId 是后续视频/画面查询的资源 id，名字优先取资源名。 */
+async function listAuditedCourses(): Promise<VideoCourse[]> {
+  if (!(await ensureResmgrToken())) return [];
+  const courses = new Map<number, VideoCourse>();
+  for (let pageNo = 1; ; pageNo++) {
+    if (pageNo > RESMGR_MAX_PAGES) throw new Error('交大视频旁听课程分页超出预期');
+    const pageData = z
+      .object({
+        list: z.array(z.unknown()).nullish(),
+        records: z.array(z.unknown()).nullish(),
+        totalPage: z.coerce.number().int().nonnegative().nullish(),
+      })
+      .safeParse(await resmgrRetrieve('/audit-course/my', { pageNo, pageSize: RESMGR_PAGE_SIZE }));
+    if (!pageData.success) throw new Error('交大视频旁听课程数据格式已变化');
+    const items = pageData.data.records ?? pageData.data.list ?? [];
+    for (const raw of items) {
+      const item = z
+        .object({
+          applyStatus: z.coerce.number(),
+          subjCode: z.string().nullish(),
+          subjName: z.string(),
+          auditCourseResources: z
+            .array(z.object({ resourceId: id.nullable(), courseName: z.string().nullish() }))
+            .nullish(),
+        })
+        .safeParse(raw);
+      if (!item.success) throw new Error('交大视频旁听课程数据格式已变化');
+      // 只收已批准的申请：申请中/被拒的课程没有可播放的录像资源。
+      if (item.data.applyStatus !== 1) continue;
+      for (const resource of item.data.auditCourseResources ?? []) {
+        if (!resource.resourceId) continue;
+        courses.set(resource.resourceId, {
+          id: resource.resourceId,
+          code: item.data.subjCode ?? '',
+          name: resource.courseName ?? item.data.subjName,
+          audited: true,
+        });
+      }
+    }
+    if (items.length < RESMGR_PAGE_SIZE) break;
+    const totalPage = pageData.data.totalPage;
+    if (typeof totalPage === 'number' && pageNo >= totalPage) break;
+  }
+  return [...courses.values()];
+}
+
 export async function listCourses(): Promise<VideoCourse[]> {
   await checkVideoLogin();
   const termResponse = await requestJson(`${BASE}/list/termYear`);
   const terms = z
-    .array(z.object({ id, currentTerm: z.boolean().optional() }))
+    .array(
+      z.object({
+        id,
+        currentTerm: z.boolean().optional(),
+        acteBeginDate: z.number().int().nonnegative(),
+        acteEndDate: z.number().int().nonnegative(),
+      }),
+    )
     .safeParse(Array.isArray(termResponse) ? termResponse : unwrap(termResponse));
   if (!terms.success) throw new Error('交大视频学期数据格式已变化');
-  const term = terms.data.find((value) => value.currentTerm) ?? terms.data.at(-1);
+  // 列表按新→旧排列（2026-12 实测）；官方前端取 currentTerm 标记。标记缺失时用日期区间兜底，
+  // 不回退到列表末尾——那是第一个学期，会把第一学期的课程误当成当前学期。
+  const now = Date.now();
+  const term =
+    terms.data.find((value) => value.currentTerm) ??
+    terms.data.find((value) => value.acteBeginDate <= now && now <= value.acteEndDate);
   if (!term) return [];
-  const records = await allPages('myself/curriculum', {
-    acteId: String(term.id),
-    courBeginTime: '',
-    courEndTime: '',
+  const records = (
+    await allPages('myself/curriculum', {
+      acteId: String(term.id),
+      // 不带时间边界时服务端忽略 acteId 混返所有学期（2026-12 实测 523 条 id 10/11 混杂）。
+      courBeginTime: formatTermBound(term.acteBeginDate, false),
+      courEndTime: formatTermBound(term.acteEndDate, true),
+    })
+  ).filter((raw) => {
+    // 时间边界生效后服务端只返本学期；逐条复核 acteId 兜底，防止服务端再次放宽。
+    const course = z.object({ acteId: id }).safeParse(raw);
+    if (!course.success) throw new Error('交大视频课程学期数据格式已变化');
+    return course.data.acteId === term.id;
   });
   // 点播列表跨学期，只补充本学期的课程。
   records.push(
@@ -300,10 +507,52 @@ export async function listCourses(): Promise<VideoCourse[]> {
         name: course.data.subjName,
       });
   }
-  return [...courses.values()];
+  // 旁听课程只在资源门户里（老师邮件批准的申请），课表和点播列表都查不到；凭据不可用时保持原列表。
+  const audited = await listAuditedCourses().catch((error: unknown) => {
+    if (error instanceof ResmgrUnavailableError) return [];
+    throw error;
+  });
+  return [...courses.values(), ...audited];
 }
 
-export async function listVideos(courseId: number): Promise<ClassroomVideo[]> {
+/** 旁听课程的全部录像：走门户 detail 接口，用 refId 作为后续画面查询的 id。 */
+async function listAuditedVideos(courseId: number): Promise<ClassroomVideo[]> {
+  const detail = z
+    .object({
+      videos: z
+        .array(
+          z.object({
+            refId: id.nullish(),
+            sort: z.union([z.string(), z.number()]).nullish(),
+            courBeginTime: z.number().nullish(),
+            courEndTime: z.number().nullish(),
+          }),
+        )
+        .nullish(),
+    })
+    .safeParse(
+      await resmgrRetrieve('/resmgr-resource/detail/auditCourse', {
+        resourceId: id.parse(courseId),
+      }),
+    );
+  if (!detail.success) throw new Error('交大视频旁听课程数据格式已变化');
+  return (
+    (detail.data.videos ?? [])
+      // 没有 refId 的录像取不到播放地址，跳过而不是让整门课失败。
+      .filter((video) => Boolean(video.refId))
+      .map((video) => ({
+        id: video.refId!,
+        start: video.courBeginTime ? formatMs(video.courBeginTime) : '',
+        end: video.courEndTime ? formatMs(video.courEndTime) : '',
+        room: '',
+        period: String(video.sort ?? ''),
+        audited: true,
+      }))
+  );
+}
+
+export async function listVideos(courseId: number, audited = false): Promise<ClassroomVideo[]> {
+  if (audited) return listAuditedVideos(courseId);
   await checkVideoLogin();
   const records = await allPages('subject_vod_list_new', {
     teclIds: String(id.parse(courseId)),
@@ -361,7 +610,53 @@ export function parseStreams(
   });
 }
 
-export async function getStreams(videoId: number) {
+/** 旁听录像的画面列表：门户 ivs 接口按 refId 返回各视角直链。 */
+export function parseAuditedStreams(
+  payload: unknown,
+): Array<{ url: string; view: number; duration: number }> {
+  const parsed = z
+    .object({
+      videoInfos: z.array(
+        z.object({
+          angle: z.coerce.number().int().nonnegative(),
+          extendPlayUrls: z.array(z.string()).nullish(),
+          playUrls: z.array(z.string()).nullish(),
+          videoUrl: z.string().nullish(),
+        }),
+      ),
+    })
+    .safeParse(payload);
+  if (!parsed.success) throw new Error('暂未获取到可播放录像，请稍后重试', { cause: parsed.error });
+  return parsed.data.videoInfos
+    .map((info) => ({
+      raw: info.extendPlayUrls?.[0] ?? info.playUrls?.[0] ?? info.videoUrl ?? '',
+      view: info.angle,
+    }))
+    .filter((stream) => Boolean(stream.raw))
+    .map((stream) => {
+      // 参考实现里部分地址以 // 开头；官方旁听直链的具体格式还未在真实旁听账号上核验，
+      // 因此只校验安全相关的部分（https、已知媒体域名、无内嵌凭据），不要求 .mp4 后缀。
+      const url = new URL(stream.raw.startsWith('//') ? `https:${stream.raw}` : stream.raw);
+      if (
+        url.protocol !== 'https:' ||
+        url.hostname !== 'live.sjtu.edu.cn' ||
+        (url.port && url.port !== '443') ||
+        url.username ||
+        url.password
+      )
+        throw new Error('交大视频返回了不支持的媒体地址');
+      return { url: url.href, view: stream.view, duration: 0 };
+    });
+}
+
+export async function getStreams(videoId: number, audited = false) {
+  if (audited) {
+    const streams = parseAuditedStreams(
+      await resmgrRetrieve(`/resmgr-ivs-res/vod-info-by-course-id?courseId=${id.parse(videoId)}`),
+    );
+    if (streams.length === 0) throw new Error('暂未获取到可播放录像，请稍后重试');
+    return streams;
+  }
   await checkVideoLogin();
   return parseStreams(
     unwrap(await requestJson(`${BASE}/course_vod_urls_new?courseId=${id.parse(videoId)}`)),
@@ -381,8 +676,13 @@ function clearTranscriptCache(): void {
   transcriptTimer = undefined;
 }
 
-export async function getTranscript(videoId: number): Promise<VideoTranscript | null> {
+export async function getTranscript(
+  videoId: number,
+  audited = false,
+): Promise<VideoTranscript | null> {
   videoId = id.parse(videoId);
+  // 旁听录像的逐字稿属资源门户的另一族接口，本版本未验证它的形态，不猜测调用，按没有文稿处理。
+  if (audited) return null;
   if (process.env.ELECTRON_RUN_AS_NODE !== '1') {
     const { getCampusSession } = await desktopCampus();
     const campus = await getCampusSession();

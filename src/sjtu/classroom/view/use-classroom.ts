@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createClient, errorMessage } from '../../../core/protocol/contract';
 import { showToast } from '../../../ui/toast';
 import { campusSessionKey } from '../../campus/view';
-import { classroomContract } from '../contract';
+import { classroomContract, type ClassroomVideo, type VideoCourse } from '../contract';
 import { useClassroom } from './store';
 
 export const classroomClient = createClient(classroomContract, window.dela?.bridge);
@@ -23,28 +23,28 @@ export function useCourses() {
   });
 }
 
-// 录像、画面与文稿在本次运行内不变，重新登录时一起重读。
-function useVideos(courseId: number | undefined) {
+// 录像、画面与文稿在本次运行内不变，重新登录时一起重读；旁听与选课走不同接口族，键里分开缓存。
+function useVideos(course: VideoCourse | undefined) {
   return useQuery({
-    queryKey: [...classroomKey, 'videos', courseId],
-    queryFn: () => classroomClient.videos(courseId!),
-    enabled: courseId !== undefined,
+    queryKey: [...classroomKey, 'videos', course?.id, course?.audited === true],
+    queryFn: () => classroomClient.videos({ courseId: course!.id, audited: course!.audited }),
+    enabled: course !== undefined,
     staleTime: Infinity,
   });
 }
 
-export function useStreams(videoId: number) {
+export function useStreams(video: ClassroomVideo) {
   return useQuery({
-    queryKey: [...classroomKey, 'streams', videoId],
-    queryFn: () => classroomClient.streams(videoId),
+    queryKey: [...classroomKey, 'streams', video.id, video.audited === true],
+    queryFn: () => classroomClient.streams({ videoId: video.id, audited: video.audited }),
     staleTime: Infinity,
   });
 }
 
-export function useTranscript(videoId: number) {
+export function useTranscript(video: ClassroomVideo) {
   return useQuery({
-    queryKey: [...classroomKey, 'transcript', videoId],
-    queryFn: () => classroomClient.transcript(videoId),
+    queryKey: [...classroomKey, 'transcript', video.id, video.audited === true],
+    queryFn: () => classroomClient.transcript({ videoId: video.id, audited: video.audited }),
     staleTime: Infinity,
   });
 }
@@ -61,7 +61,7 @@ export function useSelection() {
   const courseId = useClassroom((state) => state.courseId);
   const videoId = useClassroom((state) => state.videoId);
   const course = courses.find((course) => course.id === courseId) ?? courses[0];
-  const videos = useVideos(course?.id);
+  const videos = useVideos(course);
   return { course, videos, video: videos.data?.find((video) => video.id === videoId) };
 }
 
