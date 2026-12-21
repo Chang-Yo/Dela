@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   writeFileSync,
 } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -28,7 +29,7 @@ const packages = readdirSync(directory, { withFileTypes: true })
   .map((entry) => resolve(directory, entry.name));
 const temp = process.env.DELA_SMOKE_TEMP;
 assert(temp, '请通过 pnpm smoke:apps-suite 运行此检查');
-const profile = mkdtempSync(join(temp, 'dela-suite-'));
+const profile = realpathSync(mkdtempSync(join(temp, 'dela-suite-')));
 for (const name of ['userData', 'sessionData', 'home', 'documents'] as const)
   app.setPath(name, profile);
 process.env.DELA_USER_DATA = profile;

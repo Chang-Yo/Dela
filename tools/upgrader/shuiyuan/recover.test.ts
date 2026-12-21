@@ -4,6 +4,7 @@ import {
   mkdtempDisposableSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   renameSync,
   symlinkSync,
   writeFileSync,
@@ -119,7 +120,7 @@ it('带索引的草稿保留楼层和回复链接，不将标题用于拼接路�
   );
   const { files, failed } = await recover();
   expect(failed).toEqual([]);
-  expect(files[1]).toEqual(join(output, '水源话题 42（未完成）.md'));
+  expect(files[1]).toBe(join(realpathSync(output), '水源话题 42（未完成）.md'));
   expect(text(files[1]!)).toContain('[回复第 1 楼](#第-1-楼)');
   expect(text(files[1]!)).toContain('未完成的本地快照');
 });
