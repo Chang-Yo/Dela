@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const mocks = vi.hoisted(() => ({
-  app: new Map<string, () => void>(),
   spawn: vi.fn(),
   directory: vi.fn(),
   emit: vi.fn(),
@@ -18,7 +17,6 @@ vi.mock('node:os', async (importOriginal) => {
 });
 vi.mock('electron', () => ({
   app: {
-    on: (name: string, fn: () => void) => mocks.app.set(name, fn),
     getPath: () => state.root,
   },
 }));
@@ -30,7 +28,6 @@ vi.mock('../../../workspace', () => ({
 }));
 import { closeAllTerminals, terminalModule } from '../..';
 
-terminalModule.register!();
 const invoke = async (name: string, input?: unknown) => terminalModule.ipc!.call(name, input);
 const projectId = randomUUID();
 const spawned = () =>
@@ -56,7 +53,6 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
-  mocks.app.get('will-quit')!();
   vi.clearAllMocks();
   vi.stubGlobal('process', { ...process, platform: 'win32' });
   vi.stubEnv('ProgramFiles', join(state.root, 'Program Files'));
@@ -70,19 +66,27 @@ beforeEach(() => {
     resize: vi.fn(),
     kill: vi.fn(),
   };
+  exit = vi.fn();
   mocks.spawn.mockReturnValue({
     ...pty,
     onData: (listener: typeof data) => {
       data = listener;
     },
     onExit: (listener: typeof exit) => {
-      exit = listener;
+      const previous = exit;
+      exit = (event) => {
+        previous(event);
+        listener(event);
+      };
     },
   });
 });
 
-afterEach(() => {
-  mocks.app.get('will-quit')!();
+afterEach(async () => {
+  const stopped = closeAllTerminals();
+  exit({ exitCode: 0 });
+  await stopped;
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
@@ -124,16 +128,37 @@ describe('跟随系统 shell', () => {
   });
 });
 
+it('Windows 没有收到终端退出通知也能结束退出流程', async () => {
+  vi.useFakeTimers();
+  const id = randomUUID();
+  await invoke('create', { projectId, id });
+  await invoke('close', id);
+  const pending = closeAllTerminals();
+  expect(pending).toBeDefined();
+  await vi.advanceTimersByTimeAsync(2000);
+  await pending;
+  expect(closeAllTerminals()).toBeUndefined();
+  expect(pty.kill).toHaveBeenCalledOnce();
+});
+
 describe.each(['win32', 'darwin'])('项目内置终端（%s）', (platform) => {
   beforeEach(() => vi.stubGlobal('process', { ...process, platform }));
-  it('退出尚未获准时不清理终端，实际退出才回收', async () => {
+  it('窗口已关闭时等待 Windows 的退出通知，重复关闭不会再次杀进程', async () => {
     await invoke('create', { projectId, id: randomUUID() });
-    mocks.app.get('before-quit')?.();
     expect(pty.kill).not.toHaveBeenCalled();
     expect(await invoke('list', projectId)).toHaveLength(1);
-    mocks.app.get('will-quit')!();
-    expect(pty.kill).toHaveBeenCalledTimes(1);
+    const pending = closeAllTerminals();
+    const done = vi.fn();
+    void pending?.then(done);
     expect(await invoke('list', projectId)).toEqual([]);
+    const second = closeAllTerminals();
+    expect(pty.kill).toHaveBeenCalledTimes(1);
+    expect(done).not.toHaveBeenCalled();
+    expect(Boolean(second)).toBe(platform === 'win32');
+    exit({ exitCode: 1 });
+    await Promise.all([pending, second]);
+    expect(done).toHaveBeenCalledTimes(platform === 'win32' ? 1 : 0);
+    expect(closeAllTerminals()).toBeUndefined();
   });
 
   it('启动失败时不留下会话', async () => {

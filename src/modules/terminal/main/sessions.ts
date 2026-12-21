@@ -35,6 +35,7 @@ function systemShell(): { file: string; args: string[]; title: string } {
 
 // 重挂载时回放最近输出；每个终端最多保留约 100 万字符，避免长期任务无限占用内存。
 const BUFFER_LIMIT = 1024 * 1024;
+const exiting = new Set<Promise<void>>();
 const sessions = new Map<string, { projectId: string; pty: IPty; snapshot: TerminalSession }>();
 
 function session(id: string) {
@@ -133,13 +134,28 @@ function closeSession(id: string) {
   const current = sessions.get(id);
   if (!current) return;
   sessions.delete(id);
-  if (current.snapshot.exitCode === null) current.pty.kill();
+  if (current.snapshot.exitCode !== null) return;
+  if (process.platform === 'win32') {
+    // ConPTY 在进程退出后回调 Node。主进程必须等回调完成再释放运行环境。
+    const exited = new Promise<void>((resolve) => {
+      const timeout = setTimeout(resolve, 2000);
+      timeout.unref();
+      current.pty.onExit(() => {
+        clearTimeout(timeout);
+        resolve();
+      });
+    });
+    exiting.add(exited);
+    void exited.then(() => exiting.delete(exited));
+  }
+  current.pty.kill();
 }
 
 export function closeTerminal(id: string): void {
   closeSession(session(id).snapshot.id);
 }
 
-export function closeAllTerminals(): void {
+export function closeAllTerminals() {
   for (const id of sessions.keys()) closeSession(id);
+  return exiting.size ? Promise.all(exiting) : undefined;
 }

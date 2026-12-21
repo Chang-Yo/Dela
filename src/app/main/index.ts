@@ -297,7 +297,7 @@ async function createWindow(): Promise<void> {
   window.on('closed', () => {
     nativeTheme.off('updated', syncBackground);
     mainWindow = undefined;
-    closeAllTerminals();
+    void closeAllTerminals();
   });
   window.on('close', (event) => {
     if (quitting) return;
@@ -486,8 +486,7 @@ initialized.then(createWindow).catch((error: unknown) => {
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
-// 退出前停掉后台任务并结束会话，最多等 2 秒。拦在 before-quit：
-// will-quit 被拦下后 Electron 不再响应之后的 app.quit()。
+// 会话可能还要把收尾状态发给渲染进程，先于窗口关闭。
 let sessionsClosed = false;
 app.on('before-quit', (event) => {
   quitting = true;
@@ -497,7 +496,14 @@ app.on('before-quit', (event) => {
     void shutdownSessions(2000).finally(() => app.quit());
   }
 });
-app.on('will-quit', () => {
+app.on('will-quit', (event) => {
+  // 此时未保存的文档和邮件都已获准关闭。用户取消退出时保留运行中的终端。
+  const pending = closeAllTerminals();
+  if (pending) {
+    event.preventDefault();
+    void pending.then(() => app.quit());
+    return;
+  }
   tray?.destroy();
   for (const stop of stopModules) stop();
   // 远端 helper 靠心跳消失后自行退出，这里只关本地隧道；先收掉 watch，免得退出中重建通道。
