@@ -36,27 +36,10 @@ function entry(
   return { id, name: id, kind, parentId, updatedAt: '2026-10-19' };
 }
 
-const workspace = {
-  directory: '/tmp/dela',
-  entries: [
-    entry('课程项目', 'project'),
-    entry('子文件夹', 'folder', '课程项目'),
-    entry('附件目录', 'folder', '子文件夹'),
-    entry('嵌套项目', 'project', '子文件夹'),
-    entry('嵌套笔记', 'file', '嵌套项目'),
-    entry('第二项目', 'project'),
-    entry('隐藏项目', 'project'),
-    { ...entry('远程项目', 'project'), remoteId: 'ssh-1' },
-    entry('普通文件夹', 'folder'),
-  ],
-};
+const workspace = { directory: '/tmp/dela', entries: [] };
 let root: Root;
 let container: HTMLDivElement;
-const create = vi.fn(async (input) => ({ ...entry('created', input.kind), ...input }));
-const exportToProject = vi.fn(async () => entry('copied.pdf', 'file'));
-const state = vi.fn(async () => workspace);
-
-Object.assign(api, { create, state, exportToProject });
+api.state = async () => workspace;
 const scrollIntoView = Element.prototype.scrollIntoView;
 
 beforeEach(() => {
@@ -93,19 +76,6 @@ afterEach(async () => {
   });
 });
 
-async function render(initialTarget?: string) {
-  await act(async () =>
-    root.render(
-      <QueryClientProvider client={new QueryClient()}>
-        <EntryDialogs
-          request={{ action: 'link', id: 'source:canvas-file:123', initialTarget }}
-          onClose={() => {}}
-        />
-      </QueryClientProvider>,
-    ),
-  );
-}
-
 async function submit() {
   await act(async () =>
     document
@@ -113,46 +83,6 @@ async function submit() {
       .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
   );
 }
-
-it.each([
-  ['附件目录', '课程项目'],
-  ['嵌套笔记', '嵌套项目'],
-  ['第二项目', '第二项目'],
-])('links from %s to its nearest project root %s', async (initialTarget, parentId) => {
-  await render(initialTarget);
-  expect(document.querySelector('[role="combobox"]')?.textContent).toBe(parentId);
-  await submit();
-  expect(exportToProject).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({
-      parentId,
-      sourceId: 'canvas-file:123',
-    }),
-  );
-});
-
-it.each([undefined, '普通文件夹', 'missing', '远程项目'])(
-  'requires a project choice for initial target %s',
-  async (initialTarget) => {
-    await render(initialTarget);
-    expect(document.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
-    await submit();
-    expect(create).not.toHaveBeenCalled();
-  },
-);
-
-it('clears an unavailable project target instead of silently using the workspace root', async () => {
-  await render('课程项目');
-  await act(async () =>
-    useWorkspaceStore.setState({
-      workspace: {
-        ...workspace,
-        entries: workspace.entries.filter((item) => item.id !== '课程项目'),
-      },
-    }),
-  );
-  await submit();
-  expect(create).not.toHaveBeenCalled();
-});
 
 it.each([false, true])(
   '本地与远端共用移动后的草稿、标签和树状态更新：remote=%s',

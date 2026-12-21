@@ -13,6 +13,7 @@
       "files": [
         "src/{core,modules,sjtu,ui,app}/**",
         "packages/*/src/**",
+        "extensions/*/desktop.test.tsx",
         "extensions/*/src/**",
         "extensions/*/view/**",
         "extensions/*/main/**",
@@ -29,6 +30,7 @@
       "files": [
         "src/{core,modules,app}/**",
         "packages/*/src/**",
+        "extensions/*/desktop.test.tsx",
         "extensions/*/src/**",
         "extensions/*/view/**",
         "extensions/*/main/**",

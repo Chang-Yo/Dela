@@ -37,6 +37,7 @@
     "extensions/*/src/**/*.ts",
     "extensions/*/src/**/*.tsx",
     "extensions/*/desktop.ts",
+    "extensions/*/desktop.test.tsx",
     "extensions/*/demo/**/*.tsx"
   ]
 }

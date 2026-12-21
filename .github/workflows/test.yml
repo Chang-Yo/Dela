@@ -121,6 +121,7 @@ jobs:
           mv extensions .tools/removed-extensions
           pnpm build
           pnpm exec tsc -p tsconfig.shell.json
+          pnpm exec vitest run src/app/renderer
           test ! -e out/skills/todo/scripts/run.cjs
           pnpm smoke:library --expect-no-extensions
           pnpm smoke:no-agent

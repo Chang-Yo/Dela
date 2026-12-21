@@ -227,7 +227,7 @@ it('saves an ~/.ssh/config host as a connection when it is picked', async () => 
   });
   await render();
 
-  // Radix Select 在 jsdom 里用键盘展开（与 entry-dialogs-link 的测试同一种方式）。
+  // Radix Select 在 jsdom 里用键盘展开。
   await act(async () =>
     document
       .querySelector('[aria-label="服务器"]')!
