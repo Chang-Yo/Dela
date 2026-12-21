@@ -11,12 +11,7 @@ import type {
 } from '@earendil-works/pi-ai';
 import type { AgentSession, BeforeAgentStartEvent } from '@earendil-works/pi-coding-agent';
 import { isJsonObject, type JsonObject } from '../../config-files';
-import {
-  computeCompactionBudgets,
-  estimatePayloadTokens,
-  RESERVE_TOKENS,
-  SAFETY_MARGIN_TOKENS,
-} from './budget';
+import { computeCompactionBudgets, estimatePayloadTokens, SAFETY_MARGIN_TOKENS } from './budget';
 import { externalizedReadId } from './output-externalizer';
 
 type Pi = typeof import('@earendil-works/pi-ai');
@@ -314,10 +309,7 @@ function reconcileOutputTokens(
 ) {
   const { contextWindow, maxTokens, api } = model;
   const { lMax } = computeCompactionBudgets(contextWindow, maxTokens);
-  const margin =
-    contextWindow > RESERVE_TOKENS + SAFETY_MARGIN_TOKENS
-      ? SAFETY_MARGIN_TOKENS
-      : Math.max(128, contextWindow > lMax ? Math.floor(0.05 * lMax) : 256);
+  const margin = Math.min(SAFETY_MARGIN_TOKENS, Math.floor(0.05 * lMax));
   const available = contextWindow - inputTokens;
   let target = payload;
   let key: string;

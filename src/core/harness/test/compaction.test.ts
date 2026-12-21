@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { AssistantMessage, ToolResultMessage, UserMessage } from '@earendil-works/pi-ai';
+import { getBuiltinModel } from '@earendil-works/pi-ai/providers/all';
 import { SessionManager } from '@earendil-works/pi-coding-agent';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { provideTestHostPorts } from '../../test/host-mock';
@@ -33,6 +34,7 @@ import {
   readExternalizedOutput,
   sessionArtifactsDir,
 } from '../compaction/output-externalizer';
+import { fitRequest } from '../compaction/wire-request';
 import { estimateJsonTextTokens, estimateTextTokens } from '../token-estimate';
 
 const budgets = computeCompactionBudgets(8_192);
@@ -95,6 +97,32 @@ it('COMP-07 按模型上限和预留空间计算预算，小窗口使用 85% 输
   });
   expect(computeCompactionBudgets(512_000, 32_000).rebuildBudget).toBe(25_000);
 });
+
+it.each([2_048, undefined])(
+  '最大输出 %s 时扩大窗口不降低强制线，后台线更早，达到强制线时仍有足够输出空间',
+  (output) => {
+    for (const contextWindow of [18_432, 18_433, 32_768, 65_536, 128_000]) {
+      const { softLine, hardLine, maxOutputTokens } = computeCompactionBudgets(
+        contextWindow,
+        output,
+      );
+      expect(hardLine).toBeGreaterThanOrEqual(
+        computeCompactionBudgets(contextWindow - 1, output).hardLine,
+      );
+      expect(softLine).toBeLessThan(hardLine);
+      const model = {
+        ...getBuiltinModel('openai', 'gpt-4.1'),
+        contextWindow,
+        maxTokens: maxOutputTokens,
+      };
+      const payload = { input: '', max_output_tokens: maxOutputTokens };
+      payload.input = '问'.repeat(hardLine - estimatePayloadTokens(payload));
+      expect(fitRequest(payload, model)).toBe(hardLine);
+      expect(payload.max_output_tokens).toBe(maxOutputTokens);
+      expect(hardLine + maxOutputTokens).toBeLessThan(contextWindow);
+    }
+  },
+);
 
 it('Pi 和各服务商按每张 30 KB PNG 估算 1200 token，字节数保留原始大小', () => {
   const data = readFileSync('assets/credits/aletheiar/avatar.png', 'base64');

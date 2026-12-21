@@ -5,7 +5,7 @@ import { estimateTextTokens } from '../token-estimate';
 
 export { loadWireEstimator, responsesToolCallProviders } from './wire-request';
 
-export const RESERVE_TOKENS = 16_384;
+const RESERVE_TOKENS = 16_384;
 export const SAFETY_MARGIN_TOKENS = 2_048;
 export const TOOL_RESULT_SOFT_WATERMARK_BYTES = 256 * 1024;
 
@@ -15,17 +15,15 @@ export function computeCompactionBudgets(
 ): CompactionBudgets {
   const window = Math.max(4_096, Math.floor(contextWindow));
   const output = Math.floor(maxOutputTokens && maxOutputTokens > 0 ? maxOutputTokens : window / 4);
-  const providerInputLimit =
-    window > RESERVE_TOKENS + SAFETY_MARGIN_TOKENS
-      ? Math.min(
-          Math.floor(0.95 * window),
-          window - RESERVE_TOKENS,
-          window - Math.min(output, RESERVE_TOKENS) - SAFETY_MARGIN_TOKENS,
-        )
-      : Math.floor(0.85 * window);
+  // 固定预留最多占窗口的 15%，避免刚能容纳它的窗口几乎用尽输入空间。
+  const reserve = Math.max(RESERVE_TOKENS, Math.min(output, RESERVE_TOKENS) + SAFETY_MARGIN_TOKENS);
+  const providerInputLimit = Math.min(
+    Math.floor(0.95 * window),
+    Math.max(Math.floor(0.85 * window), window - reserve),
+  );
   const lMax = window - Math.min(output, Math.floor(window / 4));
   const softLine = Math.floor(0.6 * lMax);
-  const hardLine = Math.min(providerInputLimit, Math.max(1, Math.floor(0.95 * lMax)));
+  const hardLine = Math.min(providerInputLimit, Math.floor(0.95 * lMax));
   const rebuildBudget = Math.min(Math.floor(0.2 * softLine), 25_000);
   return {
     contextWindow: window,

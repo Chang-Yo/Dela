@@ -36,7 +36,7 @@ import {
   estimatePayloadTokens,
   loadWireEstimator,
 } from '../../harness/compaction/budget';
-import { countAsciiAndNonAscii, estimateTextTokens } from '../../harness/token-estimate';
+import { estimateTextTokens } from '../../harness/token-estimate';
 import { provideTestHostPorts } from '../../test/host-mock';
 import { askInput, reply, startMockModel, stopMockModel } from '../../test/mock-model';
 import * as environment from '../environment';
@@ -1092,7 +1092,7 @@ async function externalizedResponsesHistory(answer?: string) {
   expect(preview).toMatch(/^A+.*A+\nRecover/s);
   const selector = recoveryHint(preview).toolCallId;
   expect(selector).toMatch(/^sha256:[a-f0-9]{16}$/);
-  return { sessionId, session, send, selector };
+  return { sessionId, session, send, selector, preview };
 }
 
 it.each([
@@ -1294,12 +1294,12 @@ async function expectCompactedRequest(session: AgentSession, prompt: string) {
 }
 
 it.each([
-  { target: sonnet, before: 6103, after: 5936 },
-  { target: nova, before: 6053, after: 5886 },
+  { target: sonnet, before: 6103 },
+  { target: nova, before: 6053 },
 ] as const)(
-  '切换到 $target.id 后严格工具预览缩短仍超限时先压缩',
-  async ({ target, before, after }) => {
-    const { session, selector } = await externalizedResponsesHistory('答'.repeat(1300));
+  '切换到 $target.id 后严格工具预览缩短仍超限时先压缩，再恢复输出额度',
+  async ({ target, before }) => {
+    const { session, selector, preview } = await externalizedResponsesHistory('答'.repeat(1300));
     await setLocalModel(session, target);
     const sample = async (prompt: string) => {
       const context = await session.extensionRunner.emitContext([
@@ -1324,13 +1324,20 @@ it.each([
       return beforeShortening;
     };
     const base = await sample('check');
-    // 对齐四个 ASCII 字符的取整边界，避免系统提示中的路径长度改变校准值。
-    const { ascii } = countAsciiAndNonAscii(base);
-    const incoming =
-      'check' + 'x'.repeat((4 - (ascii % 4)) % 4) + '查'.repeat(before - estimateTextTokens(base));
-    expect(estimateTextTokens(await sample(incoming))).toBe(before);
-    expect(JSON.stringify(request(-1))).toContain('[Externalized; session_read ' + selector + ']');
-    expect(estimatePayloadTokens(request(-1))).toBe(after);
+    const incoming = 'check' + '查'.repeat(before - estimateTextTokens(base));
+    const original = await sample(incoming);
+    expect(estimateTextTokens(original)).toBe(before);
+    // 原预览含临时路径，按本次请求的实际长度独立计算替换后的大小。
+    const stub = '[Externalized; session_read ' + selector + ']';
+    expect(original).toContain(JSON.stringify(preview));
+    const expected = JSON.parse(
+      original.replace(JSON.stringify(preview), JSON.stringify(stub)),
+    ) as ReturnType<typeof request>;
+    const shortened = estimatePayloadTokens(expected);
+    const outputKey = target.api === 'anthropic-messages' ? 'max_tokens' : 'max_completion_tokens';
+    expected[outputKey] = 8192 - shortened - Math.floor(0.05 * (8192 - 2048));
+    expect(request(-1)).toEqual(expected);
+    expect(estimatePayloadTokens(request(-1))).toBeGreaterThan(5836);
     const payload = await expectCompactedRequest(session, incoming);
     if (target.api === 'anthropic-messages') {
       expect(payload).toMatchObject({
@@ -2182,9 +2189,14 @@ it.each(['idle', 'checkpoint'])(
     answer.frames.push(mockFrames.usageFrame(40_000, 100));
     model.server.enqueue(answer);
     model.server.enqueue(reply('stale cut'));
-    await askSession(id, askInput('尾'.repeat(9000)));
+    const tail = '尾'.repeat(9000);
+    await askSession(id, askInput(tail));
     await vi.waitFor(() => expect(model.server.requests).toHaveLength(3));
-    writeFileSync(join(cwd, 'AGENTS.md'), '规'.repeat(39000));
+    const { hardLine } = computeCompactionBudgets(
+      session.model!.contextWindow,
+      session.model!.maxTokens,
+    );
+    writeFileSync(join(cwd, 'AGENTS.md'), '规'.repeat(hardLine - tail.length));
     await refreshContext();
     const adoption = vi.spyOn(BackgroundCompactor.prototype, 'tryAdoptReady');
     if (mode === 'idle') {
