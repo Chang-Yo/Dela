@@ -378,7 +378,7 @@ export async function freezeTurnChanges(
   const path = turnPath(sessionId, turnId);
   await mkdir(sessionDirectory(sessionId), { recursive: true });
   const temporary = `${path}.tmp`;
-  await writeFile(temporary, await compress(JSON.stringify(saved)));
+  await writeFile(temporary, await compress(JSON.stringify(saved)), { flush: true });
   await rename(temporary, path);
 }
 

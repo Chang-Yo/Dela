@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { open } from 'node:fs/promises';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import type { AgentSession, AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 import { z } from 'zod';
@@ -517,6 +518,17 @@ async function runTurn(
     }
     if (run.cancelled || last?.stopReason === 'aborted') status = 'stopped';
     else if (last?.stopReason === 'error') status = 'failed';
+    // Pi 追加完 JSONL 后才会返回，但此时内容可能仍在系统缓存里。
+    // 每轮只同步一次，避免掉电后数据库有完成回执，会话却没有这轮消息和工具记录。
+    const file = entry.session.sessionFile;
+    if (file && (status === 'completed' || existsSync(file))) {
+      const log = await open(file, 'r+');
+      try {
+        await log.sync();
+      } finally {
+        await log.close();
+      }
+    }
     return { status, last };
   } catch (error) {
     status = 'failed';
