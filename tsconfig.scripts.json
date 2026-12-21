@@ -8,6 +8,7 @@
   },
   "include": [
     "scripts/**/*.ts",
+    "tools/upgrader/**/*.ts",
     "packages/sdk/src/cli.ts",
     "packages/sdk/src/runtime.ts",
     "*.config.ts",
