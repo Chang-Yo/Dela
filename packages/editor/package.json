@@ -36,9 +36,6 @@
     "./editor-find": "./src/editor-find.ts",
     "./editor-settings": "./src/editor-settings.ts",
     "./markdown-find": "./src/markdown-find.ts",
-    "./markdown": "./src/markdown.tsx",
-    "./mermaid": "./src/mermaid.ts",
-    "./syntax-highlight": "./src/syntax-highlight.ts",
     "./view-memory": "./src/view-memory.ts"
   },
   "peerDependencies": {
@@ -70,6 +67,7 @@
     "zustand": "5.1.0"
   },
   "devDependencies": {
+    "@dela/markdown": "workspace:*",
     "@dela/platform": "workspace:*",
     "@dela/ui": "workspace:*",
     "@tailwindcss/vite": "4.3.5",

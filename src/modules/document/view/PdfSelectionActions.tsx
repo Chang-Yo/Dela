@@ -1,9 +1,8 @@
 import { useState, type RefObject } from 'react';
-import { Lightbulb } from 'lucide-react';
-import { SelectionFloat, type SelectionTarget } from '../../../ui/agent/selection-float';
-import { CommentFloatAction } from '../../../ui/agent/comment-float';
-import { SelectionExplanation } from '../../chat/view';
-import type { SelectionContext } from '../../chat/contract';
+import { useSelectionAction } from './loader';
+import { SelectionFloat, type SelectionTarget } from '../../../ui/selection-float';
+import { CommentFloatAction } from '../../../ui/comment-float';
+import type { SelectionContext } from '@dela/platform/protocol/selection';
 import { MomentActions } from './MomentActions';
 import { HighlightButton } from './HighlightButton';
 import type { PdfSelection, PdfMarkTone, PdfMarkStyle } from './pdf-selection';
@@ -45,7 +44,8 @@ export function PdfSelectionActions({
     tone: 'yellow',
     style: 'block',
   });
-  const [explain, setExplain] = useState<{
+  const action = useSelectionAction(entryId);
+  const [panel, setPanel] = useState<{
     id: string;
     quote: string;
     context: SelectionContext;
@@ -80,12 +80,12 @@ export function PdfSelectionActions({
               onEditingChange={setEditing}
               onDone={close}
             />
-            {!editing && (
+            {action && !editing && (
               <CommentFloatAction
-                disabled={!selection || selection.text !== target.quote}
+                disabled={!selection?.context || selection.text !== target.quote}
                 onClick={() => {
                   if (selection?.context) {
-                    setExplain({
+                    setPanel({
                       id: crypto.randomUUID(),
                       quote: target.quote,
                       context: selection.context,
@@ -94,21 +94,21 @@ export function PdfSelectionActions({
                   }
                 }}
               >
-                <Lightbulb className="@max-[320px]:hidden" />
-                解释
+                <action.Icon className="@max-[320px]:hidden" />
+                {action.label}
               </CommentFloatAction>
             )}
           </div>
         )}
       </SelectionFloat>
-      {explain && (
-        <SelectionExplanation
-          key={explain.id}
+      {action && panel && (
+        <action.Panel
+          key={panel.id}
           title={title}
-          selection={explain.quote}
-          context={explain.context}
+          selection={panel.quote}
+          context={panel.context}
           entryId={entryId}
-          onClose={() => setExplain(null)}
+          onClose={() => setPanel(null)}
         />
       )}
     </>

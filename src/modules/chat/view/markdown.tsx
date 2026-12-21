@@ -5,7 +5,7 @@ import { errorMessage } from '@dela/platform/contract';
 import { InlineButton } from '@dela/ui/inline-button';
 import { showToast } from '@dela/ui/toast';
 import { cn } from '@dela/ui/lib/cn';
-import { Markdown, codeBlockStyles } from '../../document/view';
+import { Markdown, codeBlockStyles } from '@dela/markdown';
 import { useChatTabSource } from './chat-source';
 
 const chatControls: ControlsConfig = {

@@ -83,6 +83,7 @@
     "@codemirror/view": "6.44.3",
     "@dela/editor": "workspace:*",
     "@dela/harness": "workspace:*",
+    "@dela/markdown": "workspace:*",
     "@dela/platform": "workspace:*",
     "@dela/ui": "workspace:*",
     "@lezer/highlight": "1.2.5",

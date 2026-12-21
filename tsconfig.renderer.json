@@ -13,6 +13,8 @@
     "src/ui/**/*.ts",
     "packages/ui/src/**/*.ts",
     "packages/ui/src/**/*.tsx",
+    "packages/markdown/src/**/*.ts",
+    "packages/markdown/src/**/*.tsx",
     "packages/editor/src/**/*.ts",
     "packages/editor/src/**/*.tsx",
     "packages/editor/demo/**/*.tsx",

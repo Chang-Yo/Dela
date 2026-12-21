@@ -27,7 +27,8 @@ import { ErrorText } from '../../../ui/error-text';
 import { createClient, errorMessage } from '@dela/platform/contract';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { documentContract } from '../contract';
-import { selectionContext } from '../../chat/contract';
+import { selectionContext } from '@dela/platform/protocol/selection';
+import { useSelectionAction } from './loader';
 import { PdfSelectionActions } from './PdfSelectionActions';
 import { DocumentOutline, type OutlineItem } from '@dela/editor/DocumentOutline';
 import { Popover, PopoverContent, PopoverTrigger } from '@dela/ui/popover';
@@ -180,13 +181,14 @@ export function PdfReader({
     onError: (error) =>
       showToast({ variant: 'error', title: '删除高亮失败', description: errorMessage(error) }),
   });
+  const selectionAction = useSelectionAction(entryId);
   const captureSelection = useEffectEvent(async (instance: PDFViewer, signal: AbortSignal) => {
     const doc = instance.pdfDocument;
     if (!doc) return;
     const native = window.getSelection();
     const next = readPdfSelection(native, instance);
-    setSelection(null);
-    if (!next || !native) {
+    setSelection(next);
+    if (!next || !native || !selectionAction) {
       return;
     }
     const range = native.getRangeAt(0);
@@ -214,7 +216,6 @@ export function PdfReader({
     } catch (error) {
       if (!signal.aborted) {
         console.warn('Unable to read PDF selection', error);
-        setSelection(null);
       }
     }
   });

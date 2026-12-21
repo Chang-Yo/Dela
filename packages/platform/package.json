@@ -27,6 +27,7 @@
     "./protocol/llm": "./src/protocol/llm.ts",
     "./protocol/llm-models": "./src/protocol/llm-models.ts",
     "./protocol/remote": "./src/protocol/remote.ts",
+    "./protocol/selection": "./src/protocol/selection.ts",
     "./protocol/schema": "./src/protocol/schema.ts",
     "./protocol/workbench": "./src/protocol/workbench.ts",
     "./remote/archive": "./src/remote/archive.ts",

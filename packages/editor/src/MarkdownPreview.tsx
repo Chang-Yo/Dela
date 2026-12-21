@@ -25,7 +25,7 @@ import { cn } from '@dela/ui/lib/cn';
 import { showToast } from '@dela/ui/toast';
 import { errorMessage } from '@dela/platform/contract';
 import { markdownAnchorTop } from './DocumentOutline';
-import { Markdown, codeBlockStyles } from './markdown';
+import { Markdown, codeBlockStyles } from '@dela/markdown';
 import { rememberDocumentView, scrollFractionOf, useDocumentViews } from './view-memory';
 
 type PreviewResources = {

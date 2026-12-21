@@ -15,6 +15,17 @@ export interface LoadedDocument {
 
 /** 外壳提供资料阅读器、导航与标签操作，文档模块负责显示。 */
 export interface ContentLoader {
+  selectionAction?: {
+    label: string;
+    Icon: ComponentType<{ className?: string }>;
+    Panel: ComponentType<{
+      title: string;
+      selection: string;
+      context: import('@dela/platform/protocol/selection').SelectionContext;
+      entryId?: string;
+      onClose: () => void;
+    }>;
+  };
   loadDocument(tabKey: TabId): Promise<LoadedDocument>;
   /** 文档内链接分流：站内文件开预览标签，其余交主进程（模块认领的回应用内，否则走系统浏览器）。 */
   openLink(url: string): void;
@@ -66,4 +77,9 @@ export function useContentLoader(): ContentLoader {
   const loader = useContext(ContentLoaderContext);
   if (!loader) throw new Error('ContentLoaderProvider 未挂载');
   return loader;
+}
+
+export function useSelectionAction(entryId?: string) {
+  const loader = useContext(ContentLoaderContext);
+  return entryId && parseRemoteNodeId(entryId) ? undefined : loader?.selectionAction;
 }

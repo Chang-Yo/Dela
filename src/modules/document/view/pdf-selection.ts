@@ -1,11 +1,11 @@
-import type { SelectionContext } from '../../chat/contract';
+import type { SelectionContext } from '@dela/platform/protocol/selection';
 import type { PageViewport } from 'pdfjs-dist';
 import type { PDFViewer } from 'pdfjs-dist/web/pdf_viewer.mjs';
 
 import type { PdfHighlight } from '../contract';
 
 type PdfSelectionRect = PdfHighlight['rects'][number];
-export type PdfSelection = Pick<PdfHighlight, 'text' | 'rects'> & { context: SelectionContext };
+export type PdfSelection = Pick<PdfHighlight, 'text' | 'rects'> & { context?: SelectionContext };
 export type PdfMarkTone = PdfHighlight['tone'];
 export type PdfMarkStyle = PdfHighlight['style'];
 

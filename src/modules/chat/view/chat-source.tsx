@@ -25,6 +25,14 @@ export interface ReferenceSource {
 }
 
 export interface ChatTabSource {
+  MomentActions?: ComponentType<{
+    target: { entryId?: string; projectId?: string };
+    quote: string;
+    source: string;
+    editing: boolean;
+    onEditingChange: (editing: boolean) => void;
+    onDone: () => void;
+  }>;
   navigate: Navigate;
   workbench: Workbench;
   /** 应用内会打开的链接，点击时免去外链确认。 */

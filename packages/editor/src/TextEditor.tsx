@@ -42,7 +42,7 @@ import {
 import type { ViewUpdate } from '@codemirror/view';
 import { search, searchKeymap } from '@codemirror/search';
 import { getStyleTags, tags } from '@lezer/highlight';
-import { codeHighlightStyle, markdownHighlightStyle } from './syntax-highlight';
+import { codeHighlightStyle, markdownHighlightStyle } from '@dela/markdown/syntax-highlight';
 import { useEditorSettings } from './editor-settings';
 import { rememberDocumentView, scrollFractionOf, useDocumentViews } from './view-memory';
 import { formatByName } from '@dela/platform/protocol/files';

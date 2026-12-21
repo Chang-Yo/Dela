@@ -1,15 +1,16 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, it } from 'vitest';
-import { provideTestHostPorts } from '@dela/harness/testing';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { readHighlights, updateHighlights } from '../highlights';
 import type { PdfHighlight } from '../../contract';
 
 let directory: string;
+vi.mock('@dela/platform/ports', () => ({
+  hostPorts: () => ({ paths: { storage: () => directory } }),
+}));
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'dela-highlights-'));
-  provideTestHostPorts({ paths: { storage: () => directory } });
 });
 afterEach(() => rmSync(directory, { recursive: true, force: true }));
 

@@ -47,7 +47,13 @@ function* sourceFiles(dir: string): Generator<string> {
 }
 
 const forbidden: string[] = [];
-for (const dir of ['src', 'packages/ui/src', 'packages/editor/src', 'packages/editor/demo'])
+for (const dir of [
+  'src',
+  'packages/ui/src',
+  'packages/markdown/src',
+  'packages/editor/src',
+  'packages/editor/demo',
+])
   for (const path of sourceFiles(join(root, dir))) {
     const file = relative(root, path).replaceAll('\\', '/');
     if (tokenFiles.has(file)) continue;

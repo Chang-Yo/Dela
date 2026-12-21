@@ -20,7 +20,7 @@ import {
 } from '@codemirror/view';
 import { fileIconUrl } from '../../workspace/view';
 import { cn } from '@dela/ui/lib/cn';
-import { codeHighlightStyle, markdownHighlightStyle } from '../../document/view';
+import { codeHighlightStyle, markdownHighlightStyle } from '@dela/markdown/syntax-highlight';
 import type { ChatReference } from './drafts';
 import { matchReferenceTokens, referenceLabel } from './reference-tokens';
 

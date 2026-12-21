@@ -6,12 +6,13 @@ import { Shimmer } from '../../../ui/shimmer';
 import { useMediaQuery } from '../../../ui/hooks/use-media-query';
 import { createClient, errorMessage, subscribe } from '@dela/platform/contract';
 import { FloatWindow } from '../../../ui/agent/float-window';
-import { SelectionFloat } from '../../../ui/agent/selection-float';
-import { MomentActions } from '../../document/view';
+import { SelectionFloat } from '../../../ui/selection-float';
+import { useChatTabSource } from './chat-source';
 import { useMessageScroll } from './use-message-scroll';
 import { ChatMarkdown } from './markdown';
 import { acceptReplyComment } from './reply-comment';
-import { chatContract, type SelectionContext } from '../contract';
+import { chatContract } from '../contract';
+import type { SelectionContext } from '@dela/platform/protocol/selection';
 
 const explainClient = createClient(chatContract, window.dela?.bridge);
 const textAnimation = { animation: 'fadeIn', sep: 'char' } as const;
@@ -29,6 +30,7 @@ export function SelectionExplanation({
   entryId?: string;
   onClose: () => void;
 }) {
+  const { MomentActions } = useChatTabSource();
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [stopped, setStopped] = useState(false);
@@ -124,18 +126,20 @@ export function SelectionExplanation({
             {stopped && <p className="mt-2 text-ink-3">已停止</p>}
           </div>
         </div>
-        <SelectionFloat rootRef={scrollRef} accept={acceptReplyComment}>
-          {(target, { editing, setEditing, close }) => (
-            <MomentActions
-              target={{ entryId }}
-              quote={target.quote}
-              source={`解释：${title}`}
-              editing={editing}
-              onEditingChange={setEditing}
-              onDone={close}
-            />
-          )}
-        </SelectionFloat>
+        {MomentActions && (
+          <SelectionFloat rootRef={scrollRef} accept={acceptReplyComment}>
+            {(target, { editing, setEditing, close }) => (
+              <MomentActions
+                target={{ entryId }}
+                quote={target.quote}
+                source={`解释：${title}`}
+                editing={editing}
+                onEditingChange={setEditing}
+                onDone={close}
+              />
+            )}
+          </SelectionFloat>
+        )}
       </div>
       <div className="flex shrink-0 items-center justify-end gap-2 px-3 pb-3">
         {busy ? (

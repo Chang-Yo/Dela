@@ -1,3 +1,4 @@
+import { documentAgent } from '../extensions/document-agent';
 import { readLibrarySource } from '../../views';
 import { useEffect, type ReactNode } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
@@ -145,6 +146,7 @@ const referenceSource: ReferenceSource = {
 };
 
 export const workbenchChatSource: ChatTabSource = {
+  MomentActions: documentAgent?.MomentActions,
   referenceSource,
   suggestions: chatSuggestions,
   replyActions: chatReplyActions,
@@ -166,7 +168,7 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
   const loaded = useWorkspaceStore((s) => s.loaded);
   const bindings = useShortcuts((s) => s.bindings);
   const workspaceError = useWorkspaceStore((s) => s.error);
-  useWorkspaceStore((s) => s.workspace.entries);
+  const entries = useWorkspaceStore((s) => s.workspace.entries);
   const dialog = useEntryDialog((s) => s.request);
   const queryClient = useQueryClient();
 
@@ -224,6 +226,9 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
   };
 
   const loader: ContentLoader = {
+    selectionAction: entries.some((entry) => entry.id === projectId && entry.remoteId)
+      ? undefined
+      : documentAgent?.selectionAction,
     documentShortcut: (event, groupId) =>
       useWorkbenchLayout.getState().focus === groupId
         ? matchShortcut(

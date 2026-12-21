@@ -5,7 +5,7 @@ import { HoverCard, HoverCardTrigger, HoverCardContent } from '../hover-card';
 import { Popover, PopoverContent, PopoverTrigger } from '@dela/ui/popover';
 import { Button } from '@dela/ui/button';
 import { Chip } from './chip';
-import { CommentInput } from './comment-input';
+import { CommentInput } from '../comment-input';
 import { QuoteBlock } from './quote-block';
 
 type Comment = { quote: string; comment: string };

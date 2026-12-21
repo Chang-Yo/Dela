@@ -673,7 +673,7 @@
       }
     },
     {
-      "files": ["packages/editor/src/**", "packages/editor/demo/**"],
+      "files": ["packages/editor/src/**", "packages/editor/demo/**", "packages/markdown/src/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -697,7 +697,7 @@
                   "**/packages/**",
                   "**/harness/**"
                 ],
-                "message": "Editor only depends on browser APIs, @dela/ui and shared contracts."
+                "message": "Editor and Markdown use browser APIs, shared UI and shared contracts."
               }
             ]
           }

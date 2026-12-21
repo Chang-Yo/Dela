@@ -106,6 +106,23 @@ const files = ['src/ui/', 'src/ui/agent/', 'packages/ui/src/']
   .sort();
 
 const errors: string[] = [];
+
+// 划词解释、聊天摘录都由工作台装配。两边可以共享渲染和数据类型，不能互相加载实现。
+for (const [dir, forbidden] of [
+  ['src/modules/document', /(?:^|\/)(?:chat|agent|harness)(?:\/|$)/],
+  ['packages/editor/src', /(?:^|\/)(?:chat|agent|harness)(?:\/|$)/],
+  ['packages/markdown/src', /(?:^|\/)(?:chat|agent|harness|editor|document)(?:\/|$)/],
+  ['src/modules/chat', /(?:^|\/)(?:editor|document)(?:\/|$)/],
+  ['packages/harness/src', /(?:^|\/)editor(?:\/|$)|modules\/document\//],
+] as const) {
+  for (const file of readdirSync(join(root, dir), { recursive: true, encoding: 'utf8' })) {
+    if (!/\.tsx?$/.test(file)) continue;
+    const source = readFileSync(join(root, dir, file), 'utf8');
+    for (const [, path] of source.matchAll(/\b(?:from\s*|import\s*(?:\(\s*)?)['"]([^'"\n]+)['"]/g))
+      if (path && forbidden.test(path))
+        errors.push('  ' + dir + '/' + file + ' [依赖方向] ' + path + ' 应改由工作台接入。');
+  }
+}
 for (const file of files)
   for (const { rule, message } of violations(
     basename(file),
@@ -113,7 +130,13 @@ for (const file of files)
   ))
     errors.push(`  ${file} [${rule}] ${message}`);
 
-for (const dir of ['src', 'packages/ui/src', 'packages/editor/src', 'packages/editor/demo'])
+for (const dir of [
+  'src',
+  'packages/ui/src',
+  'packages/markdown/src',
+  'packages/editor/src',
+  'packages/editor/demo',
+])
   for (const file of readdirSync(join(root, dir), { recursive: true, encoding: 'utf8' }))
     if (
       /\.tsx$/.test(file) &&

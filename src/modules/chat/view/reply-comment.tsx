@@ -1,9 +1,9 @@
 import { MessageCircleQuestion, MessageSquarePlus } from 'lucide-react';
 import { useState, type RefObject } from 'react';
-import { MomentActions } from '../../document/view';
-import { SelectionFloat, type SelectionTarget } from '../../../ui/agent/selection-float';
-import { CommentFloatAction } from '../../../ui/agent/comment-float';
-import { CommentInput } from '../../../ui/agent/comment-input';
+import { useChatTabSource } from './chat-source';
+import { SelectionFloat, type SelectionTarget } from '../../../ui/selection-float';
+import { CommentFloatAction } from '../../../ui/comment-float';
+import { CommentInput } from '../../../ui/comment-input';
 import { useChatDrafts } from './drafts';
 
 const elementOf = (node: Node) => (node instanceof Element ? node : node.parentElement);
@@ -76,6 +76,7 @@ export function ReplyCommentLayer({
   title: string;
   onSidechat?: (quote: string) => void;
 }) {
+  const { MomentActions } = useChatTabSource();
   const [action, setAction] = useState<'comment' | 'moment'>('comment');
   return (
     <SelectionFloat rootRef={scrollRef} accept={acceptReplyComment}>
@@ -121,17 +122,19 @@ export function ReplyCommentLayer({
                   )}
                 </>
               )}
-              <MomentActions
-                target={{ projectId: projectId ?? undefined }}
-                quote={target.quote}
-                source={`对话：${title}`}
-                editing={editing && action === 'moment'}
-                onEditingChange={(value) => {
-                  setAction('moment');
-                  setEditing(value);
-                }}
-                onDone={close}
-              />
+              {MomentActions && (
+                <MomentActions
+                  target={{ projectId: projectId ?? undefined }}
+                  quote={target.quote}
+                  source={`对话：${title}`}
+                  editing={editing && action === 'moment'}
+                  onEditingChange={(value) => {
+                    setAction('moment');
+                    setEditing(value);
+                  }}
+                  onDone={close}
+                />
+              )}
             </div>
           )}
         </>
