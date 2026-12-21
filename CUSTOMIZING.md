@@ -233,7 +233,7 @@ export const noticeView = defineView({
 
 **第 5 步：表。** 需要时新建 `data/schema.ts`，参考 `src/modules/todo/data/schema.ts`。启动后表已建好，`pnpm lint` 不报 `lint-tables`。
 
-**第 6 步：凭据。** 用 `hostPorts().secrets.write(命名空间, 明文)` 写、`.read(命名空间)` 读，并 `registerSecretLabel(命名空间, '界面名称')`。凭据不写进数据库或 `~/.dela`。
+**第 6 步　凭据**　内置模块通过 `@dela/platform/data/credentials` 的 `writeCredential` 和 `readCredential` 保存、读取凭据，用 `registerSecretLabel` 登记名称。独立应用使用 `context.secrets` 保存自己的密钥，通过 `context.connections` 调用校园连接。
 
 **第 7 步：Agent 能力。** 可选。按「Agent Skills 与工具」写 `main/agent/` 并在 `register()` 登记；Agent 读取 SKILL.md 后，通过脚本的 `help` 发现操作与参数。
 

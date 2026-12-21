@@ -1,6 +1,6 @@
 # 贡献指南
 
-欢迎参与 Dela 的开发与维护。Dela 是面向 SJTU 用户的本地优先桌面应用。Editor、Workbench、Harness 可以分别开发。Electron 负责把它们与内置扩展组装起来。独立应用只依赖公开的 SDK，由 App Host 管理安装和运行。远程项目可以在用户指定的服务器上运行同一套 Harness。
+欢迎参与 Dela 的开发与维护。Dela 是面向 SJTU 用户的本地优先桌面应用。Editor、Workbench、Harness 和 Library 可以分别开发。Electron 负责把它们与内置扩展组装起来。独立应用只依赖公开的 SDK，由 App Host 管理安装和运行。远程项目可以在用户指定的服务器上运行同一套 Harness。
 
 贡献形式包括代码、文档、测试、设计、问题反馈，以及向需要的用户介绍 Dela。开始之前，请先阅读本指南的[架构](#架构)与 [AGENTS.md](AGENTS.md)。如果改动只用于自己的版本、不打算合回上游，见[定制指南](CUSTOMIZING.md)。
 
@@ -90,7 +90,11 @@ macOS 本地验证不找签名身份、不发布：先运行 `CSC_IDENTITY_AUTO_
 
 ### 独立应用
 
-`pnpm build:app-host` 会分别构建 SDK 和 App Host。下载[课堂视频安装包](https://github.com/Chang-Yo/Dela-Apps/releases/tag/v1.0.0)后，运行 `pnpm smoke:apps <安装包路径>`，使用临时配置和虚构课程验证工具发现、引用、撤权与卸载。手动安装和开发入口见[应用开发说明](docs/apps.md)。
+`pnpm build:app-host` 会分别构建 SDK 和 App Host。下载[课堂视频安装包](https://github.com/Chang-Yo/Dela-Apps/releases/latest)后，运行 `pnpm smoke:apps <安装包路径>`，使用临时配置和虚构课程验证工具发现、引用、撤权与卸载。手动安装和开发入口见[应用开发说明](docs/apps.md)。
+
+### 资料库
+
+`pnpm dev:library` 可单独调试个人文件的选择、筛选和阅读。`pnpm build:library` 生成库和类型声明。在桌面构建后，运行 `pnpm smoke:library` 与 `pnpm smoke:no-library` 验证资料入口、通用会话以及 Editor 和 Agent 对同一份项目文件的读写。手动启动时使用 `--no-library` 或环境变量 `DELA_LIBRARY=off`。测试使用临时数据和本机模拟模型。
 
 ### 工具诊断
 
@@ -160,6 +164,7 @@ pnpm test
 
 ```text
 Dela/
+├─ extensions/library/       内置的可选资料库，组织个人文件与课程来源
 ├─ packages/
 │  ├─ editor/src/             文本、文档和标注
 │  ├─ workbench/src/          标签、分组与布局
@@ -215,6 +220,8 @@ Dela/
 5. 模块只能引用 `app/module.ts`，不能引用 app 的其他部分
 6. `app/module.ts` 不引用任何模块，它与模块共用的类型放在 `@dela/platform/protocol`
 7. 模块自行把资料导出成项目目录中的普通文件。文件树和编辑器通过磁盘读取。
+8. 资料库通过 `src/app/modules.ts` 和 `src/app/views.ts` 装配。资料来源按 `extensions/library/src` 的约定接入。移走 `extensions/library` 后，桌面仍能独立构建并恢复项目内的文档。CI 在临时副本中验证这条边界。
+9. 通用会话不自动注入业务目录、资源清单和应用能力。用户主动引用文件，或 Agent 通过 `tool_search` 找到匹配项后再读取。个人指令、个人技能与手动配置的 MCP 保留原设置。
 
 ### 改动落在哪里
 

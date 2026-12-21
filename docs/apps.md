@@ -1,12 +1,12 @@
 # Dela 应用
 
-先在 [Dela Apps](https://github.com/Chang-Yo/Dela-Apps) 查看课堂视频的完整实现。安装 [1.0.0](https://github.com/Chang-Yo/Dela-Apps/releases/tag/v1.0.0) 需要支持 API 1 的 v4 桌面版和交大校园连接。在「应用」中点「从本地安装」，核对版本、发布密钥指纹和授权。
+先在 [Dela Apps](https://github.com/Chang-Yo/Dela-Apps) 查看课堂视频的完整实现。安装 [课堂视频](https://github.com/Chang-Yo/Dela-Apps/releases/latest) 需要支持 API 1 的 v4 桌面版和交大校园连接。在「应用」中点「从本地安装」，核对版本、发布密钥指纹和授权。
 
 ## 入口
 
 一个应用包可以只提供 Skill、MCP 服务或页面。清单 `dela.app.json` 中的 `contributes.views` 声明页面。`primaryNavigation.view` 可指定其中一个作为主导航入口。用户在「自定义导航」中决定是否显示。页面自行处理内部切换。只有明确打开文档时才使用工作台文件标签。
 
-[课堂清单](https://github.com/Chang-Yo/Dela-Apps/blob/v1.0.0/apps/sjtu-classroom/dela.app.json) 只申请一个入口。页面、Agent 工具共用应用后端和用户登录，用户可以只停用 Agent 访问。旧版内置课堂技能只在文件完全匹配已知版本时归档，已修改的副本请自行检查，避免重复加载。
+[课堂清单](https://github.com/Chang-Yo/Dela-Apps/blob/v1.0.1/apps/sjtu-classroom/dela.app.json) 只申请一个入口。页面与 Agent 工具共用应用后端。每个模块只使用一个当前账号。退出后换人登录，旧播放链接和进度不会转给下一位使用者。确认安装默认允许本机 Agent 访问，可以单独关闭。旧版内置课堂技能只在文件完全匹配已知版本时归档，已修改的副本请自行检查，避免重复加载。
 
 ## 通用会话
 
