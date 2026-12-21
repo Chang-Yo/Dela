@@ -100,6 +100,7 @@ jobs:
         run: |
           pnpm smoke:library
           pnpm smoke:no-library
+          pnpm smoke:no-extensions
       - uses: actions/upload-artifact@v6
         with:
           name: windows-build
@@ -114,6 +115,15 @@ jobs:
           pnpm smoke:library --expect-absent
           pnpm smoke:no-agent
           mv .tools/removed-library extensions/library
+      - name: Build and run without any Inner Extension sources
+        run: |
+          mv extensions .tools/removed-extensions
+          pnpm build
+          test ! -e out/skills/todo/scripts/run.cjs
+          pnpm smoke:library --expect-no-extensions
+          pnpm smoke:no-agent
+          pnpm smoke
+          mv .tools/removed-extensions extensions
       - name: Remove SJTU registrations
         run: node scripts/strip-sjtu.ts
       - name: Typecheck without SJTU

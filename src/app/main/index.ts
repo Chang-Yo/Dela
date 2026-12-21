@@ -11,9 +11,10 @@ import {
   shell,
   Tray,
 } from 'electron';
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute, join, relative } from 'node:path';
+import { createHash } from 'node:crypto';
 import { workspaceContract } from '../../modules/workspace/contract';
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { closeDatabase, openDatabase } from '@dela/harness/database';
 import { createRunCodeTool } from '@dela/harness/run-code';
@@ -31,7 +32,7 @@ import { closeAllPortTunnels, closeRemoteOpens } from '../../modules/remotes';
 import { closeRemoteWatch } from '@dela/platform/remote/watch';
 import { registerSearchProvider } from '../../modules/search';
 import { registerModuleIpc } from './ipc';
-import { libraryEnabled, modules } from '../modules';
+import { enabledExtensions, modules } from '../modules';
 import {
   gcChatMedia,
   hasLiveSessions,
@@ -159,7 +160,26 @@ const initialized = app
   .whenReady()
   .then(async () => {
     if (!hasSingleInstanceLock) return;
-    provideHostPorts(electronPorts);
+    provideHostPorts({
+      ...electronPorts,
+      inactiveSkill(path) {
+        if (
+          enabledExtensions.includes('todo') ||
+          relative(app.getPath('home'), path) !== join('.dela', 'skills', 'todo', 'SKILL.md')
+        )
+          return false;
+        // 只跳过随桌面生成的原版说明。个人改写和其他目录的同名技能仍参与发现。
+        try {
+          return (
+            createHash('sha256')
+              .update(readFileSync(path, 'utf8').replaceAll('\r\n', '\n'))
+              .digest('hex') === '3951a967d1ec6abd17410c12e6edaa4eac9de8b103af3bb37de9909b4fdc1d25'
+          );
+        } catch {
+          return false;
+        }
+      },
+    });
     // Windows 通知按 AppUserModelID 识别应用，开发运行也要显式设置。
     if (process.platform === 'win32') app.setAppUserModelId('io.dela.desktop');
     if (process.platform === 'darwin') {
@@ -285,7 +305,7 @@ async function createWindow(): Promise<void> {
       nodeIntegration: false,
       sandbox: true,
       additionalArguments: [
-        ...(libraryEnabled ? [] : ['--no-library']),
+        `--dela-extensions=${enabledExtensions.join(',')}`,
         ...(app.isPackaged && process.argv.includes('--updated') ? ['--dela-updated'] : []),
       ],
     },

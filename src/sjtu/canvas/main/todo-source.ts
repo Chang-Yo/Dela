@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import type { TodoStatus } from '../../../modules/todo/contract';
-import type { SourceTask, TaskSource } from '../../../modules/todo';
+import type { TodoStatus } from '../../../modules/tasks/contract';
+import type { SourceTask, TaskSource } from '../../../modules/tasks';
 import { loadCanvasToken } from './credentials';
 import { listTodoCanvasAssignments, listTodoCanvasCourses } from './api';
 

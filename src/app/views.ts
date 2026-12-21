@@ -7,14 +7,14 @@ import type {
   NavTarget,
   NavTargets,
   Navigate,
+  NoticeKind,
   PageDefinition,
   PageDrawer,
   ViewDefinition,
 } from './module';
 import { appsView } from '../modules/apps/view';
-import { automationView } from '../modules/automation/view';
-import { notificationsView } from '../modules/notifications/view';
-import { todoView } from '../modules/todo/view';
+import type { ChatTabSource } from '../modules/chat/view';
+import type { ContentLoader } from '../modules/document/view';
 import { updateView } from '../modules/update/view';
 import { campusView } from '../sjtu/campus/view';
 import { canvasChatSuggestion, canvasLibrary, canvasView } from '../sjtu/canvas/view';
@@ -25,9 +25,51 @@ import { shuiyuanChatSuggestion, shuiyuanView } from '../sjtu/shuiyuan/view';
 import { timetableView } from '../sjtu/timetable/view';
 import { panView } from '../sjtu/pan/view';
 
+// 主进程决定实际启用的扩展。浏览器预览和组件测试按当前工作树装配。
+function optional<T>(id: string, entries: Record<string, T>) {
+  if (
+    typeof window !== 'undefined' &&
+    window.dela?.extensions &&
+    !window.dela.extensions.includes(id)
+  )
+    return undefined;
+  return Object.values(entries)[0];
+}
+
+type WithNotices = (kinds: Record<string, NoticeKind>) => ViewDefinition;
+const todo = optional(
+  'todo',
+  import.meta.glob<ViewDefinition>('../../extensions/todo/view/index.ts', {
+    eager: true,
+    import: 'todoView',
+  }),
+);
+const makeAutomation = optional(
+  'automation',
+  import.meta.glob<WithNotices>('../../extensions/automation/view/index.tsx', {
+    eager: true,
+    import: 'automationView',
+  }),
+);
+const makeNotifications = optional(
+  'notifications',
+  import.meta.glob<WithNotices>('../../extensions/notifications/view/index.ts', {
+    eager: true,
+    import: 'notificationsView',
+  }),
+);
+
+type DocumentAgent = Pick<ContentLoader, 'selectionAction'> & Pick<ChatTabSource, 'MomentActions'>;
+export const documentAgent = optional(
+  'document-agent',
+  import.meta.glob<DocumentAgent>('../../extensions/document-agent/view/index.ts', {
+    eager: true,
+    import: 'documentAgent',
+  }),
+);
+
 const moduleViews = [
   mailView,
-  todoView,
   campusView,
   timetableView,
   shuiyuanView,
@@ -37,20 +79,29 @@ const moduleViews = [
   panView,
 ];
 
-const noticeKinds = Object.assign({}, ...moduleViews.map((view) => view.notices));
-const automation = automationView(noticeKinds);
-// views 顺序即主导航入口顺序：自动化排在业务模块最前，紧随「资料」。
+const noticeKinds = Object.assign({}, todo?.notices, ...moduleViews.map((view) => view.notices));
+const automation = makeAutomation?.(noticeKinds);
+const notifications = makeNotifications?.({ ...noticeKinds, ...automation?.notices });
 export const views: ViewDefinition[] = [
-  automation,
+  ...(todo ? [todo] : []),
+  ...(automation ? [automation] : []),
   ...moduleViews,
   appsView,
-  notificationsView({ ...noticeKinds, ...automation.notices }),
+  ...(notifications ? [notifications] : []),
   updateView,
 ];
+export const noticeCenter = notifications?.noticeCenter;
+export const NavAction = views.find((view) => view.navAction)?.navAction;
+export const SessionMarker = views.find((view) => view.sessionMarker)?.sessionMarker;
 
 /** 页面的参数类型因页而异，按 target.page 取出的定义与 target 必然匹配，这里统一放宽。 */
 interface AnyPage {
-  component: ComponentType<{ target: NavTarget; navigate: Navigate; drawer: PageDrawer | null }>;
+  component: ComponentType<{
+    target: NavTarget;
+    navigate: Navigate;
+    noticeCenter?: NavTarget;
+    drawer: PageDrawer | null;
+  }>;
   drawer?: boolean;
   open?(target: NavTarget): void;
 }
@@ -90,16 +141,14 @@ export type AttachLibrary = (sources: typeof contributions) => {
   fromLink(url: string, client: QueryClient): string | undefined;
 };
 
-const [attach] = Object.values(
+const attach = optional(
+  'library',
   import.meta.glob<AttachLibrary>('../../extensions/library/desktop.ts', {
     eager: true,
     import: 'default',
   }),
 );
-export const library =
-  typeof window !== 'undefined' && window.dela?.library === false
-    ? undefined
-    : attach?.(contributions);
+export const library = attach?.(contributions);
 
 export function canRestoreTab(tab: string) {
   return (

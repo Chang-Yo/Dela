@@ -1,6 +1,6 @@
 // 只有表的主人写自己表的 SQL，别人经主人 index.ts 导出的函数读写。
 // workspace_settings 是宿主的共享键值表，谁都能用，但同一个键只能归一方。
-import { readdirSync, readFileSync } from 'node:fs';
+import { globSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
@@ -12,6 +12,8 @@ function ownerOf(file: string): string {
   if (file === database) return 'app';
   if (file.startsWith(join(root, 'packages/harness') + sep)) return 'core';
   if (file.startsWith(join(root, 'packages/platform') + sep)) return 'platform';
+  if (file.startsWith(join(root, 'extensions') + sep))
+    return relative(root, file).split(sep).slice(0, 2).join('/');
   const [area, name] = relative(join(root, 'src'), file).split(sep);
   return area === 'modules' || area === 'sjtu' ? name! : area!;
 }
@@ -54,9 +56,15 @@ function* literals(source: string): Generator<{ text: string; index: number }> {
   }
 }
 
-const files = ['src', 'packages/harness/src', 'packages/platform/src'].flatMap((dir) =>
-  sourceFiles(join(root, dir)),
-);
+const files = [
+  ...[
+    'src',
+    'packages/harness/src',
+    'packages/platform/src',
+    ...globSync('extensions/*/{src,main,data,view}', { cwd: root }),
+  ].flatMap((dir) => sourceFiles(join(root, dir))),
+  ...globSync('extensions/*/*.ts', { cwd: root }).map((file) => join(root, file)),
+];
 const isSchema = (file: string) =>
   file.endsWith(`${sep}data${sep}schema.ts`) || file.includes(`${sep}main${sep}migrations${sep}`);
 

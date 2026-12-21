@@ -25,7 +25,6 @@ import { implement } from '@dela/platform/contract';
 import { parseRemoteSession } from '@dela/platform/protocol/agent';
 import { openInVsCode, updateRemoteSession } from '../workspace';
 import { chatContract } from './contract';
-import { selectionHandlers } from './main/selection';
 
 /** 会话列表读写依赖 Pi 的会话存储，首次调用前要先装载。 */
 function withPi<I, O>(fn: (input: I) => O | Promise<O>): (input: I) => Promise<O> {
@@ -38,7 +37,6 @@ function withPi<I, O>(fn: (input: I) => O | Promise<O>): (input: I) => Promise<O
 export const chatModule = defineModule({
   id: 'chat',
   ipc: implement(chatContract, {
-    ...selectionHandlers,
     archived: withPi(archivedSessions),
     update: withPi(({ id, patch }) => {
       const remote = parseRemoteSession(id);

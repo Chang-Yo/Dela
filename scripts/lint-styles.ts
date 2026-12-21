@@ -55,7 +55,7 @@ for (const dir of [
   'packages/editor/demo',
   'packages/workbench/src',
   'packages/workbench/demo',
-  ...globSync('extensions/*/{src,demo}', { cwd: root }),
+  ...globSync('extensions/*/{src,demo,view}', { cwd: root }),
 ])
   for (const path of sourceFiles(join(root, dir))) {
     const file = relative(root, path).replaceAll('\\', '/');

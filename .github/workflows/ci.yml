@@ -44,6 +44,7 @@ jobs:
               - '.github/workflows/**'
             app:
               - 'src/**'
+              - 'tools/upgrader/**'
               - 'scripts/**'
               - 'vendor/bin/**'
               - '.github/workflows/quality.yml'
@@ -81,7 +82,8 @@ jobs:
               - 'src/sjtu/**/main/**'
               - 'src/sjtu/**/{index,runtime}.ts'
               - 'src/modules/*/main/agent/**'
-              - 'src/modules/{todo,workspace}/main/**'
+              - 'src/modules/{messages,workspace}/main/**'
+              - 'src/modules/tasks/**'
               - 'src/modules/*/{index,runtime}.ts'
               - 'src/app/modules.ts'
               - 'src/modules/{document,remotes,terminal,update}/**'

@@ -3,11 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 let database: DatabaseSync;
 
-vi.mock('../../../notifications', () => ({ systemNotifyToast: vi.fn() }));
+vi.mock('../../../messages', () => ({ systemNotifyToast: vi.fn() }));
 
 import { coreSchema } from '@dela/harness/schema';
 import { provideTestHostPorts } from '@dela/harness/testing';
-import { systemNotifyToast } from '../../../notifications';
+import { systemNotifyToast } from '../../../messages';
 import { notifyRunFinished } from '../task-notify';
 import { setTaskNotificationPrefs } from '../prefs';
 

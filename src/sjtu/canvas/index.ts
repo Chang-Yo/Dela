@@ -6,11 +6,11 @@ import { loadCanvasToken, migrateCanvasToken } from './main/credentials';
 import { registerBuiltinSkill } from '@dela/harness/skills';
 import { registerSecretLabel } from '@dela/platform/ports';
 import { implement } from '@dela/platform/contract';
-import { registerNoticeSource } from '../../modules/notifications';
+import { registerNoticeSource } from '../../modules/messages';
 import { registerPreviewHost, upgradeProjectFiles } from '../../modules/workspace';
 import { registerSearchProvider } from '../../modules/search';
 import { registerSettingsSearch } from '../../modules/settings';
-import { registerTaskSource } from '../../modules/todo';
+import { registerTaskSource } from '../../modules/tasks';
 import { canvasContract } from './contract';
 import { canvasSchema } from './data/schema';
 import {

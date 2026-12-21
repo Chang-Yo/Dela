@@ -2,7 +2,7 @@ import { onExternalWrites } from '@dela/platform/data/external-writes';
 import { dialog, shell } from 'electron';
 import { copyFile } from 'node:fs/promises';
 import { emit } from '@dela/platform/ports';
-import { publishTodoState, refreshTodos } from '../../../modules/todo';
+import { notifyTaskSourceChange } from '../../../modules/tasks';
 import { canvasContract, type CanvasState } from '../contract';
 import { clearCanvasToken, loadCanvasToken } from './credentials';
 import {
@@ -36,8 +36,7 @@ export async function revealSource(id: string) {
 
 export async function connectCanvas(token: string): Promise<CanvasState> {
   const state = await configureCanvas(token);
-  publishTodoState();
-  void refreshTodos().catch((error: unknown) => console.error('TODO sync failed', error));
+  notifyTaskSourceChange(true);
   void refreshCanvasTrees().catch((error: unknown) =>
     console.error('Canvas tree sync failed', error),
   );
@@ -46,7 +45,7 @@ export async function connectCanvas(token: string): Promise<CanvasState> {
 
 export function disconnectCanvas(): CanvasState {
   clearCanvasToken();
-  publishTodoState();
+  notifyTaskSourceChange(false);
   return getCanvasState();
 }
 

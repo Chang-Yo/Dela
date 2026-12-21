@@ -1,14 +1,8 @@
 import Database from 'better-sqlite3';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../../modules/todo', () => ({
-  getTodoState: () => ({ items: [], sources: [], syncing: false }),
-  todoSyncedAt: () => null,
-  todoSyncError: () => null,
-  todoNotifications: () => [],
-}));
-vi.mock('../../../../modules/notifications', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../../modules/notifications')>()),
+vi.mock('../../../../modules/messages', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../modules/messages')>()),
   systemNotifyItem: vi.fn(),
 }));
 vi.mock('../todo-source', () => ({ canvasOwner: () => 'owner' }));
@@ -16,24 +10,20 @@ vi.mock('../api', () => ({ listTodoCanvasCourses: vi.fn(), listCanvasAnnouncemen
 
 import { provideTestHostPorts } from '@dela/harness/testing';
 import {
-  notificationsModule,
+  messagesModule,
+  readMessages,
+  refreshMessages,
   registerNoticeSource,
   systemNotifyItem,
-} from '../../../../modules/notifications';
-import type { NotificationState } from '../../../../modules/notifications/contract';
+} from '../../../../modules/messages';
 import { listCanvasAnnouncements, listTodoCanvasCourses } from '../api';
 import { canvasNoticeSource } from '../notice-source';
 
 registerNoticeSource(canvasNoticeSource);
-const ipc = notificationsModule.ipc!;
-const getNotificationState = (sources?: string[]) =>
-  ipc.call('state', sources) as NotificationState;
-const refreshNotifications = () => ipc.call('refresh', undefined) as Promise<NotificationState>;
-
 function createDb(): Database.Database {
   const db = new Database(':memory:');
   db.exec('CREATE TABLE workspace_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
-  for (const table of notificationsModule.schema!.tables) db.exec(table);
+  for (const table of messagesModule.schema!.tables) db.exec(table);
   return db;
 }
 
@@ -57,8 +47,8 @@ describe('Canvas notice source', () => {
       announcement(2, false),
     ]);
 
-    await refreshNotifications();
-    expect(getNotificationState(['canvas'])).toMatchObject({ totalCount: 2, unreadCount: 1 });
+    await refreshMessages(true);
+    expect(readMessages(['canvas'])).toMatchObject({ totalCount: 2, unreadCount: 1 });
     expect(systemNotifyItem).not.toHaveBeenCalled();
 
     vi.mocked(listCanvasAnnouncements).mockResolvedValueOnce([
@@ -66,7 +56,7 @@ describe('Canvas notice source', () => {
       announcement(2, false),
       announcement(1, true),
     ]);
-    await refreshNotifications();
+    await refreshMessages(true);
     expect(systemNotifyItem).toHaveBeenCalledTimes(1);
     expect(vi.mocked(systemNotifyItem).mock.calls[0]).toEqual([
       {
@@ -89,19 +79,19 @@ describe('Canvas notice source', () => {
     });
     vi.mocked(listTodoCanvasCourses).mockResolvedValueOnce([course(1)]);
     vi.mocked(listCanvasAnnouncements).mockResolvedValueOnce([announcement(1, 1)]);
-    await refreshNotifications();
+    await refreshMessages(true);
 
     vi.mocked(listTodoCanvasCourses).mockResolvedValueOnce([course(3), course(2), course(1)]);
     vi.mocked(listCanvasAnnouncements)
       .mockRejectedValueOnce(new Error('令牌失效或无权访问此内容'))
       .mockResolvedValueOnce([announcement(2, 5)])
       .mockResolvedValueOnce([announcement(1, 2), announcement(1, 1)]);
-    await refreshNotifications();
+    await refreshMessages(true);
 
     expect(vi.mocked(systemNotifyItem).mock.calls.map(([item]) => item.id)).toEqual([
       'canvas:owner:canvas-discussion:1:2',
     ]);
-    expect(getNotificationState(['canvas'])).toMatchObject({
+    expect(readMessages(['canvas'])).toMatchObject({
       totalCount: 3,
       refresh: { canvas: { error: '课程 3：令牌失效或无权访问此内容' } },
     });

@@ -5,6 +5,9 @@
   "include": [
     "src/app/renderer",
     "src/app/views.ts",
+    "extensions/*/contract.ts",
+    "extensions/*/view/**/*.ts",
+    "extensions/*/view/**/*.tsx",
     "src/ui",
     "packages/platform/src/protocol",
     "src/modules/*/contract.ts",

@@ -19,6 +19,7 @@ import { FeedbackDialog } from '../FeedbackDialog';
 import { LlmSection } from '../agent/LlmSection';
 import { DemosSection } from '../DemosSection';
 import { GeneralSection } from '../GeneralSection';
+import { NotificationsSection } from '../NotificationsSection';
 import { releaseDemos } from '../../../update/view';
 import { dismissToast, toasts } from '@dela/ui/toast';
 
@@ -72,6 +73,27 @@ it('登录项等待系统批准时保持关闭、说明原因，批准后可重�
   expect(toggle.getAttribute('aria-checked')).toBe('true');
   expect(setOpenAtLogin).toHaveBeenNthCalledWith(1, true);
   expect(setOpenAtLogin).toHaveBeenNthCalledWith(2, true);
+});
+
+it('移走通知中心后可以独立修改任务完成提醒', async () => {
+  window.dela = { bridge } as unknown as NonNullable<typeof window.dela>;
+  api['settings:taskNotifications'] = () => ({ failed: true, completed: false });
+  const save = vi.fn((prefs) => prefs);
+  api['settings:setTaskNotifications'] = save;
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={new QueryClient()}>
+        <NotificationsSection views={[]} />
+      </QueryClientProvider>,
+    ),
+  );
+  await settle();
+  const toggle = container.querySelector<HTMLButtonElement>('[aria-label="任务完成时提醒"]')!;
+  await act(async () => toggle.click());
+  expect(save).toHaveBeenCalledWith({ failed: true, completed: true });
+  expect(invoke.mock.calls.map(([channel]) => channel)).not.toContainEqual(
+    expect.stringMatching(/^notifications:/),
+  );
 });
 
 it('通用设置可关闭使用统计，保存失败时保留原来的状态并提示', async () => {

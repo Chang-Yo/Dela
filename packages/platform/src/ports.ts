@@ -20,6 +20,8 @@ export interface ToolTelemetry {
 export interface HostPorts {
   confirmCommand?(sessionId: string, command: string, signal?: AbortSignal): Promise<boolean>;
   recordTool?(event: ToolTelemetry): void;
+  /** 停用扩展后，其生成的技能文件仍可能在用户目录。 */
+  inactiveSkill?(path: string): boolean;
   offlineModelCatalog?: boolean;
   paths: Paths;
   secrets: SecretStore;

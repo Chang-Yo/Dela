@@ -9,7 +9,6 @@ vi.mock('electron', () => ({
   app: { getPath: () => state.root, isPackaged: false, getAppPath: () => process.cwd() },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../todo', () => ({ getTodoState: () => ({ items: [] }) }));
 
 import { closeDatabase, getDatabase, openDatabase } from '@dela/harness/database';
 import type { SearchGroup } from '../../../modules/search/contract';

@@ -9,6 +9,7 @@
 @source '../../../sjtu';
 @source '../../../ui';
 @source '../../../../extensions/*/src/**/*.{ts,tsx}';
+@source '../../../../extensions/*/view/**/*.{ts,tsx}';
 @source '../../../../packages/editor/src';
 @source '../../../../packages/workbench/src';
 @source '../../../../packages/markdown/src';

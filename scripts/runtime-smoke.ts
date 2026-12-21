@@ -15,7 +15,6 @@ import { modules } from '../src/app/modules';
 import { provideHostPorts } from '@dela/platform/ports';
 import { electronPorts } from '../src/app/main/host-electron';
 import { documentModule } from '../src/modules/document';
-import { todoModule } from '../src/modules/todo';
 import { workspaceModule } from '../src/modules/workspace';
 
 const root = resolve('.');
@@ -41,7 +40,7 @@ app.whenReady().then(async () => {
   try {
     provideHostPorts(electronPorts);
     openDatabase(modules);
-    todoModule.register?.();
+    modules.find((module) => module.id === 'todo-extension')?.register?.();
     workspaceModule.register?.();
     documentModule.register?.();
     prependRuntimePath();

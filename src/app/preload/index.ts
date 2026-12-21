@@ -7,7 +7,12 @@ import { windowApi } from './window';
 
 contextBridge.exposeInMainWorld('dela', {
   platform: process.platform,
-  library: !process.argv.includes('--no-library'),
+  extensions:
+    process.argv
+      .find((arg) => arg.startsWith('--dela-extensions='))
+      ?.slice('--dela-extensions='.length)
+      .split(',')
+      .filter(Boolean) ?? [],
   pathForFile: (file: File) => webUtils.getPathForFile(file),
   bridge,
   version,

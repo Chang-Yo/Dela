@@ -28,4 +28,7 @@ export { refreshSessionLists, updateSession, useSessions } from './sessions';
 export const ReviewTab = lazy(() =>
   import('./review/ReviewTab').then((module) => ({ default: module.ReviewTab })),
 );
-export { SelectionExplanation } from './SelectionExplanation';
+export { useChatTabSource } from './chat-source';
+export { useMessageScroll } from './use-message-scroll';
+export { ChatMarkdown } from './markdown';
+export { acceptReplyComment } from './reply-comment';

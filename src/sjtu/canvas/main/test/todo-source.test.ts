@@ -1,5 +1,34 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { closeDatabase, getDatabase, openDatabase } from '@dela/harness/database';
+import { provideTestHostPorts } from '@dela/harness/testing';
+import { tasksModule } from '../../../../modules/tasks';
 import { canvasTodoStatus } from '../todo-source';
+import { refreshAssignmentsTool } from '../agent/skill/scripts/refresh-assignments';
+import { queryAssignmentsTool } from '../agent/skill/scripts/query-assignments';
+
+vi.mock('../credentials', () => ({ loadCanvasToken: () => 'test-only' }));
+vi.mock('../api', () => ({
+  getCanvasState: () => ({ connected: true }),
+  listTodoCanvasCourses: async () => [{ id: 1, name: '示例课程' }],
+  listTodoCanvasAssignments: async () => [{ id: 2, name: '课程作业' }],
+}));
+
+it('未加载待办扩展，Canvas 技能仍能同步并重新读取课程作业', async () => {
+  provideTestHostPorts({ database: getDatabase });
+  openDatabase([tasksModule]);
+  try {
+    await expect(refreshAssignmentsTool.execute({})).resolves.toMatchObject({
+      total: 1,
+      error: null,
+    });
+    openDatabase([tasksModule]);
+    expect(queryAssignmentsTool.execute({ courseId: 1 })).toMatchObject({
+      items: [{ title: '课程作业', source: 'canvas' }],
+    });
+  } finally {
+    closeDatabase();
+  }
+});
 
 describe('Canvas 作业完成事实', () => {
   it('缺少提交数据不猜测未完成', () => {

@@ -1,10 +1,6 @@
 import { openEmailDraft } from '../src/sjtu/mail';
-import {
-  getTodoState,
-  publishTodoState,
-  registerTaskSource,
-  todoModule,
-} from '../src/modules/todo';
+import { registerTaskSource, tasksModule, notifyTaskSourceChange } from '../src/modules/tasks';
+import { messagesModule } from '../src/modules/messages';
 import { canvasTaskSource } from '../src/sjtu/canvas/main/todo-source';
 import { registerResourceResolver } from '@dela/harness/resources';
 import { workspaceModule, workspaceResourceResolver } from '../src/modules/workspace';
@@ -73,11 +69,17 @@ async function main() {
   const mailModule = modules.find((item) => item.id === 'mail');
   assert.ok(mailModule?.migrateFiles);
   const timetable = modules.find((item) => item.id === 'timetable');
+  const todoModule = modules.find((module) => module.id === 'todo-extension');
+  assert.ok(todoModule?.ipc);
+  const state = () =>
+    todoModule.ipc!.call('state', undefined) as { items: { id: string; title: string }[] };
   const database = openDatabase([
     workspaceModule,
     mailModule,
     canvasModule,
     todoModule,
+    tasksModule,
+    messagesModule,
     ...(timetable ? [timetable] : []),
   ]);
   timetable?.register?.();
@@ -297,13 +299,13 @@ async function main() {
     readCampusCookies().getCookieStringSync('https://v.sjtu.edu.cn/').includes('renewed=yes'),
   );
   registerTaskSource(canvasTaskSource);
-  publishTodoState();
+  notifyTaskSourceChange(false);
   assert.equal(run('refresh_assignments').total, 1);
-  assert.equal(getTodoState().items[0]?.title, '脚本作业');
+  assert.equal(state().items[0]?.title, '脚本作业');
   assert.equal(run('query_todos', {}, 'todo').items[0].title, '脚本作业');
   const saved = run('save_todo', { title: '中文 "JSON" \'quoted\' 待办' }, 'todo');
   const personal = saved.items.find((item: { source: string }) => item.source === 'personal');
-  assert.equal(getTodoState().items.find((item) => item.id === personal.id)?.title, personal.title);
+  assert.equal(state().items.find((item) => item.id === personal.id)?.title, personal.title);
   assert.equal(run('remove_todo', { id: personal.id }, 'todo').items.length, 1);
   electronPorts.secrets.write(
     'mail-credentials',

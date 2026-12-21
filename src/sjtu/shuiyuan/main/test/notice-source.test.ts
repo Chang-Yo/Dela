@@ -1,43 +1,32 @@
 import Database from 'better-sqlite3';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../../modules/todo', () => ({
-  getTodoState: () => ({ items: [], sources: [], syncing: false }),
-  todoSyncedAt: () => null,
-  todoSyncError: () => null,
-  todoNotifications: () => [],
-  markTodoRead: vi.fn(),
-}));
 vi.mock('../credentials', () => ({ loadShuiyuanCredential: vi.fn() }));
-vi.mock('../../../../modules/notifications', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../../modules/notifications')>()),
+vi.mock('../../../../modules/messages', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../modules/messages')>()),
   systemNotifyItem: vi.fn(),
 }));
 vi.mock('../api', () => ({ listShuiyuanNotifications: vi.fn() }));
 
 import { provideTestHostPorts } from '@dela/harness/testing';
 import {
-  notificationsModule,
+  messagesModule,
+  readMessages,
+  refreshMessages,
+  markMessageRead,
+  markAllMessagesRead,
   registerNoticeSource,
   systemNotifyItem,
-} from '../../../../modules/notifications';
-import type { NotificationState } from '../../../../modules/notifications/contract';
+} from '../../../../modules/messages';
 import { loadShuiyuanCredential } from '../credentials';
 import { listShuiyuanNotifications } from '../api';
 import { shuiyuanNoticeSource } from '../notice-source';
 
 registerNoticeSource(shuiyuanNoticeSource);
-const ipc = notificationsModule.ipc!;
-const getNotificationState = (sources?: string[]) =>
-  ipc.call('state', sources) as NotificationState;
-const refreshNotifications = () => ipc.call('refresh', undefined) as Promise<NotificationState>;
-const markNotificationRead = (id: string) => ipc.call('markRead', id);
-const markAllNotificationsRead = () => ipc.call('markAllRead', undefined);
-
 function createDb(): Database.Database {
   const db = new Database(':memory:');
   db.exec('CREATE TABLE workspace_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
-  for (const table of notificationsModule.schema!.tables) db.exec(table);
+  for (const table of messagesModule.schema!.tables) db.exec(table);
   return db;
 }
 
@@ -96,8 +85,8 @@ describe('Shuiyuan notice source', () => {
       shuiyuanMention(8, 23, '2026-09-11T00:00:00.000Z'),
     ]);
 
-    await refreshNotifications();
-    expect(getNotificationState(['shuiyuan']).items).toHaveLength(2);
+    await refreshMessages(true);
+    expect(readMessages(['shuiyuan']).items).toHaveLength(2);
     expect(systemNotifyItem).toHaveBeenCalledTimes(1);
     expect(vi.mocked(systemNotifyItem).mock.calls[0]![0].id).toBe('shuiyuan:dela-user:8');
   });
@@ -106,10 +95,10 @@ describe('Shuiyuan notice source', () => {
     vi.mocked(listShuiyuanNotifications).mockResolvedValueOnce([
       shuiyuanMention(7, 22, '2026-09-17T00:00:00.000Z'),
     ]);
-    await refreshNotifications();
+    await refreshMessages(true);
     vi.mocked(listShuiyuanNotifications).mockRejectedValueOnce(new Error('network unavailable'));
-    await refreshNotifications();
-    const state = getNotificationState();
+    await refreshMessages(true);
+    const state = readMessages();
     expect(state.items).toHaveLength(1);
     expect(state.refresh.shuiyuan?.error).toBe('network unavailable');
   });
@@ -121,8 +110,8 @@ describe('Shuiyuan notice source', () => {
       shuiyuanLike(3, 22, 'carol'),
     ]);
 
-    await refreshNotifications();
-    expect(getNotificationState(['shuiyuan']).items).toHaveLength(3);
+    await refreshMessages(true);
+    expect(readMessages(['shuiyuan']).items).toHaveLength(3);
     expect(systemNotifyItem).toHaveBeenCalledTimes(1);
     expect(vi.mocked(systemNotifyItem).mock.calls[0]![1]).toBe('alice、bob 等 3 人赞了你的帖子');
   });
@@ -132,9 +121,9 @@ describe('Shuiyuan notice source', () => {
       .mockResolvedValueOnce([shuiyuanLike(1, 22, 'alice')])
       .mockResolvedValueOnce([shuiyuanLike(1, 22, 'alice'), shuiyuanLike(2, 22, 'bob')]);
 
-    await refreshNotifications();
-    await markAllNotificationsRead();
-    await refreshNotifications();
+    await refreshMessages(true);
+    await markAllMessagesRead();
+    await refreshMessages(true);
     expect(systemNotifyItem).toHaveBeenCalledTimes(2);
     expect(vi.mocked(systemNotifyItem).mock.calls[1]![1]).toBe('bob 赞了你的帖子');
   });
@@ -150,14 +139,14 @@ describe('Shuiyuan notice source', () => {
         shuiyuanLike(2, 23, 'bob'),
       ]);
 
-    await refreshNotifications();
-    expect(getNotificationState(['shuiyuan']).unreadCount).toBe(1);
+    await refreshMessages(true);
+    expect(readMessages(['shuiyuan']).unreadCount).toBe(1);
     expect(vi.mocked(systemNotifyItem).mock.calls.map(([item]) => item.id)).toEqual([
       'shuiyuan:dela-user:2',
     ]);
-    await markAllNotificationsRead();
-    await refreshNotifications();
-    expect(getNotificationState(['shuiyuan']).unreadCount).toBe(0);
+    await markAllMessagesRead();
+    await refreshMessages(true);
+    expect(readMessages(['shuiyuan']).unreadCount).toBe(0);
     expect(systemNotifyItem).toHaveBeenCalledTimes(1);
   });
 
@@ -166,8 +155,8 @@ describe('Shuiyuan notice source', () => {
       .mockResolvedValueOnce([shuiyuanConsolidatedLike(9, 'alice', 3), shuiyuanLike(1, 22, 'bob')])
       .mockResolvedValueOnce([shuiyuanConsolidatedLike(9, 'alice', 5), shuiyuanLike(1, 22, 'bob')]);
 
-    await refreshNotifications();
-    const consolidated = getNotificationState(['shuiyuan']).items.find(
+    await refreshMessages(true);
+    const consolidated = readMessages(['shuiyuan']).items.find(
       (item) => item.id === 'shuiyuan:dela-user:9',
     )!;
     expect(consolidated.target).toEqual({ page: 'shuiyuan', postId: 4926962 });
@@ -177,9 +166,9 @@ describe('Shuiyuan notice source', () => {
       'alice 赞了你的 3 个帖子',
     );
 
-    await markNotificationRead('shuiyuan:dela-user:9');
-    expect(getNotificationState(['shuiyuan']).unreadCount).toBe(1);
-    await refreshNotifications();
+    await markMessageRead('shuiyuan:dela-user:9');
+    expect(readMessages(['shuiyuan']).unreadCount).toBe(1);
+    await refreshMessages(true);
     expect(vi.mocked(systemNotifyItem).mock.calls.at(-1)![1]).toBe('alice 赞了你的 5 个帖子');
   });
 });

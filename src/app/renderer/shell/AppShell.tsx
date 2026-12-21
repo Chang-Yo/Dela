@@ -10,7 +10,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   ArrowRight,
-  Bell,
   Check,
   ChevronLeft,
   CodeXml,
@@ -29,7 +28,6 @@ import {
   Send,
   Settings,
   Square,
-  SquareCheckBig,
   SquareTerminal,
   Sun,
   X,
@@ -67,7 +65,7 @@ import { drawerFromLeft, fadeIn, overlayFade } from '@dela/ui/lib/motion';
 import { navIcon, navRow } from '../navigation/nav-styles';
 import { runUpdateAction, UpdateBadge } from '../../../modules/update/view';
 import { sourcesEntry, useVisibleNavEntries } from '../navigation/entries';
-import { pages } from '../../views';
+import { NavAction, pages } from '../../views';
 import { Button } from '@dela/ui/button';
 import { Kbd } from '../../../ui/kbd';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
@@ -166,7 +164,7 @@ function WindowControls() {
 
 type AppShellProps = {
   view: AppView;
-  onNavigate: (next: ShellView | 'settings' | NavTarget) => void;
+  onNavigate: (next: ShellView | 'settings' | NavTarget) => boolean;
   theme: ThemePreference;
   onThemeChange: (theme: ThemePreference) => void;
   mobileDrawer?: MobileDrawer | null;
@@ -181,8 +179,6 @@ type AppShellProps = {
   children: ReactNode;
   onNewProject: () => void;
   onSearch: () => void;
-  notificationCount: number;
-  todoUnreadCount: number;
   sessionsByProject: Record<string, NavSessionSummary[]>;
   runBadge: (sessionId: string) => SessionRunBadge;
   activeSessionId: string | null;
@@ -213,8 +209,6 @@ export function AppShell({
   children,
   onNewProject,
   onSearch,
-  notificationCount,
-  todoUnreadCount,
   sessionsByProject,
   runBadge,
   activeSessionId,
@@ -279,11 +273,12 @@ export function AppShell({
   };
 
   const navigate = (next: ShellView | 'settings' | NavTarget) => {
-    onNavigate(next);
+    if (!onNavigate(next)) return false;
     if (narrow)
       onMobileDrawerChange?.(
         typeof next !== 'string' && pages.of(next.page)?.drawer ? 'page' : null,
       );
+    return true;
   };
 
   const stepZoom = (direction: 1 | -1 | 0) => {
@@ -425,7 +420,7 @@ export function AppShell({
                     size="icon-sm"
                     aria-current={active ? 'page' : undefined}
                     aria-label={item.label}
-
+                    className="relative"
                     key={item.id}
                     onClick={() =>
                       item.id === 'sources' ? onOpenSources() : onNavigateBusiness(item.id)
@@ -437,6 +432,7 @@ export function AppShell({
                     ) : (
                       <Icon strokeWidth={1.8} />
                     )}
+                    {'Badge' in item && item.Badge && <item.Badge collapsed />}
                   </Button>
                 );
               })}
@@ -458,37 +454,7 @@ export function AppShell({
         <div className="flex h-full items-center">
           {!narrow && sidebarCollapsed && (
             <div className="[-webkit-app-region:no-drag] flex h-full items-center gap-1 pr-1">
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-current={view === 'todo' ? 'page' : undefined}
-                aria-label={todoUnreadCount > 0 ? `TODO，${todoUnreadCount} 条新消息` : 'TODO'}
-
-                onClick={() => navigate({ page: 'todo' })}
-                title="TODO"
-              >
-                <SquareCheckBig
-                  className={cn('size-4', todoUnreadCount > 0 && 'text-accent')}
-                  strokeWidth={1.8}
-                />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={notificationCount > 0 ? `通知，${notificationCount} 条未读` : '通知'}
-                aria-current={view === 'notifications' ? 'page' : undefined}
-                className="relative"
-                onClick={() => navigate({ page: 'notifications' })}
-                title="通知"
-              >
-                <Bell strokeWidth={1.8} />
-                {notificationCount > 0 && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute right-1 top-1 size-1.5 rounded-full bg-accent ring-2 ring-page"
-                  />
-                )}
-              </Button>
+              {NavAction && <NavAction current={view} navigate={navigate} collapsed={true} />}
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -645,37 +611,7 @@ export function AppShell({
               Dela
             </span>
             <div className="flex-1" />
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-current={view === 'todo' ? 'page' : undefined}
-              aria-label={todoUnreadCount > 0 ? `TODO，${todoUnreadCount} 条新消息` : 'TODO'}
-
-              onClick={() => navigate({ page: 'todo' })}
-              title="TODO"
-            >
-              <SquareCheckBig
-                className={cn('size-4', todoUnreadCount > 0 && 'text-accent')}
-                strokeWidth={1.8}
-              />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={notificationCount > 0 ? `通知，${notificationCount} 条未读` : '通知'}
-              aria-current={view === 'notifications' ? 'page' : undefined}
-              className={cn('relative', view === 'notifications' && 'bg-selected text-ink')}
-              onClick={() => navigate({ page: 'notifications' })}
-              title="通知"
-            >
-              <Bell strokeWidth={1.8} />
-              {notificationCount > 0 && (
-                <span
-                  aria-hidden="true"
-                  className="absolute right-1 top-1 size-1.5 rounded-full bg-accent ring-2 ring-page"
-                />
-              )}
-            </Button>
+            {NavAction && <NavAction current={view} navigate={navigate} collapsed={false} />}
             <Button
               variant="ghost"
               size="icon-sm"

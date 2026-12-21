@@ -1,7 +1,7 @@
 // 教务处通知：抓取学生通知列表，附件下载需经验证码。
 import { defineModule } from '../../app/module';
 import { implement } from '@dela/platform/contract';
-import { registerNoticeSource } from '../../modules/notifications';
+import { registerNoticeSource } from '../../modules/messages';
 import { jwcContract } from './contract';
 import { downloadJwcAttachment, getJwcCaptcha, getJwcNotice, jwcNoticeSource } from './main/jwc';
 

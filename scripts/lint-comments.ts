@@ -10,7 +10,7 @@ const tracked = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' 
   .filter((file) => file && existsSync(resolve(root, file)));
 const trackedSet = new Set(tracked);
 const sources = tracked.filter((file) =>
-  /^(src|scripts|packages|extensions)\/.*\.(tsx?|cjs)$/.test(file),
+  /^(src|scripts|packages|extensions|tools\/upgrader)\/.*\.(tsx?|cjs)$/.test(file),
 );
 
 const adrReference = /\bADR\b|\bAD-\d+|（00\d\d）/;

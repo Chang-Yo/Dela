@@ -3,24 +3,15 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { provideTestHostPorts } from '@dela/harness/testing';
 
 vi.mock('electron', () => ({ app: { isPackaged: true }, dialog: { showSaveDialog: vi.fn() } }));
-vi.mock('../../../../modules/todo', () => ({
-  getTodoState: () => ({ items: [], sources: [], syncing: false }),
-  todoSyncedAt: () => null,
-  todoSyncError: () => null,
-  todoNotifications: () => [],
-  onTaskNotice: vi.fn(),
-  onTodoChange: vi.fn(),
-  markTodoRead: vi.fn(),
-}));
-vi.mock('../../../../modules/notifications', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../../modules/notifications')>()),
+vi.mock('../../../../modules/messages', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../modules/messages')>()),
   systemNotifyItem: vi.fn(),
 }));
 vi.mock('node:fs/promises', () => ({ writeFile: vi.fn() }));
 
 import { app, dialog } from 'electron';
 import { writeFile } from 'node:fs/promises';
-import { notificationsModule, systemNotifyItem } from '../../../../modules/notifications';
+import { messagesModule, systemNotifyItem } from '../../../../modules/messages';
 import {
   parseJwcList,
   refreshJwc,
@@ -48,7 +39,7 @@ beforeEach(() => {
   Object.defineProperty(app, 'isPackaged', { value: true, configurable: true });
   db = new Database(':memory:');
   db.exec('CREATE TABLE workspace_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
-  for (const table of notificationsModule.schema!.tables) db.exec(table);
+  for (const table of messagesModule.schema!.tables) db.exec(table);
   provideTestHostPorts({ database: () => db });
 });
 afterEach(() => {

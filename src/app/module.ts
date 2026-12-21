@@ -1,7 +1,7 @@
 // 模块与 app 之间唯一的中立文件：模块用它声明主进程与界面两侧，app 读取这些声明。
 import type { Implementation } from '@dela/platform/contract';
 import type { Schema } from '@dela/platform/ports';
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import type { AgentToolResult } from '@dela/platform/protocol/agent';
 import type { TabId } from '@dela/workbench/layout';
 
@@ -55,13 +55,18 @@ export interface PageDrawer {
 export interface PageDefinition<Page extends keyof NavTargets> {
   component: ComponentType<{
     target: NavTargets[Page];
+    noticeCenter?: NavTarget;
     navigate: Navigate;
     drawer: PageDrawer | null;
   }>;
   /** 窄屏下本页有自己的抽屉，由外壳在主导航位置渲染挂载点。 */
   drawer?: boolean;
   /** 侧栏入口，顺序为清单顺序；带入口的页面须能不带参数打开。 */
-  nav?: { label: string; icon: ComponentType<{ className?: string; strokeWidth?: number }> };
+  nav?: {
+    label: string;
+    icon: ComponentType<{ className?: string; strokeWidth?: number }>;
+    Badge?: ComponentType<{ collapsed: boolean }>;
+  };
   /** navigate 跳到此页时调用，承载随跳转发生的副作用，例如标记已读；后退与前进不调用。 */
   open?(target: NavTargets[Page]): void;
 }
@@ -76,6 +81,9 @@ export interface OnboardingStep {
 
 export interface ViewDefinition {
   pages: { [Page in keyof NavTargets]?: PageDefinition<Page> };
+  noticeCenter?: NavTarget;
+  navAction?: ComponentType<{ current: string; navigate: Navigate; collapsed: boolean }>;
+  sessionMarker?: ComponentType<{ sessionId: string }>;
   projectMenu?: ComponentType<{ projectId: string }>;
   /** 项目云盘入口的图标；模块自己决定是否在任务进行中换成转圈。 */
   projectMenuIcon?: ComponentType;
@@ -90,6 +98,7 @@ export interface ViewDefinition {
   settings?: {
     credentials?: ComponentType<{ navigate: Navigate }>;
     storage?: ComponentType;
+    notifications?: ComponentType<{ children: ReactNode }>;
   };
   /** 首启向导中本模块的一步，完成或跳过后调用 onDone。 */
   onboarding?: OnboardingStep;

@@ -2,27 +2,18 @@ import Database from 'better-sqlite3';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideTestHostPorts } from '@dela/harness/testing';
 
-vi.mock('../../../../modules/todo', () => ({
-  getTodoState: () => ({ items: [], sources: [], syncing: false }),
-  todoSyncedAt: () => null,
-  todoSyncError: () => null,
-  todoNotifications: () => [],
-  onTaskNotice: vi.fn(),
-  onTodoChange: vi.fn(),
-  markTodoRead: vi.fn(),
-}));
 vi.mock('../api', () => ({
   getMailState: vi.fn(() => ({ sync: { phase: 'idle', error: null } })),
   markMailSeen: vi.fn(),
   markAllMailSeen: vi.fn(),
   onMailCacheChanged: vi.fn(),
 }));
-vi.mock('../../../../modules/notifications', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../../modules/notifications')>()),
+vi.mock('../../../../modules/messages', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../modules/messages')>()),
   systemNotifyItem: vi.fn(),
 }));
 
-import { notificationsModule, systemNotifyItem } from '../../../../modules/notifications';
+import { messagesModule, systemNotifyItem } from '../../../../modules/messages';
 import { mailSchema } from '../../data/schema';
 import { onMailCacheChanged } from '../api';
 import { registerMailNotices } from '../notice-source';
@@ -52,7 +43,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   db = new Database(':memory:');
   db.exec('CREATE TABLE workspace_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
-  for (const table of [...mailSchema.tables, ...notificationsModule.schema!.tables]) db.exec(table);
+  for (const table of [...mailSchema.tables, ...messagesModule.schema!.tables]) db.exec(table);
   db.prepare(
     "INSERT INTO mail_accounts (id, address, imap_host, imap_port, created_at) VALUES (1, ?, 'imap.sjtu.edu.cn', 993, ?)",
   ).run('student@sjtu.edu.cn', '2026-09-10T00:00:00.000Z');

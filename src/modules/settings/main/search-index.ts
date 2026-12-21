@@ -35,12 +35,6 @@ const settingsSearchItems: SettingsSearchItem[] = [
     keywords: ['隐私', '活跃设备', '日活', '数据收集', '上报', 'Cloudflare', 'analytics'],
   },
   {
-    id: 'message-alerts',
-    section: 'notifications',
-    title: '新消息提醒',
-    keywords: ['通知', '提醒', '消息', '弹窗', '桌面通知', 'notify'],
-  },
-  {
     id: 'notify-run-failed',
     section: 'notifications',
     title: '任务失败时提醒',
@@ -51,12 +45,6 @@ const settingsSearchItems: SettingsSearchItem[] = [
     section: 'notifications',
     title: '任务完成时提醒',
     keywords: ['通知', '任务', '完成', 'agent', '提醒'],
-  },
-  {
-    id: 'snooze',
-    section: 'notifications',
-    title: '暂停通知',
-    keywords: ['通知', '暂停', '免打扰', '静音', 'snooze'],
   },
   {
     id: 'magpie-plugin',
@@ -214,7 +202,7 @@ export const settingsSectionSummaries: Record<SettingsSectionId, string> = {
   general: '开机自启动、使用统计、导航入口与软件更新',
   appearance: '主题、缩放、字体、字号与图标',
   shortcuts: '查看与修改快捷键',
-  notifications: '系统通知、新消息与任务提醒',
+  notifications: '系统通知与任务提醒',
   storage: '缓存与本机数据',
   connections: '外部服务的账号连接',
   providers: 'AI 模型与 API 提供商',

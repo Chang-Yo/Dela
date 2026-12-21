@@ -9,7 +9,7 @@ import {
   storedNotice,
   systemNotifyItem,
   type NoticeSource,
-} from '../../../modules/notifications';
+} from '../../../modules/messages';
 import type { JwcNotice } from '../contract';
 
 const origin = 'https://jwc.sjtu.edu.cn';

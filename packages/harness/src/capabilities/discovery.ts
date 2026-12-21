@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { hostPorts } from '@dela/platform/ports';
 import type { Skill } from '@earendil-works/pi-coding-agent';
 import { isPiProjectSkill, loadPi, piAgentDir } from '../agent/pi';
 import { normalizeSkillKey } from '../harness/token-estimate';
@@ -9,7 +10,9 @@ export async function discoverSkills(
 ) {
   const pi = await loadPi();
   const skills = new Map<string, Skill>();
+  const inactive = hostPorts().inactiveSkill;
   const add = (skill: Skill) => {
+    if (inactive?.(skill.filePath)) return;
     const key = normalizeSkillKey(skill.name);
     if (key && !skills.has(key)) skills.set(key, skill);
   };

@@ -41,7 +41,7 @@ vi.mock('@dela/platform/ports', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@dela/platform/ports')>()),
   emit: vi.fn(),
 }));
-vi.mock('../../../../modules/notifications', () => ({ systemNotifyToast: vi.fn() }));
+vi.mock('../../../../modules/messages', () => ({ systemNotifyToast: vi.fn() }));
 vi.mock('../api', () => ({
   shuiyuanTopicUrl: (id: number) => 'https://shuiyuan.sjtu.edu.cn/t/topic/' + id,
   SHUIYUAN_ORIGIN: 'https://shuiyuan.sjtu.edu.cn',

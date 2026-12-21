@@ -9,15 +9,15 @@ vi.mock('../../api', () => ({
   syncCanvasCourse: vi.fn(),
 }));
 vi.mock('../../export', () => ({ exportCanvasSourceToDirectory: vi.fn() }));
-vi.mock('../../../../../modules/todo/runtime', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../../../modules/todo/runtime')>()),
+vi.mock('../../../../../modules/tasks/runtime', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../modules/tasks/runtime')>()),
   getTaskSourceState: vi.fn(),
 }));
 vi.mock('../../actions', () => ({ publishCanvasState: vi.fn() }));
 
 import { getCanvasState, syncCanvasCourse, syncCanvasCourses } from '../../api';
 import { exportCanvasSourceToDirectory } from '../../export';
-import { getTaskSourceState } from '../../../../../modules/todo/runtime';
+import { getTaskSourceState } from '../../../../../modules/tasks/runtime';
 
 const state = vi.mocked(getCanvasState);
 const syncCourses = vi.mocked(syncCanvasCourses);

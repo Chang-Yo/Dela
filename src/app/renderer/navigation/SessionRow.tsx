@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
 import { Button } from '@dela/ui/button';
 import { useDismissOnOutsidePointer } from '../../../ui/hooks/use-dismiss-on-outside-pointer';
-import { Archive, Clock, Pin, PinOff } from 'lucide-react';
+import { Archive, Pin, PinOff } from 'lucide-react';
 import type { RunStatus } from '@dela/platform/protocol/agent';
 import { cn } from '@dela/ui/lib/cn';
 import { useSessionRunStatus, updateSession } from '../../../modules/chat/view';
 import { showToast } from '@dela/ui/toast';
+import { SessionMarker } from '../../views';
 import { navSubRow, rowActions, rowPin } from './nav-styles';
 import { errorMessage } from '@dela/platform/contract';
 
@@ -27,13 +28,11 @@ const badgeVisual: Record<RunStatus, { className: string; label: string }> = {
 };
 export function SessionRow({
   session,
-  scheduled = false,
   active = false,
   onOpen,
   onDelete,
 }: {
   session: NavSessionSummary;
-  scheduled?: boolean;
   badge?: SessionRunBadge;
   active?: boolean;
   onOpen: (id: string) => void;
@@ -100,7 +99,7 @@ export function SessionRow({
         onPointerLeave={() => titleText.current?.getAnimations().forEach((a) => a.cancel())}
         type="button"
       >
-        {scheduled && <Clock className="size-3 shrink-0 text-ink-3" aria-label="定时任务会话" />}
+        {SessionMarker && <SessionMarker sessionId={session.id} />}
         {visual && (
           <span
             role="img"

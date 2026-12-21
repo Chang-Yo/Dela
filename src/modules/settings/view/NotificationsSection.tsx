@@ -1,11 +1,12 @@
+import type { ViewDefinition } from '../../../app/module';
 import { SectionHeader } from './SectionHeader';
 import { SystemNotifications } from './SystemNotifications';
 
-export function NotificationsSection() {
+export function NotificationsSection({ views }: { views: ViewDefinition[] }) {
   return (
     <div className="grid gap-10">
       <SectionHeader title="通知" />
-      <SystemNotifications />
+      <SystemNotifications views={views} />
     </div>
   );
 }

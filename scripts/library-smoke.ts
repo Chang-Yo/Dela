@@ -1,6 +1,6 @@
 // 运行实际桌面包，模型只在本机用固定的读写步骤应答。
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -11,7 +11,19 @@ import type { WorkspaceEntry } from '@dela/platform/protocol/workbench';
 import { notes, prompts, startHarnessModel } from '../packages/harness/src/node/harness-model';
 
 const profile = mkdtempSync(join(tmpdir(), 'dela-library-'));
-const enabled = !process.argv.includes('--no-library') && !process.argv.includes('--expect-absent');
+const bare =
+  process.argv.includes('--no-extensions') || process.argv.includes('--expect-no-extensions');
+const expected = ['automation', 'document-agent', 'library', 'notifications', 'todo'].filter(
+  (id) =>
+    !bare &&
+    !process.argv.includes(`--no-${id}`) &&
+    !(id === 'library' && process.argv.includes('--expect-absent')),
+);
+const enabled = expected.includes('library');
+const oldTodo = join(profile, '.dela', 'skills', 'todo', 'SKILL.md');
+const simulateUpgrade =
+  process.argv.includes('--no-extensions') &&
+  existsSync('extensions/todo/main/agent/skill/SKILL.md');
 app.getAppPath = () => resolve('.');
 for (const name of ['userData', 'documents', 'home'] as const) app.setPath(name, profile);
 process.env.DELA_USER_DATA = profile;
@@ -36,9 +48,47 @@ async function verify(
     );
   };
   await until("!!document.querySelector('main')");
-  assert.equal(await js('window.dela.library'), enabled);
+  assert.deepEqual(await js('[...window.dela.extensions].sort()'), expected);
+  const events: string[] = await js('window.dela.bridge.queryEvents');
+  for (const id of ['automation', 'notifications', 'todo']) {
+    assert.equal(events.includes(`${id}:state`), expected.includes(id), id);
+    if (!expected.includes(id)) await assert.rejects(invoke(`${id}:state`), /未启用/);
+  }
+  const cancel = invoke('document-agent:cancelExplanation', '7fa18a61-6ec4-4373-9318-14b0b9f63472');
+  if (expected.includes('document-agent')) await cancel;
+  else await assert.rejects(cancel, /未启用/);
+  async function todoOrigin() {
+    const skills: { name: string; origin: string }[] = await invoke('capabilities:listSkills');
+    return skills.find((skill) => skill.name === 'todo')?.origin;
+  }
+  assert.equal(await todoOrigin(), expected.includes('todo') ? 'builtin' : undefined);
+  console.log('Active extensions:', expected.join(', ') || 'none');
   const entry = `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='资料')`;
   await until("!!document.querySelector('[aria-label=常用入口]')");
+  const feature = (label: string) =>
+    `[...document.querySelectorAll('[aria-label=功能入口] button')].find(b=>b.textContent.trim()===${JSON.stringify(label)})`;
+  const todo = feature('待办');
+  const bell = `document.querySelector('button[title="通知"]')`;
+  assert.equal(await js(`Boolean(${feature('自动化')})`), expected.includes('automation'));
+  assert.equal(await js(`Boolean(${todo})`), expected.includes('todo'));
+  assert.equal(await js(`Boolean(${bell})`), expected.includes('notifications'));
+  if (expected.includes('todo')) {
+    await js(`${todo}.click()`);
+    await until(`[...document.querySelectorAll('h1')].some(h=>h.textContent==='待办')`);
+    const custom = `document.querySelector('button[title="自定义导航"]')`;
+    const toggle = `document.querySelector('[aria-label="在导航中显示待办"]')`;
+    await js(`${custom}.click()`);
+    await until(`!!${toggle}`);
+    await js(`${toggle}.click()`);
+    await until(`!${todo}`);
+    await js(`${toggle}.click()`);
+    await until(`!!${todo}`);
+    await js(`${custom}.click()`);
+  }
+  if (expected.includes('notifications')) {
+    await js(`${bell}.click()`);
+    await until(`[...document.querySelectorAll('h1')].some(h=>h.textContent==='通知')`);
+  }
   assert.equal(await js(`Boolean(${entry})`), enabled);
   if (enabled) {
     await js(`${entry}.click()`);
@@ -68,6 +118,19 @@ async function verify(
     /External directories:|Workspace files:|Canvas course materials:|canvas|shuiyuan|jcourse|timetable|sjtu[.]/i,
   );
 
+  if (!expected.includes('todo'))
+    assert.doesNotMatch(prompt, /Manage personal tasks and read schedules/i);
+  if (simulateUpgrade) {
+    assert.equal(
+      readFileSync(oldTodo, 'utf8'),
+      readFileSync('extensions/todo/main/agent/skill/SKILL.md', 'utf8'),
+    );
+    writeFileSync(
+      oldTodo,
+      '---\nname: todo\ndescription: My personal workflow\n---\nA user skill.\n',
+    );
+    assert.equal(await todoOrigin(), 'user');
+  }
   const project = (await invoke('workspace:create', {
     kind: 'project',
     name: '独立项目',
@@ -139,6 +202,10 @@ async function verify(
 
 async function run() {
   const server = await startHarnessModel();
+  if (simulateUpgrade) {
+    mkdirSync(join(profile, '.dela', 'skills', 'todo'), { recursive: true });
+    writeFileSync(oldTodo, readFileSync('extensions/todo/main/agent/skill/SKILL.md'));
+  }
   mkdirSync(join(profile, '.dela'), { recursive: true });
   writeFileSync(
     join(profile, '.dela', 'config.json'),

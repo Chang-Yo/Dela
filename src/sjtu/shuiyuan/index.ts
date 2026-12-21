@@ -6,7 +6,7 @@ import { registerBuiltinSkill } from '@dela/harness/skills';
 import { registerResourceResolver } from '@dela/harness/resources';
 import { hostPorts, registerSecretLabel } from '@dela/platform/ports';
 import { implement } from '@dela/platform/contract';
-import { registerNoticeSource } from '../../modules/notifications';
+import { registerNoticeSource } from '../../modules/messages';
 import {
   excludeFromBackup,
   registerCacheDirectory,

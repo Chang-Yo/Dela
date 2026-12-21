@@ -16,7 +16,7 @@ import type { ChatSessionSummary } from '@dela/platform/protocol/agent';
 import type { SearchHit } from '../../../modules/search/contract';
 import type { NavTarget, PageDrawer } from '../../module';
 import { useApps } from '../../../modules/apps/view';
-import { pages, views } from '../../views';
+import { pages, views, noticeCenter } from '../../views';
 import type { NavSessionSummary } from '../navigation/ProjectSessionNav';
 import {
   ChatTabSourceProvider,
@@ -37,7 +37,6 @@ import {
 import { showToast } from '@dela/ui/toast';
 import { useNavigationStore } from '../navigation/view';
 import { useMobileDrawer } from './mobile-drawer';
-import { useNotificationCounts } from '../../../modules/notifications/view';
 import { useAppearance } from './theme';
 import { WorkbenchShell, workbenchChatSource } from '../workbench/WorkbenchShell';
 import { errorMessage } from '@dela/platform/contract';
@@ -97,7 +96,7 @@ function ModulePage({ target, drawer }: { target: NavTarget; drawer: PageDrawer 
   const navigate = useNavigationStore((state) => state.navigate);
   return (
     <ChatTabSourceProvider source={workbenchChatSource}>
-      <Page drawer={drawer} navigate={navigate} target={target} />
+      <Page drawer={drawer} navigate={navigate} noticeCenter={noticeCenter} target={target} />
     </ChatTabSourceProvider>
   );
 }
@@ -130,7 +129,6 @@ export default function App() {
   const target = useNavigationStore((state) => state.target);
 
   const { theme, zoom, fontSize, changeTheme, changeZoom, changeFontSize } = useAppearance();
-  const notifications = useNotificationCounts();
   const { sessionsByProject } = useSessionNavData();
   const homeSessionId = useNavigationStore((state) => state.generalChat?.sessionId ?? null);
   const workbenchSessionId = useWorkbenchLayout((state) => {
@@ -226,7 +224,7 @@ export default function App() {
           onForward={() => void useNavigationStore.getState().goForward()}
           onMobileDrawerChange={setMobileDrawer}
           onDrawerSlot={setDrawerSlot}
-          onNavigate={(next) => void useNavigationStore.getState().navigate(next)}
+          onNavigate={(next) => useNavigationStore.getState().navigate(next)}
           onZoomChange={(next) =>
             void changeZoom(next).catch((cause) =>
               showToast({
@@ -254,8 +252,6 @@ export default function App() {
           onSearch={openSearch}
           onOpenSources={openSources}
           activeTabIsChat={activeTabIsChat}
-          notificationCount={notifications.count}
-          todoUnreadCount={notifications.todoUnread}
           sessionsByProject={sessionsByProject}
           runBadge={(sessionId) => useRuns.getState().bySession[sessionId]?.status ?? null}
           activeSessionId={activeSessionId}

@@ -1,7 +1,7 @@
 import { useActionState, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Download, ExternalLink, Paperclip } from 'lucide-react';
-import type { Navigate } from '../../../app/module';
+import type { Navigate, NavTarget } from '../../../app/module';
 import { createClient, errorMessage } from '@dela/platform/contract';
 import { showToast } from '@dela/ui/toast';
 import { Button } from '@dela/ui/button';
@@ -18,9 +18,11 @@ const jwcClient = createClient(jwcContract, window.dela?.bridge);
 export function JwcNoticeView({
   target: { noticeId },
   navigate,
+  noticeCenter,
 }: {
   target: { noticeId: string };
   navigate: Navigate;
+  noticeCenter?: NavTarget;
 }) {
   const query = useQuery({
     queryKey: ['jwc', 'notice', noticeId],
@@ -38,10 +40,12 @@ export function JwcNoticeView({
     <div className="mx-auto h-full w-full max-w-4xl overflow-y-auto px-6 py-6 [scrollbar-width:none] max-md:px-4">
       <header>
         <div className="mb-3 flex items-center justify-between gap-3">
-          <Button size="sm" variant="ghost" onClick={() => navigate({ page: 'notifications' })}>
-            <ArrowLeft className="size-4" />
-            返回通知
-          </Button>
+          {noticeCenter && (
+            <Button size="sm" variant="ghost" onClick={() => navigate(noticeCenter)}>
+              <ArrowLeft className="size-4" />
+              返回通知
+            </Button>
+          )}
           {notice && (
             <Button size="sm" variant="ghost" onClick={() => window.open(notice.url)}>
               <ExternalLink className="size-4" />

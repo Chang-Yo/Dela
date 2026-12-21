@@ -61,12 +61,14 @@ describe('导航历史', () => {
 
   it('后退回到模块页面时带回离开时的跳转参数', () => {
     seed('home', null);
-    useNavigationStore.getState().navigate({ page: 'todo', todoId: 't1' });
+    useNavigationStore
+      .getState()
+      .navigate({ page: 'application', id: 'demo.notes', view: 'notes', params: { entry: 't1' } });
     useNavigationStore.getState().navigate('home');
     useNavigationStore.getState().goBack();
     expect(useNavigationStore.getState()).toMatchObject({
-      view: 'todo',
-      target: { page: 'todo', todoId: 't1' },
+      view: 'application',
+      target: { page: 'application', id: 'demo.notes', view: 'notes', params: { entry: 't1' } },
     });
   });
 
@@ -110,7 +112,7 @@ describe('导航历史', () => {
       settingsSection: 'appearance',
       backStack: [],
     });
-    useNavigationStore.getState().navigate({ page: 'todo' });
-    expect(useNavigationStore.getState()).toMatchObject({ view: 'todo', settingsOpen: false });
+    useNavigationStore.getState().navigate({ page: 'apps' });
+    expect(useNavigationStore.getState()).toMatchObject({ view: 'apps', settingsOpen: false });
   });
 });

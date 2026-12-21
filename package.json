@@ -61,6 +61,8 @@
     "build:library": "pnpm --filter @dela/library build",
     "dev:library": "pnpm --filter @dela/library dev",
     "inspect:upgrade": "node tools/upgrader/inspect.ts",
+    "start:no-extensions": "electron . --no-extensions",
+    "smoke:no-extensions": "node scripts/run-ts-smoke.ts library-smoke --no-extensions",
     "start:no-library": "electron . --no-library",
     "smoke:no-library": "node scripts/run-ts-smoke.ts library-smoke --no-library",
     "smoke:library": "node scripts/run-ts-smoke.ts library-smoke"

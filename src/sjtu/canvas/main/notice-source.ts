@@ -5,7 +5,7 @@ import {
   systemNotifyItem,
   upsertNotification,
   type NoticeSource,
-} from '../../../modules/notifications';
+} from '../../../modules/messages';
 import { listCanvasAnnouncements, listTodoCanvasCourses } from './api';
 import { canvasOwner } from './todo-source';
 

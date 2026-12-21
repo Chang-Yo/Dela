@@ -1,6 +1,6 @@
 import type { ShuiyuanNotificationItem } from '../contract';
 import { loadShuiyuanCredential } from './credentials';
-import type { NotificationCategory } from '../../../modules/notifications/contract';
+import type { NotificationCategory } from '../../../modules/messages/contract';
 import {
   existingNotifications,
   markNotificationsRead,
@@ -10,7 +10,7 @@ import {
   upsertNotification,
   type NoticeSource,
   type StoredNotice,
-} from '../../../modules/notifications';
+} from '../../../modules/messages';
 import { listShuiyuanNotifications } from './api';
 
 function shuiyuanTitle(item: ShuiyuanNotificationItem): string {

@@ -1,6 +1,5 @@
 // 顶部功能入口与按项目分组的会话历史；会话数据与运行徽标由接入方注入。
 import { useState, type ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { Button } from '@dela/ui/button';
 import { useDismissOnOutsidePointer } from '../../../ui/hooks/use-dismiss-on-outside-pointer';
 import { CollapsibleChevron } from '../../../ui/collapsible';
@@ -33,7 +32,6 @@ import {
   DropdownMenuTrigger,
 } from '@dela/ui/dropdown-menu';
 import { EntryDialogs, type EntryDialogRequest } from '../workspace/entry-dialogs';
-import { automationClient } from '../../../modules/automation/view';
 import { cn } from '@dela/ui/lib/cn';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { remoteAccent } from '../../../modules/remotes/view';
@@ -207,14 +205,6 @@ export function ProjectSessionNav({
       (a, b) =>
         Number(Boolean(preferences[b.id]?.pinned)) - Number(Boolean(preferences[a.id]?.pinned)),
     );
-  // 自动化状态快照由主进程推入同一查询键（见 query-events），runs 即定时任务的全部会话。
-  const automationState = useQuery({
-    queryKey: ['automation', 'state'],
-    queryFn: () => automationClient.state(),
-  });
-  const automationSessionIds = new Set(
-    automationState.data?.runs.map((run) => run.sessionId) ?? [],
-  );
   const [entryRequest, setEntryRequest] = useState<EntryDialogRequest | null>(null);
   const [sectionProjectId, setSectionProjectId] = useState<string | null>(null);
   const [sectionName, setSectionName] = useState('');
@@ -434,7 +424,6 @@ export function ProjectSessionNav({
                 key={session.id}
                 onDelete={onDeleteSession}
                 onOpen={onOpenSession}
-                scheduled={automationSessionIds.has(session.id)}
                 session={session}
               />
             ))}
@@ -496,6 +485,7 @@ export function ProjectSessionNav({
                   <Icon className={navIcon(active)} strokeWidth={1.8} />
                 )}
                 <span className={hidden}>{item.label}</span>
+                {'Badge' in item && item.Badge && <item.Badge collapsed={false} />}
               </button>
             );
           })}
@@ -534,7 +524,6 @@ export function ProjectSessionNav({
                         active={session.id === activeSessionId}
                         onOpen={onOpenSession}
                         onDelete={onDeleteSession}
-                        scheduled={automationSessionIds.has(session.id)}
                       />
                     )),
                 )}
@@ -547,7 +536,6 @@ export function ProjectSessionNav({
                       active={session.id === activeSessionId}
                       onOpen={onOpenSession}
                       onDelete={onDeleteSession}
-                      scheduled={automationSessionIds.has(session.id)}
                     />
                   ))}
               </>
@@ -619,7 +607,6 @@ export function ProjectSessionNav({
                   key={session.id}
                   onDelete={onDeleteSession}
                   onOpen={onOpenSession}
-                  scheduled={automationSessionIds.has(session.id)}
                   session={session}
                 />
               ))}

@@ -142,7 +142,7 @@ for (const dir of [
   'packages/editor/demo',
   'packages/workbench/src',
   'packages/workbench/demo',
-  ...globSync('extensions/*/{src,demo}', { cwd: root }),
+  ...globSync('extensions/*/{src,demo,view}', { cwd: root }),
 ])
   for (const file of readdirSync(join(root, dir), { recursive: true, encoding: 'utf8' }))
     if (

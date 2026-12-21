@@ -10,14 +10,32 @@
   },
   "overrides": [
     {
-      "files": ["src/{core,modules,sjtu,ui,app}/**", "packages/*/src/**", "extensions/*/src/**"],
+      "files": [
+        "src/{core,modules,sjtu,ui,app}/**",
+        "packages/*/src/**",
+        "extensions/*/src/**",
+        "extensions/*/view/**",
+        "extensions/*/main/**",
+        "extensions/*/index.ts",
+        "extensions/*/contract.ts",
+        "extensions/*/data/**"
+      ],
       "rules": {
         "react/set-state-in-effect": "error",
         "react/refs": "error"
       }
     },
     {
-      "files": ["src/{core,modules,app}/**", "packages/*/src/**", "extensions/*/src/**"],
+      "files": [
+        "src/{core,modules,app}/**",
+        "packages/*/src/**",
+        "extensions/*/src/**",
+        "extensions/*/view/**",
+        "extensions/*/main/**",
+        "extensions/*/index.ts",
+        "extensions/*/contract.ts",
+        "extensions/*/data/**"
+      ],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -329,7 +347,14 @@
       }
     },
     {
-      "files": ["src/modules/**"],
+      "files": [
+        "src/modules/**",
+        "extensions/*/main/**",
+        "extensions/*/index.ts",
+        "extensions/*/contract.ts",
+        "extensions/*/data/**",
+        "extensions/*/test/**"
+      ],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -463,7 +488,7 @@
       }
     },
     {
-      "files": ["src/{modules,sjtu}/*/view/**"],
+      "files": ["src/{modules,sjtu}/*/view/**", "extensions/*/view/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -534,7 +559,7 @@
       }
     },
     {
-      "files": ["src/{modules,sjtu}/*/view/test/**"],
+      "files": ["src/{modules,sjtu}/*/view/test/**", "extensions/*/view/test/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -601,7 +626,7 @@
       }
     },
     {
-      "files": ["scripts/**"],
+      "files": ["scripts/**", "tools/upgrader/**"],
       "rules": {
         "no-restricted-imports": [
           "error",

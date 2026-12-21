@@ -1,4 +1,3 @@
-import { documentAgent } from '../extensions/document-agent';
 import { useEffect, type ReactNode } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
@@ -37,7 +36,14 @@ import { documentTabId, useNavigationStore } from '../navigation/view';
 import { currentContainerOf, WorkbenchExplorer } from './WorkbenchExplorer';
 import { openTarget } from './open-target';
 import { ErrorText } from '../../../ui/error-text';
-import { canRestoreTab, chatReplyActions, chatSuggestions, opensInApp, library } from '../../views';
+import {
+  documentAgent,
+  canRestoreTab,
+  chatReplyActions,
+  chatSuggestions,
+  opensInApp,
+  library,
+} from '../../views';
 import {
   onWorkspaceEvent,
   workspaceClient,
