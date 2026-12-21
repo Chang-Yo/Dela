@@ -41,7 +41,7 @@ import {
 } from './compaction/checkpoint';
 import { DEFAULT_TOOL_OUTPUT_MAX_BYTES, projectOutputHint } from './compaction/output-externalizer';
 import * as wire from './compaction/wire-request';
-import type { HarnessToolDescriptor } from './contracts';
+import type { HarnessToolDescriptor, SkillCatalogItem } from './contracts';
 import { PrefixWindowManager } from './prefix-freeze/window';
 import { branchStore, createRunCodeTool } from './ptc/run-code-tool';
 import { buildSkillCatalog } from './skill-catalog/catalog';
@@ -78,6 +78,8 @@ interface HarnessOptions extends Pick<
   clearReadFiles(): void;
   getActiveTasks?: () => HostContext['activeTasks'];
 }
+
+const isAppSkill = ({ origin }: SkillCatalogItem) => origin === 'app' || origin === 'builtin';
 
 const signature = ({ description, parameters }: ToolDefinition) =>
   JSON.stringify({ description, parameters });
@@ -306,9 +308,7 @@ export class SessionHarness {
 
   private get advertisedSkills() {
     const skills = this.options.getLiveSkills();
-    return this.options.appsOnDemand
-      ? skills.filter(({ origin }) => origin !== 'app' && origin !== 'builtin')
-      : skills;
+    return this.options.appsOnDemand ? skills.filter((item) => !isAppSkill(item)) : skills;
   }
 
   private async discoverMcp(options: Parameters<typeof mcpToolDescriptors>[0]) {
@@ -358,18 +358,17 @@ export class SessionHarness {
   }
 
   private readonly skill: ToolDefinition;
+  private get searchableSkills() {
+    return this.options.appsOnDemand
+      ? this.options
+          .getLiveSkills()
+          .filter((item) => !item.disableModelInvocation && isAppSkill(item))
+      : [];
+  }
+
   private readonly search = createToolSearchTool({
     getLiveState: () => this.searchState(),
-    getSkills: () =>
-      this.options.appsOnDemand
-        ? this.options
-            .getLiveSkills()
-            .filter(
-              (item) =>
-                !item.disableModelInvocation &&
-                (item.origin === 'app' || item.origin === 'builtin'),
-            )
-        : [],
+    getSkills: () => this.searchableSkills,
   });
   private readonly invoke: ToolDefinition;
 
@@ -398,7 +397,7 @@ export class SessionHarness {
     const plan = planToolSearch(tools, this.modelContext, { ptcActive });
     const hadSearch = frozen?.has('tool_search');
     const needsSearch =
-      this.options.appsOnDemand ||
+      this.searchableSkills.length > 0 ||
       plan.deferred ||
       hasEnabledMcpServers(this.options.isLocalReadable !== false) ||
       descriptors.length > 0;
