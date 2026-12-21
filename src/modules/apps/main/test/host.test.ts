@@ -171,6 +171,10 @@ it('isolates account data and references, and revokes the old page, media and sk
   expect(await running!.request('storage.get', { key: 'progress' })).toBeNull();
   expect((await get(resource)).status).toBe(404);
   await expect(app.request('storage.get', { key: 'progress' })).rejects.toThrow();
+  await running!.request('storage.set', { key: 'progress', value: 20 });
+  account = 'A';
+  await expect(running!.request('storage.get', { key: 'progress' })).rejects.toThrow('账号');
+  expect(await running!.request('storage.get', { key: 'progress' })).toBe(50);
   host.setAgent(id, false);
   expect(appSkillDirectories()).toHaveLength(0);
   expect((await running!.open(target)).app.id).toBe(id);

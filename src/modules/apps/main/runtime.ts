@@ -92,7 +92,7 @@ export function activate(app: ActiveApp, change: PermissionChange, reset: () => 
     accounts.set(domain, next);
     return next;
   }
-  async function privateScope(verify = false) {
+  async function privateScope() {
     const identities = [];
     const domains = new Set<string>();
     for (const grant of manifest.permissions) {
@@ -101,7 +101,7 @@ export function activate(app: ActiveApp, change: PermissionChange, reset: () => 
       const domain = name.split('/')[0]!;
       if (domains.has(domain)) continue;
       domains.add(domain);
-      identities.push((!verify && accounts.get(domain)) || (await identify(name)));
+      identities.push(await identify(name));
     }
     signal.throwIfAborted();
     return identities.sort().join('/');
@@ -167,7 +167,7 @@ export function activate(app: ActiveApp, change: PermissionChange, reset: () => 
       }
       throw new Error('页面无法使用此接口');
     }
-    if (method.startsWith('secrets.')) return storage(app, await privateScope(true), method, input);
+    if (method.startsWith('secrets.')) return storage(app, await privateScope(), method, input);
     if (method.startsWith('agent.')) return task(method, input);
     if (method === 'logger.event') {
       console.info('[app]', app.id, methodName.parse(input));
@@ -201,7 +201,7 @@ export function activate(app: ActiveApp, change: PermissionChange, reset: () => 
       const view = getView(target.view);
       let params = target.params;
       if (target.link) {
-        params = readLink(app, await privateScope(true), view.id, target.link);
+        params = readLink(app, await privateScope(), view.id, target.link);
       }
       signal.throwIfAborted();
       page?.close();
