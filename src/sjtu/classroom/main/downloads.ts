@@ -13,7 +13,7 @@ import { writeFile } from 'node:fs/promises';
 import { emit, hostPorts } from '../../../core/ports';
 import { readSetting, writeSetting } from '../../../modules/settings';
 import { getCampusSession } from '../../campus';
-import { classroomContract, type VideoDownload } from '../contract';
+import { classroomContract, type ClassroomVideo, type VideoDownload } from '../contract';
 import { getStreams, getTranscript, formatTranscript } from './api';
 import { safeFileName } from './transcript';
 
@@ -147,8 +147,13 @@ export async function chooseDownloadDirectory(): Promise<string> {
   return setVideoDownloadDirectory(path);
 }
 
-export async function exportTranscript(videoId: number, title: string, audited = false) {
-  const transcript = await getTranscript(videoId, audited);
+export async function exportTranscript(
+  videoId: number,
+  title: string,
+  audited = false,
+  portal?: ClassroomVideo['portal'],
+) {
+  const transcript = await getTranscript(videoId, audited, portal);
   if (!transcript) throw new Error('该录像暂无语音文稿');
   const selected = await showSaveDialog({
     title: '导出语音文稿',

@@ -37,21 +37,30 @@ export const classroomCommands = {
       page(await listVideos(courseId, audited ?? false), offset, limit),
   ),
   read_classroom_transcript: tool(
-    'Read transcript paragraphs overlapping a range in seconds. Defaults to the first five minutes. To continue, pass nextOffset as offset with the same time range. Transcripts are not available for audited (旁听) courses.',
+    'Read transcript paragraphs overlapping a range in seconds. Defaults to the first five minutes. To continue, pass nextOffset as offset with the same time range. For audited courses pass audited: true and the recording’s portal object.',
     z
       .object({
         videoId: id,
         audited: z.boolean().optional(),
+        portal: z.object({ resourceId: id, resVideoId: id.optional() }).optional(),
         startSeconds: z.number().nonnegative().default(0),
         endSeconds: z.number().positive().optional(),
         offset,
         limit: z.number().int().min(1).max(12000).default(6000),
       })
       .strict(),
-    async ({ videoId, audited, startSeconds, endSeconds = startSeconds + 300, offset, limit }) => {
+    async ({
+      videoId,
+      audited,
+      portal,
+      startSeconds,
+      endSeconds = startSeconds + 300,
+      offset,
+      limit,
+    }) => {
       if (endSeconds <= startSeconds)
         throw new Error('endSeconds must be greater than startSeconds.');
-      const transcript = await getTranscript(videoId, audited ?? false);
+      const transcript = await getTranscript(videoId, audited ?? false, portal);
       const segments =
         transcript?.segments.filter(
           (segment) => segment.endMs > startSeconds * 1000 && segment.startMs < endSeconds * 1000,
@@ -72,7 +81,7 @@ export const classroomCommands = {
     },
   ),
   download_classroom_transcripts: tool(
-    'Save full transcripts as separate TXT files in an absolute local directory. Existing files are preserved. Audited (旁听) courses have no transcripts and report unavailable.',
+    'Save full transcripts as separate TXT files in an absolute local directory. Existing files are preserved. Pass audited: true for audited courses.',
     z
       .object({
         courseId: id,
@@ -102,7 +111,7 @@ export const classroomCommands = {
       }> = [];
       for (const video of selected) {
         try {
-          const transcript = await getTranscript(video.id, audited ?? false);
+          const transcript = await getTranscript(video.id, audited ?? false, video.portal);
           if (!transcript) {
             results.push({ videoId: video.id, status: 'unavailable' });
             continue;

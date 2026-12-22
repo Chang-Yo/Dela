@@ -531,6 +531,7 @@ async function listAuditedVideos(courseId: number): Promise<ClassroomVideo[]> {
       videos: z
         .array(
           z.object({
+            id: id.nullish(),
             refId: id.nullish(),
             sort: z.union([z.string(), z.number()]).nullish(),
             courBeginTime: z.number().nullish(),
@@ -551,6 +552,7 @@ async function listAuditedVideos(courseId: number): Promise<ClassroomVideo[]> {
       .filter((video) => Boolean(video.refId))
       .map((video) => ({
         id: video.refId!,
+        portal: { resourceId: courseId, resVideoId: video.id ?? undefined },
         start: video.courBeginTime ? formatMs(video.courBeginTime) : '',
         end: video.courEndTime ? formatMs(video.courEndTime) : '',
         room: '',
@@ -688,10 +690,30 @@ function clearTranscriptCache(): void {
 export async function getTranscript(
   videoId: number,
   audited = false,
+  portal?: ClassroomVideo['portal'],
 ): Promise<VideoTranscript | null> {
   videoId = id.parse(videoId);
-  // 旁听录像的逐字稿属资源门户的另一族接口，本版本未验证它的形态，不猜测调用，按没有文稿处理。
-  if (audited) return null;
+  if (audited) {
+    const path = '/transfer/translate/front/detail';
+    const resourceId = portal?.resourceId;
+    for (const useOriginal of [true, false]) {
+      const data = await resmgrRetrieve(path, {
+        taskPlatform: 1,
+        resourceId,
+        courseId: videoId,
+        useOriginal,
+      });
+      const transcript = parseTranscript(data, videoId);
+      if (transcript) return transcript;
+    }
+    if (!portal?.resVideoId) return null;
+    const data = await resmgrRetrieve(path, {
+      taskPlatform: 2,
+      resourceId,
+      resVideoId: portal.resVideoId,
+    });
+    return parseTranscript(data, videoId);
+  }
   if (process.env.ELECTRON_RUN_AS_NODE !== '1') {
     const { getCampusSession } = await desktopCampus();
     const campus = await getCampusSession();

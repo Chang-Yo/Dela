@@ -46,8 +46,13 @@ export function useStreams(video: ClassroomVideo) {
 
 export function useTranscript(video: ClassroomVideo) {
   return useQuery({
-    queryKey: [...classroomKey, 'transcript', video.id, video.audited === true],
-    queryFn: () => classroomClient.transcript({ videoId: video.id, audited: video.audited }),
+    queryKey: [...classroomKey, 'transcript', video.id, video.audited === true, video.portal],
+    queryFn: () =>
+      classroomClient.transcript({
+        videoId: video.id,
+        audited: video.audited,
+        portal: video.portal,
+      }),
     staleTime: Infinity,
   });
 }

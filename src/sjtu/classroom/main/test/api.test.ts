@@ -5,6 +5,7 @@ const server = vi.hoisted(() => ({
   replies: [] as unknown[],
   repliesByPath: new Map<string, unknown[]>(),
   urls: [] as string[],
+  bodies: [] as unknown[],
   statuses: [] as number[],
   headers: [] as Array<Record<string, string>>,
 }));
@@ -14,7 +15,7 @@ vi.mock('electron', () => ({
       server.urls.push(url);
       const index = server.headers.push({}) - 1;
       const request = new EventEmitter() as EventEmitter & {
-        end(): void;
+        end(body?: string): void;
         abort(): void;
         setHeader(name: string, value: string): void;
       };
@@ -22,7 +23,8 @@ vi.mock('electron', () => ({
       request.setHeader = (name: string, value: string) => {
         (server.headers[index] ??= {})[name] = value;
       };
-      request.end = () =>
+      request.end = (body) => {
+        server.bodies.push(body ? JSON.parse(body) : null);
         queueMicrotask(() => {
           const response = Object.assign(new EventEmitter(), {
             statusCode: server.statuses.shift() ?? 200,
@@ -32,6 +34,7 @@ vi.mock('electron', () => ({
           response.emit('data', Buffer.from(JSON.stringify(replies.shift())));
           response.emit('end');
         });
+      };
       return request;
     },
   },
@@ -50,7 +53,6 @@ vi.mock('../../../canvas', () => ({
 }));
 import {
   checkVideoLogin,
-  getTranscript,
   listCourses,
   listVideos,
   parseAuditedStreams,
@@ -61,6 +63,7 @@ beforeEach(() => {
   server.replies = [];
   server.repliesByPath.clear();
   server.urls = [];
+  server.bodies = [];
   server.statuses = [];
   server.headers = [];
   canvas.token = null;
@@ -568,7 +571,7 @@ describe('audited (旁听) courses', () => {
         code: '0',
         data: {
           videos: [
-            { refId: 12345, sort: 2, courBeginTime: begin, courEndTime: end },
+            { id: 99, refId: 12345, sort: 2, courBeginTime: begin, courEndTime: end },
             { refId: null, videoName: '缺少播放地址的录像' },
             { refId: 12346 },
           ],
@@ -578,13 +581,22 @@ describe('audited (旁听) courses', () => {
     await expect(api.listVideos(7777, true)).resolves.toEqual([
       {
         id: 12345,
+        portal: { resourceId: 7777, resVideoId: 99 },
         start: '2026-10-16 08:00:00',
         end: '2026-10-16 08:45:00',
         room: '',
         period: '2',
         audited: true,
       },
-      { id: 12346, start: '', end: '', room: '', period: '', audited: true },
+      {
+        id: 12346,
+        portal: { resourceId: 7777 },
+        start: '',
+        end: '',
+        room: '',
+        period: '',
+        audited: true,
+      },
     ]);
     expect(server.headers[0]?.['jwt-token']).toBeUndefined();
     expect(server.urls[2]).toBe(
@@ -628,8 +640,40 @@ describe('audited (旁听) courses', () => {
     expect(parseAuditedStreams({ videoInfos: [] })).toEqual([]);
   });
 
-  it('treats audited recordings as transcript-free without any request', async () => {
-    await expect(getTranscript(12345, true)).resolves.toBeNull();
-    expect(server.urls).toHaveLength(0);
+  it('reads timed portal transcripts using the recording refId and course resourceId', async () => {
+    const api = await freshApi();
+    server.replies = [
+      { code: '0', data: { afterAssemblyList: [{ bg: 1250, ed: 4321, res: '旁听文稿' }] } },
+    ];
+    await expect(
+      api.getTranscript(12345, true, { resourceId: 7777, resVideoId: 99 }),
+    ).resolves.toEqual({
+      videoId: 12345,
+      segments: [{ startMs: 1250, endMs: 4321, text: '旁听文稿' }],
+    });
+    expect(server.urls).toEqual([
+      'https://v.sjtu.edu.cn/jy-application-resmgr/transfer/translate/front/detail',
+    ]);
+    expect(server.bodies).toEqual([
+      { taskPlatform: 1, resourceId: 7777, courseId: 12345, useOriginal: true },
+    ]);
+  });
+
+  it('falls back to portal video subtitles when both course versions are empty', async () => {
+    const api = await freshApi();
+    server.replies = [
+      { code: '0', data: null },
+      { code: '0', data: { afterAssemblyList: [] } },
+      { code: '0', data: { beforeAssemblyList: [{ bg: '500', ed: '725', zh: '短句' }] } },
+    ];
+    const portal = { resourceId: 7777, resVideoId: 99 };
+    await expect(api.getTranscript(12345, true, portal)).resolves.toEqual({
+      videoId: 12345,
+      segments: [{ startMs: 500, endMs: 725, text: '短句' }],
+    });
+    expect(server.bodies[1]).toMatchObject({ useOriginal: false });
+    expect(server.bodies[2]).toEqual({ taskPlatform: 2, ...portal });
+    server.replies = Array(3).fill({ code: '0', data: null });
+    await expect(api.getTranscript(12345, true, portal)).resolves.toBeNull();
   });
 });

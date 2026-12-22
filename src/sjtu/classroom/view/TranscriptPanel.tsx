@@ -40,6 +40,7 @@ function TranscriptReader({ course, video }: { course: VideoCourse; video: Class
         videoId: video.id,
         title: lectureFileName(course.name, video),
         audited: video.audited,
+        portal: video.portal,
       });
       if (saved) showToast({ variant: 'success', title: '文稿已导出' });
     } catch (cause) {

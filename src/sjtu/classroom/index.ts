@@ -27,8 +27,9 @@ export const classroomModule = defineModule({
     courses: listCourses,
     videos: ({ courseId, audited }) => listVideos(courseId, audited),
     streams: ({ videoId, audited }) => issuePlayback(videoId, audited),
-    transcript: ({ videoId, audited }) => getTranscript(videoId, audited),
-    exportTranscript: ({ videoId, title, audited }) => exportTranscript(videoId, title, audited),
+    transcript: ({ videoId, audited, portal }) => getTranscript(videoId, audited, portal),
+    exportTranscript: ({ videoId, title, audited, portal }) =>
+      exportTranscript(videoId, title, audited, portal),
     download: ({ videoId, view, name, audited }) => downloadVideo(videoId, view, name, audited),
     downloads: listDownloads,
     cancelDownload,

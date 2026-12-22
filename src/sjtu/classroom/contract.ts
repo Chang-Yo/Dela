@@ -20,6 +20,7 @@ export interface ClassroomVideo {
   period: string;
   /** 由对应的旁听课程带出；画面/文稿/下载请求原样传回，main 据此选择接口族。 */
   audited?: boolean;
+  portal?: z.infer<typeof portal>;
 }
 export interface TranscriptSegment {
   startMs: number;
@@ -46,6 +47,7 @@ export interface VideoDownload {
 
 const id = z.number().int().positive();
 const audited = z.boolean().optional();
+const portal = z.object({ resourceId: id, resVideoId: id.optional() }).optional();
 const downloads = z.custom<VideoDownload[]>();
 
 export const classroomContract = defineContract(
@@ -66,11 +68,11 @@ export const classroomContract = defineContract(
       output: z.custom<VideoStream[]>(),
     },
     transcript: {
-      input: z.object({ videoId: id, audited }),
+      input: z.object({ videoId: id, audited, portal }),
       output: z.custom<VideoTranscript | null>(),
     },
     exportTranscript: {
-      input: z.object({ videoId: id, title: z.string().trim().min(1).max(200), audited }),
+      input: z.object({ videoId: id, title: z.string().trim().min(1).max(200), audited, portal }),
       output: z.custom<{ saved: boolean }>(),
     },
     download: {
