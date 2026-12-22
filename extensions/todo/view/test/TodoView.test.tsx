@@ -108,7 +108,8 @@ describe('TODO 视图', () => {
         .click();
     });
 
-    const titleInput = host.querySelector<HTMLInputElement>(
+    const sheet = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    const titleInput = sheet.querySelector<HTMLInputElement>(
       'input[placeholder="例如：准备小组展示"]',
     )!;
     const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
@@ -117,7 +118,7 @@ describe('TODO 视图', () => {
       titleInput.dispatchEvent(new Event('input', { bubbles: true }));
     });
     await act(async () => {
-      [...host.querySelectorAll('button')]
+      [...sheet.querySelectorAll('button')]
         .find((button) => button.textContent?.trim() === '保存')!
         .click();
     });

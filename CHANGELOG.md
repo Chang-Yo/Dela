@@ -12,6 +12,7 @@ Dela 遵循 [语义化版本规范 2.0.0](https://semver.org/lang/zh-CN/)。请�
 
 ## Unreleased
 
+- 将桌面应用独立到 `apps/desktop`，桌面、校园应用与新应用模板统一使用 `@kynthos/ui`。运行 `pnpm dev:desktop` 启动桌面开发环境。
 - 将待办移入主导航，可在「自定义导航」中隐藏或恢复。通知中心保留铃铛入口和原有界面。
 - 支持单独移除资料库、待办、通知中心、自动化和文档联动。使用 `--no-extensions` 一次关闭五项，仍可编辑项目文件并让 Agent 读写。
 - 新增升级前备份检查命令 `pnpm inspect:upgrade`，只读统计导出副本中的记录和凭据类型，暂不执行迁移。

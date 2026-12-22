@@ -16,16 +16,16 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuTrigger,
-} from '@dela-agent/ui/context-menu';
-import { cn } from '@dela-agent/ui/lib/cn';
-import { useHorizontalWheel } from '@dela-agent/ui/hooks/use-horizontal-wheel';
+} from '@kynthos/ui/ContextMenu';
+import { cn } from '@dela-internal/components/lib/cn';
+import { useHorizontalWheel } from '@dela-internal/components/hooks/use-horizontal-wheel';
 import { useWorkbenchLayout, useWorkbench } from './host';
 
 import { encodeTabDrag, hasTabDrag, parseTabDrag, tabDragType, tabMoveIndex } from './tab-dnd';
 import { GroupToolbar } from './GroupToolbar';
 
-import { Button } from '@dela-agent/ui/button';
-import { showToast } from '@dela-agent/ui/toast';
+import { Button } from '@kynthos/ui/Button';
+import { showToast } from '@dela-internal/components/toaster';
 import { errorMessage } from '@dela-agent/platform/contract';
 import type { TabId } from './layout';
 

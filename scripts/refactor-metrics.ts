@@ -1,14 +1,28 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
-const tracked = execFileSync('git', ['ls-files', 'src'], { encoding: 'utf8' })
+const tracked = execFileSync(
+  'git',
+  [
+    'ls-files',
+    'apps/desktop/src',
+    'host',
+    'shared/src',
+    'extensions',
+    'packages',
+    'tests/integration',
+  ],
+  { encoding: 'utf8' },
+)
   .split('\n')
   .filter((file) => /\.tsx?$/.test(file));
 const isTest = (file: string) => /(^|\/)test\/|\.test\.tsx?$/.test(file);
 const source = tracked.filter((file) => !isTest(file));
 const tests = tracked.filter(isTest);
 const renderer = source.filter((file) =>
-  /^src\/(app\/renderer|ui|modules\/[^/]+\/view)\//.test(file),
+  /^(?:apps\/desktop\/src\/(?:renderer|ui|modules\/[^/]+\/view)|extensions\/[^/]+\/view|shared\/src|packages\/(?:editor|workbench|markdown)\/src)\//.test(
+    file,
+  ),
 );
 const read = (file: string) => readFileSync(file, 'utf8');
 const count = (files: string[], pattern: RegExp) =>

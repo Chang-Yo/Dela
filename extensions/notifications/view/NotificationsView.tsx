@@ -1,12 +1,12 @@
-import { useAppNotices } from '../../../src/modules/apps/view';
+import type { Notices } from '../../../host/inner-views';
 import type { ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Bell, BellOff, Check, CheckCheck, RefreshCw, SlidersHorizontal } from 'lucide-react';
-import type { Navigate, NoticeKind, ViewDefinition } from '../../../src/app/module';
+import type { Navigate, NoticeKind, ViewDefinition } from '../../../host/module';
 import { errorMessage } from '@dela-agent/platform/contract';
-import { Alert } from '@dela-agent/ui/alert';
-import { Button } from '@dela-agent/ui/button';
-import { cn } from '@dela-agent/ui/lib/cn';
+import { Alert } from '@kynthos/ui/Alert';
+import { Button } from '@kynthos/ui/Button';
+import { cn } from '@dela-internal/components/lib/cn';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -15,9 +15,9 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@dela-agent/ui/dropdown-menu';
-import { EmptyState } from '@dela-agent/ui/empty-state';
-import { Badge } from '@dela-agent/ui/badge';
+} from '@kynthos/ui/DropdownMenu';
+import { EmptyState } from '@kynthos/ui/EmptyState';
+import { Badge } from '@kynthos/ui/Badge';
 import type { NotificationItem } from '../contract';
 import { groupNotifications, likeGroupSummary } from './group-notifications';
 import { useNotificationSourceFilter } from './source-filter';
@@ -144,14 +144,13 @@ function NotificationRow({
   );
 }
 
-export function notificationsPage(kinds: Kinds) {
+export function notificationsPage(Notices: Notices) {
   return function NotificationsPage({ navigate }: { navigate: Navigate }) {
-    return <NotificationsView kinds={kinds} navigate={navigate} />;
+    return <Notices>{(kinds) => <NotificationsView kinds={kinds} navigate={navigate} />}</Notices>;
   };
 }
 
-function NotificationsView({ navigate, kinds: builtin }: { navigate: Navigate; kinds: Kinds }) {
-  const kinds = useAppNotices(builtin);
+function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kinds }) {
   const all = Object.keys(kinds);
   const hidden = useNotificationSourceFilter((store) => store.hidden);
   const toggleSource = useNotificationSourceFilter((store) => store.toggleSource);

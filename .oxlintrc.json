@@ -11,7 +11,10 @@
   "overrides": [
     {
       "files": [
-        "src/{core,modules,sjtu,ui,app}/**",
+        "apps/desktop/src/**",
+        "tests/integration/**",
+        "host/**",
+        "shared/src/**",
         "packages/*/src/**",
         "extensions/*/desktop.test.tsx",
         "extensions/*/src/**",
@@ -19,7 +22,8 @@
         "extensions/*/main/**",
         "extensions/*/index.ts",
         "extensions/*/contract.ts",
-        "extensions/*/data/**"
+        "extensions/*/data/**",
+        "apps/desktop/test/**"
       ],
       "rules": {
         "react/set-state-in-effect": "error",
@@ -28,7 +32,10 @@
     },
     {
       "files": [
-        "src/{core,modules,app}/**",
+        "apps/desktop/src/**",
+        "tests/integration/**",
+        "host/**",
+        "shared/src/**",
         "packages/*/src/**",
         "extensions/*/desktop.test.tsx",
         "extensions/*/src/**",
@@ -36,7 +43,8 @@
         "extensions/*/main/**",
         "extensions/*/index.ts",
         "extensions/*/contract.ts",
-        "extensions/*/data/**"
+        "extensions/*/data/**",
+        "apps/desktop/test/**"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -49,7 +57,7 @@
               },
               {
                 "group": ["**/sjtu/**"],
-                "message": "只有 app 的两份清单（modules、views）可以引用交大模块：通用模块需要交大数据时开注册口。"
+                "message": "校园功能只通过外部应用接入。"
               }
             ]
           }
@@ -57,7 +65,7 @@
       }
     },
     {
-      "files": ["src/app/module.ts"],
+      "files": ["host/module.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -65,7 +73,7 @@
             "patterns": [
               {
                 "group": ["**/modules/**", "**/sjtu/**"],
-                "message": "app/module.ts 不引用任何模块：它与模块共用的类型放在 core/protocol。"
+                "message": "host/module.ts 不引用任何模块：它与模块共用的类型放在 platform/protocol。"
               }
             ]
           }
@@ -73,7 +81,7 @@
       }
     },
     {
-      "files": ["src/core/**", "packages/{platform,harness}/src/**"],
+      "files": ["tests/integration/**", "packages/{platform,harness}/src/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -99,13 +107,16 @@
                   "**/shared/**",
                   "**/app/**",
                   "**/modules/**",
-                  "**/ui/**"
+                  "**/ui/**",
+                  "**/bootstrap/**",
+                  "**/host/**",
+                  "**/apps/desktop/**"
                 ],
-                "message": "core 不认识具体业务：在 core/capabilities 开注册表，由模块注册进来。"
+                "message": "core 不认识具体业务：在 harness 的 capabilities 开注册表，由模块注册进来。"
               },
               {
                 "group": ["**/sjtu/**"],
-                "message": "只有 app 的两份清单（modules、views）可以引用交大模块：通用模块需要交大数据时开注册口。"
+                "message": "校园功能只通过外部应用接入。"
               }
             ]
           }
@@ -113,7 +124,7 @@
       }
     },
     {
-      "files": ["src/core/remote/**", "packages/platform/src/**"],
+      "files": ["tests/integration/remote/**", "packages/platform/src/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -139,17 +150,20 @@
                   "**/shared/**",
                   "**/app/**",
                   "**/modules/**",
-                  "**/ui/**"
+                  "**/ui/**",
+                  "**/bootstrap/**",
+                  "**/host/**",
+                  "**/apps/desktop/**"
                 ],
-                "message": "core 不认识具体业务：在 core/capabilities 开注册表，由模块注册进来。"
+                "message": "core 不认识具体业务：在 harness 的 capabilities 开注册表，由模块注册进来。"
               },
               {
                 "group": ["**/sjtu/**"],
-                "message": "只有 app 的两份清单（modules、views）可以引用交大模块：通用模块需要交大数据时开注册口。"
+                "message": "校园功能只通过外部应用接入。"
               },
               {
                 "regex": "^(@dela-agent/harness|(?:\\.\\./)+(?:agent|capabilities|harness))(/|$)",
-                "message": "远程执行后端不能依赖 Agent：只暴露 RemoteBackend，Pi 工具适配在 core/agent/remote-tools。"
+                "message": "远程执行后端不能依赖 Agent：只暴露 RemoteBackend，Pi 工具适配在 harness 的远程工具。"
               }
             ]
           }
@@ -157,7 +171,7 @@
       }
     },
     {
-      "files": ["src/core/protocol/**", "packages/platform/src/protocol/**"],
+      "files": ["tests/integration/protocol/**", "packages/platform/src/protocol/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -165,7 +179,7 @@
             "patterns": [
               {
                 "group": ["*", "**", "!zod", "!./*"],
-                "message": "core/protocol 只依赖 zod：桌面 React 与移动端共用协议，不能带入 core 其他部分或宿主依赖。"
+                "message": "platform/protocol 只依赖 zod：桌面 React 与移动端共用协议，不能带入 core 其他部分或宿主依赖。"
               }
             ]
           }
@@ -173,7 +187,7 @@
       }
     },
     {
-      "files": ["src/ui/**", "packages/ui/src/**"],
+      "files": ["apps/desktop/src/ui/**", "shared/src/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -191,8 +205,6 @@
                   "!react/**",
                   "!react-dom",
                   "!react-dom/**",
-                  "!radix-ui",
-                  "!radix-ui/**",
                   "!@ramka",
                   "!@ramka/react/lightbox",
                   "!class-variance-authority",
@@ -205,28 +217,23 @@
                   "!./*",
                   "!./hooks/*",
                   "!./lib/*",
-                  "!@dela-agent",
-                  "!@dela-agent/ui",
-                  "!@dela-agent/ui/lib",
-                  "!@dela-agent/ui/lib/*",
-                  "!@dela-agent/ui/base.css",
-                  "!@dela-agent/ui/button",
-                  "!@dela-agent/ui/checkbox",
-                  "!@dela-agent/ui/date-picker",
-                  "!@dela-agent/ui/time-picker",
-                  "!@dela-agent/ui/dialog",
-                  "!@dela-agent/ui/dropdown-menu",
-                  "!@dela-agent/ui/inline-button",
-                  "!@dela-agent/ui/input",
-                  "!@dela-agent/ui/lightbox",
-                  "!@dela-agent/ui/panel-header",
-                  "!@dela-agent/ui/popover",
-                  "!@dela-agent/ui/spinner",
-                  "!@dela-agent/ui/toast",
-                  "!@dela-agent/ui/tokens.css",
-                  "!@dela-agent/ui/tooltip"
+                  "!@dela-internal",
+                  "!@dela-internal/components",
+                  "!@dela-internal/components/lib",
+                  "!@dela-internal/components/lib/cn",
+                  "!@dela-internal/components/toaster",
+                  "!@kynthos",
+                  "!@kynthos/ui",
+                  "!@kynthos/ui/Button",
+                  "!@kynthos/ui/Textarea",
+                  "!@kynthos/ui/Card",
+                  "!@kynthos/ui/DatePicker",
+                  "!@kynthos/ui/Dialog",
+                  "!@kynthos/ui/ProgressBar",
+                  "!@kynthos/ui/TimePicker",
+                  "!@kynthos/ui/Toast"
                 ],
-                "message": "ui 只依赖 react、radix、Ramka、cva、lucide、zustand、DOMPurify 与样式工具，零业务依赖：业务组件放在模块的 view/ 里，ui 只引用 src/ui 内的 ./ 文件（含 ./hooks、./lib）。"
+                "message": "基础组件只使用 Kynthos、已有的 React 界面工具和共享组件，不引用业务模块。"
               }
             ]
           }
@@ -234,7 +241,7 @@
       }
     },
     {
-      "files": ["src/ui/agent/**"],
+      "files": ["apps/desktop/src/ui/agent/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -248,8 +255,6 @@
                   "!react/**",
                   "!react-dom",
                   "!react-dom/**",
-                  "!radix-ui",
-                  "!radix-ui/**",
                   "!class-variance-authority",
                   "!lucide-react",
                   "!clsx",
@@ -260,33 +265,32 @@
                   "!../file-icon",
                   "!../hover-card",
                   "!../split-button",
-                  "!@dela-agent/ui/badge",
-                  "!@dela-agent/ui/card",
-                  "!@dela-agent/ui/collapsible",
-                  "!@dela-agent/ui/hooks",
-                  "!@dela-agent/ui/hooks/use-now",
-                  "!@dela-agent/ui/progress-ring",
-                  "!@dela-agent/ui/shimmer",
-                  "!@dela-agent",
-                  "!@dela-agent/ui",
-                  "!@dela-agent/ui/lib",
-                  "!@dela-agent/ui/lib/*",
-                  "!@dela-agent/ui/base.css",
-                  "!@dela-agent/ui/button",
-                  "!@dela-agent/ui/checkbox",
-                  "!@dela-agent/ui/dialog",
-                  "!@dela-agent/ui/dropdown-menu",
-                  "!@dela-agent/ui/inline-button",
-                  "!@dela-agent/ui/input",
-                  "!@dela-agent/ui/lightbox",
-                  "!@dela-agent/ui/panel-header",
-                  "!@dela-agent/ui/popover",
-                  "!@dela-agent/ui/spinner",
-                  "!@dela-agent/ui/toast",
-                  "!@dela-agent/ui/tokens.css",
-                  "!@dela-agent/ui/tooltip"
+                  "!@dela-internal",
+                  "!@dela-internal/components",
+                  "!@dela-internal/components/collapsible-chevron",
+                  "!@dela-internal/components/hooks",
+                  "!@dela-internal/components/hooks/use-now",
+                  "!@dela-internal/components/lib",
+                  "!@dela-internal/components/lib/cn",
+                  "!@dela-internal/components/lib/menu-styles",
+                  "!@dela-internal/components/shimmer",
+                  "!@kynthos",
+                  "!@kynthos/ui",
+                  "!@kynthos/ui/Badge",
+                  "!@kynthos/ui/Button",
+                  "!@kynthos/ui/Textarea",
+                  "!@kynthos/ui/Card",
+                  "!@kynthos/ui/Collapsible",
+                  "!@kynthos/ui/DropdownMenu",
+                  "!@kynthos/ui/FileIcon",
+                  "!@kynthos/ui/HoverCard",
+                  "!@kynthos/ui/Popover",
+                  "!@kynthos/ui/ProgressBar",
+                  "!@kynthos/ui/ProgressRing",
+                  "!@kynthos/ui/SplitButton",
+                  "!@kynthos/ui/Token"
                 ],
-                "message": "ui/agent 在 ui 基础组件之上组合 Agent 外观，只能引用同目录的 ./ 文件与上一级 ui 基础组件、hooks、lib（../x），不依赖业务、store 与协议类型。"
+                "message": "Agent 交互组件只引用 Kynthos、基础组件和共享界面工具，不能引用业务状态和协议。"
               }
             ]
           }
@@ -294,7 +298,7 @@
       }
     },
     {
-      "files": ["src/ui/{hooks,lib}/**", "packages/ui/src/{hooks,lib}/**"],
+      "files": ["apps/desktop/src/ui/{hooks,lib}/**", "shared/src/{hooks,lib}/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -308,8 +312,6 @@
                   "!react/**",
                   "!react-dom",
                   "!react-dom/**",
-                  "!radix-ui",
-                  "!radix-ui/**",
                   "!class-variance-authority",
                   "!lucide-react",
                   "!clsx",
@@ -319,12 +321,12 @@
                   "!./*",
                   "!../hooks/*",
                   "!../lib/*",
-                  "!@dela-agent",
-                  "!@dela-agent/ui",
-                  "!@dela-agent/ui/lib",
-                  "!@dela-agent/ui/lib/*"
+                  "!@dela-internal",
+                  "!@dela-internal/components",
+                  "!@dela-internal/components/lib",
+                  "!@dela-internal/components/lib/cn"
                 ],
-                "message": "ui/hooks 与 ui/lib 只能引用同目录的 ./ 文件以及 ../hooks、../lib，不能依赖组件、ui/agent 与业务。"
+                "message": "hooks 和 lib 只允许引用其他界面工具函数，不能引用组件和业务模块。"
               }
             ]
           }
@@ -332,7 +334,7 @@
       }
     },
     {
-      "files": ["src/core/**/test/**", "packages/*/src/**/test/**"],
+      "files": ["tests/integration/**/test/**", "packages/*/src/**/test/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -351,7 +353,7 @@
               },
               {
                 "group": ["**/sjtu/**"],
-                "message": "只有 app 的两份清单（modules、views）可以引用交大模块：通用模块需要交大数据时开注册口。"
+                "message": "校园功能只通过外部应用接入。"
               }
             ]
           }
@@ -360,12 +362,15 @@
     },
     {
       "files": [
-        "src/modules/**",
+        "apps/desktop/src/modules/**",
         "extensions/*/main/**",
         "extensions/*/index.ts",
         "extensions/*/contract.ts",
         "extensions/*/data/**",
-        "extensions/*/test/**"
+        "extensions/*/test/**",
+        "host/tasks/**",
+        "host/messages/**",
+        "host/search/**"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -378,11 +383,11 @@
               },
               {
                 "group": ["**/sjtu/**"],
-                "message": "只有 app 的两份清单（modules、views）可以引用交大模块：通用模块需要交大数据时开注册口。"
+                "message": "校园功能只通过外部应用接入。"
               },
               {
-                "group": ["**/app/*", "!**/app/module"],
-                "message": "模块只能引用 app/module.ts。"
+                "group": ["**/app/*", "!**/app/module", "**/bootstrap/*"],
+                "message": "模块只能引用 host/module.ts。"
               },
               {
                 "group": [
@@ -417,7 +422,7 @@
       }
     },
     {
-      "files": ["src/modules/{workspace,remotes,settings}/main/test/**"],
+      "files": ["apps/desktop/src/modules/{workspace,remotes,settings}/main/test/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -429,11 +434,11 @@
               },
               {
                 "group": ["**/sjtu/**"],
-                "message": "只有 app 的两份清单（modules、views）可以引用交大模块：通用模块需要交大数据时开注册口。"
+                "message": "校园功能只通过外部应用接入。"
               },
               {
-                "group": ["**/app/*", "!**/app/module"],
-                "message": "模块只能引用 app/module.ts。"
+                "group": ["**/app/*", "!**/app/module", "**/bootstrap/*"],
+                "message": "模块只能引用 host/module.ts。"
               },
               {
                 "group": ["**/preload/**", "**/renderer/**", "**/view", "**/view/**"],
@@ -449,7 +454,7 @@
       }
     },
     {
-      "files": ["src/sjtu/**"],
+      "files": ["apps/desktop/src/sjtu/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -467,8 +472,8 @@
                 "message": "模块之间只通过对方的 index.ts、runtime.ts、contract.ts 或 view/index.ts 引用。"
               },
               {
-                "group": ["**/app/*", "!**/app/module"],
-                "message": "模块只能引用 app/module.ts。"
+                "group": ["**/app/*", "!**/app/module", "**/bootstrap/*"],
+                "message": "模块只能引用 host/module.ts。"
               },
               {
                 "group": ["**/preload/**", "**/renderer/**"],
@@ -500,7 +505,7 @@
       }
     },
     {
-      "files": ["src/{modules,sjtu}/*/view/**", "extensions/*/view/**"],
+      "files": ["apps/desktop/src/{modules,sjtu}/*/view/**", "extensions/*/view/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -512,7 +517,7 @@
               },
               {
                 "group": ["**/sjtu/**"],
-                "message": "只有 app 的两份清单（modules、views）可以引用交大模块：通用模块需要交大数据时开注册口。"
+                "message": "校园功能只通过外部应用接入。"
               },
               {
                 "group": [
@@ -529,7 +534,7 @@
                   "!@dela-agent/platform/protocol/**",
                   "**/packages/**"
                 ],
-                "message": "view 只能引用 core/protocol。"
+                "message": "view 只能引用 platform/protocol。"
               },
               {
                 "group": [
@@ -545,9 +550,16 @@
                   "**/modules/*",
                   "!**/modules/*/contract",
                   "**/shared/**",
-                  "**/renderer/**"
+                  "**/renderer/**",
+                  "**/bootstrap/**",
+                  "**/host/tasks",
+                  "**/host/tasks/runtime",
+                  "**/host/search",
+                  "**/host/messages",
+                  "**/host/*/main/**",
+                  "**/host/*/data/**"
                 ],
-                "message": "view 只能引用 core/protocol、app/module、模块契约与 src/ui。"
+                "message": "view 只能引用 platform/protocol、host/module、模块契约与 apps/desktop/src/ui。"
               },
               {
                 "group": [
@@ -571,7 +583,7 @@
       }
     },
     {
-      "files": ["src/{modules,sjtu}/*/view/test/**", "extensions/*/view/test/**"],
+      "files": ["apps/desktop/src/{modules,sjtu}/*/view/test/**", "extensions/*/view/test/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -583,7 +595,7 @@
               },
               {
                 "group": ["**/sjtu/**"],
-                "message": "只有 app 的两份清单（modules、views）可以引用交大模块：通用模块需要交大数据时开注册口。"
+                "message": "校园功能只通过外部应用接入。"
               },
               {
                 "group": [
@@ -600,7 +612,7 @@
                   "!@dela-agent/platform/protocol/**",
                   "**/packages/**"
                 ],
-                "message": "view 只能引用 core/protocol。"
+                "message": "view 只能引用 platform/protocol。"
               },
               {
                 "group": [
@@ -616,9 +628,16 @@
                   "**/modules/*",
                   "!**/modules/*/contract",
                   "**/shared/**",
-                  "**/renderer/**"
+                  "**/renderer/**",
+                  "**/bootstrap/**",
+                  "**/host/tasks",
+                  "**/host/tasks/runtime",
+                  "**/host/search",
+                  "**/host/messages",
+                  "**/host/*/main/**",
+                  "**/host/*/data/**"
                 ],
-                "message": "view 只能引用 core/protocol、app/module、模块契约与 src/ui。"
+                "message": "view 只能引用 platform/protocol、host/module、模块契约与 apps/desktop/src/ui。"
               },
               {
                 "group": [
@@ -638,7 +657,7 @@
       }
     },
     {
-      "files": ["scripts/**", "tools/upgrader/**"],
+      "files": ["scripts/**", "apps/desktop/scripts/**", "tools/upgrader/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -654,7 +673,7 @@
       }
     },
     {
-      "files": ["src/modules/remotes/main/*.ts"],
+      "files": ["apps/desktop/src/modules/remotes/main/*.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -666,7 +685,7 @@
               },
               {
                 "group": ["**/sjtu/**"],
-                "message": "只有 app 的两份清单（modules、views）可以引用交大模块：通用模块需要交大数据时开注册口。"
+                "message": "校园功能只通过外部应用接入。"
               },
               {
                 "group": [
@@ -675,13 +694,14 @@
                   "**/preload/**",
                   "**/renderer/**",
                   "**/view",
-                  "**/view/**"
+                  "**/view/**",
+                  "**/bootstrap/*"
                 ],
-                "message": "远程模块的主进程只能引用 app/module.ts，不能引用界面。"
+                "message": "远程模块的主进程只能引用 host/module.ts，不能引用界面。"
               },
               {
                 "regex": "^(@dela-agent/harness|(?:\\.\\./)+(?:core/)?(?:agent|capabilities|harness))(/|$)",
-                "message": "远程执行后端不能依赖 Agent：只暴露 RemoteBackend，Pi 工具适配在 core/agent/remote-tools。"
+                "message": "远程执行后端不能依赖 Agent：只暴露 RemoteBackend，Pi 工具适配在 harness 的远程工具。"
               }
             ]
           }
@@ -689,7 +709,7 @@
       }
     },
     {
-      "files": ["src/app/modules.ts", "src/app/views.ts"],
+      "files": ["apps/desktop/src/bootstrap/modules.ts", "apps/desktop/src/bootstrap/views.tsx"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -740,7 +760,10 @@
                   "**/modules/**",
                   "**/sjtu/**",
                   "**/packages/**",
-                  "**/harness/**"
+                  "**/harness/**",
+                  "**/bootstrap/**",
+                  "**/host/**",
+                  "**/apps/desktop/**"
                 ],
                 "message": "Editor, Markdown, Workbench and Library use browser APIs, shared UI and shared contracts."
               }

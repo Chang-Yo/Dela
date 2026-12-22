@@ -14,8 +14,12 @@ function ownerOf(file: string): string {
   if (file.startsWith(join(root, 'packages/platform') + sep)) return 'platform';
   if (file.startsWith(join(root, 'extensions') + sep))
     return relative(root, file).split(sep).slice(0, 2).join('/');
-  const [area, name] = relative(join(root, 'src'), file).split(sep);
-  return area === 'modules' || area === 'sjtu' ? name! : area!;
+  if (file.startsWith(join(root, 'host') + sep)) return relative(root, file).split(sep)[1]!;
+  if (file.startsWith(join(root, 'shared') + sep)) return 'shared';
+  if (file.startsWith(join(root, 'tests') + sep)) return 'core';
+  const [area, name] = relative(join(root, 'apps/desktop/src'), file).split(sep);
+  if (area === 'modules' || area === 'sjtu') return name!;
+  return area === 'ui' ? area : 'app';
 }
 
 function sourceFiles(dir: string): string[] {
@@ -58,7 +62,10 @@ function* literals(source: string): Generator<{ text: string; index: number }> {
 
 const files = [
   ...[
-    'src',
+    'apps/desktop/src',
+    'shared/src',
+    'host',
+    'tests/integration',
     'packages/harness/src',
     'packages/platform/src',
     ...globSync('extensions/*/{src,main,data,view}', { cwd: root }),

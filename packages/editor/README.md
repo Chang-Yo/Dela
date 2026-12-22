@@ -2,7 +2,9 @@
 
 独立的 React 文本编辑器、Markdown 预览与草稿状态。
 
-安装后导入 `@dela-agent/editor/style.css` 和 `@dela-agent/editor`。使用 `createDocumentDrafts({read, saveNote})` 创建每个编辑器实例独立的草稿状态，通过 `EditorProvider` 提供文件操作给 `TextDocument`、`TextEditor` 与 `MarkdownPreview`。无需安装 Electron 或 Agent。
+安装后导入 `@dela-agent/editor/style.css` 和 `@dela-agent/editor`。样式表含 Kynthos 主题，可在页面根元素设置 `data-kynthos-theme="light"` 或 `"dark"`，Dela 品牌使用 `data-kynthos-brand="dela"`。在 React 根节点内挂载一次包中导出的 `<Toaster />` 和 `<Lightbox />`，以显示保存提示和可缩放的原图。
+
+使用 `createDocumentDrafts({read, saveNote})` 创建每个编辑器实例独立的草稿状态，通过 `EditorProvider` 提供文件操作给 `TextDocument`、`TextEditor` 与 `MarkdownPreview`。无需安装 Electron 或 Agent。
 
 [在浏览器中独立运行的编辑器示例](https://github.com/Chang-Yo/Dela/tree/v4/packages/editor/demo)
 

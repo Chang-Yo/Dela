@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import type { TodoItem } from '../contract';
-import { Popover, PopoverContent, PopoverTrigger } from '@dela-agent/ui/popover';
-import { cn } from '@dela-agent/ui/lib/cn';
-import { menuLabel, menuRow } from '@dela-agent/ui/lib/menu-styles';
-import { calendarColorStyle } from '@dela-agent/ui/lib/calendar-colors';
-import { dateKey, formatMonthDay, weekDays } from '@dela-agent/ui/lib/dates';
+import { Popover, PopoverContent, PopoverTrigger } from '@kynthos/ui/Popover';
+import { cn } from '@dela-internal/components/lib/cn';
+import { menuLabel, menuRow } from '@dela-internal/components/lib/menu-styles';
+import { calendarColorStyle } from './calendar-colors';
+import { dateKey, formatMonthDay, weekDays } from './dates';
 import { groupTodosByDay, monthGridDays, todoCalendarColor, todoChipTime } from './todo-calendar';
 
 function TodoChip({ item, onOpen }: { item: TodoItem; onOpen: (item: TodoItem) => void }) {

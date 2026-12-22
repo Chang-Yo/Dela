@@ -1,9 +1,10 @@
 import { useState, type RefObject } from 'react';
 import { List } from 'lucide-react';
 import GithubSlugger, { slug } from 'github-slugger';
-import { showToast } from '@dela-agent/ui/toast';
-import { Button } from '@dela-agent/ui/button';
-import { Popover, PopoverContent, PopoverTrigger } from '@dela-agent/ui/popover';
+import { showToast } from '@dela-internal/components/toaster';
+import { Button } from '@kynthos/ui/Button';
+import { Item } from '@kynthos/ui/Item';
+import { Popover, PopoverContent, PopoverTrigger } from '@kynthos/ui/Popover';
 import { errorMessage } from '@dela-agent/platform/contract';
 
 export interface OutlineItem {
@@ -52,21 +53,18 @@ export function DocumentOutline({ read }: { read: () => Promise<OutlineItem[]> }
             <p className="p-3 text-xs text-ink-3">暂无目录</p>
           ) : (
             items.map((item, index) => (
-              <button
+              <Item
                 key={index}
-                type="button"
-                className="flex w-full items-center gap-2 rounded-control py-1.5 pr-2 text-left text-sm hover:bg-hover"
+                density="compact"
+                label={item.title.trim() || '未命名章节'}
+                marker={item.level === 0 ? '●' : item.level === 1 ? '○' : '·'}
+                className="py-1.5 text-sm [&_[data-slot=item-marker]]:pointer-events-none"
                 style={{ paddingLeft: `${0.5 + Math.min(item.level, 6) * 0.75}rem` }}
                 onClick={() => {
                   item.select();
                   setOpen(false);
                 }}
-              >
-                <span aria-hidden className="shrink-0 text-[0.625rem] leading-none text-ink-3">
-                  {item.level === 0 ? '●' : item.level === 1 ? '○' : '·'}
-                </span>
-                <span className="min-w-0 flex-1 truncate">{item.title}</span>
-              </button>
+              />
             ))
           )}
         </nav>

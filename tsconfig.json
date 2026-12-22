@@ -1,11 +1,15 @@
 {
   "files": [],
   "references": [
-    { "path": "./tsconfig.core.json" },
-    { "path": "./tsconfig.main.json" },
-    { "path": "./tsconfig.preload.json" },
-    { "path": "./tsconfig.renderer.json" },
-    { "path": "./tsconfig.scripts.json" }
+    {
+      "path": "./tsconfig.core.json"
+    },
+    {
+      "path": "./tsconfig.renderer.json"
+    },
+    {
+      "path": "./tsconfig.scripts.json"
+    }
   ],
   "compilerOptions": {
     "target": "ES2023",

@@ -1,4 +1,4 @@
-import type { SearchProvider } from '../../../src/modules/search';
+import type { SearchProvider } from '../../../host/search';
 import { hostPorts } from '@dela-agent/platform/ports';
 import type { TaskSettings } from '../contract';
 

@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { LayoutNode } from './layout';
-import { Resizable } from '@dela-agent/ui/resizable';
-import { useRootFontSize } from '@dela-agent/ui/lib/root-font-size';
-import { cn } from '@dela-agent/ui/lib/cn';
+import { Resizable } from '@kynthos/ui/Resizable';
+import { useRootFontSize } from '@dela-internal/components/lib/root-font-size';
+import { cn } from '@dela-internal/components/lib/cn';
 import { useWorkbenchLayout } from './host';
 import { TabGroup } from './TabGroup';
 
@@ -15,6 +15,7 @@ interface SplitNodeProps {
 }
 
 export function SplitNodeView({ node, path }: SplitNodeProps) {
+  const paneId = useId();
   const setRatio = useWorkbenchLayout((s) => s.setRatio);
   const [dimension, setDimension] = useState(0);
   const fontSize = useRootFontSize();
@@ -47,6 +48,7 @@ export function SplitNodeView({ node, path }: SplitNodeProps) {
       )}
     >
       <div
+        id={paneId}
         className="flex min-h-0 min-w-0 flex-col overflow-hidden"
         style={{ flex: `${ratio} 1 0%` }}
       >
@@ -54,15 +56,16 @@ export function SplitNodeView({ node, path }: SplitNodeProps) {
       </div>
       <Resizable
         label="调整分屏比例"
+        controlsId={paneId}
         orientation={node.orientation}
         value={value}
         min={minimum}
         max={maximum}
-        defaultValue={dimension / 2}
+        resetValue={dimension / 2}
         onValueChange={(next) => {
           if (dimension > 0) setRatio(path, next / dimension);
         }}
-        className="border-line/60"
+        className={vertical ? 'w-1' : 'h-1'}
       />
       {node.children.slice(1).map((child, index) => (
         <div

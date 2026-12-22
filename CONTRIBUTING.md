@@ -58,7 +58,7 @@ CI 使用上述固定版本，本地推荐与 CI 一致。`package.json` 的 `en
 export PATH="$PWD/.tools/node-v$(cat .node-version)-darwin-arm64/bin:$PATH"
 ```
 
-安装依赖并启动开发窗口：
+安装依赖后在仓库根目录启动开发窗口。
 
 ```sh
 pnpm install
@@ -73,7 +73,7 @@ pnpm dev
 
 构建基线为 Windows 10 x64 与 macOS 13.0 arm64；这只是构建基线，不代表最低系统已经过实机验收。
 
-macOS 本地验证不找签名身份、不发布：先运行 `CSC_IDENTITY_AUTO_DISCOVERY=false pnpm package:dist --mac --arm64 -c.electronDist=node_modules/electron/dist`，再用 `scripts/verify-macos-package.ts` 与 `--smoke-test` 检查 `.app`。这些检查不代表正式签名应用、全部账号业务或全部模型调用已验收。
+macOS 本地验证不找签名身份、不发布：先运行 `CSC_IDENTITY_AUTO_DISCOVERY=false pnpm package:dist --mac --arm64 -c.electronDist=node_modules/electron/dist`，再用 `apps/desktop/scripts/verify-macos-package.ts` 与 `--smoke-test` 检查 `.app`。这些检查不代表正式签名应用、全部账号业务或全部模型调用已验收。
 
 ### 独立调试 Harness
 
@@ -88,13 +88,19 @@ macOS 本地验证不找签名身份、不发布：先运行 `CSC_IDENTITY_AUTO_
 
 交互资料在 `.tools/harness/dev`，包括原始会话和笔记。用 `/stats` 看统计，`/export` 把按次记录 CSV 和含统计的 JSON 写入 `.tools/harness/exports`。退出后可用 `pnpm dev:harness --stats` 或 `pnpm dev:harness --export`。不要分享整个调试目录。
 
+### 独立调试 Desktop
+
+安装依赖后可以进入 `apps/desktop` 执行 `pnpm dev`、`pnpm build` 或 `pnpm package:dir`。在仓库根目录也可运行 `pnpm dev:desktop`、`pnpm build:desktop` 和 `pnpm package:dir`。`pnpm ui:doctor` 检查组件入口、React 版本和主题样式。
+
+桌面开发产物在 `apps/desktop/out`。`apps/desktop/dist` 存放安装包和解包目录。桌面版本、Electron 入口和原生依赖由 [桌面清单](apps/desktop/package.json) 管理。仓库根目录的 `pnpm check` 覆盖所有项目。根目录的 `.build`、`vendor` 和 `assets` 分别提供远端构建产物、分发工具和品牌素材。开发服务器不会读取用于发布的 `.env`。
+
 ### 独立应用
 
 `pnpm smoke:packages` 检查可发布的 npm 包和脚手架。`pnpm smoke:app-host` 验证宿主和扩展点。下载可信的[发行包](https://github.com/Chang-Yo/Dela-Apps/releases/latest)后，可用 `pnpm smoke:apps <课堂安装包路径>` 单独验证课堂视频，或用 `pnpm smoke:apps-suite <十个安装包所在目录>` 验证全装和全卸。两者使用隔离的桌面配置并执行包内代码。详见[应用开发说明](docs/apps.md)。
 
 ### 内置扩展
 
-桌面默认启用随源码提供的五个扩展。构建后用 `pnpm start:no-extensions` 启动基础桌面。只关闭一项可用 `pnpm exec electron . --no-todo`，也可换成 `--no-library`、`--no-notifications`、`--no-automation` 或 `--no-document-agent`。这些选项在启动时生效，原有数据保留。
+桌面默认启用随源码提供的五个扩展。构建后用 `pnpm start:no-extensions` 启动基础桌面。只关闭一项可用 `pnpm -C apps/desktop exec electron . --no-todo`，也可换成 `--no-library`、`--no-notifications`、`--no-automation` 或 `--no-document-agent`。这些选项在启动时生效，原有数据保留。
 
 `pnpm smoke:no-extensions` 会用临时目录和本机模拟模型，从编辑器保存笔记，再让 Agent 读写同一份文件。CI 另在移走整个 `extensions/` 后重建，检查上一次的待办脚本也已从构建产物中移除。`--no-agent` 独立验证纯编辑器入口。
 
@@ -140,11 +146,11 @@ pnpm test
 | 工作区、离线恢复         | `pnpm smoke:workspace` / `pnpm smoke:upgrade`                                                    |
 | 远程项目真机回归         | `pnpm test:remote`（先 `pnpm fetch:remote-rg`），需要 `DELA_REMOTE_HOST`，可选 `DELA_REMOTE_KEY` |
 | 远程项目窗口冒烟         | `pnpm smoke:remote`，同样需要 `DELA_REMOTE_HOST`                                                 |
-| 打包目录启动             | `pnpm package:dir` 后运行 `dist/win-unpacked/Dela.exe --smoke-test`                              |
+| 打包目录启动             | `pnpm package:dir` 后运行 `apps/desktop/dist/win-unpacked/Dela.exe --smoke-test`                 |
 
-- 修改 `packages/platform/src/remote/`、`src/core/remote/`、`src/modules/remotes/`、`helper/` 或远端路径与上下文镜像时，必须通过 `pnpm test:remote` 在真机上执行回归；该套件在默认测试与 CI 中均会跳过。
+- 修改 `packages/platform/src/remote/`、`tests/integration/remote/`、`apps/desktop/src/modules/remotes/`、`helper/` 或远端路径与上下文镜像时，必须通过 `pnpm test:remote` 在真机上执行回归；该套件在默认测试与 CI 中均会跳过。
 - 涉及构建、原生依赖或打包时，另跑 `pnpm smoke` 并启动打包目录。
-- 通用冒烟用当前版本的入口创建和读取数据。旧格式的样本和升级断言放在负责升级的模块测试里；跨版本的整库升级放在 `src/app/main/migrations/test/`。需要操作系统密钥存储等真实环境时，由对应模块的冒烟脚本验证。
+- 通用冒烟用当前版本的入口创建和读取数据。旧格式的样本和升级断言放在负责升级的模块测试里；跨版本的整库升级放在 `apps/desktop/src/main/migrations/test/`。需要操作系统密钥存储等真实环境时，由对应模块的冒烟脚本验证。
 - 冒烟脚本使用独立测试目录与脱敏数据。除显式联网的 `agent-smoke` 外，不应向真实服务发送请求；启动应用的冒烟必须把 home 指向临时目录。
 - CI 入口为 `.github/workflows/ci.yml`，在 PR 变更及推送到 `dev`、`main` 时运行，按变更范围调用 quality、test、helper、desktop-windows 和 desktop-macos workflow，并由 `CI required` 汇总结果。普通文档只检查格式；workflow 改动额外检查 GitHub Actions 配置。CI 分步执行命令，并检查冻结锁文件安装、打包布局与打包后启动；本地 `pnpm check` 通过不代表 CI 一定通过。
 - 修改 `helper/` 后应执行 `pnpm build:helper --all`，验证 amd64 与 arm64 都能构建；只提交源码，二进制不入库。
@@ -190,7 +196,7 @@ Dela/
 │  ├─ workbench/src/          标签、分组与布局
 │  ├─ sdk/src/                独立应用可使用的清单、接口与打包工具
 │  ├─ create-app/             独立应用脚手架和模板
-│  ├─ ui/src/                 桌面和应用共用的基础组件
+│  ├─ markdown/src/           文本编辑器与会话共用的 Markdown 显示
 │  ├─ app-host/src/           验签、版本、授权、进程与停用
 │  ├─ platform/src/           通信定义、宿主端口、配置与远程文件传输
 │  │  ├─ protocol/            Agent 协议、模块契约与视图类型（只依赖 zod）
@@ -201,22 +207,21 @@ Dela/
 │     ├─ capabilities/        工具、Skills、MCP 与联网
 │     ├─ data/                会话表、打开数据库和执行迁移
 │     └─ node/                独立 Node 入口、调试与 Linux 常驻进程
-├─ src/
-│  ├─ core/                   桌面集成测试和协议快照
-│  ├─ ui/                     桌面专用的界面组件
-│  │  └─ agent/               Agent 对话外观组件（消息、工具卡片、输入框）
-│  ├─ modules/                通用模块，没有交大也成立（apps、chat、document、messages、
-│  │                          onboarding、remotes、search、settings、terminal、
-│  │                          tasks、update、workspace）
-│  └─ app/                    宿主与外壳
-│     ├─ module.ts            模块与视图定义，模块唯一可引用的 app 文件
-│     ├─ modules.ts           主进程模块清单
-│     ├─ views.ts             渲染端视图清单
-│     ├─ main/                Electron 入口、数据库、旧版数据过渡、IPC 注册与宿主端口实现
-│     ├─ preload/             contextBridge 与按契约白名单放行的 bridge
-│     └─ renderer/            外壳界面：shell、workbench、navigation、workspace、settings、styles
+├─ apps/desktop/              Electron 应用，拥有产品版本、构建配置、桌面脚本和安装包配置
+│  ├─ src/bootstrap/          modules.ts 组装主进程，views.tsx 组装界面
+│  ├─ src/main/               Electron 入口、数据库、旧版数据过渡、IPC 注册与宿主端口实现
+│  ├─ src/preload/            按契约开放给页面的接口
+│  ├─ src/renderer/           窗口外壳、导航与工作台装配
+│  ├─ src/modules/            应用、对话、文档、远程项目、设置、搜索界面、终端、工作区等
+│  ├─ src/ui/                 仅在桌面复用的交互组件
+│  ├─ scripts/                开发、技能构建与桌面冒烟脚本
+│  └─ test/                   需要桌面端与具体扩展的集成测试
+├─ host/                      内置扩展和桌面之间的接口、任务来源、消息分发与搜索
+├─ shared/src/                多个界面使用的组合组件与交互工具，只在仓库内通过显式入口使用
+├─ styles/theme.css           Dela 的排版、语法高亮与 Kynthos 主题映射
+├─ tests/integration/         远程文件与协议等跨包验证
 ├─ helper/                    远程项目的 Go helper
-├─ scripts/                   开发、冒烟、打包与校验脚本
+├─ scripts/                   远程资源准备、工作区校验与发布包验证
 ├─ docs/                      条款与功能边界
 ├─ vendor/                    rg/fd、Windows 兜底 OpenSSH 与不入库的 helper 构建产物
 ├─ LICENSES/                  随源码分发的第三方许可证
@@ -229,27 +234,27 @@ Dela/
 依赖规则：
 
 1. `packages/harness` 和 `packages/platform` 不依赖 Electron、React，也不引用 `app`、`modules`、`ui`，宿主能力经 `@dela-agent/platform/ports` 注入；`@dela-agent/platform/protocol` 只依赖 zod
-2. `ui` 只依赖 react、radix、Ramka、cva、lucide、zustand、DOMPurify 与样式工具；`ui/agent` 建在基础组件之上，基础组件不能反过来引用它
-3. 模块之间只通过对方的 `index.ts`、`runtime.ts`、`contract.ts` 或 `view/index.ts` 引用；`view/` 只能引用 `@dela-agent/platform/protocol`、`app/module.ts`、其他模块的 `contract.ts` 与 `ui`，不能引用本模块的 `main/`；主进程侧不能引用 `view/`
+2. 基础控件从 `@kynthos/ui` 的组件入口导入。`apps/desktop/src/ui/agent` 组合会话界面，通用组件不能反向引用它。
+3. 模块之间只通过对方的 `index.ts`、`runtime.ts`、`contract.ts` 或 `view/index.ts` 引用；`view/` 只能引用 `@dela-agent/platform/protocol`、`host/module.ts`、其他模块的 `contract.ts` 与 `ui`，不能引用本模块的 `main/`；主进程侧不能引用 `view/`
 4. 桌面和内置扩展不引用外部应用的代码。前端、技能、工具、搜索、通知等由应用在清单声明，宿主按授权登记。`pnpm lint` 检查源码边界，独立应用在自己的仓库构建。
-5. 模块只能引用 `app/module.ts`，不能引用 app 的其他部分
-6. `app/module.ts` 不引用任何模块，它与模块共用的类型放在 `@dela-agent/platform/protocol`
+5. 桌面在启动时把项目、模型和消息等能力传给内置扩展。`pnpm lint` 检查包和扩展对 Desktop 的反向引用以及不同扩展之间的直接引用。
+6. `host/module.ts` 不引用任何模块，它与模块共用的类型放在 `@dela-agent/platform/protocol`
 7. 模块自行把资料导出成项目目录中的普通文件。文件树和编辑器通过磁盘读取。
-8. 内置扩展由 `src/app/modules.ts` 和 `src/app/views.ts` 按需装配。宿主与其他扩展不能直接导入可选扩展。任务来源和消息分发分别由 `src/modules/tasks`、`src/modules/messages` 提供。关闭通知中心后，订阅消息的自动化仍可工作。
+8. 内置扩展由 `apps/desktop/src/bootstrap/modules.ts` 和 `apps/desktop/src/bootstrap/views.tsx` 按需装配。宿主与其他扩展不能直接导入可选扩展。任务来源和消息分发分别由 `host/tasks`、`host/messages` 提供。关闭通知中心后，订阅消息的自动化仍可工作。
 9. 通用会话不自动注入业务目录、资源清单和应用能力。用户主动引用文件，或 Agent 通过 `tool_search` 找到匹配项后再读取。个人指令、个人技能与手动配置的 MCP 保留原设置。
 
 ### 改动落在哪里
 
-| 你要做的事                         | 改动位置                                                                  |
-| ---------------------------------- | ------------------------------------------------------------------------- |
-| 只改某个内置功能的界面             | `extensions/x/view` 或 `src/modules/x/view`                               |
-| 交大接口改版，或需要从学校取新数据 | [Dela Apps](https://github.com/Chang-Yo/Dela-Apps) 中对应应用的后端       |
-| 新增一个校园功能                   | `npx @dela-agent/create-app@latest my-app` 创建独立应用                   |
-| 让 Agent 获得某个领域的新能力      | 对应模块 `main/agent/skill/` 里的指令与 scripts                           |
-| 一个模块需要另一个模块的数据       | 内置模块经对方的 `index.ts` 调用。应用之间使用同一发布者提供的授权连接    |
-| 让 Agent 获得通用的新工具          | `packages/harness/src/capabilities`                                       |
-| 移动端也需要的新能力               | `@dela-agent/platform/protocol`，**先和维护者确认版本策略**               |
-| 新的跨模块概念                     | `core` 或 `app/module.ts`，**先和维护者讨论**，结论补进下面的「设计原则」 |
+| 你要做的事                         | 改动位置                                                                   |
+| ---------------------------------- | -------------------------------------------------------------------------- |
+| 只改某个内置功能的界面             | `extensions/x/view` 或 `apps/desktop/src/modules/x/view`                   |
+| 交大接口改版，或需要从学校取新数据 | [Dela Apps](https://github.com/Chang-Yo/Dela-Apps) 中对应应用的后端        |
+| 新增一个校园功能                   | `npx @dela-agent/create-app@latest my-app` 创建独立应用                    |
+| 让 Agent 获得某个领域的新能力      | 对应模块 `main/agent/skill/` 里的指令与 scripts                            |
+| 一个模块需要另一个模块的数据       | 内置模块经对方的 `index.ts` 调用。应用之间使用同一发布者提供的授权连接     |
+| 让 Agent 获得通用的新工具          | `packages/harness/src/capabilities`                                        |
+| 移动端也需要的新能力               | `@dela-agent/platform/protocol`，**先和维护者确认版本策略**                |
+| 新的跨模块概念                     | `core` 或 `host/module.ts`，**先和维护者讨论**，结论补进下面的「设计原则」 |
 
 仅服务于某所学校的功能放到外部应用。让宿主提供与学校无关的能力，例如打开用户选中的文件。
 
@@ -283,8 +288,8 @@ Dela/
 - 保持精确依赖与锁文件（`saveExact` 与 `engineStrict` 已开启），不要在 `package.json` 中写入范围版本。新增依赖应连同锁文件一起提交，并说明必要性。`dependencies` 只放主进程运行时要加载的包（electron-builder 会连闭包原样收进 asar），渲染层依赖放 `devDependencies`；放错边等于把 npm 目录再装一遍，安装包会变大。
 - 优先复用现有函数或文件；仅在出现真实重复与多个调用方后提取抽象。
 - 不为一次性代码做抽象，不保留死代码。改动导致某段自研 UI 或样式不再使用时，应一并清理。
-- 前端优先复用 `@dela-agent/ui`。桌面专用组件放在 `src/ui`，应用可复用的基础组件放在 `packages/ui`。
-- 尺寸应由 rem 派生，禁止写死像素字号与宽高；仅边框、描边、阴影、媒体与容器查询断点、第三方无法修改的固定值以及拖拽调宽容器保留 px。换算基准与字号约定见 [src/ui/README.md](src/ui/README.md)。
+- 控件从 `@kynthos/ui/Button` 等子路径导入。桌面专用交互放在 `apps/desktop/src/ui`，跨包复用的界面放在 `shared/src`，通过私有工作区 `@dela-internal/components` 声明的入口引用。发布 Editor 与 Workbench 时会把所需的共用实现打包进去。独立应用直接依赖 Kynthos。
+- 尺寸应由 rem 派生，禁止写死像素字号与宽高；仅边框、描边、阴影、媒体与容器查询断点、第三方无法修改的固定值以及拖拽调宽容器保留 px。换算基准与字号约定见 [apps/desktop/src/ui/README.md](apps/desktop/src/ui/README.md)。
 - 应区分已验证事实、待验证能力与产品设想。不得以占位结果宣称功能完成，也不得将模拟验证描述为实机验收。
 - 重要改动应同步更新 [CHANGELOG.md](CHANGELOG.md)，条目保持简短：更新内容弹窗会原样展示每个版本的条目；面向用户的变化应更新 [README.md](README.md)；架构与流程变化应更新本文件。
 
@@ -336,10 +341,10 @@ chore(release): 1.0.0
 
 ## 发布
 
-面向维护者。`release.yml` 已检查 tag 与 `package.json` 版本一致、`latest.yml` 与 `app-update.yml` 齐全、已公开的版本不覆盖重发；这里只记它检查不到的事。
+面向维护者。`release.yml` 已检查 tag 与 `apps/desktop/package.json` 版本一致、`latest.yml` 与 `app-update.yml` 齐全、已公开的版本不覆盖重发；这里只记它检查不到的事。
 
 - Rulesets 无法限制 PR 发起人或来源分支，合并前需确认指向 `main` 的 PR 由管理员发起且来自 `dev`。
-- 升版用 `pnpm version:patch`、`version:minor`、`version:major` 或 `version:bump`，它们只改 `package.json` 的版本，不建 commit 与 tag。
+- 升版用 `pnpm version:patch`、`version:minor`、`version:major` 或 `version:bump`，它们只改 `apps/desktop/package.json` 的版本，不建 commit 与 tag。
 - 发版前把 `CHANGELOG.md` 的 `## Unreleased` 改成 `## <版本> - <发布日>`。更新内容弹窗只认 `## X.Y.Z - 日期`，留在 `Unreleased` 下的条目会被静默跳过。
 - 推 `v*` tag 触发 `release.yml`。`CI required` 会按路径跳过任务，不能替代全部发布检查。
 - 更新源是自有 CDN 的 Generic provider，由独立侧同步，CI 不持有 CDN 凭据；同步时安装包与 blockmap 必须先于元数据就绪。

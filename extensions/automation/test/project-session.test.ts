@@ -7,7 +7,7 @@ import { expect, it, vi } from 'vitest';
 import { coreSchema } from '@dela-agent/harness/schema';
 import { listSessions, preloadPi, storeActivity } from '@dela-agent/harness/sessions';
 import { provideTestHostPorts } from '@dela-agent/harness/testing';
-import { registerNoticeSource, systemNotifyItem } from '../../../src/modules/messages';
+import { registerNoticeSource, systemNotifyItem } from '../../../host/messages';
 import { automationModule } from '..';
 import type { AutomationState, TaskSettings } from '../contract';
 

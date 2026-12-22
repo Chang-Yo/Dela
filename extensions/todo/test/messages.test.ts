@@ -8,8 +8,8 @@ import {
   messagesModule,
   onNotificationArrival,
   readMessages,
-} from '../../../src/modules/messages';
-import { registerTaskSource, tasksModule, type SourceTask } from '../../../src/modules/tasks';
+} from '../../../host/messages';
+import { registerTaskSource, tasksModule, type SourceTask } from '../../../host/tasks';
 import { getTodoState, todoModule } from '..';
 import { refreshTodos } from '../main/store';
 

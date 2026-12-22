@@ -1,36 +1,23 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import type { NoticeKind } from '../../../src/app/module';
+import type { NoticeKind } from '../../../host/module';
 import { createClient, errorMessage } from '@dela-agent/platform/contract';
 import { llmModelSettings } from '@dela-agent/platform/protocol/llm-models';
 import { ChevronDown } from 'lucide-react';
-import { Popover, PopoverContent, PopoverTrigger } from '@dela-agent/ui/popover';
-import { ModelOptions, llmClient } from '../../../src/modules/chat/view';
-import { SettingRow } from '../../../src/modules/settings/view';
-import { useWorkspaceStore } from '../../../src/modules/workspace/view';
-import { Button } from '@dela-agent/ui/button';
-import { Card } from '@dela-agent/ui/card';
-import { ErrorText } from '@dela-agent/ui/error-text';
-import { Input } from '@dela-agent/ui/input';
-import { TimePicker } from '@dela-agent/ui/time-picker';
-import { Switch } from '@dela-agent/ui/switch';
-import { Checkbox } from '@dela-agent/ui/checkbox';
-import { Textarea } from '@dela-agent/ui/textarea';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@dela-agent/ui/select';
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogHeader,
-  DialogClose,
-  DialogFooter,
-} from '@dela-agent/ui/dialog';
+import { Popover, PopoverContent, PopoverTrigger } from '@kynthos/ui/Popover';
+import type { AutomationHost } from '../../../host/inner-views';
+import type { WorkspaceEntry } from '@dela-agent/platform/protocol/workbench';
+import { SettingRow } from '@dela-internal/components/setting-row';
+import { Button } from '@kynthos/ui/Button';
+import { Card } from '@kynthos/ui/Card';
+import { ErrorText } from '@kynthos/ui/ErrorText';
+import { Input } from '@kynthos/ui/Input';
+import { TimePicker } from '@kynthos/ui/TimePicker';
+import { Switch } from '@kynthos/ui/Switch';
+import { Checkbox } from '@kynthos/ui/Checkbox';
+import { Textarea } from '@kynthos/ui/Textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@kynthos/ui/Select';
+import { Dialog, DialogContent, DialogTitle, DialogHeader } from '@kynthos/ui/Dialog';
 import { automationContract, type AutomationTask, type Trigger } from '../contract';
 
 export const automationClient = createClient(
@@ -75,11 +62,15 @@ function toggle<T>(values: T[], value: T) {
   return values.includes(value) ? values.filter((item) => item !== value) : [...values, value];
 }
 export function TaskEditor({
+  host: { ModelOptions, listModels },
+  entries,
   task,
   kinds,
   close,
   saved,
 }: {
+  host: Pick<AutomationHost, 'ModelOptions' | 'listModels'>;
+  entries: WorkspaceEntry[];
   task?: AutomationTask;
   kinds: Record<string, NoticeKind>;
   close: () => void;
@@ -94,7 +85,7 @@ export function TaskEditor({
     task?.trigger.kind === 'interval' && task.trigger.minutes % 60 === 0 ? 'hours' : 'minutes',
   );
   const providers =
-    useQuery({ queryKey: ['llm', 'list'], queryFn: () => llmClient.list() }).data?.filter(
+    useQuery({ queryKey: ['llm', 'list'], queryFn: listModels }).data?.filter(
       (item) => item.enabled,
     ) ?? [];
   const [modelOpen, setModelOpen] = useState(false);
@@ -113,7 +104,6 @@ export function TaskEditor({
   const [push, setPush] = useState(task?.push ?? false);
   const [isolated, setIsolated] = useState(task?.isolated ?? true);
   const [projectId, setProjectId] = useState(task?.projectId ?? null);
-  const entries = useWorkspaceStore((state) => state.workspace.entries);
   const projects = entries.filter((entry) => entry.kind === 'project');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -149,10 +139,9 @@ export function TaskEditor({
         if (!open) close();
       }}
     >
-      <DialogContent size="lg" scroll aria-describedby={undefined}>
+      <DialogContent closeLabel="关闭" className="max-h-9/10" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>{task ? '编辑任务' : '新建任务'}</DialogTitle>
-          <DialogClose />
         </DialogHeader>
         <form
           className="mt-4 grid gap-4 text-sm"
@@ -362,7 +351,7 @@ export function TaskEditor({
             </SettingRow>
           </Card>
           {error && <ErrorText size="sm">{error}</ErrorText>}
-          <DialogFooter>
+          <div className="mt-4 flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={close}>
               取消
             </Button>
@@ -379,7 +368,7 @@ export function TaskEditor({
             >
               {task ? '保存' : '创建'}
             </Button>
-          </DialogFooter>
+          </div>
         </form>
       </DialogContent>
     </Dialog>

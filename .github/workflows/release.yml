@@ -73,7 +73,7 @@ jobs:
           # .pak 语言数据由 Electron 框架的资源封印保护；逐文件签名会沿框架链接重复处理它们。
           cat > .build/macos-release.json <<EOF
           {
-            "extends": "$PWD/electron-builder.yml",
+            "extends": "$PWD/apps/desktop/electron-builder.yml",
             "forceCodeSigning": true,
             "mac": {
               "identity": "$APPLE_TEAM_ID",
@@ -91,44 +91,44 @@ jobs:
           # 每次重试前清空 dist 避免在已签名产物上续跑，30 秒退避，最多五次。
           # 真伪签名问题由后面的 verify 步骤把关，这里不区分失败原因。
           attempt=1
-          until pnpm exec electron-builder --config .build/macos-release.json --mac --arm64 --publish never; do
+          until pnpm -C apps/desktop exec electron-builder --config "$PWD/.build/macos-release.json" --mac --arm64 --publish never; do
             if [ "$attempt" -ge 5 ]; then
               echo "Sign/notarize failed after $attempt attempts"
               exit 1
             fi
             echo "::warning::Sign/notarize attempt $attempt failed, cleaning dist and retrying"
             attempt=$((attempt + 1))
-            rm -rf dist
+            rm -rf apps/desktop/dist
             sleep 30
           done
       - name: Verify signatures, notarization and archives
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: node scripts/verify-macos-package.ts dist/mac-arm64/Dela.app --signed
+        run: node apps/desktop/scripts/verify-macos-package.ts "$PWD/apps/desktop/dist/mac-arm64/Dela.app" --signed
       - name: Verify update artifacts
         run: |
-          test -f dist/mac-arm64/Dela.app/Contents/Resources/app-update.yml
-          test -f dist/latest-mac.yml || test -f dist/mac-arm64/latest-mac.yml
+          test -f apps/desktop/dist/mac-arm64/Dela.app/Contents/Resources/app-update.yml
+          test -f apps/desktop/dist/latest-mac.yml || test -f apps/desktop/dist/mac-arm64/latest-mac.yml
           # electron-updater 的差量更新按 zip 直链 + .blockmap 探测，缺了就退回全量下载。
-          test -f dist/Dela-*-mac-arm64.zip.blockmap
+          test -f apps/desktop/dist/Dela-*-mac-arm64.zip.blockmap
       - name: Smoke test signed app
-        run: node scripts/ci-smoke.ts "Signed macOS app" dist/mac-arm64/Dela.app/Contents/MacOS/Dela --smoke-test
+        run: node apps/desktop/scripts/ci-smoke.ts "Signed macOS app" "$PWD/apps/desktop/dist/mac-arm64/Dela.app/Contents/MacOS/Dela" --smoke-test
       - name: Record artifact checksums and source
         run: |
-          cd dist
+          cd apps/desktop/dist
           shasum -a 256 Dela-*-mac-arm64.dmg Dela-*-mac-arm64.zip > SHA256SUMS-mac-arm64
           git rev-parse HEAD > source-commit-mac-arm64.txt
       - uses: actions/upload-artifact@v6
         with:
           name: installer-mac-arm64
           path: |
-            dist/Dela-*-mac-arm64.dmg
-            dist/Dela-*-mac-arm64.zip
-            dist/Dela-*-mac-arm64.zip.blockmap
-            dist/latest-mac.yml
-            dist/mac-arm64/latest-mac.yml
-            dist/SHA256SUMS-mac-arm64
-            dist/source-commit-mac-arm64.txt
+            apps/desktop/dist/Dela-*-mac-arm64.dmg
+            apps/desktop/dist/Dela-*-mac-arm64.zip
+            apps/desktop/dist/Dela-*-mac-arm64.zip.blockmap
+            apps/desktop/dist/latest-mac.yml
+            apps/desktop/dist/mac-arm64/latest-mac.yml
+            apps/desktop/dist/SHA256SUMS-mac-arm64
+            apps/desktop/dist/source-commit-mac-arm64.txt
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -156,9 +156,9 @@ jobs:
           import { readFileSync, appendFileSync } from 'node:fs';
           import { execFileSync } from 'node:child_process';
           const tag = process.env.RELEASE_TAG;
-          const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
+          const { version } = JSON.parse(readFileSync('apps/desktop/package.json', 'utf8'));
           if (tag !== `v${version}` || !/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(tag)) {
-            throw new Error('Tag must be v<package.json version>, optionally with a prerelease suffix');
+            throw new Error('Tag must be v<apps/desktop/package.json version>, optionally with a prerelease suffix');
           }
           const sha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
           appendFileSync(process.env.GITHUB_OUTPUT, `tag=${tag}\nsha=${sha}\n`);
@@ -228,35 +228,35 @@ jobs:
       - name: Prepare bundled runtime
         run: |
           pnpm build:remote-harness
-          node scripts/prepare-runtime.ts
-          node scripts/fetch-remote-rg.ts
+          pnpm prepare:runtime
+          pnpm fetch:remote-rg
       - name: Build installer
-        run: pnpm exec electron-builder --win --x64 --publish never
+        run: pnpm -C apps/desktop exec electron-builder --win --x64 --publish never
       - name: Verify update artifacts
         run: |
-          test -f dist/win-unpacked/resources/app-update.yml
-          test -f "dist/Dela-${RELEASE_TAG#v}-win-x64.exe"
-          test -f "dist/Dela-${RELEASE_TAG#v}-win-x64.exe.blockmap"
-          if [[ "$RELEASE_TAG" != *-* ]]; then test -f dist/latest.yml; fi
+          test -f apps/desktop/dist/win-unpacked/resources/app-update.yml
+          test -f "apps/desktop/dist/Dela-${RELEASE_TAG#v}-win-x64.exe"
+          test -f "apps/desktop/dist/Dela-${RELEASE_TAG#v}-win-x64.exe.blockmap"
+          if [[ "$RELEASE_TAG" != *-* ]]; then test -f apps/desktop/dist/latest.yml; fi
         env:
           RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
       - name: Verify packaged helper
         run: |
-          cmp vendor/dela-helper/dela-helper-linux-amd64 dist/win-unpacked/resources/dela-helper/dela-helper-linux-amd64
-          cmp vendor/dela-helper/dela-helper-linux-arm64 dist/win-unpacked/resources/dela-helper/dela-helper-linux-arm64
-          cmp .build/remote-rg/rg-linux-amd64 dist/win-unpacked/resources/remote-rg/rg-linux-amd64
-          cmp .build/remote-rg/rg-linux-arm64 dist/win-unpacked/resources/remote-rg/rg-linux-arm64
+          cmp vendor/dela-helper/dela-helper-linux-amd64 apps/desktop/dist/win-unpacked/resources/dela-helper/dela-helper-linux-amd64
+          cmp vendor/dela-helper/dela-helper-linux-arm64 apps/desktop/dist/win-unpacked/resources/dela-helper/dela-helper-linux-arm64
+          cmp .build/remote-rg/rg-linux-amd64 apps/desktop/dist/win-unpacked/resources/remote-rg/rg-linux-amd64
+          cmp .build/remote-rg/rg-linux-arm64 apps/desktop/dist/win-unpacked/resources/remote-rg/rg-linux-arm64
       - name: Smoke test packaged app
         env:
-          PACKAGED_EXECUTABLE: dist/win-unpacked/Dela.exe
+          PACKAGED_EXECUTABLE: ${{ github.workspace }}/apps/desktop/dist/win-unpacked/Dela.exe
         run: '"$PACKAGED_EXECUTABLE" --smoke-test'
       - uses: actions/upload-artifact@v6
         with:
           name: installer-win-x64
           path: |
-            dist/*.exe
-            dist/*.exe.blockmap
-            dist/latest.yml
+            apps/desktop/dist/*.exe
+            apps/desktop/dist/*.exe.blockmap
+            apps/desktop/dist/latest.yml
           if-no-files-found: error
           compression-level: 0
           retention-days: 7

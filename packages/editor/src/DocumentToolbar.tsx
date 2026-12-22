@@ -9,17 +9,17 @@ import {
   Search,
   ZoomIn,
 } from 'lucide-react';
-import { Button } from '@dela-agent/ui/button';
+import { Button } from '@kynthos/ui/Button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@dela-agent/ui/dropdown-menu';
-import { cn } from '@dela-agent/ui/lib/cn';
-import { PanelHeader } from '@dela-agent/ui/panel-header';
-import { Popover, PopoverContent, PopoverTrigger } from '@dela-agent/ui/popover';
+} from '@kynthos/ui/DropdownMenu';
+import { cn } from '@dela-internal/components/lib/cn';
+import { PanelHeader } from '@kynthos/ui/PanelHeader';
+import { Popover, PopoverContent, PopoverTrigger } from '@kynthos/ui/Popover';
 
 type DocumentMode = 'preview' | 'source';
 
@@ -86,7 +86,7 @@ export function DocumentToolbar({
       ? '切换到预览'
       : '切换到代码';
   return (
-    <PanelHeader data-slot="document-toolbar" size="sm" className="relative @container">
+    <PanelHeader className="relative @container h-9 px-1.5">
       <div
         inert={open}
         className={cn(

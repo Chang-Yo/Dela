@@ -1,5 +1,5 @@
 import { CircleCheckBig } from 'lucide-react';
-import { defineView } from '../../../src/app/module';
+import { defineView } from '../../../host/module';
 import { markTodoRead, TodoBadge, TodoView } from './TodoView';
 
 export { TodoView, useTodoState } from './TodoView';

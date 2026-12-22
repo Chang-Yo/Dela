@@ -19,11 +19,11 @@
 | 目录                                               | 放什么                                                    | 判断                                                                                |
 | -------------------------------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `packages/harness` 和 `packages/platform`          | Agent 内核：会话、工具、Skills、MCP、远程执行             | 宿主能力（文件路径、凭据、通知、网络）经 `hostPorts()` 取，不依赖 Electron 与 React |
-| `packages/ui`、`src/ui`                            | 共用基础组件、桌面组件                                    | 业务组件放模块的 `view`                                                             |
+| `@kynthos/ui`、`shared/src`、`apps/desktop/src/ui` | 共用基础组件、桌面组件                                    | 业务组件放模块的 `view`                                                             |
 | `extensions`                                       | 随桌面装配的内置扩展                                      | 可以按目录移走，宿主和其他扩展不能直接导入它                                        |
-| `src/modules`                                      | 通用模块                                                  | 交大不存在也有意义                                                                  |
+| `apps/desktop/src/modules`                         | 通用模块                                                  | 交大不存在也有意义                                                                  |
 | [Dela Apps](https://github.com/Chang-Yo/Dela-Apps) | 外部应用                                                  | 独立仓库，使用 npm SDK 和 UI                                                        |
-| `src/app`                                          | 宿主与外壳：Electron 入口、数据库、IPC、preload、外壳界面 | 模块只能引用 `src/app/module.ts`                                                    |
+| `apps/desktop`                                     | 宿主与外壳：Electron 入口、数据库、IPC、preload、外壳界面 | 内置扩展通过 `host/` 的接口获得能力，不能导入桌面实现                               |
 
 `helper/` 是远程项目的 Go helper，`scripts/` 是开发与校验脚本，`vendor/` 是入库的二进制与许可证，`assets/`、`build/` 是图标与打包资源。
 
@@ -31,7 +31,7 @@
 
 ### 内置扩展
 
-以待办为例，`extensions/todo/index.ts` 默认导出主进程模块，`src/app/modules.ts` 从当前存在的目录中选出启用项。界面由 `src/app/views.ts` 通过 `import.meta.glob` 装配。待办在 `pages.todo.nav` 登记图标、标题和未读数，用户可从「自定义导航」隐藏。通知中心保留顶部铃铛。外部应用使用 [SDK 和 App Host](./docs/apps.md)，不引用这些内部文件。
+以待办为例，`extensions/todo/index.ts` 默认导出返回主进程模块的函数，`apps/desktop/src/bootstrap/modules.ts` 从当前存在的目录中选出启用项。界面由 `apps/desktop/src/bootstrap/views.tsx` 通过 `import.meta.glob` 装配。待办在 `pages.todo.nav` 登记图标、标题和未读数，用户可从「自定义导航」隐藏。通知中心保留顶部铃铛。外部应用使用 [SDK 和 App Host](./docs/apps.md)，不引用这些内部文件。
 
 ### 模块
 
@@ -70,12 +70,12 @@ preload 是渲染进程与主进程之间的桥接层，通道名单由主进程
 
 **推送。** 主进程 `emit(contract, '事件名', payload)` 发到所有登记过的窗口；界面在视图 `start()` 里 `subscribe(...)` 一次。事件与过程同名时，推送直接写入该过程的查询缓存。
 
-**内置清单。** `src/app/modules.ts` 列主进程侧，`src/app/views.ts` 列界面侧。只有一侧的模块只进一份清单，例如 `src/modules/search` 不进 `views.ts`。外部应用只需自己的 `dela.app.json`。
+**内置清单。** `apps/desktop/src/bootstrap/modules.ts` 列主进程侧，`apps/desktop/src/bootstrap/views.tsx` 列界面侧。只有一侧的模块只进一份清单，例如 `host/search` 不进 `views.tsx`。外部应用只需自己的 `dela.app.json`。
 
 **页面参数。** 模块在自己的 `contract.ts` 里用 `declare module` 把页面参数追加到共享的 `NavTargets`，TypeScript 会把各模块的声明合并成一份：
 
 ```ts
-declare module '../../app/module' {
+declare module '../../host/module' {
   interface NavTargets {
     jwc: { noticeId: string };
   }
@@ -84,11 +84,11 @@ declare module '../../app/module' {
 
 `navigate({ page: 'jwc', noticeId })` 是跳转的唯一方式，页面组件从 props 收到 `target`。
 
-**工作台标签。** 标签种类（对话、笔记、预览、评审、终端）写死在 `src/app/renderer/workbench/registry.ts`，种类定义在 `packages/platform/src/protocol/workbench.ts`。新增种类属于新的跨模块概念，需要先讨论；功能优先做成带 `nav` 的页面。
+**工作台标签。** 标签种类（对话、笔记、预览、评审、终端）写死在 `apps/desktop/src/renderer/workbench/registry.tsx`，种类定义在 `packages/platform/src/protocol/workbench.ts`。新增种类属于新的跨模块概念，需要先讨论；功能优先做成带 `nav` 的页面。
 
 ### 启动顺序
 
-主进程（`src/app/main/index.ts`）：
+主进程（`apps/desktop/src/main/index.ts`）：
 
 1. `provideHostPorts(electronPorts)` 注入宿主能力。
 2. 旧版数据过渡，打开 `userData/dela.db`，按 core 与各模块的 `schema` 建表、跑迁移。
@@ -98,7 +98,7 @@ declare module '../../app/module' {
 
 `register()` 与 `start()` 的分界：冒烟测试（`pnpm smoke`）调用前者、不调用后者。登记放 `register()`，后台任务放 `start()`。
 
-渲染进程（`src/app/renderer/main.tsx`）启动时逐个调用视图的 `start(navigate)`，外壳按 `views.ts` 装配界面。`defineView` 的声明式字段：
+渲染进程（`apps/desktop/src/renderer/main.tsx`）启动时逐个调用视图的 `start(navigate)`，外壳按 `views.tsx` 装配界面。`defineView` 的声明式字段：
 
 | 字段                                       | 出现在                                     |
 | ------------------------------------------ | ------------------------------------------ |
@@ -115,19 +115,19 @@ declare module '../../app/module' {
 
 现有的注册口：
 
-| 用途                       | 调用                                                       | 引入自                          |
-| -------------------------- | ---------------------------------------------------------- | ------------------------------- |
-| 内置 Skill                 | `registerBuiltinSkill(skill)`                              | `@dela-agent/harness/skills`    |
-| 本地 Agent 工具            | `registerBuiltinTool(tool)`                                | `@dela-agent/harness/tools`     |
-| Agent 读取的资源地址       | `registerResourceResolver(type, resolver)`                 | `@dela-agent/harness/resources` |
-| 凭据的界面名称             | `registerSecretLabel(namespace, label)`                    | `@dela-agent/platform/ports`    |
-| 通知来源                   | `registerNoticeSource(source)`                             | `src/modules/messages`          |
-| 待办的外部来源             | `registerTaskSource(source)`                               | `src/modules/tasks`             |
-| 全局搜索                   | `registerSearchProvider(provider)`                         | `src/modules/search`            |
-| 设置搜索                   | `registerSettingsSearch({ id, section, title, keywords })` | `src/modules/settings`          |
-| 预览协议的内容             | `registerPreviewHost(hostname, host)`                      | `src/modules/workspace`         |
-| 设置页统计与清理的缓存目录 | `registerCacheDirectory(pattern)`                          | `src/modules/settings`          |
-| 不随备份导出的数据         | `excludeFromBackup(name)`                                  | `src/modules/settings`          |
+| 用途                       | 调用                                                       | 引入自                               |
+| -------------------------- | ---------------------------------------------------------- | ------------------------------------ |
+| 内置 Skill                 | `registerBuiltinSkill(skill)`                              | `@dela-agent/harness/skills`         |
+| 本地 Agent 工具            | `registerBuiltinTool(tool)`                                | `@dela-agent/harness/tools`          |
+| Agent 读取的资源地址       | `registerResourceResolver(type, resolver)`                 | `@dela-agent/harness/resources`      |
+| 凭据的界面名称             | `registerSecretLabel(namespace, label)`                    | `@dela-agent/platform/ports`         |
+| 通知来源                   | `registerNoticeSource(source)`                             | `host/messages`                      |
+| 待办的外部来源             | `registerTaskSource(source)`                               | `host/tasks`                         |
+| 全局搜索                   | `registerSearchProvider(provider)`                         | `host/search`                        |
+| 设置搜索                   | `registerSettingsSearch({ id, section, title, keywords })` | `apps/desktop/src/modules/settings`  |
+| 预览协议的内容             | `registerPreviewHost(hostname, host)`                      | `apps/desktop/src/modules/workspace` |
+| 设置页统计与清理的缓存目录 | `registerCacheDirectory(pattern)`                          | `apps/desktop/src/modules/settings`  |
+| 不随备份导出的数据         | `excludeFromBackup(name)`                                  | `apps/desktop/src/modules/settings`  |
 
 这些注册口在主进程 `register()` 中调用。应用从 SDK 获得数据和操作，不直接导入桌面模块。
 
@@ -139,9 +139,9 @@ declare module '../../app/module' {
 
 Agent 内核不认识业务。模块通过 `registerBuiltinSkill` 交付 SKILL.md 与 scripts，在现有 Bash 工具中启动 Electron 的 Node 模式。脚本的依赖随应用打包，凭据由模块自行读取，脚本与桌面共享本地数据库。停用 Skill 只影响发现，不撤销凭据访问。内置 Skills 只装载到本地会话。
 
-参考 `extensions/todo/main/agent/`。脚本入口由 `scripts/build-skills.ts` 构建；模块登记 Skill 文件，运行时提供可执行文件、数据与依赖目录，不传凭据。
+参考 `extensions/todo/main/agent/`。脚本入口由 `apps/desktop/scripts/build-skills.ts` 构建；模块登记 Skill 文件，运行时提供可执行文件、数据与依赖目录，不传凭据。
 
-工作区、资源读取等需要桌面状态的通用能力用 `registerBuiltinTool` 直接登记为工具，参考 `src/modules/workspace/main/agent/`。
+工作区、资源读取等需要桌面状态的通用能力用 `registerBuiltinTool` 直接登记为工具，参考 `apps/desktop/src/modules/workspace/main/agent/`。
 
 ### 数据
 
@@ -193,9 +193,9 @@ Agent 内核不认识业务。模块通过 `registerBuiltinSkill` 交付 SKILL.m
 3. 每步后跑 `pnpm lint`，它检查设计越界。
 4. `tables` 只执行一次，`id` 发版后不能改。
 
-以下以带页面、存表、进通知中心的内置模块为例。代码只保留形状，省略了 import 与辅助函数。实际用法见 `extensions/notifications` 和 `src/modules/tasks`。
+以下以带页面、存表、进通知中心的内置模块为例。代码只保留形状，省略了 import 与辅助函数。实际用法见 `extensions/notifications` 和 `host/tasks`。
 
-**第 0 步　位置。** 通用模块放 `src/modules/<名字>/`，可选内置功能放 `extensions/<名字>/`。学校特有业务使用[独立应用](#替换校园层)。
+**第 0 步　位置。** 通用模块放 `apps/desktop/src/modules/<名字>/`，可选内置功能放 `extensions/<名字>/`。学校特有业务使用[独立应用](#替换校园层)。
 
 **第 1 步：契约。** 新建 `contract.ts`：
 
@@ -204,7 +204,7 @@ export const noticeContract = defineContract('notice', {
   list: { input: z.undefined(), output: z.custom<Notice[]>() },
 });
 
-declare module '../../app/module' {
+declare module '../../host/module' {
   interface NavTargets {
     notice: { noticeId: string };
   }
@@ -216,14 +216,15 @@ declare module '../../app/module' {
 **第 2 步：主进程。** 业务函数放 `main/`，`index.ts` 接进契约：
 
 ```ts
-export const noticeModule = defineModule({
-  id: 'notice',
-  schema: noticeSchema,
-  ipc: implement(noticeContract, { list: listNotices }),
-  register() {
-    registerNoticeSource(noticeSource);
-  },
-});
+export default () =>
+  defineModule({
+    id: 'notice',
+    schema: noticeSchema,
+    ipc: implement(noticeContract, { list: listNotices }),
+    register() {
+      registerNoticeSource(noticeSource);
+    },
+  });
 ```
 
 **第 3 步：界面。** `view/NoticeView.tsx` 用 `createClient(noticeContract, window.dela?.bridge)` 与 TanStack Query 的 `useQuery` 取数；`view/index.ts` 导出视图：
@@ -234,9 +235,9 @@ export const noticeView = defineView({
 });
 ```
 
-**第 4 步：清单。** `src/app/modules.ts` 加 import 与数组项，`src/app/views.ts` 的 `moduleViews` 相同。`pnpm dev` 后侧栏出现入口，页面能加载数据；`pnpm smoke` 通过。
+**第 4 步　装配。** 可选扩展的 `index.ts` 默认导出一个函数，`apps/desktop/src/bootstrap/modules.ts` 会将启用的扩展加入主进程清单。在 `apps/desktop/src/bootstrap/views.tsx` 中按已有的 `optional` 和 `import.meta.glob` 写法加载视图，再加入 `views`。执行 `pnpm dev` 检查侧栏入口和页面。停用扩展后，其他页面仍应正常使用。
 
-**第 5 步：表。** 需要时新建 `data/schema.ts`，参考 `src/modules/tasks/data/schema.ts`。启动后表已建好，`pnpm lint` 不报 `lint-tables`。
+**第 5 步：表。** 需要时新建 `data/schema.ts`，参考 `host/tasks/data/schema.ts`。启动后表已建好，`pnpm lint` 不报 `lint-tables`。
 
 **第 6 步　凭据**　内置模块通过 `@dela-agent/platform/data/credentials` 的 `writeCredential` 和 `readCredential` 保存、读取凭据，用 `registerSecretLabel` 登记名称。独立应用使用 `context.secrets` 保存自己的密钥，通过 `context.connections` 调用校园连接。
 
@@ -258,23 +259,23 @@ export const noticeView = defineView({
 
 在仓库中搜 `Dela` 与 `io.dela.desktop`。影响功能的几处：
 
-| 位置                                                                                                                                                                                      | 改动                                             | 不改的后果                  |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | --------------------------- |
-| `electron-builder.yml`                                                                                                                                                                    | `appId`、`productName`、`icon`                   | 安装包与可执行文件仍为 Dela |
-| `build/installer.nsh`                                                                                                                                                                     | `io.dela.desktop`（自启注册表值名）与 `Dela.exe` | 自启动项名字或路径错误      |
-| `src/app/main/index.ts`                                                                                                                                                                   | `app.setAppUserModelId(...)` 与 `appId` 一致     | Windows 通知无法识别应用    |
-| `package.json` 的 `name`                                                                                                                                                                  | 数据目录名，见下                                 | 与官方版共用数据            |
-| `assets/` 图标、`src/app/renderer/index.html` 标题、`src/app/main/storage.ts` 默认工作目录、`src/modules/onboarding/view/IntroSequence.tsx`、`src/modules/settings/view/AboutSection.tsx` | 用户可见的图标与文字                             | —                           |
+| 位置                                                                                                                                                                                                                                  | 改动                                             | 不改的后果                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | --------------------------- |
+| `apps/desktop/electron-builder.yml`                                                                                                                                                                                                   | `appId`、`productName`、`icon`                   | 安装包与可执行文件仍为 Dela |
+| `build/installer.nsh`                                                                                                                                                                                                                 | `io.dela.desktop`（自启注册表值名）与 `Dela.exe` | 自启动项名字或路径错误      |
+| `apps/desktop/src/main/index.ts`                                                                                                                                                                                                      | `app.setAppUserModelId(...)` 与 `appId` 一致     | Windows 通知无法识别应用    |
+| `apps/desktop/package.json` 的 `name`                                                                                                                                                                                                 | 数据目录名，见下                                 | 与官方版共用数据            |
+| `assets/` 图标、`apps/desktop/src/renderer/index.html` 标题、`apps/desktop/src/main/storage.ts` 默认工作目录、`apps/desktop/src/modules/onboarding/view/IntroSequence.tsx`、`apps/desktop/src/modules/settings/view/AboutSection.tsx` | 用户可见的图标与文字                             | —                           |
 
 > [!WARNING]
-> 数据目录名取自 `package.json` 的 `name`（现为 `dela`，Windows 上即 `%APPDATA%\dela`），与 `productName` 无关。只改 `productName` 的版本仍与官方版共用 `dela.db`：两者不能同时运行；给已有模块加了迁移后，另一边会提示「数据库由更新版本的 Dela 创建」并拒绝启动。
+> 数据目录名取自 `apps/desktop/package.json` 的 `name`（现为 `dela`，Windows 上即 `%APPDATA%\dela`），与 `productName` 无关。只改 `productName` 的版本仍与官方版共用 `dela.db`：两者不能同时运行；给已有模块加了迁移后，另一边会提示「数据库由更新版本的 Dela 创建」并拒绝启动。
 >
 > `~/.dela` 固定在用户主目录（`packages/platform/src/config-files.ts` 的 `configDirectory()`），与产品名无关。内置 Skill 写入 `~/.dela/skills`，两个版本会互相覆盖；改动过内置 Skill 时也应换目录。
 
 ### 更新源
 
 > [!WARNING]
-> `electron-builder.yml` 的 `win.publish` 与 `mac.publish` 指向作者的 CDN，打包时写入安装包的 `app-update.yml`；`src/modules/update/main/updater.ts` 的 `DOWNLOAD_PAGE_URL` 是作者的下载页。原样打包的版本会检查作者的更新源：作者版本更高时，用户确认下载并安装后得到官方 Dela，fork 的功能消失。更新需要用户确认，但用户未必意识到装回了官方版。谁控制该地址，谁就能向用户推送安装包。
+> `apps/desktop/electron-builder.yml` 的 `win.publish` 与 `mac.publish` 指向作者的 CDN，打包时写入安装包的 `app-update.yml`；`apps/desktop/src/modules/update/main/updater.ts` 的 `DOWNLOAD_PAGE_URL` 是作者的下载页。原样打包的版本会检查作者的更新源：作者版本更高时，用户确认下载并安装后得到官方 Dela，fork 的功能消失。更新需要用户确认，但用户未必意识到装回了官方版。谁控制该地址，谁就能向用户推送安装包。
 
 更新源有两种做法：
 
@@ -309,17 +310,17 @@ GPL-3.0-or-later：分发自己的版本时以同样许可提供对应源码，�
 
 主进程的报错出现在 `pnpm dev` 的终端；渲染进程的运行时错误由开发时的错误覆盖层显示在窗口里。
 
-| 提示                                                               | 原因                                                                                               | 处理                                                     |
-| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| 该功能在当前版本中未启用                                           | 通道不在 preload 名单：模块未进 `modules.ts` 或过程未写进契约；跳转页面时出现是页面未进 `views.ts` | 检查两份清单                                             |
-| 未登记的事件：X                                                    | 订阅了契约 `events` 中未声明的事件                                                                 | 在 `defineContract` 第三个参数中声明                     |
-| 请在 Dela 桌面端使用                                               | `createClient` 的 bridge 为 `undefined`，通常发生在测试中                                          | 测试中 mock 客户端或传入 bridge                          |
-| 宿主端口尚未注入                                                   | 主进程代码在没有宿主的环境中运行                                                                   | 测试用 `provideTestHostPorts`；脚本先 `provideHostPorts` |
-| 数据库由更新版本的 Dela 创建，请升级到最新版本                     | 库中有当前代码不认识的迁移名：旧构建打开新数据，或共用数据目录的构建各加了迁移                     | 用新构建打开，或改 `name`                                |
-| 数据库格式不受支持，请使用当前版本创建的数据目录                   | 库的 `user_version` 与当前版本不符                                                                 | 同上                                                     |
-| 无法读取 X 类型的资源：对应的功能在当前版本中未启用                | 没有模块登记该地址类型的解析器                                                                     | `registerResourceResolver`                               |
-| 资料前缀 X 与 Y 重叠，sourceId 无法确定归属                        | 两个来源的前缀互为前缀                                                                             | 换前缀（主进程与界面各检查一次）                         |
-| 模块之间只通过对方的 index.ts、contract.ts 或 view/index.ts 引用。 | 引用了其他模块的 `main/`、`data/` 内部文件，或主进程侧引用 `view/`                                 | 改用对方 `index.ts` 导出的函数                           |
-| 模块只能引用 app/module.ts。                                       | 引用了 `src/app` 的其他文件                                                                        | 查注册口表，通常需要新的接入点                           |
-| 有 N 处 SQL 直接读写别人的表，请改用表主人 index.ts 导出的函数     | 写了不属于自己的表                                                                                 | 经表主人导出的函数读写                                   |
-| workspace_settings 的同一个键被多方使用                            | 设置键冲突                                                                                         | 键以模块 id 开头                                         |
+| 提示                                                               | 原因                                                                                                | 处理                                                     |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| 该功能在当前版本中未启用                                           | 通道不在 preload 名单：模块未进 `modules.ts` 或过程未写进契约；跳转页面时出现是页面未进 `views.tsx` | 检查两份清单                                             |
+| 未登记的事件：X                                                    | 订阅了契约 `events` 中未声明的事件                                                                  | 在 `defineContract` 第三个参数中声明                     |
+| 请在 Dela 桌面端使用                                               | `createClient` 的 bridge 为 `undefined`，通常发生在测试中                                           | 测试中 mock 客户端或传入 bridge                          |
+| 宿主端口尚未注入                                                   | 主进程代码在没有宿主的环境中运行                                                                    | 测试用 `provideTestHostPorts`；脚本先 `provideHostPorts` |
+| 数据库由更新版本的 Dela 创建，请升级到最新版本                     | 库中有当前代码不认识的迁移名：旧构建打开新数据，或共用数据目录的构建各加了迁移                      | 用新构建打开，或改 `name`                                |
+| 数据库格式不受支持，请使用当前版本创建的数据目录                   | 库的 `user_version` 与当前版本不符                                                                  | 同上                                                     |
+| 无法读取 X 类型的资源：对应的功能在当前版本中未启用                | 没有模块登记该地址类型的解析器                                                                      | `registerResourceResolver`                               |
+| 资料前缀 X 与 Y 重叠，sourceId 无法确定归属                        | 两个来源的前缀互为前缀                                                                              | 换前缀（主进程与界面各检查一次）                         |
+| 模块之间只通过对方的 index.ts、contract.ts 或 view/index.ts 引用。 | 引用了其他模块的 `main/`、`data/` 内部文件，或主进程侧引用 `view/`                                  | 改用对方 `index.ts` 导出的函数                           |
+| 模块不能引用桌面装配文件。                                         | 引用了 `apps/desktop` 的其他文件                                                                    | 查注册口表，通常需要新的接入点                           |
+| 有 N 处 SQL 直接读写别人的表，请改用表主人 index.ts 导出的函数     | 写了不属于自己的表                                                                                  | 经表主人导出的函数读写                                   |
+| workspace_settings 的同一个键被多方使用                            | 设置键冲突                                                                                          | 键以模块 id 开头                                         |

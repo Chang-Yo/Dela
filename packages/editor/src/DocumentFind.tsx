@@ -13,7 +13,7 @@ import {
   WholeWord,
   X,
 } from 'lucide-react';
-import { Button } from '@dela-agent/ui/button';
+import { Button } from '@kynthos/ui/Button';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -21,11 +21,11 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@dela-agent/ui/dropdown-menu';
-import { Input } from '@dela-agent/ui/input';
-import { cn } from '@dela-agent/ui/lib/cn';
-import { showToast } from '@dela-agent/ui/toast';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@dela-agent/ui/tooltip';
+} from '@kynthos/ui/DropdownMenu';
+import { Input } from '@kynthos/ui/Input';
+import { cn } from '@dela-internal/components/lib/cn';
+import { showToast } from '@dela-internal/components/toaster';
+import { Tooltip } from '@kynthos/ui/Tooltip';
 import { useDocumentFind } from './DocumentToolbar';
 import { useEditorHost } from './host';
 import { findInEditor } from './editor-find';
@@ -388,9 +388,8 @@ export function DocumentFind({
                   className="hidden size-3.5 shrink-0 text-ink-3 @2xl:block"
                 />
                 {blocked ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>{replaceBox}</TooltipTrigger>
-                    <TooltipContent side="bottom">{blockedHint}</TooltipContent>
+                  <Tooltip side="bottom" content={blockedHint}>
+                    {replaceBox}
                   </Tooltip>
                 ) : (
                   replaceBox

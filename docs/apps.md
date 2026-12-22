@@ -1,6 +1,6 @@
 # Dela 应用
 
-校园功能由 [Dela Apps](https://github.com/Chang-Yo/Dela-Apps) 独立交付。需要包含 V4.9 接口的桌面版。空白安装可直接编辑文件、运行本机 Agent 和使用远程项目。
+校园功能由 [Dela Apps](https://github.com/Chang-Yo/Dela-Apps) 独立交付。本版搭配 V4.10 桌面工程。空白安装可直接编辑文件、运行本机 Agent 和使用远程项目。
 
 ## 安装与使用
 
@@ -21,6 +21,7 @@
 npx @dela-agent/create-app@latest my-notes
 cd my-notes
 npm install
+npm run ui:doctor
 npm run pack
 ```
 
@@ -30,6 +31,12 @@ npm run pack
 - 在 [dela.app.json](https://github.com/Chang-Yo/Dela-Apps/blob/main/apps/sjtu-classroom/dela.app.json) 声明入口、能力和所需权限。字段以[清单校验](../packages/sdk/src/manifest.ts)为准。模板只申请速记所需的能力。
 - `npm run check` 检查类型。`npm run build` 构建并校验。`npm run dev -- --executable "Dela 可执行文件路径"` 在隔离的开发配置中启动。使用 Electron 调试时还要传 `--app "已构建的桌面工程目录"`。
 - `npm run pack` 会构建、校验和签名。私钥默认位于 `~/.dela-dev/keys/`，请独立备份。可以用 `npm run pack -- --key "私钥路径"` 指定已有私钥。不要把凭据、配置或调试数据放进 `dist/`、`assets/` 或 `skills/`。
+
+### 页面样式
+
+脚手架直接安装 `@kynthos/ui` 和 `@kynthos/cli`。从 `@kynthos/ui/Button` 等子路径导入控件，在 [页面样式](../packages/create-app/template/src/view/style.css) 引入 `@kynthos/ui/kynthos.css`。`npm run ui:doctor` 可检查 React、样式和组件入口。每个应用在独立页面运行，需要带上自己的 CSS。SDK 在打包时将 Kynthos 许可写入 `dist/kynthos-license.txt`。只提供 Skill 或 MCP 的应用可以省去页面和前端依赖。
+
+在本仓库调试时，Electron 对应 `apps/desktop/node_modules/electron`，`--app` 指向已构建的 `apps/desktop` 绝对路径。外部应用只使用 SDK 声明的接口。桌面端给内置扩展用的 `host/` 和 `shared/` 不属于 SDK。
 
 ## 可以调用哪些接口
 
@@ -41,7 +48,7 @@ npm run pack
 | 应用向宿主提供数据 | 清单 `contributes` 和后端 `provide`                                                       | 登记搜索、通知、任务、资料库、连接、项目菜单和启动行为。数据变化时调用 `invalidate`。可选扩展关闭后无需移除应用。             |
 | 本机 Agent         | `skills`、`mcpServers`                                                                    | 服务可由应用后端托管，也可使用独立的本机入口或 HTTPS 服务。                                                                   |
 
-[宿主](../src/modules/apps/main/runtime.ts) 从运行实例确定调用方。不同应用之间使用同一发布者签名并显式声明的连接。比如课堂视频只拿到授权请求的返回值，登录应用管理 Cookie 和续期。后端用 `secrets` 保存敏感值。普通 `storage`、缓存和导出的文件可能是明文。
+[宿主](../apps/desktop/src/modules/apps/main/runtime.ts) 从运行实例确定调用方。不同应用之间使用同一发布者签名并显式声明的连接。比如课堂视频只拿到授权请求的返回值，登录应用管理 Cookie 和续期。后端用 `secrets` 保存敏感值。普通 `storage`、缓存和导出的文件可能是明文。
 
 ## 信任边界
 

@@ -1,9 +1,5 @@
-import { cn } from '@dela-agent/ui/lib/cn';
-import {
-  calendarColorLabels,
-  calendarColors,
-  type CalendarColor,
-} from '@dela-agent/ui/lib/calendar-colors';
+import { cn } from '@dela-internal/components/lib/cn';
+import { calendarColorLabels, calendarColors, type CalendarColor } from './calendar-colors';
 
 export function EventColorRow({
   className,

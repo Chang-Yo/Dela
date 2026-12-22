@@ -2,11 +2,12 @@ import { type ReactNode, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BellOff } from 'lucide-react';
 import { notificationsClient, snoozeUntil, useNotificationState } from './use-notifications';
-import { Button } from '@dela-agent/ui/button';
-import { Switch } from '@dela-agent/ui/switch';
-import { SettingRow, SettingsGroup } from '../../../src/modules/settings/view';
-import { showToast } from '@dela-agent/ui/toast';
-import { ErrorText } from '@dela-agent/ui/error-text';
+import { Button } from '@kynthos/ui/Button';
+import { Switch } from '@kynthos/ui/Switch';
+import { SettingRow } from '@dela-internal/components/setting-row';
+import { SettingsGroup } from '@dela-internal/components/settings-group';
+import { showToast } from '@dela-internal/components/toaster';
+import { ErrorText } from '@kynthos/ui/ErrorText';
 import { errorMessage } from '@dela-agent/platform/contract';
 
 export function MessageSettings({ children }: { children: ReactNode }) {

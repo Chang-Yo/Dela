@@ -1,7 +1,7 @@
 // 只有这个入口知道样例地址。桌面通过工作区提供相同的读写操作。
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Button } from '@dela-agent/ui/button';
+import { Button } from '@kynthos/ui/Button';
 import { FileText, X } from 'lucide-react';
 import {
   createDocumentDrafts,

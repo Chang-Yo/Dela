@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { FileText } from 'lucide-react';
-import { Input } from '@dela-agent/ui/input';
-import { Button } from '@dela-agent/ui/button';
+import { Input } from '@kynthos/ui/Input';
+import { FileInput } from '@kynthos/ui/FileInput';
+import { Item } from '@kynthos/ui/Item';
 import { createLibrary } from '../src';
 import './style.css';
 
@@ -26,27 +27,21 @@ function LibraryPreview() {
       <aside className="border-b border-line bg-page pb-4 sm:w-72 sm:shrink-0 sm:border-r sm:border-b-0">
         <div className="flex items-center justify-between px-4 py-3">
           <h1 className="font-medium">资料</h1>
-          <Button
+          <FileInput
+            label="本地资料"
+            isLabelHidden
+            isMultiple
+            placeholder="选择文件"
+            removeLabel="清空所选文件"
             size="sm"
-            variant="outline"
-            onClick={() => document.querySelector<HTMLInputElement>('#files')?.click()}
-          >
-            选择文件
-          </Button>
-          <input
-            hidden
-            id="files"
-            type="file"
-            multiple
             accept=".md,.txt"
-            onChange={(event) => {
-              const next = Array.from(event.currentTarget.files ?? []);
-              if (next.length) {
-                setItems(next);
-                setSelection(undefined);
-                setQuery('');
-                setOpen(true);
-              }
+            className="w-44"
+            value={items}
+            onChange={(next) => {
+              setItems(next ?? []);
+              setSelection(undefined);
+              setQuery('');
+              setOpen(true);
             }}
           />
         </div>
@@ -69,16 +64,14 @@ function LibraryPreview() {
           onLink={pick}
         >
           {files.map((file) => (
-            <button
-              type="button"
+            <Item
               key={items.indexOf(file)}
-              aria-current={selection?.name === file.name ? 'page' : undefined}
-              className="flex h-8 w-full items-center gap-2 rounded-control px-3 text-start hover:bg-hover aria-current:bg-selected"
+              label={file.name}
+              isSelected={selection?.name === file.name}
+              className="h-8 [&_[data-slot=item-start]]:pointer-events-none"
+              startContent={<FileText aria-hidden className="size-4" />}
               onClick={() => void pick(String(items.indexOf(file)))}
-            >
-              <FileText className="size-4 shrink-0" />
-              <span className="truncate">{file.name}</span>
-            </button>
+            />
           ))}
           {!files.length && (
             <p className="px-3 py-1 text-xs text-ink-3">

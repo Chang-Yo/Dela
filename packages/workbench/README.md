@@ -2,7 +2,9 @@
 
 Dela 的标签页、分栏与工作台布局。
 
-在 React 19 应用导入 `@dela-agent/workbench/style.css`。`createWorkbenchLayout()` 创建互相隔离的布局状态。`Workbench` 接收宿主传入的页面和文件操作。可用 `walkGroups` 遍历分栏，`parseWorkbenchLayout` 校验保存的布局。
+在 React 19 应用导入 `@dela-agent/workbench/style.css`。样式表含 Kynthos 主题，可在页面根元素设置 `data-kynthos-theme="light"` 或 `"dark"`，Dela 品牌使用 `data-kynthos-brand="dela"`。在 React 根节点内挂载一次包中导出的 `<Toaster />`，以显示布局载入失败、工作组已满等提示。
+
+`createWorkbenchLayout()` 创建互相隔离的布局状态。`Workbench` 接收宿主传入的页面和文件操作。可用 `walkGroups` 遍历分栏，`parseWorkbenchLayout` 校验保存的布局。
 
 [独立示例](https://github.com/Chang-Yo/Dela/tree/v4/packages/workbench/demo)
 

@@ -1,7 +1,7 @@
 // 外部项目不能靠工作区链接补齐漏打包的组件、类型或样式。
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import workbench from '../packages/workbench/package.json' with { type: 'json' };
@@ -39,8 +39,9 @@ try {
     isWorkbench
       ? `import assert from 'node:assert/strict';
 import {accessSync} from 'node:fs';
-import {createWorkbenchLayout,Workbench,walkGroups} from '@dela-agent/workbench';
+import {createWorkbenchLayout,Workbench,walkGroups,Toaster} from '@dela-agent/workbench';
 assert.equal(typeof Workbench,'function');
+assert.equal(typeof Toaster,'function');
 accessSync(new URL(import.meta.resolve('@dela-agent/workbench/style.css')));
 const first=createWorkbenchLayout().useWorkbenchLayout;
 const second=createWorkbenchLayout().useWorkbenchLayout;
@@ -52,8 +53,10 @@ assert.equal(walkGroups(second.getState().root)[0].tabs.length,0);
 `
       : `import assert from 'node:assert/strict';
 import {accessSync} from 'node:fs';
-import {createDocumentDrafts,TextDocument} from '@dela-agent/editor';
+import {createDocumentDrafts,TextDocument,Toaster,Lightbox} from '@dela-agent/editor';
 assert.equal(typeof TextDocument,'function');
+assert.equal(typeof Toaster,'function');
+assert.equal(typeof Lightbox,'function');
 accessSync(new URL(import.meta.resolve('@dela-agent/editor/style.css')));
 const store=createDocumentDrafts({
   read:async()=>({format:'markdown',title:'notes.md',text:'sample',revision:'1'}),
@@ -64,6 +67,15 @@ assert.equal(store.getState().drafts['notes.md'].text,'sample');
 `,
   );
   execFileSync(pnpm, ['install'], isolated);
+  const dist = join(scratch, 'node_modules', target.name, 'dist');
+  const asset = (file: string) => readFileSync(join(dist, file), 'utf8');
+  assert.match(asset('style.css'), /--kynthos-surface\s*:/);
+  assert.match(asset('kynthos-ui.LICENSE.txt'), /Apache License/);
+  assert.match(asset('index.js'), /from ["']@kynthos\/ui\//);
+  for (const file of readdirSync(dist)) {
+    if (file.endsWith('.d.ts') || file.endsWith('.js'))
+      assert.doesNotMatch(asset(file), /@dela-internal\//, file);
+  }
   execFileSync(
     pnpm,
     [

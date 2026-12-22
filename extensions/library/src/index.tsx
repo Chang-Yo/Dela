@@ -1,4 +1,5 @@
-import { ChevronRight, HardDrive, LibraryBig } from 'lucide-react';
+import { HardDrive, LibraryBig } from 'lucide-react';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@kynthos/ui/Collapsible';
 import type { ComponentType, ReactNode } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
 import type { DocumentContent, WorkspaceEntry } from '@dela-agent/platform/protocol/workbench';
@@ -45,22 +46,15 @@ export function createLibrary(contributions: readonly LibrarySource[]) {
         {sections.map(({ prefix, Section }) => (
           <Section key={prefix} {...props} />
         ))}
-        <button
-          type="button"
-          aria-expanded={open}
-          className="flex h-8 w-full items-center gap-1 px-3 text-left text-xs font-medium text-ink-3 hover:text-ink"
-          onClick={() => props.onExpand(rootId, !open)}
-        >
-          <ChevronRight
-            aria-hidden
-            className={`size-3 shrink-0 transition-transform duration-base motion-reduce:transition-none ${open ? 'rotate-90' : ''}`}
-          />
-          <HardDrive className="size-4 shrink-0" />
-          <span className="truncate" title="我的文件">
-            我的文件
-          </span>
-        </button>
-        {open && <div className="pl-3">{children}</div>}
+        <Collapsible open={open} onOpenChange={(value) => props.onExpand(rootId, value)}>
+          <CollapsibleTrigger className="h-8 py-0 text-xs text-ink-3 hover:text-ink">
+            <span className="flex items-center gap-1">
+              <HardDrive aria-hidden className="size-4 shrink-0" />
+              我的文件
+            </span>
+          </CollapsibleTrigger>
+          <CollapsibleContent className="pt-0 pl-3">{children}</CollapsibleContent>
+        </Collapsible>
       </>
     );
   }

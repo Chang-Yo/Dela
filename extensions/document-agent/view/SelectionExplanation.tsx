@@ -1,23 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Lightbulb } from 'lucide-react';
-import { Button } from '@dela-agent/ui/button';
-import { Alert } from '@dela-agent/ui/alert';
-import { Shimmer } from '@dela-agent/ui/shimmer';
-import { useMediaQuery } from '@dela-agent/ui/hooks/use-media-query';
+import { Button } from '@kynthos/ui/Button';
+import { Alert } from '@kynthos/ui/Alert';
+import { Shimmer } from '@dela-internal/components/shimmer';
+import { useMediaQuery } from '@dela-internal/components/hooks/use-media-query';
 import { createClient, errorMessage, subscribe } from '@dela-agent/platform/contract';
-import { FloatWindow } from '../../../src/ui/agent/float-window';
-import { SelectionFloat } from '../../../src/ui/selection-float';
-import {
-  useChatTabSource,
-  useMessageScroll,
-  ChatMarkdown,
-  acceptReplyComment,
-} from '../../../src/modules/chat/view';
+import { FloatWindow } from '@dela-internal/components/float-window';
+import type { ExplanationProps, ExplanationView } from '../../../host/inner-views';
+import { useMessageScroll } from '@dela-internal/components/hooks/use-message-scroll';
 import { selectionContract } from '../contract';
-import type { SelectionContext } from '@dela-agent/platform/protocol/selection';
 
 const explainClient = createClient(selectionContract, window.dela?.bridge);
-const textAnimation = { animation: 'fadeIn', sep: 'char' } as const;
 
 export function SelectionExplanation({
   title,
@@ -25,14 +18,9 @@ export function SelectionExplanation({
   context,
   entryId,
   onClose,
-}: {
-  title: string;
-  selection: string;
-  context: SelectionContext;
-  entryId?: string;
-  onClose: () => void;
-}) {
-  const { MomentActions } = useChatTabSource();
+  renderText,
+  renderComments,
+}: ExplanationProps & ExplanationView) {
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [stopped, setStopped] = useState(false);
@@ -112,13 +100,7 @@ export function SelectionExplanation({
                 data-assistant-body
                 data-reply-live={busy ? true : undefined}
               >
-                <ChatMarkdown
-                  mode={busy ? 'streaming' : 'static'}
-                  isAnimating={busy}
-                  animated={busy && !reduced ? textAnimation : false}
-                >
-                  {text}
-                </ChatMarkdown>
+                {renderText(text, busy, busy && !reduced)}
               </div>
             ) : busy ? (
               <p role="status">
@@ -128,20 +110,7 @@ export function SelectionExplanation({
             {stopped && <p className="mt-2 text-ink-3">已停止</p>}
           </div>
         </div>
-        {MomentActions && (
-          <SelectionFloat rootRef={scrollRef} accept={acceptReplyComment}>
-            {(target, { editing, setEditing, close }) => (
-              <MomentActions
-                target={{ entryId }}
-                quote={target.quote}
-                source={`解释：${title}`}
-                editing={editing}
-                onEditingChange={setEditing}
-                onDone={close}
-              />
-            )}
-          </SelectionFloat>
-        )}
+        {renderComments(scrollRef, entryId, `解释：${title}`)}
       </div>
       <div className="flex shrink-0 items-center justify-end gap-2 px-3 pb-3">
         {busy ? (

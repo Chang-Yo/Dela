@@ -4,10 +4,10 @@ import { Copy, WrapText } from 'lucide-react';
 import { EditorView } from '@codemirror/view';
 import { DocumentFind } from './DocumentFind';
 
-import { Button } from '@dela-agent/ui/button';
-import { showToast } from '@dela-agent/ui/toast';
+import { Button } from '@kynthos/ui/Button';
+import { showToast } from '@dela-internal/components/toaster';
 import { DocumentToolbar } from './DocumentToolbar';
-import { DropdownMenuItem } from '@dela-agent/ui/dropdown-menu';
+import { DropdownMenuItem } from '@kynthos/ui/DropdownMenu';
 import { MarkdownPreview } from './MarkdownPreview';
 import { useEditorSettings } from './editor-settings';
 import { useEditorHost, type EditorHost } from './host';
@@ -19,19 +19,18 @@ import {
   useDocumentViews,
 } from './view-memory';
 import { hasUnsavedText } from './drafts';
-import { Spinner } from '@dela-agent/ui/spinner';
+import { Spinner } from '@kynthos/ui/Spinner';
+import { AlertDialog } from '@kynthos/ui/AlertDialog';
 import {
-  ConfirmDialog,
   Dialog,
   DialogContent,
-  DialogClose,
   DialogHeader,
   DialogTitle,
   DialogDescription,
-} from '@dela-agent/ui/dialog';
+} from '@kynthos/ui/Dialog';
 import { errorMessage } from '@dela-agent/platform/contract';
 import { formatByName, TEXT_FILE_MAX_MB } from '@dela-agent/platform/protocol/files';
-import { InlineButton } from '@dela-agent/ui/inline-button';
+import { InlineButton } from '@kynthos/ui/InlineButton';
 import type { EditorDocument } from './drafts';
 
 const imageInsert = (entryId: string, insert: NonNullable<EditorHost['saveImage']>) =>
@@ -366,10 +365,9 @@ export function TextDocument({
           if (!open) setDisk(null);
         }}
       >
-        <DialogContent>
+        <DialogContent closeLabel="关闭">
           <DialogHeader>
             <DialogTitle>文件版本</DialogTitle>
-            <DialogClose />
           </DialogHeader>
           <DialogDescription>
             这里是刚读取的 {draft.content.title}，关闭后可继续编辑你的草稿。
@@ -379,11 +377,12 @@ export function TextDocument({
           </pre>
         </DialogContent>
       </Dialog>
-      <ConfirmDialog
-        confirmLabel="重新载入"
+      <AlertDialog
+        actionLabel="重新载入"
+        cancelLabel="取消"
         description="重新载入会抛弃当前未保存的草稿，是否继续？"
-        destructive
-        onConfirm={() => {
+        actionVariant="danger"
+        onAction={() => {
           setConfirmReload(false);
           reload('discard');
         }}

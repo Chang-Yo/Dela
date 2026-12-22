@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
-import { Toaster as Toasts } from '@dela-agent/ui/toast';
-import { Lightbox as Images } from '@dela-agent/ui/lightbox';
+import { Toaster as Toasts } from '@dela-internal/components/toaster';
+import { Lightbox as Images } from '@dela-internal/components/lightbox';
 export { TextDocument } from './TextDocument';
 export { TextEditor } from './TextEditor';
 export { MarkdownPreview } from './MarkdownPreview';

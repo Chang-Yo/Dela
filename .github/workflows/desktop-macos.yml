@@ -22,7 +22,7 @@ jobs:
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       DELA_REMOTE_HOST: ''
-      PACKAGED_APP: dist/mac-arm64/Dela.app
+      PACKAGED_APP: ${{ github.workspace }}/apps/desktop/dist/mac-arm64/Dela.app
     steps:
       - uses: actions/checkout@v6
         with:
@@ -55,45 +55,46 @@ jobs:
           pnpm dev:harness --demo
       - name: Smoke test Electron and runtime
         run: |
-          node scripts/ci-smoke.ts "Electron and native dependencies" pnpm smoke
-          node scripts/ci-smoke.ts "Agent runtime" pnpm smoke:runtime
-          node scripts/ci-smoke.ts "Desktop behavior" pnpm smoke:desktop
-          node scripts/ci-smoke.ts "Workspace behavior" pnpm smoke:workspace
-          node scripts/ci-smoke.ts "App Host" pnpm smoke:app-host
-          node scripts/ci-smoke.ts "Shuiyuan snapshot upgrade" pnpm smoke:upgrade
+          node apps/desktop/scripts/ci-smoke.ts "Electron and native dependencies" pnpm smoke
+          node apps/desktop/scripts/ci-smoke.ts "Agent runtime" pnpm smoke:runtime
+          node apps/desktop/scripts/ci-smoke.ts "Desktop behavior" pnpm smoke:desktop
+          node apps/desktop/scripts/ci-smoke.ts "Workspace behavior" pnpm smoke:workspace
+          node apps/desktop/scripts/ci-smoke.ts "App Host" pnpm smoke:app-host
+          node apps/desktop/scripts/ci-smoke.ts "Shuiyuan snapshot upgrade" pnpm smoke:upgrade
       - name: Prepare Linux agent
         run: pnpm build:remote-harness
       - name: Fetch remote rg
         run: pnpm fetch:remote-rg
       - name: Package application directory
         if: ${{ !inputs.archives }}
-        run: pnpm exec electron-builder --dir --mac --arm64 --publish never -c.electronDist=node_modules/electron/dist
+        run: pnpm -C apps/desktop exec electron-builder --dir --mac --arm64 --publish never -c.electronDist=node_modules/electron/dist
       - name: Build development DMG and ZIP
         if: inputs.archives
-        run: pnpm exec electron-builder --mac --arm64 --publish never -c.electronDist=node_modules/electron/dist
+        run: pnpm -C apps/desktop exec electron-builder --mac --arm64 --publish never -c.electronDist=node_modules/electron/dist
       - name: Verify package resources
         if: ${{ !inputs.archives }}
-        run: node scripts/verify-macos-package.ts "$PACKAGED_APP" --dir
+        run: node apps/desktop/scripts/verify-macos-package.ts "$PACKAGED_APP" --dir
       - name: Verify package resources and archives
         if: inputs.archives
-        run: node scripts/verify-macos-package.ts "$PACKAGED_APP"
+        run: node apps/desktop/scripts/verify-macos-package.ts "$PACKAGED_APP"
       - name: Smoke test packaged app and native dependencies
         run: |
-          node scripts/ci-smoke.ts "Packaged Electron and native dependencies" "$PACKAGED_APP/Contents/MacOS/Dela" --smoke-test
-          node scripts/ci-smoke.ts "Packaged desktop behavior" pnpm smoke:desktop "$PACKAGED_APP/Contents/Resources/app.asar"
-          node scripts/ci-smoke.ts "Packaged application host and authorization" pnpm smoke:app-host "$PACKAGED_APP/Contents/Resources/app.asar"
-          node scripts/ci-smoke.ts "Packaged terminal behavior" pnpm exec electron scripts/terminal-smoke.cjs "$PACKAGED_APP/Contents/Resources/app.asar"
+          node apps/desktop/scripts/ci-smoke.ts "Packaged Electron and native dependencies" "$PACKAGED_APP/Contents/MacOS/Dela" --smoke-test
+          node apps/desktop/scripts/ci-smoke.ts "Packaged desktop behavior" pnpm smoke:desktop "$PACKAGED_APP/Contents/Resources/app.asar"
+          node apps/desktop/scripts/ci-smoke.ts "Packaged application host and authorization" pnpm smoke:app-host "$PACKAGED_APP/Contents/Resources/app.asar"
+          node apps/desktop/scripts/ci-smoke.ts "Packaged terminal behavior" pnpm -C apps/desktop exec electron scripts/terminal-smoke.cjs "$PACKAGED_APP/Contents/Resources/app.asar"
       - name: Smoke test packaged skill scripts
         env:
-          PACKAGED_EXECUTABLE: dist/mac-arm64/Dela.app/Contents/MacOS/Dela
+          PACKAGED_EXECUTABLE: ${{ github.workspace }}/apps/desktop/dist/mac-arm64/Dela.app/Contents/MacOS/Dela
+        working-directory: apps/desktop
         run: node scripts/ci-smoke.ts "Packaged skill scripts" node scripts/run-ts-smoke.ts skills-smoke
       - uses: actions/upload-artifact@v6
         if: inputs.archives
         with:
           name: development-mac-arm64
           path: |
-            dist/*.dmg
-            dist/*.zip
+            apps/desktop/dist/*.dmg
+            apps/desktop/dist/*.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 7

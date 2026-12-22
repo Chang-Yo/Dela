@@ -1,15 +1,15 @@
-import { defineModule } from '../../src/app/module';
+import { defineModule } from '../../host/module';
 import { registerBuiltinSkill } from '@dela-agent/harness/skills';
 import { emit } from '@dela-agent/platform/ports';
 import { implement } from '@dela-agent/platform/contract';
-import { registerSearchProvider } from '../../src/modules/search';
-import { onTaskSourceChange } from '../../src/modules/tasks';
+import { registerSearchProvider } from '../../host/search';
+import { onTaskSourceChange } from '../../host/tasks';
 import {
   publishNotificationState,
   registerNoticeSource,
   systemNotifyItem,
-} from '../../src/modules/messages';
-import type { NotificationItem } from '../../src/modules/messages/contract';
+} from '../../host/messages';
+import type { NotificationItem } from '../../host/messages/contract';
 import { todoContract, todoSyncedAt, todoSyncError } from './contract';
 import { todoSkill } from './main/agent';
 import { todoSearch } from './main/search';
@@ -106,4 +106,4 @@ export const todoModule = defineModule({
   },
 });
 
-export default todoModule;
+export default () => todoModule;

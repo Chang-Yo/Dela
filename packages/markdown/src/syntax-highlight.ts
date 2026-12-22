@@ -1,5 +1,5 @@
 // 全局唯一的代码高亮方案（GitHub Light / Dark）：按 GitHub 主题的作用域规则把 lezer 标签映射到
-// --syntax-* 角色，色值在 packages/ui/src/tokens.css 随明暗翻转。聊天区 shiki 直接用同名的 GitHub 主题。
+// --syntax-* 角色，色值在 styles/theme.css 随明暗翻转。聊天区 shiki 直接用同名的 GitHub 主题。
 import { HighlightStyle } from '@codemirror/language';
 import { tags as t } from '@lezer/highlight';
 

@@ -4,7 +4,7 @@ V4.5 的本地项目和远程项目都在普通工作台里聊天。桌面和 Li
 
 ## 关闭 Agent 使用工作台
 
-要在没有模型或校园账号的情况下编辑自己的文件，先运行 `pnpm build`，再运行 `pnpm start:editor`。目录包可直接执行 `Dela.exe --no-agent`。也可以设置 `DELA_AGENT=off` 后启动。这个开关在[桌面入口](../src/app/main/bootstrap.ts)生效，重启后切换。退出已有桌面进程再试。已提交的远程任务继续在服务器运行。
+要在没有模型或校园账号的情况下编辑自己的文件，先运行 `pnpm build`，再运行 `pnpm start:editor`。目录包可直接执行 `Dela.exe --no-agent`。也可以设置 `DELA_AGENT=off` 后启动。这个开关在[桌面入口](../apps/desktop/src/main/bootstrap.ts)生效，重启后切换。退出已有桌面进程再试。已提交的远程任务继续在服务器运行。
 
 1. 点击「新建笔记」选择新文件名，或用 Ctrl/Cmd + O 打开本地文件。只给页面提供用户在系统对话框中选过的文件。新建时拒绝覆盖已有文件。
 2. 打开文本或 Markdown 文件，切换到代码模式修改并等待自动保存。文件在外部发生变更时会保留草稿。关闭后重新打开文件验证内容。
@@ -14,7 +14,7 @@ V4.5 的本地项目和远程项目都在普通工作台里聊天。桌面和 Li
 
 开发工作台时运行 `pnpm dev:workbench`。它在浏览器中提供两份样例，保存到该地址的浏览器本地存储。可直接调试打开、拖动、固定、关闭标签和调整分栏。`pnpm smoke:workbench` 在仓库外安装打好的包，检查类型、样式和两个工作台互不影响。`pnpm smoke:no-agent` 在构建后启动真实桌面，检查文件、分栏、PDF 和 Agent 调用入口。
 
-[工作台包](../packages/workbench/src/index.ts)提供布局和标签组件，应用引入 `@dela-agent/workbench/style.css`，通过 `createWorkbenchLayout` 创建自己的布局，再向 `Workbench` 传入标题、内容和空白页。完整桌面的[标签装配](../src/app/renderer/workbench/DesktopTabs.tsx)和[本地编辑窗口](../src/app/renderer/editor.tsx)复用它。工作台沿用现有的四种标签编号，当前没有对外注册第三方标签的接口。
+[工作台包](../packages/workbench/src/index.ts)提供布局和标签组件，应用引入 `@dela-agent/workbench/style.css`，通过 `createWorkbenchLayout` 创建自己的布局，再向 `Workbench` 传入标题、内容和空白页。完整桌面的[标签装配](../apps/desktop/src/renderer/workbench/DesktopTabs.tsx)和[本地编辑窗口](../apps/desktop/src/renderer/editor.tsx)复用它。工作台沿用现有的四种标签编号，当前没有对外注册第三方标签的接口。
 
 ## 先试用独立编辑器
 
@@ -22,7 +22,7 @@ V4.5 的本地项目和远程项目都在普通工作台里聊天。桌面和 Li
 
 桌面和样例都使用 [TextDocument](../packages/editor/src/TextDocument.tsx)。使用 `@dela-agent/editor` 时单独引入 `@dela-agent/editor/style.css`，通过 `EditorProvider` 传入 [createDocumentDrafts](../packages/editor/src/drafts.ts) 返回的草稿状态。宿主读取时提供版本，保存时比较版本。文件被改过会保留草稿，可查看文件版本或复制草稿。明确重新载入才会丢弃草稿。PDF 和 Office 预览由桌面提供，标签与分栏由 `@dela-agent/workbench` 提供。
 
-[文档联动扩展](../extensions/document-agent/view/index.ts)负责解释 PDF 选区，并让聊天回复可以写入随记。构建后运行 `pnpm exec electron . --no-document-agent`，可验证没有这两项操作时的阅读、复制、高亮与普通聊天。共用的 Markdown 渲染在 `@dela-agent/markdown`，编辑器和聊天各自使用。`pnpm lint` 会检查两个方向的直接依赖。
+[文档联动扩展](../extensions/document-agent/view/index.ts)负责解释 PDF 选区，并让聊天回复可以写入随记。构建后运行 `pnpm -C apps/desktop exec electron . --no-document-agent`，可验证没有这两项操作时的阅读、复制、高亮与普通聊天。共用的 Markdown 渲染在 `@dela-agent/markdown`，编辑器和聊天各自使用。`pnpm lint` 会检查两个方向的直接依赖。
 
 ## 从桌面连接 Linux 项目
 

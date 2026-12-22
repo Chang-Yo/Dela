@@ -1,9 +1,11 @@
 import { implement } from '@dela-agent/platform/contract';
-import { defineModule } from '../../src/app/module';
+import { defineModule, type InnerHost } from '../../host/module';
 import { selectionContract } from './contract';
-import { selectionHandlers } from './main/selection';
+import { createSelectionHandlers } from './main/selection';
 
-export default defineModule({
-  id: 'document-agent',
-  ipc: implement(selectionContract, selectionHandlers),
-});
+export default function documentAgent({ lookupEntry }: Pick<InnerHost, 'lookupEntry'>) {
+  return defineModule({
+    id: 'document-agent',
+    ipc: implement(selectionContract, createSelectionHandlers(lookupEntry)),
+  });
+}

@@ -1,22 +1,24 @@
 import { z } from 'zod';
 import { defineContract } from '@dela-agent/platform/contract';
-import { calendarColors } from '@dela-agent/ui/lib/calendar-colors';
 import {
+  calendarColors,
   localDay,
   todoTimeRange,
   todoTimeSchema,
   type TodoItem,
   type TodoTime,
-} from '../../src/modules/tasks/contract';
+} from '../../host/tasks/contract';
 
 export {
+  calendarColors,
+  type CalendarColor,
   todoInRange,
   todoTimeRange,
   todoTimeSchema,
   type TodoItem,
   type TodoTime,
   type TodoStatus,
-} from '../../src/modules/tasks/contract';
+} from '../../host/tasks/contract';
 
 export function todoTimeLabel(time: TodoTime | null): string {
   if (!time) return '未设时间';
@@ -98,7 +100,7 @@ export function todoFinished(item: TodoItem, now: number): boolean {
   return !!item.time && item.time.kind !== 'due' && todoTimeRange(item.time)[1] <= now;
 }
 
-declare module '../../src/app/module' {
+declare module '../../host/module' {
   interface NavTargets {
     todo: { todoId?: string };
   }

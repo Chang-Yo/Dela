@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TodoStatus } from '../contract';
-import { tasksModule, registerTaskSource, type SourceTask } from '../../../src/modules/tasks';
+import { tasksModule, registerTaskSource, type SourceTask } from '../../../host/tasks';
 
 const database = vi.hoisted(() => vi.fn());
 vi.mock('@dela-agent/platform/ports', () => ({ emit: vi.fn(), hostPorts: () => ({ database }) }));

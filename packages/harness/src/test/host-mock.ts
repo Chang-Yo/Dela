@@ -7,13 +7,14 @@ import { provideHostPorts, type BundledResource, type HostPorts } from '@dela-ag
 // 默认把用户数据目录指到临时目录，避免相对路径把测试产物写进仓库。
 const scratch = mkdtempSync(join(tmpdir(), 'dela-test-'));
 const secrets = new Map<string, string>();
+const appRoot = process.env.DELA_TEST_APP_ROOT ?? '.';
 const bundledInRepo: Record<BundledResource, string> = {
   'remote-harness': '.build/remote-harness',
   'dela-helper': 'vendor/dela-helper',
   'remote-rg': '.build/remote-rg',
   openssh: 'vendor/openssh',
-  skills: 'out/skills',
-  'node-modules': 'node_modules',
+  skills: join(appRoot, 'out/skills'),
+  'node-modules': join(appRoot, 'node_modules'),
 };
 
 const testPorts: HostPorts = {

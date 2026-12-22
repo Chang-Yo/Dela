@@ -25,7 +25,7 @@ import {
 } from './layout-schema';
 import { tabMoveIndex, type EdgeZone, type TabDragPayload } from './tab-dnd';
 import { relocateWorkspacePath } from '@dela-agent/platform/protocol/files';
-import { showToast } from '@dela-agent/ui/toast';
+import { showToast } from '@dela-internal/components/toaster';
 import { errorMessage } from '@dela-agent/platform/contract';
 import type { TabId } from './layout';
 

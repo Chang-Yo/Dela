@@ -6,19 +6,19 @@ import { completeText } from '@dela-agent/harness/pi';
 import { latestSessionModel } from '@dela-agent/harness/sessions';
 import { emit, hostPorts } from '@dela-agent/platform/ports';
 import type { Handlers } from '@dela-agent/platform/contract';
-import { entry } from '../../../src/modules/workspace';
-import { parseRemoteNodeId } from '../../../src/modules/workspace/contract';
+import type { InnerHost } from '../../../host/module';
 import { selectionContract } from '../contract';
 import selectionPrompt from './selection-prompt.md?raw';
 
-const requests = createStore(() => ({ active: new Map<string, AbortController>() }));
-
-function projectOf(entryId: string | undefined): string | null {
+function projectOf(
+  lookupEntry: InnerHost['lookupEntry'],
+  entryId: string | undefined,
+): string | null {
   if (!entryId) return null;
-  const remote = parseRemoteNodeId(entryId);
-  if (remote) return remote.projectId;
   try {
-    const path = entry(entryId).path;
+    const item = lookupEntry(entryId);
+    if ('projectId' in item) return item.projectId;
+    const path = item.path;
     if (!path) return null;
     return (
       hostPorts()
@@ -57,53 +57,58 @@ function explainModel(projectId: string | null) {
   };
 }
 
-export const selectionHandlers: Handlers<typeof selectionContract> = {
-  async explainSelection(input) {
-    const controller = new AbortController();
-    requests.setState(({ active }) => ({
-      active: new Map(active).set(input.requestId, controller),
-    }));
-    let partial = '';
-    let published = 0;
-    const publish = (text: string, force = false) => {
-      const now = Date.now();
-      if (!force && now - published < 100) return;
-      published = now;
-      emit(selectionContract, 'selectionExplanation', { requestId: input.requestId, text });
-    };
-    try {
-      const choice = explainModel(projectOf(input.entryId));
-      const answer = await completeText(choice, {
-        systemPrompt: selectionPrompt.trim(),
-        prompt: [
-          `Source: ${input.title}`,
-          `Before: ${input.context.before || '(none)'}`,
-          `Selection: ${input.context.quote}`,
-          `After: ${input.context.after || '(none)'}`,
-        ].join('\n\n'),
-        signal: controller.signal,
-        onText(text) {
-          partial = text;
-          publish(text);
-        },
-      });
-      publish(answer, true);
-      return { text: answer, stopped: false };
-    } catch (error) {
-      publish(partial, true);
-      if (controller.signal.aborted) {
-        return { text: partial, stopped: true };
+export function createSelectionHandlers(
+  lookupEntry: InnerHost['lookupEntry'],
+): Handlers<typeof selectionContract> {
+  const requests = createStore(() => ({ active: new Map<string, AbortController>() }));
+  return {
+    async explainSelection(input) {
+      const controller = new AbortController();
+      requests.setState(({ active }) => ({
+        active: new Map(active).set(input.requestId, controller),
+      }));
+      let partial = '';
+      let published = 0;
+      const publish = (text: string, force = false) => {
+        const now = Date.now();
+        if (!force && now - published < 100) return;
+        published = now;
+        emit(selectionContract, 'selectionExplanation', { requestId: input.requestId, text });
+      };
+      try {
+        const choice = explainModel(projectOf(lookupEntry, input.entryId));
+        const answer = await completeText(choice, {
+          systemPrompt: selectionPrompt.trim(),
+          prompt: [
+            `Source: ${input.title}`,
+            `Before: ${input.context.before || '(none)'}`,
+            `Selection: ${input.context.quote}`,
+            `After: ${input.context.after || '(none)'}`,
+          ].join('\n\n'),
+          signal: controller.signal,
+          onText(text) {
+            partial = text;
+            publish(text);
+          },
+        });
+        publish(answer, true);
+        return { text: answer, stopped: false };
+      } catch (error) {
+        publish(partial, true);
+        if (controller.signal.aborted) {
+          return { text: partial, stopped: true };
+        }
+        throw error;
+      } finally {
+        requests.setState(({ active }) => {
+          const next = new Map(active);
+          if (next.get(input.requestId) === controller) next.delete(input.requestId);
+          return { active: next };
+        });
       }
-      throw error;
-    } finally {
-      requests.setState(({ active }) => {
-        const next = new Map(active);
-        if (next.get(input.requestId) === controller) next.delete(input.requestId);
-        return { active: next };
-      });
-    }
-  },
-  cancelExplanation(id) {
-    requests.getState().active.get(id)?.abort();
-  },
-};
+    },
+    cancelExplanation(id) {
+      requests.getState().active.get(id)?.abort();
+    },
+  };
+}

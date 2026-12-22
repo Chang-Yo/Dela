@@ -2,8 +2,8 @@
 // 同组只挂载活动标签；组内非活动标签状态由内容组件本地保留与否自决。
 import { Suspense, useEffect, useRef, useState, type DragEvent } from 'react';
 import type { GroupNode } from './layout';
-import { ErrorBoundary } from '@dela-agent/ui/error-boundary';
-import { cn } from '@dela-agent/ui/lib/cn';
+import { ErrorBoundary } from '@dela-internal/components/error-boundary';
+import { cn } from '@dela-internal/components/lib/cn';
 import { useWorkbenchLayout, useWorkbench } from './host';
 
 import { TabBar } from './TabBar';

@@ -1,0 +1,330 @@
+/* 组件的颜色、字形与层级由 Kynthos 定义。Dela 的文档和工作区沿用短变量名。 */
+@source '../shared/src';
+@custom-variant dark (&:where(.dark, .dark *, [data-kynthos-theme='dark'], [data-kynthos-theme='dark'] *));
+
+:root,
+[data-kynthos-brand],
+[data-kynthos-theme] {
+  --page: var(--kynthos-page);
+  --surface: var(--kynthos-surface);
+  --inset: var(--kynthos-inset);
+  --hover: var(--kynthos-hover);
+  --hover-strong: var(--kynthos-hover-strong);
+  --ink: var(--kynthos-ink);
+  --ink-2: var(--kynthos-ink-2);
+  --ink-3: var(--kynthos-ink-3);
+  --line: var(--kynthos-line);
+  --line-strong: var(--kynthos-line-strong);
+  --field: var(--kynthos-field);
+  --accent: var(--kynthos-accent);
+  --accent-ink: var(--kynthos-accent-ink);
+  --accent-tint: var(--kynthos-accent-tint);
+  --success: var(--kynthos-success);
+  --success-tint: var(--kynthos-success-tint);
+  --warning: var(--kynthos-warning);
+  --warning-tint: var(--kynthos-warning-tint);
+  --danger: var(--kynthos-danger);
+  --danger-tint: var(--kynthos-danger-tint);
+  --scrim: var(--kynthos-scrim);
+  --tooltip-bg: var(--kynthos-tooltip-bg);
+  --tooltip-fg: var(--kynthos-tooltip-fg);
+  --tooltip-border: var(--kynthos-tooltip-border);
+  --syntax-bg: var(--kynthos-syntax-bg);
+  --important: var(--kynthos-info-ink);
+}
+
+.theme-light {
+  color-scheme: light;
+  color: var(--ink);
+}
+
+.dark {
+  color-scheme: dark;
+}
+
+/* 日历和标注色对应存档中的颜色 ID，高亮色以白底 PDF 为准。 */
+:root {
+  --mark-blue: oklch(0.72 0.11 244);
+  --mark-yellow: oklch(0.84 0.12 95);
+  --mark-orange: oklch(0.78 0.13 60);
+  --mark-pink: oklch(0.8 0.11 350);
+  --mark-green: oklch(0.78 0.12 150);
+  --cal-rose-bg: light-dark(oklch(0.941 0.024 18), oklch(0.304 0.032 18));
+  --cal-rose-text: light-dark(oklch(0.42 0.083 18), oklch(0.871 0.048 18));
+  --cal-peach-bg: light-dark(oklch(0.949 0.024 55), oklch(0.304 0.032 55));
+  --cal-peach-text: light-dark(oklch(0.43 0.086 55), oklch(0.878 0.058 60));
+  --cal-sand-bg: light-dark(oklch(0.953 0.03 92), oklch(0.31 0.038 92));
+  --cal-sand-text: light-dark(oklch(0.42 0.075 85), oklch(0.871 0.052 90));
+  --cal-sage-bg: light-dark(oklch(0.937 0.024 150), oklch(0.297 0.03 150));
+  --cal-sage-text: light-dark(oklch(0.41 0.062 150), oklch(0.858 0.05 150));
+  --cal-teal-bg: light-dark(oklch(0.937 0.022 200), oklch(0.297 0.028 200));
+  --cal-teal-text: light-dark(oklch(0.41 0.062 205), oklch(0.858 0.05 205));
+  --cal-blue-bg: light-dark(oklch(0.935 0.022 250), oklch(0.297 0.036 255));
+  --cal-blue-text: light-dark(oklch(0.43 0.083 255), oklch(0.858 0.052 255));
+  --cal-lilac-bg: light-dark(oklch(0.937 0.024 300), oklch(0.304 0.036 300));
+  --cal-lilac-text: light-dark(oklch(0.45 0.08 300), oklch(0.864 0.055 300));
+  --cal-slate-bg: light-dark(oklch(0.93 0.004 255), oklch(0.29 0.008 255));
+  --cal-slate-text: light-dark(oklch(0.37 0.014 255), oklch(0.85 0.008 255));
+  --syntax-fg: light-dark(#24292e, #e1e4e8);
+  --syntax-keyword: light-dark(#d73a49, #f97583);
+  --syntax-string: light-dark(#032f62, #9ecbff);
+  --syntax-regexp: light-dark(#032f62, #9ecbff);
+  --syntax-constant: light-dark(#005cc5, #79b8ff);
+  --syntax-function: light-dark(#6f42c1, #b392f0);
+  --syntax-entity: light-dark(#6f42c1, #b392f0);
+  --syntax-tag: light-dark(#22863a, #85e89d);
+  --syntax-markup: light-dark(#005cc5, #79b8ff);
+  --syntax-operator: light-dark(#d73a49, #f97583);
+  --syntax-special: light-dark(#e36209, #ffab70);
+  --syntax-comment: #6a737d;
+  --syntax-added: light-dark(#22863a, #85e89d);
+  --syntax-modified: light-dark(#e36209, #ffab70);
+  --syntax-removed: light-dark(#b31d28, #fdaeb7);
+  --syntax-error: light-dark(#b31d28, #fdaeb7);
+  --syntax-caret: light-dark(#044289, #c8e1ff);
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-inset: var(--inset);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-hover: var(--hover);
+  --color-hover-strong: var(--hover-strong);
+  --color-selected: var(--hover-strong);
+  --color-fill: var(--hover-strong);
+  --color-field: var(--field);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-tint: var(--accent-tint);
+  --color-success: var(--success);
+  --color-important: var(--important);
+  --color-success-tint: var(--success-tint);
+  --color-warning: var(--warning);
+  --color-warning-tint: var(--warning-tint);
+  --color-danger: var(--danger);
+  --color-danger-tint: var(--danger-tint);
+  --color-code: var(--syntax-bg);
+  --color-scrim: var(--kynthos-scrim);
+  --color-media: var(--kynthos-media);
+  --color-on-media: var(--kynthos-on-media);
+  --color-on-accent: var(--kynthos-on-accent);
+  --color-paper: var(--kynthos-paper);
+}
+
+@theme static {
+  --shadow-hairline: var(--kynthos-shadow-hairline);
+  --shadow-hairline-strong: var(--kynthos-shadow-hairline-strong);
+  --shadow-focus: var(--kynthos-shadow-focus);
+  --shadow-invalid: var(--kynthos-shadow-invalid);
+  --shadow-tooltip: var(--kynthos-shadow-tooltip);
+  --shadow-inset-highlight: var(--kynthos-shadow-inset-highlight);
+  --shadow-btn: var(--kynthos-shadow-btn);
+  --shadow-card: var(--kynthos-shadow-card);
+  --shadow-raised: var(--kynthos-shadow-raised);
+  --shadow-overlay: var(--kynthos-shadow-overlay);
+  --radius-chip: var(--kynthos-radius-chip);
+  --radius-control: var(--kynthos-radius-control);
+  --radius-card: var(--kynthos-radius-card);
+  --radius-window: var(--kynthos-radius-window);
+  --ease-out-strong: var(--kynthos-ease-out-strong);
+  --font-sans: var(--kynthos-font-sans);
+  --font-mono: var(--code-font, var(--kynthos-font-mono));
+  --font-content: var(--font-sans);
+  --text-xs--line-height: inherit;
+  --text-sm--line-height: inherit;
+  --z-index-drawer: var(--kynthos-z-drawer);
+  --z-index-scrim: var(--kynthos-z-scrim);
+  --z-index-overlay: var(--kynthos-z-overlay);
+  --z-index-takeover: calc(var(--kynthos-z-overlay) + var(--kynthos-z-content));
+  --z-index-toast: var(--kynthos-z-toast);
+  --transition-duration-fast: var(--kynthos-duration-fast);
+  --transition-duration-base: var(--kynthos-duration-base);
+  --transition-duration-slow: var(--kynthos-duration-slow);
+  --transition-duration-slower: var(--kynthos-duration-slower);
+}
+
+@theme {
+  --container-message: 85%;
+  --container-float: calc(100% - 1rem);
+  --container-chat: 60rem;
+
+  --animate-overlay-in: fade-in var(--kynthos-duration-base) var(--kynthos-ease-out-strong) both;
+  --animate-drawer-left: drawer-left var(--kynthos-duration-slow) var(--kynthos-ease-out-strong)
+    both;
+  --animate-fade-in: fade-in var(--kynthos-duration-base) ease-out both;
+  --animate-pop-in: pop-in var(--kynthos-duration-base) var(--kynthos-ease-out-strong) both;
+  --animate-toast-in: toast-in var(--kynthos-duration-slow) var(--kynthos-ease-out-strong) both;
+  --animate-toast-out: toast-out var(--kynthos-duration-slow) var(--kynthos-ease-out-strong) both;
+  --animate-shimmer: shimmer-text 1.8s linear infinite;
+
+  --animate-fade-out: fade-out var(--kynthos-duration-base) ease-out both;
+  --animate-rise-in: rise-in 600ms ease-out backwards;
+  --animate-step-in-next: step-in-next 220ms ease-out backwards;
+  --animate-step-in-prev: step-in-prev 220ms ease-out backwards;
+  --animate-stroke-draw: stroke-draw 500ms ease-out backwards;
+  --animate-blur-deepen: blur-deepen 1400ms ease-in-out 3200ms backwards;
+
+  /* pill-* 是旁问面板，view-in 是主视图切换 */
+  --animate-pill-in: pill-in var(--kynthos-duration-slow) var(--kynthos-ease-out-strong) 40ms both;
+  --animate-pill-out: pill-out 120ms ease-in both;
+  --animate-view-in: view-in 160ms ease-out backwards;
+}
+
+@keyframes shimmer-text {
+  from {
+    background-position: 150% center;
+  }
+  to {
+    background-position: -50% center;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes drawer-left {
+  from {
+    opacity: 0;
+    translate: -1.5rem 0;
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    translate: 0 -0.75rem;
+  }
+}
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    translate: 0 -0.5rem;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* 位移取 --rise-distance（默认 10px）；时长与延迟由调用方用 animation-duration/delay 覆盖。 */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    translate: 0 var(--rise-distance, 10px);
+  }
+}
+
+@keyframes step-in-next {
+  from {
+    opacity: 0;
+    translate: 24px 0;
+  }
+}
+
+@keyframes step-in-prev {
+  from {
+    opacity: 0;
+    translate: -24px 0;
+  }
+}
+
+/* 描线长度取 --dash（用户单位）；描边显现与填充淡入同时进行。 */
+@keyframes stroke-draw {
+  from {
+    fill-opacity: 0;
+    stroke-dashoffset: var(--dash);
+  }
+  to {
+    fill-opacity: 1;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes blur-deepen {
+  from {
+    backdrop-filter: blur(6px);
+  }
+  to {
+    backdrop-filter: blur(12px);
+  }
+}
+
+/* pill-* 是旁问面板，view-in 是主视图切换 */
+
+@keyframes pill-in {
+  from {
+    opacity: 0;
+    scale: 0.85;
+  }
+}
+
+@keyframes pill-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes view-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+@layer components {
+  button {
+    user-select: none;
+  }
+
+  /* Lucide 默认图标为 24px，紧凑按钮和菜单内随控件缩小。 */
+  :is(.kynthos-button, [role^='menuitem'])
+    svg.lucide[width='24'][height='24']:not([class*='size-']) {
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+    pointer-events: none;
+  }
+
+  .kynthos-button:is([data-size='icon-xs'], [data-size='icon-2xs'])
+    svg.lucide[width='24'][height='24']:not([class*='size-']) {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+
+  .animate-spin {
+    animation-duration: 1s !important;
+  }
+}

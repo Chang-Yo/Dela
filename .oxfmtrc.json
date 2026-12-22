@@ -18,6 +18,6 @@
     ".env*",
     "*.mobileconfig",
     "scripts/*.ps1",
-    "src/core/protocol/agent.schema.json"
+    "tests/integration/protocol/agent.schema.json"
   ]
 }

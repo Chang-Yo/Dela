@@ -1,0 +1,295 @@
+import { app, BrowserWindow, ipcMain, net } from 'electron';
+import assert from 'node:assert/strict';
+import {
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+  existsSync,
+  renameSync,
+  truncateSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { provideHostPorts } from '@dela-agent/platform/ports';
+import { electronPorts } from '../src/main/host-electron';
+import { closeDatabase, openDatabase } from '@dela-agent/harness/database';
+import { modules } from '../src/bootstrap/modules';
+import {
+  createWorkspaceEntry,
+  getWorkspaceState,
+  importWorkspaceFiles,
+  readWorkspaceEntry,
+  registerPreviewProtocol,
+  registerPreviewScheme,
+  saveWorkspaceNote,
+  updateWorkspaceEntry,
+  workspaceModule,
+} from '../src/modules/workspace';
+import { appsModule } from '../src/modules/apps';
+import { registerModuleIpc } from '../src/main/ipc';
+import { documentModule } from '../src/modules/document';
+import { registerAgentIpc } from '../src/main/agent-ipc';
+
+const profile = mkdtempSync(join(tmpdir(), 'dela-workspace-test-'));
+for (const name of ['userData', 'home'] as const) app.setPath(name, profile);
+registerPreviewScheme();
+const pdf = new TextEncoder().encode('%PDF-1.4\nfixture');
+globalThis.fetch = async (input) => {
+  const url = new URL(String(input));
+  const json = (body: unknown, headers: Record<string, string> = {}) =>
+    new Response(JSON.stringify(body), {
+      headers: { 'Content-Type': 'application/json', ...headers },
+    });
+  if (url.hostname === 'models.example.test') {
+    if (url.pathname === '/api/v1/models')
+      return json({ data: [{ id: 'qwen' }, { id: 'minimax' }] });
+    throw new Error(`意外的模型请求：${url.pathname}`);
+  }
+  throw new Error(`Unexpected fixture endpoint: ${url.pathname}`);
+};
+
+app
+  .whenReady()
+  .then(async () => {
+    provideHostPorts(electronPorts);
+    openDatabase(modules);
+    electronPorts.paths.setStorage(join(profile, 'notes'));
+
+    const cachedPath = join(profile, 'fixture.pdf');
+    writeFileSync(cachedPath, pdf);
+    const [first, second] = await Promise.all([
+      readWorkspaceEntry(cachedPath),
+      readWorkspaceEntry(cachedPath),
+    ]);
+    assert.equal(first.format, 'pdf');
+    assert.equal(first.bytes, undefined);
+    assert.match(second.previewUrl ?? '', /^dela-resource:\/\/workspace\//);
+    workspaceModule.register?.();
+    const largePdfPath = join(profile, 'large-fixture.pdf');
+    const largePdfSize = 256 * 1024 * 1024;
+    writeFileSync(largePdfPath, pdf);
+    truncateSync(largePdfPath, largePdfSize);
+    const largePdf = await readWorkspaceEntry(largePdfPath);
+    assert.equal(largePdf.format, 'pdf');
+    assert.equal(largePdf.bytes, undefined);
+    registerPreviewProtocol();
+    const preview = await net.fetch(second.previewUrl!);
+    assert.equal(preview.status, 200);
+    assert.deepEqual(new Uint8Array(await preview.arrayBuffer()), pdf);
+    const previewRange = await net.fetch(second.previewUrl!, {
+      headers: { Range: 'bytes=0-4' },
+    });
+    assert.equal(previewRange.status, 206);
+    assert.equal(await previewRange.text(), '%PDF-');
+    const largePreviewRange = await net.fetch(largePdf.previewUrl!, {
+      headers: { Range: 'bytes=0-4' },
+    });
+    assert.equal(largePreviewRange.status, 206);
+    assert.equal(largePreviewRange.headers.get('content-range'), `bytes 0-4/${largePdfSize}`);
+    assert.equal(await largePreviewRange.text(), '%PDF-');
+    // Repeated/concurrent range reads must never rename the cached file.
+    for (let batch = 0; batch < 3; batch++) {
+      await Promise.all(
+        Array.from({ length: 8 }, async () => {
+          const response = await net.fetch(second.previewUrl!, { headers: { Range: 'bytes=0-4' } });
+          assert.equal(response.status, 206);
+          assert.equal(await response.text(), '%PDF-');
+          assert.deepEqual(new Uint8Array(readFileSync(cachedPath)), pdf);
+        }),
+      );
+    }
+
+    const folder = await createWorkspaceEntry({ name: '主题资料', kind: 'folder', parentId: null });
+    const child = await createWorkspaceEntry({ name: '参考', kind: 'folder', parentId: folder.id });
+    const outsideFile = join(profile, '外部文件.txt');
+    writeFileSync(outsideFile, '原文件');
+    const [imported] = await importWorkspaceFiles(child.id, [outsideFile]);
+    assert.equal(readFileSync(outsideFile, 'utf8'), '原文件');
+    assert.equal(
+      readFileSync(join(profile, 'notes', 'workspace', '主题资料', '参考', '外部文件.txt'), 'utf8'),
+      '原文件',
+    );
+    assert.equal((await readWorkspaceEntry(imported!.id)).text, '原文件');
+    const promoted = await updateWorkspaceEntry(folder.id, { kind: 'project' });
+    assert.equal(
+      getWorkspaceState().entries.find((entry) => entry.id === promoted.id)?.kind,
+      'project',
+    );
+    await assert.rejects(
+      async () => await updateWorkspaceEntry(folder.id, { parentId: child.id }),
+      /子文件夹/,
+    );
+    const note = await createWorkspaceEntry({
+      name: '笔记.md',
+      kind: 'file',
+      parentId: child.id,
+      text: '# 初稿',
+    });
+    const other = await createWorkspaceEntry({ name: '独立项目', kind: 'project', parentId: null });
+
+    const original = join(profile, '独立资料.md');
+    writeFileSync(original, '# 外部资料');
+    const [ref2] = await importWorkspaceFiles(other.id, [original]);
+    assert(ref2);
+    assert.equal(ref2.kind, 'file');
+    const opened = await readWorkspaceEntry(note.id);
+    const revision = saveWorkspaceNote(note.id, '# 恢复测试', opened.revision!);
+    // 路径笔记不落 workspace_notes 行：文件路径即条目 id。
+    let path = note.id;
+    assert.equal(path, join(profile, 'notes', 'workspace', '主题资料', '参考', '笔记.md'));
+    await assert.rejects(
+      async () => await createWorkspaceEntry({ name: '笔记.md', kind: 'file', parentId: child.id }),
+      /已存在/,
+    );
+    const duplicateNote = await createWorkspaceEntry({
+      name: '笔记 (2).md',
+      kind: 'file',
+      parentId: child.id,
+      text: '独立副本',
+    });
+    assert.equal((await readWorkspaceEntry(duplicateNote.id)).text, '独立副本');
+    assert(existsSync(join(profile, 'notes', 'workspace', '主题资料', '参考', '笔记 (2).md')));
+    writeFileSync(path, '# 外部编辑');
+    assert.throws(() => saveWorkspaceNote(note.id, '# 不覆盖', revision), /外部修改/);
+    assert.equal(readFileSync(path, 'utf8'), '# 外部编辑');
+    const disk = await readWorkspaceEntry(note.id);
+    saveWorkspaceNote(note.id, '# 恢复测试', disk.revision!);
+    const moved = await updateWorkspaceEntry(note.id, { parentId: folder.id, name: '记录.md' });
+    assert(!existsSync(path));
+    path = join(profile, 'notes', 'workspace', '主题资料', '记录.md');
+    assert.equal(readFileSync(path, 'utf8'), '# 恢复测试');
+    const movedFolder = await updateWorkspaceEntry(child.id, {
+      name: '参考改名',
+      parentId: other.id,
+    });
+    assert.equal(
+      readFileSync(
+        join(profile, 'notes', 'workspace', '独立项目', '参考改名', '笔记 (2).md'),
+        'utf8',
+      ),
+      '独立副本',
+    );
+    // 越出父目录的路径段直接拒绝；Windows 保留名仍按段替换成安全名字。
+    await assert.rejects(
+      async () => await createWorkspaceEntry({ name: '../CON', kind: 'file', parentId: folder.id }),
+      /路径段/,
+    );
+    const odd = await createWorkspaceEntry({
+      name: 'CON',
+      kind: 'file',
+      parentId: folder.id,
+      text: '安全路径',
+    });
+    assert.equal((await readWorkspaceEntry(odd.id)).text, '安全路径');
+    assert(existsSync(join(profile, 'notes', 'workspace', '主题资料', '_CON')));
+    renameSync(path, `${path}.external`);
+    await assert.rejects(async () => await updateWorkspaceEntry(moved.id, { name: '不应生效.md' }));
+    // 目录树按磁盘扫描：文件被外部移走时不列出，重命名失败也不得在磁盘上留下新名字。
+    assert(!existsSync(join(dirname(path), '不应生效.md')));
+    renameSync(`${path}.external`, path);
+    await createWorkspaceEntry({
+      name: '未选资料',
+      kind: 'file',
+      parentId: other.id,
+      text: '不应发送的资料',
+    });
+
+    const coreContracts = registerAgentIpc();
+    appsModule.register?.();
+    documentModule.register?.();
+    ipcMain.handle('window:get-state', () => ({ maximized: false }));
+    registerModuleIpc(modules, coreContracts);
+    const win = new BrowserWindow({
+      show: false,
+      webPreferences: {
+        preload: join(process.cwd(), 'out/preload/index.cjs'),
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+    await win.loadFile(join(process.cwd(), 'out/renderer/index.html'), {
+      query: { 'smoke-test': '1' },
+    });
+    const invoke = (body: string) =>
+      win.webContents.executeJavaScript(`(async () => { ${body} })()`);
+    const rendererRange = await invoke(`
+      const response = await fetch(${JSON.stringify(second.previewUrl)}, { headers: { Range: 'bytes=0-4' } });
+      return { status: response.status, range: response.headers.get('content-range'), text: await response.text() };
+    `);
+    assert.equal(rendererRange.status, 206);
+    assert.equal(rendererRange.text, '%PDF-');
+    assert.match(rendererRange.range, /^bytes 0-4\//);
+    const layout = {
+      root: {
+        type: 'group',
+        id: 'g1',
+        tabs: [`document:${moved.id}`],
+        active: `document:${moved.id}`,
+      },
+      focus: 'g1',
+    };
+    await invoke(
+      `await window.dela.bridge.invoke('workspace:saveLayout', { projectId: ${JSON.stringify(promoted.id)}, layout: ${JSON.stringify(layout)} });`,
+    );
+    const provider = await invoke(
+      `return await window.dela.bridge.invoke('llm:save', { name: '测试模型', baseUrl: 'https://models.example.test/api/v1', apiKey: 'test-model-key', models: ['qwen', 'deepseek-chat', 'minimax'] });`,
+    );
+    const providers = await invoke(`return await window.dela.bridge.invoke('llm:list');`);
+    assert.equal(providers.length, 1);
+    assert.equal(providers[0].enabled, true);
+    assert.equal('apiKey' in providers[0], false);
+    const verified = await invoke(
+      `return await window.dela.bridge.invoke('llm:verify', { id: ${JSON.stringify(providers[0].id)}, baseUrl: ${JSON.stringify(providers[0].baseUrl)} });`,
+    );
+    assert.equal(verified.ok, true, verified.message);
+    assert.deepEqual(verified.models, ['qwen', 'minimax']);
+    await invoke(
+      `await window.dela.bridge.invoke('llm:setEnabled', { id: ${JSON.stringify(provider.id)}, enabled: false });`,
+    );
+    assert.equal(
+      (await invoke(`return await window.dela.bridge.invoke('llm:list');`))[0].enabled,
+      false,
+    );
+
+    assert.deepEqual(await invoke("return await window.dela.bridge.invoke('apps:list');"), []);
+    await assert.rejects(
+      invoke("return await window.dela.bridge.invoke('mail:openDraft','removed');"),
+    );
+    assert.equal(
+      await invoke(
+        `for (let i = 0; i < 50 && !document.querySelector('aside[aria-label="主导航"]'); i++) await new Promise((r) => setTimeout(r, 100));
+         return Boolean(document.querySelector('main') && document.querySelector('aside[aria-label="主导航"]'));`,
+      ),
+      true,
+    );
+    await invoke(
+      `await window.dela.bridge.invoke('workspace:remove', ${JSON.stringify(movedFolder.id)});`,
+    );
+    const exported = await readWorkspaceEntry(ref2.id);
+    assert.equal(exported.format, 'markdown');
+    saveWorkspaceNote(ref2.id, '# 已整理的副本', exported.revision!);
+    assert.equal((await readWorkspaceEntry(ref2.id)).text, '# 已整理的副本');
+    assert(existsSync(path));
+    openDatabase(modules);
+    assert.deepEqual(
+      await invoke(
+        `return await window.dela.bridge.invoke('workspace:layout', ${JSON.stringify(promoted.id)});`,
+      ),
+      layout,
+    );
+    assert.equal((await readWorkspaceEntry(moved.id)).text, '# 恢复测试');
+    win.destroy();
+    closeDatabase();
+
+    assert.equal(readFileSync(original, 'utf8'), '# 外部资料');
+    console.log(
+      'Workspace smoke passed with no installed apps, streamed previews, independent copies, protected edits, persistent layout and provider configuration.',
+    );
+    app.quit();
+  })
+  .catch((error: unknown) => {
+    console.error(error);
+    closeDatabase();
+    app.exit(1);
+  });

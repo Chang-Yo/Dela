@@ -1,0 +1,15 @@
+{
+  "name": "@dela-internal/upgrader",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/turndown": "5.0.6",
+    "cheerio": "1.2.0",
+    "electron": "44.12.2",
+    "turndown": "7.2.5",
+    "vitest": "5.1.2",
+    "zod": "4.6.7"
+  }
+}

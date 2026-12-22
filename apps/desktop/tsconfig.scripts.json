@@ -1,0 +1,7 @@
+{
+  "extends": "../../tsconfig.scripts.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": ".build/tsconfig.scripts.tsbuildinfo"
+  },
+  "include": ["scripts/**/*.ts", "*.config.ts", "../../packages/harness/src/modules.d.ts"]
+}

@@ -1,6 +1,6 @@
+@layer theme, base, kynthos, components, utilities;
 @import 'tailwindcss' source(none);
-@import '@dela-agent/ui/tokens.css';
-@import '@dela-agent/ui/base.css';
-@source '../../../packages/ui/src';
+@import '@kynthos/ui/kynthos.css';
+@import '../../../styles/theme.css';
 @source '../src';
 @source '../demo';

@@ -8,10 +8,10 @@ import {
 } from 'lucide-react';
 import type { TodoItem } from '../contract';
 import { todoOverdue, todoStatusLabel, todoTimeLabel } from '../contract';
-import { Button } from '@dela-agent/ui/button';
-import { Card } from '@dela-agent/ui/card';
-import { HtmlFrame } from '../../../src/ui/html-frame';
-import { cn } from '@dela-agent/ui/lib/cn';
+import { Button } from '@kynthos/ui/Button';
+import { Card } from '@kynthos/ui/Card';
+import { HtmlFrame } from '@dela-internal/components/html-frame';
+import { cn } from '@dela-internal/components/lib/cn';
 import { TodoSheet } from './TodoSheet';
 import { dateLabel } from './todo-format';
 

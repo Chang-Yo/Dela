@@ -1,0 +1,43 @@
+{
+  "name": "@dela-internal/components",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./collapsible-chevron": "./src/collapsible-chevron.tsx",
+    "./comment-float": "./src/comment-float.tsx",
+    "./error-boundary": "./src/error-boundary.tsx",
+    "./toaster": "./src/toaster.tsx",
+    "./float-window": "./src/float-window.tsx",
+    "./hooks/use-frame-messages": "./src/hooks/use-frame-messages.ts",
+    "./hooks/use-horizontal-wheel": "./src/hooks/use-horizontal-wheel.ts",
+    "./hooks/use-media-query": "./src/hooks/use-media-query.ts",
+    "./hooks/use-message-scroll": "./src/hooks/use-message-scroll.ts",
+    "./hooks/use-now": "./src/hooks/use-now.ts",
+    "./hooks/use-resizable-width": "./src/hooks/use-resizable-width.ts",
+    "./html-frame": "./src/html-frame.tsx",
+    "./lib/cn": "./src/lib/cn.ts",
+    "./lib/html-frame-document": "./src/lib/html-frame-document.ts",
+    "./lib/menu-styles": "./src/lib/menu-styles.ts",
+    "./lib/root-font-size": "./src/lib/root-font-size.ts",
+    "./lightbox": "./src/lightbox.tsx",
+    "./selection-float": "./src/selection-float.tsx",
+    "./setting-row": "./src/setting-row.tsx",
+    "./settings-group": "./src/settings-group.tsx",
+    "./shimmer": "./src/shimmer.tsx"
+  },
+  "devDependencies": {
+    "@kynthos/ui": "1.0.0",
+    "@ramka/react": "0.1.1",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "dompurify": "3.5.1",
+    "lucide-react": "1.90.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwind-merge": "3.7.3",
+    "zustand": "5.1.0"
+  }
+}

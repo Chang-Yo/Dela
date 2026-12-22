@@ -1,6 +1,6 @@
 {
   "name": "@dela-agent/library",
-  "version": "4.9.0",
+  "version": "4.10.0",
   "type": "module",
   "license": "GPL-3.0-or-later",
   "scripts": {
@@ -28,13 +28,14 @@
     "lucide-react": "1.90.0",
     "@dela-agent/workbench": "workspace:*",
     "@dela-agent/platform": "workspace:*",
-    "@tanstack/react-query": "5.108.7"
+    "@tanstack/react-query": "5.108.7",
+    "@kynthos/ui": "1.0.0"
   },
   "peerDependencies": {
-    "react": "19.3.1"
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@dela-agent/ui": "workspace:*",
     "@tailwindcss/vite": "4.3.5",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",

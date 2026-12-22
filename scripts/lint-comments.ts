@@ -5,12 +5,17 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, posix, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
-const tracked = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' })
+const tracked = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], {
+  cwd: root,
+  encoding: 'utf8',
+})
   .split('\n')
   .filter((file) => file && existsSync(resolve(root, file)));
 const trackedSet = new Set(tracked);
 const sources = tracked.filter((file) =>
-  /^(src|scripts|packages|extensions|tools\/upgrader)\/.*\.(tsx?|cjs)$/.test(file),
+  /^(src|apps\/desktop|shared|host|tests\/integration|scripts|packages|extensions|tools\/upgrader)\/.*\.(tsx?|cjs)$/.test(
+    file,
+  ),
 );
 
 const adrReference = /\bADR\b|\bAD-\d+|（00\d\d）/;

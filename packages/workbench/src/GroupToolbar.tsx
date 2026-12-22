@@ -1,12 +1,12 @@
 import { Ellipsis, GapHorizontal, Lock, LockOpen, Rows2, X } from 'lucide-react';
 import type { GroupNode } from './layout';
-import { Button } from '@dela-agent/ui/button';
+import { Button } from '@kynthos/ui/Button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@dela-agent/ui/dropdown-menu';
+} from '@kynthos/ui/DropdownMenu';
 
 import { useWorkbenchLayout, useWorkbench } from './host';
 

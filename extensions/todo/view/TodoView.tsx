@@ -1,3 +1,4 @@
+import { Textarea } from '@kynthos/ui/Textarea';
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -28,28 +29,28 @@ import {
   type TodoState,
   type TodoTime,
 } from '../contract';
-import { Button } from '@dela-agent/ui/button';
-import { useNow } from '@dela-agent/ui/hooks/use-now';
-import { Badge } from '@dela-agent/ui/badge';
-import { EmptyState } from '@dela-agent/ui/empty-state';
-import { Card } from '@dela-agent/ui/card';
-import { DatePicker } from '@dela-agent/ui/date-picker';
-import { Input } from '@dela-agent/ui/input';
-import { SegmentedControl } from '@dela-agent/ui/segmented-control';
-import { Switch } from '@dela-agent/ui/switch';
-import { TimePicker } from '@dela-agent/ui/time-picker';
-import { cn } from '@dela-agent/ui/lib/cn';
-import { showToast } from '@dela-agent/ui/toast';
+import { Button } from '@kynthos/ui/Button';
+import { useNow } from '@dela-internal/components/hooks/use-now';
+import { Badge } from '@kynthos/ui/Badge';
+import { EmptyState } from '@kynthos/ui/EmptyState';
+import { Card } from '@kynthos/ui/Card';
+import { DatePicker } from '@kynthos/ui/DatePicker';
+import { Input } from '@kynthos/ui/Input';
+import { SegmentedControl } from '@kynthos/ui/SegmentedControl';
+import { Switch } from '@kynthos/ui/Switch';
+import { TimePicker } from '@kynthos/ui/TimePicker';
+import { cn } from '@dela-internal/components/lib/cn';
+import { showToast } from '@dela-internal/components/toaster';
 import { EventColorRow } from './EventColorRow';
-import type { CalendarColor } from '@dela-agent/ui/lib/calendar-colors';
-import { dateKey, formatTime, roundToMinute, startOfDay } from '@dela-agent/ui/lib/dates';
+import type { CalendarColor } from './calendar-colors';
+import { dateKey, formatTime, roundToMinute, startOfDay } from './dates';
 import { TodoCalendar } from './TodoCalendar';
 import { monthLabel } from './todo-calendar';
 import { TodoDetail } from './TodoDetail';
 import { TodoSheet } from './TodoSheet';
 import { useTodoPreferences } from './preferences';
-import { ErrorText } from '@dela-agent/ui/error-text';
-import type { NavTargets } from '../../../src/app/module';
+import { ErrorText } from '@kynthos/ui/ErrorText';
+import type { NavTargets } from '../../../host/module';
 
 const views = ['calendar', 'list'] as const;
 
@@ -90,9 +91,6 @@ export function markTodoRead(id: string) {
 function openLink(url: string) {
   window.open(url, '_blank', 'noopener');
 }
-
-const inputClass =
-  'w-full rounded-control bg-field px-2.5 py-1.5 text-sm text-ink shadow-hairline outline-none transition-[background-color,box-shadow] duration-base placeholder:text-ink-3 focus-visible:bg-surface focus-visible:shadow-focus';
 
 const rowActionClass =
   'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-md:opacity-100';
@@ -211,21 +209,35 @@ function TodoComposer({
             <span className="w-8 shrink-0 text-xs text-ink-3">时间</span>
             <SegmentedControl
               aria-label="时间类型"
-              labels={{ none: '无', due: '截止', span: '时段', allDay: '全天' }}
-              onValueChange={(next) => setTime(timeOnDay(next, startOfDay(start)))}
-              options={timeKinds}
+              onValueChange={(next) => setTime(timeOnDay(next as TimeKind, startOfDay(start)))}
+              options={timeKinds.map((value) => ({
+                value,
+                label: { none: '无', due: '截止', span: '时段', allDay: '全天' }[value],
+              }))}
               value={kind}
             />
           </div>
           {kind === 'due' && (
             <ComposerRow label="截止">
-              <DatePicker aria-label="截止日期" onValueChange={moveStart} value={start} />
+              <DatePicker
+                locale="zh-CN"
+                calendarLabel="选择日期"
+                aria-label="截止日期"
+                onValueChange={moveStart}
+                value={start}
+              />
               <TimePicker aria-label="截止时刻" onValueChange={moveStart} value={start} />
             </ComposerRow>
           )}
           {kind === 'span' && (
             <ComposerRow label="时段">
-              <DatePicker aria-label="日期" onValueChange={moveStart} value={start} />
+              <DatePicker
+                locale="zh-CN"
+                calendarLabel="选择日期"
+                aria-label="日期"
+                onValueChange={moveStart}
+                value={start}
+              />
               <TimePicker aria-label="开始时刻" onValueChange={moveStart} value={start} />
               <span className="text-ink-3">–</span>
               <TimePicker
@@ -237,9 +249,17 @@ function TodoComposer({
           )}
           {kind === 'allDay' && (
             <ComposerRow label="日期">
-              <DatePicker aria-label="开始日期" onValueChange={moveStart} value={start} />
+              <DatePicker
+                locale="zh-CN"
+                calendarLabel="选择日期"
+                aria-label="开始日期"
+                onValueChange={moveStart}
+                value={start}
+              />
               <span className="text-ink-3">–</span>
               <DatePicker
+                locale="zh-CN"
+                calendarLabel="选择日期"
                 aria-label="结束日期"
                 onValueChange={(next) => setTime({ kind, start, end: next })}
                 value={end}
@@ -249,9 +269,9 @@ function TodoComposer({
           <EventColorRow onColorChange={setColor} value={color} />
         </Card>
         {timeError && <ErrorText size="sm">{timeError}</ErrorText>}
-        <textarea
+        <Textarea
           aria-label="备注"
-          className={cn(inputClass, 'min-h-20 resize-y')}
+          className="min-h-20 resize-y"
           maxLength={10000}
           onChange={(event) => setNotes(event.target.value)}
           placeholder="备注"
@@ -453,10 +473,13 @@ export function TodoView({ target }: { target: NavTargets['todo'] }) {
             显示已完成
           </label>
           <SegmentedControl
-            icons={{ calendar: CalendarDays, list: List }}
-            labels={{ calendar: '日历', list: '列表' }}
-            onValueChange={setView}
-            options={views}
+            aria-label="视图"
+            size="sm"
+            options={[
+              { value: 'calendar', label: '日历', icon: CalendarDays },
+              { value: 'list', label: '列表', icon: List },
+            ]}
+            onValueChange={(next) => setView(next as typeof view)}
             value={view}
           />
         </div>

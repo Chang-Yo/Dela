@@ -13,11 +13,12 @@ import {
   saveNotificationRefresh,
   upsertNotification,
   type NoticeSource,
-} from '../../../src/modules/messages';
-import { notificationsModule } from '..';
+} from '../../../host/messages';
+import createNotifications from '..';
 import { notificationState } from '../main/store';
 
-vi.mock('../../../src/modules/settings', () => ({ registerSettingsSearch: vi.fn() }));
+const registerSettingsSearch = vi.fn();
+const notificationsModule = createNotifications({ registerSettingsSearch });
 
 function fakeSource(id: string) {
   return {
@@ -149,6 +150,12 @@ describe('notification inbox', () => {
     const receive = vi.fn();
     const stop = onNotificationArrival(receive);
     notificationsModule.register!();
+    expect(registerSettingsSearch).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'message-alerts', section: 'notifications' }),
+    );
+    expect(registerSettingsSearch).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'snooze', section: 'notifications' }),
+    );
     const notice = {
       source: 'alpha',
       id: 'alpha:students:1',

@@ -1,4 +1,4 @@
-// 守住 tokens.css 的 token：禁用 token 体系之外的写法，并找出写了却不生成 CSS 的类名。
+// 守住 theme.css 的 token：禁用 token 体系之外的写法，并找出写了却不生成 CSS 的类名。
 import { compile } from '@tailwindcss/node';
 import { Scanner } from '@tailwindcss/oxide';
 import { globSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -33,9 +33,9 @@ const rules: Record<string, RegExp> = {
 };
 // token 定义本身（含应用调色板），以及给 streamdown 的 shadcn 兼容名。
 const tokenFiles = new Set([
-  'packages/ui/src/tokens.css',
-  'src/app/renderer/styles/palette.css',
-  'src/app/renderer/styles/globals.css',
+  'styles/theme.css',
+  'apps/desktop/src/renderer/styles/palette.css',
+  'apps/desktop/src/renderer/styles/globals.css',
 ]);
 
 function* sourceFiles(dir: string): Generator<string> {
@@ -48,8 +48,11 @@ function* sourceFiles(dir: string): Generator<string> {
 
 const forbidden: string[] = [];
 for (const dir of [
-  'src',
-  'packages/ui/src',
+  'apps/desktop/src',
+  'styles',
+  'shared/src',
+  'host',
+  'tests/integration',
   'packages/markdown/src',
   'packages/editor/src',
   'packages/editor/demo',
@@ -69,14 +72,14 @@ for (const dir of [
       });
   }
 
-const entry = resolve(root, 'src/app/renderer/styles/globals.css');
+const entry = resolve(root, 'apps/desktop/src/renderer/styles/globals.css');
 const compiler = await compile(readFileSync(entry, 'utf8'), {
   base: dirname(entry),
   onDependency: () => {},
 });
 const candidates = new Scanner({
   sources: [
-    { base: resolve(root, 'src/app/renderer'), pattern: '**/*', negated: false },
+    { base: resolve(root, 'apps/desktop/src/renderer'), pattern: '**/*', negated: false },
     { base: resolve(root, 'packages/workbench/demo'), pattern: '**/*', negated: false },
     { base: resolve(root, 'packages/editor/demo'), pattern: '**/*', negated: false },
     ...compiler.sources,

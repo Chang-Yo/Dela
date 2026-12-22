@@ -1,4 +1,4 @@
-import type { AttachLibrary } from '../../src/app/views';
-import { createLibrary } from './src';
+import type { AttachLibrary } from '../../host/library';
+import { createLibrary, type LibrarySource } from './src';
 
-export default createLibrary satisfies AttachLibrary;
+export default createLibrary satisfies AttachLibrary<LibrarySource>;

@@ -1,4 +1,4 @@
-// 守住 src/ui 的组件约定（src/ui/README.md）：文件名、size 与 tone 取值、写法，外部网页只经 HtmlFrame。
+// 守住 apps/desktop/src/ui 的组件约定（apps/desktop/src/ui/README.md）：文件名、size 与 tone 取值、写法，外部网页只经 HtmlFrame。
 import { globSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 
@@ -95,7 +95,7 @@ function violations(file: string, source: string): { rule: Rule; message: string
 }
 
 // hooks/ 与 lib/ 不放组件，只查根目录与 agent/。
-const files = ['src/ui/', 'src/ui/agent/', 'packages/ui/src/']
+const files = ['apps/desktop/src/ui/', 'apps/desktop/src/ui/agent/', 'shared/src/']
   .flatMap((dir) =>
     readdirSync(join(root, dir), { withFileTypes: true })
       .filter(
@@ -109,14 +109,14 @@ const errors: string[] = [];
 
 // 划词解释、聊天摘录都由工作台装配。两边可以共享渲染和数据类型，不能互相加载实现。
 for (const [dir, forbidden] of [
-  ['src/modules/document', /(?:^|\/)(?:library|chat|agent|harness)(?:\/|$)/],
+  ['apps/desktop/src/modules/document', /(?:^|\/)(?:library|chat|agent|harness)(?:\/|$)/],
   [
     'packages/workbench/src',
     /(?:^|\/)(?:library|chat|agent|harness|editor|document|terminal)(?:\/|$)/,
   ],
   ['packages/editor/src', /(?:^|\/)(?:library|chat|agent|harness)(?:\/|$)/],
   ['packages/markdown/src', /(?:^|\/)(?:library|chat|agent|harness|editor|document)(?:\/|$)/],
-  ['src/modules/chat', /(?:^|\/)(?:library|editor|document)(?:\/|$)/],
+  ['apps/desktop/src/modules/chat', /(?:^|\/)(?:library|editor|document)(?:\/|$)/],
   ['packages/harness/src', /(?:^|\/)(?:library|editor)(?:\/|$)|modules\/document\//],
 ] as const) {
   for (const file of readdirSync(join(root, dir), { recursive: true, encoding: 'utf8' })) {
@@ -135,8 +135,10 @@ for (const file of files)
     errors.push(`  ${file} [${rule}] ${message}`);
 
 for (const dir of [
-  'src',
-  'packages/ui/src',
+  'apps/desktop/src',
+  'shared/src',
+  'host',
+  'tests/integration',
   'packages/markdown/src',
   'packages/editor/src',
   'packages/editor/demo',
@@ -147,7 +149,7 @@ for (const dir of [
   for (const file of readdirSync(join(root, dir), { recursive: true, encoding: 'utf8' }))
     if (
       /\.tsx$/.test(file) &&
-      file.replaceAll('\\', '/') !== 'ui/html-frame.tsx' &&
+      join(root, dir, file) !== join(root, 'shared/src/html-frame.tsx') &&
       /\bsrcDoc\b/.test(readFileSync(join(root, dir, file), 'utf8'))
     )
       errors.push(
@@ -156,7 +158,7 @@ for (const dir of [
 
 if (errors.length > 0) {
   console.log(
-    `src/ui 组件不符合约定（见 src/ui/README.md）${errors.length} 处：\n${errors.join('\n')}`,
+    `apps/desktop/src/ui 组件不符合约定（见 apps/desktop/src/ui/README.md）${errors.length} 处：\n${errors.join('\n')}`,
   );
   process.exit(1);
 }

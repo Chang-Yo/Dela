@@ -55,7 +55,7 @@ export const automationContract = defineContract(
   { state },
 );
 
-declare module '../../src/app/module' {
+declare module '../../host/module' {
   interface NavTargets {
     automation: { taskId?: string; sessionId?: string };
   }

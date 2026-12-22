@@ -43,7 +43,9 @@ jobs:
             workflows:
               - '.github/workflows/**'
             app:
-              - 'src/**'
+              - 'apps/desktop/**'
+              - 'tests/**'
+              - 'src/sjtu/**'
               - 'tools/upgrader/**'
               - 'scripts/**'
               - 'vendor/bin/**'
@@ -64,8 +66,9 @@ jobs:
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
               - '.npmrc'
-              - 'electron-builder.*'
-              - 'vite.*.config.*'
+              - 'apps/desktop/package.json'
+              - 'apps/desktop/electron-builder.*'
+              - 'apps/desktop/vite.*.config.*'
               - 'build/**'
               - 'assets/**'
             helper:
@@ -75,26 +78,27 @@ jobs:
             runtime:
               - 'helper/**'
               - 'scripts/**'
-              - 'src/app/main/**'
-              - 'src/core/remote/**'
+              - 'apps/desktop/scripts/**'
+              - 'apps/desktop/test/**'
+              - 'apps/desktop/src/{main,preload,bootstrap}/**'
+              - 'apps/desktop/src/modules/{apps,document,remotes,terminal,update}/**'
+              - 'apps/desktop/src/modules/*/main/agent/**'
+              - 'apps/desktop/src/modules/workspace/main/**'
+              - 'apps/desktop/src/modules/*/{index,runtime}.ts'
+              - 'tests/integration/remote/**'
+              - 'host/**'
+              - 'shared/**'
+              - 'styles/**'
               - 'packages/**'
               - 'extensions/**'
-              - 'src/modules/apps/**'
               - 'tools/upgrader/**'
-              - 'src/modules/*/main/agent/**'
-              - 'src/modules/{messages,workspace}/main/**'
-              - 'src/modules/tasks/**'
-              - 'src/modules/*/{index,runtime}.ts'
-              - 'src/app/modules.ts'
-              - 'src/modules/{document,remotes,terminal,update}/**'
-              - 'src/app/preload/**'
               - 'vendor/bin/*'
             windows:
               - 'vendor/openssh/**'
             macos:
               - 'vendor/bin/darwin-*/**'
             archives:
-              - 'scripts/verify-macos-package.ts'
+              - 'apps/desktop/scripts/verify-macos-package.ts'
 
   quality:
     needs: changes

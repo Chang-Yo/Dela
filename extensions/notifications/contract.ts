@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineContract } from '@dela-agent/platform/contract';
-import type { NotificationItem, NotificationTarget } from '../../src/modules/messages/contract';
+import type { NotificationItem, NotificationTarget } from '../../host/messages/contract';
 
 export type { NotificationItem, NotificationTarget };
 
@@ -34,7 +34,7 @@ export const notificationsContract = defineContract(
   },
 );
 
-declare module '../../src/app/module' {
+declare module '../../host/module' {
   interface NavTargets {
     notifications: {};
   }

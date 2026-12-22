@@ -1,8 +1,0 @@
-{
-  "extends": "../../tsconfig.renderer.json",
-  "compilerOptions": {
-    "rootDir": ".",
-    "tsBuildInfoFile": ".build/ui.tsbuildinfo"
-  },
-  "include": ["src/**/*.ts", "src/**/*.tsx"]
-}

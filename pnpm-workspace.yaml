@@ -1,4 +1,7 @@
 packages:
+  - 'apps/*'
+  - 'shared'
+  - 'tools/upgrader'
   - 'packages/*'
   - 'extensions/*'
 saveExact: true
@@ -16,3 +19,6 @@ allowBuilds:
   node-pty: true
   electron-winstaller: false
   protobufjs: false
+minimumReleaseAgeExclude:
+  - '@kynthos/cli@1.0.0'
+  - '@kynthos/ui@1.0.0'

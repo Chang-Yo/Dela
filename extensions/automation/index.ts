@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { defineModule } from '../../src/app/module';
+import { defineModule } from '../../host/module';
 import { emit, hostPorts } from '@dela-agent/platform/ports';
 import { errorMessage, implement } from '@dela-agent/platform/contract';
 import { askSession } from '@dela-agent/harness/runs';
@@ -13,7 +13,7 @@ import {
   storeModel,
   storeTitle,
 } from '@dela-agent/harness/sessions';
-import { registerSearchProvider } from '../../src/modules/search';
+import { registerSearchProvider } from '../../host/search';
 import {
   type StoredNotice,
   onNotificationArrival,
@@ -21,7 +21,7 @@ import {
   registerNoticeSource,
   systemNotifyItem,
   upsertNotification,
-} from '../../src/modules/messages';
+} from '../../host/messages';
 import {
   automationContract,
   type AutomationRun,
@@ -262,4 +262,4 @@ export const automationModule = defineModule({
   },
 });
 
-export default automationModule;
+export default () => automationModule;

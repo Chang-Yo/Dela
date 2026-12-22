@@ -1,4 +1,4 @@
-import type { SearchProvider } from '../../../src/modules/search';
+import type { SearchProvider } from '../../../host/search';
 import { todoStatusLabel, todoTimeLabel } from '../contract';
 import { getTodoState } from './store';
 

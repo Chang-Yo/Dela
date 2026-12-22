@@ -8,11 +8,8 @@
     "resolveJsonModule": true
   },
   "include": [
-    "src/app/renderer/**/*.ts",
-    "src/app/renderer/**/*.tsx",
-    "src/ui/**/*.ts",
-    "packages/ui/src/**/*.ts",
-    "packages/ui/src/**/*.tsx",
+    "shared/src/**/*.ts",
+    "shared/src/**/*.tsx",
     "packages/markdown/src/**/*.ts",
     "packages/markdown/src/**/*.tsx",
     "packages/editor/src/**/*.ts",
@@ -21,20 +18,10 @@
     "packages/workbench/src/**/*.ts",
     "packages/workbench/src/**/*.tsx",
     "packages/workbench/demo/**/*.tsx",
-    "src/ui/**/*.tsx",
     "packages/platform/src/protocol/**/*.ts",
-    "src/app/views.ts",
-    "extensions/*/contract.ts",
-    "extensions/*/view/**/*.ts",
-    "extensions/*/view/**/*.tsx",
     "packages/sdk/src/client.ts",
-    "src/modules/*/contract.ts",
-    "src/modules/*/view/**/*.ts",
-    "src/modules/*/view/**/*.tsx",
     "extensions/*/src/**/*.ts",
     "extensions/*/src/**/*.tsx",
-    "extensions/*/desktop.ts",
-    "extensions/*/desktop.test.tsx",
     "extensions/*/demo/**/*.tsx"
   ]
 }

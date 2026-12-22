@@ -26,10 +26,14 @@ jobs:
       - uses: pnpm/action-setup@v6
         with:
           cache: true
+      - name: Remove the Desktop application before installing standalone packages
+        run: mv apps/desktop "$RUNNER_TEMP/dela-desktop"
       - run: pnpm --filter @dela-agent/harness... --filter @dela-agent/editor... --filter @dela-agent/workbench... --filter @dela-agent/library... install --frozen-lockfile
       - run: pnpm --filter @dela-agent/harness... --filter @dela-agent/editor... --filter @dela-agent/workbench... --filter @dela-agent/library... typecheck
-      - run: pnpm smoke:editor
-      - run: pnpm smoke:workbench
+      - name: Install the packed Editor and verify Kynthos styles and license
+        run: pnpm smoke:editor
+      - name: Install the packed Workbench and verify Kynthos styles and license
+        run: pnpm smoke:workbench
       - run: pnpm build:library
       - run: pnpm --filter @dela-agent/library test
       - run: pnpm --filter @dela-agent/editor exec vitest run src/test
@@ -107,7 +111,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: windows-build
-          path: out/
+          path: apps/desktop/out/
           if-no-files-found: error
           retention-days: 1
       - name: Build and run with Library physically removed
@@ -122,9 +126,9 @@ jobs:
         run: |
           mv extensions .tools/removed-extensions
           pnpm build
-          pnpm exec tsc -p tsconfig.shell.json
-          pnpm exec vitest run src/app/renderer
-          test ! -e out/skills/todo/scripts/run.cjs
+          pnpm -C apps/desktop exec tsc -p tsconfig.shell.json
+          pnpm exec vitest run apps/desktop/src/renderer
+          test ! -e apps/desktop/out/skills/todo/scripts/run.cjs
           pnpm smoke:library --expect-no-extensions
           pnpm smoke:no-agent
           pnpm smoke
@@ -132,11 +136,12 @@ jobs:
       - name: Verify physical absence of campus code and installed apps
         run: |
           test ! -e src/sjtu
+          test ! -e apps/desktop/src/sjtu
           node scripts/lint-campus.ts
       - name: Typecheck without SJTU
         run: pnpm typecheck
       - name: Typecheck the shell without SJTU page declarations
-        run: pnpm exec tsc -p tsconfig.shell.json
+        run: pnpm -C apps/desktop exec tsc -p tsconfig.shell.json
       - name: Build without SJTU
         run: pnpm build:bundle
       - name: Smoke test without SJTU

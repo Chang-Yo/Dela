@@ -7,7 +7,7 @@ import { configFilePath } from '@dela-agent/platform/config-files';
 import { writeLlmProvider, type StoredLlmProvider } from '@dela-agent/harness/llm-config';
 import { MockOpenAiServer, mockFrames } from '@dela-agent/harness/testing/server';
 import { provideTestHostPorts } from '@dela-agent/harness/testing';
-import { selectionHandlers } from '../main/selection';
+import { createSelectionHandlers } from '../main/selection';
 
 const fetch = globalThis.fetch;
 const configPath = configFilePath('config.json');
@@ -17,6 +17,7 @@ const context = {
   after: 'Text after the selection',
   truncated: false,
 };
+const selectionHandlers = createSelectionHandlers((path) => ({ path }));
 const request = (requestId = crypto.randomUUID(), entryId?: string) => ({
   requestId,
   title: 'paper.pdf',

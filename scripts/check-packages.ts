@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { extract } from 'tar';
+import { stringify } from 'yaml';
 import template from '../packages/create-app/template/package.template.json' with { type: 'json' };
 
 const pnpm = process.env.npm_execpath;
@@ -24,7 +25,6 @@ const targets = [
   'sdk',
   'app-host',
   'platform',
-  'ui',
   'markdown',
   'editor',
   'workbench',
@@ -77,7 +77,7 @@ try {
   }
   assert.deepEqual(Object.keys(local).sort(), targets.map((n) => '@dela-agent/' + n).sort());
   const config = { overrides: local, allowBuilds: { protobufjs: false, '@google/genai': false } };
-  writeFileSync(join(cwd, 'pnpm-workspace.yaml'), JSON.stringify(config));
+  writeFileSync(join(cwd, 'pnpm-workspace.yaml'), stringify(config));
   writeFileSync(
     join(cwd, 'package.json'),
     JSON.stringify({
@@ -114,11 +114,10 @@ try {
   );
   execFileSync(pnpm, ['exec', 'create-dela-app', 'my-notes'], options);
   const sample = { ...options, cwd: join(cwd, 'my-notes') };
-  const overrides = Object.fromEntries(
-    ['@dela-agent/sdk', '@dela-agent/ui'].map((name) => [name, local[name]!.replace('./', '../')]),
-  );
-  writeFileSync(join(sample.cwd, 'pnpm-workspace.yaml'), JSON.stringify({ overrides }));
+  const overrides = { '@dela-agent/sdk': local['@dela-agent/sdk']!.replace('./', '../') };
+  writeFileSync(join(sample.cwd, 'pnpm-workspace.yaml'), stringify({ overrides }));
   execFileSync(pnpm, ['install'], sample);
+  execFileSync(pnpm, ['run', 'ui:doctor'], sample);
   const key = join(cwd, 'test.pem');
   writeFileSync(
     key,
@@ -135,7 +134,7 @@ try {
     import assert from 'node:assert/strict';
     const pkg=await inspectPackage('./my-notes/artifacts/local.my-notes-0.1.0.delaapp');
     assert.equal(pkg.manifest.id,'local.my-notes');
-    assert(pkg.files.has('dist/beautiful-ui.txt'));
+    assert(pkg.files.get('dist/kynthos-license.txt')?.toString().includes('Apache License'));
     assert(pkg.files.has('skills/local-my-notes/SKILL.md'));`,
     ],
     options,

@@ -3,7 +3,7 @@ import { onExternalWrites } from '@dela-agent/platform/data/external-writes';
 import { randomUUID } from 'node:crypto';
 import { hostPorts } from '@dela-agent/platform/ports';
 import { todoSaveSchema, type TodoItem, type TodoSaveInput, type TodoState } from '../contract';
-import { taskSources as sources, type TaskSource } from '../../../src/modules/tasks';
+import { taskSources as sources, type TaskSource } from '../../../host/tasks';
 import {
   markTasksRead,
   pendingTaskRows,
@@ -13,7 +13,7 @@ import {
   syncTaskSource,
   taskItems,
   taskRows,
-} from '../../../src/modules/tasks/runtime';
+} from '../../../host/tasks/runtime';
 
 export interface TaskNotice {
   todoId: string;

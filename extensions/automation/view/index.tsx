@@ -1,32 +1,34 @@
-import { useAppNotices } from '../../../src/modules/apps/view';
+import type { AutomationHost } from '../../../host/inner-views';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Clock, Ellipsis, Play, Plus, Timer } from 'lucide-react';
-import { CollapsibleChevron } from '@dela-agent/ui/collapsible';
-import { defineView, type NoticeKind, type PageDefinition } from '../../../src/app/module';
+import { CollapsibleChevron } from '@dela-internal/components/collapsible-chevron';
+
+import { defineView, type NoticeKind, type PageDefinition } from '../../../host/module';
 import { errorMessage } from '@dela-agent/platform/contract';
-import { Alert } from '@dela-agent/ui/alert';
-import { Button } from '@dela-agent/ui/button';
-import { ConfirmDialog } from '@dela-agent/ui/dialog';
-import { EmptyState } from '@dela-agent/ui/empty-state';
-import { cn } from '@dela-agent/ui/lib/cn';
-import { PanelHeader } from '@dela-agent/ui/panel-header';
-import { Resizable, useResizableWidth } from '@dela-agent/ui/resizable';
-import { showToast } from '@dela-agent/ui/toast';
+import { Alert } from '@kynthos/ui/Alert';
+import { Button } from '@kynthos/ui/Button';
+import { AlertDialog } from '@kynthos/ui/AlertDialog';
+
+import { EmptyState } from '@kynthos/ui/EmptyState';
+import { cn } from '@dela-internal/components/lib/cn';
+import { PanelHeader } from '@kynthos/ui/PanelHeader';
+import { useResizableWidth } from '@dela-internal/components/hooks/use-resizable-width';
+import { Resizable } from '@kynthos/ui/Resizable';
+import { showToast } from '@dela-internal/components/toaster';
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuTrigger,
-} from '@dela-agent/ui/context-menu';
+} from '@kynthos/ui/ContextMenu';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@dela-agent/ui/dropdown-menu';
-import { ChatTab } from '../../../src/modules/chat/view';
+} from '@kynthos/ui/DropdownMenu';
 import type { AutomationRun, AutomationTask } from '../contract';
 import { TaskEditor, automationClient, repeatLabels } from './TaskEditor';
 
@@ -57,13 +59,15 @@ function report(reason: unknown) {
   showToast({ variant: 'error', title: '自动化操作失败', description: errorMessage(reason) });
 }
 function AutomationPage({
-  kinds: builtin,
+  kinds,
+  host,
   target,
   drawer,
 }: React.ComponentProps<PageDefinition<'automation'>['component']> & {
   kinds: Record<string, NoticeKind>;
+  host: AutomationHost;
 }) {
-  const kinds = useAppNotices(builtin);
+  const { ChatTab, Projects } = host;
   const { data, error } = useQuery(stateQuery);
   const [taskId, setTaskId] = useState(target.taskId);
   const [sessionId, setSessionId] = useState(target.sessionId);
@@ -235,7 +239,7 @@ function AutomationPage({
                                       <DropdownMenuItem
                                         key={a.label}
                                         onSelect={a.action}
-                                        variant={a.label === '删除' ? 'destructive' : 'default'}
+                                        variant={a.label === '删除' ? 'danger' : 'default'}
                                       >
                                         {a.label}
                                       </DropdownMenuItem>
@@ -250,7 +254,7 @@ function AutomationPage({
                               <ContextMenuItem
                                 key={a.label}
                                 onSelect={a.action}
-                                variant={a.label === '删除' ? 'destructive' : 'default'}
+                                variant={a.label === '删除' ? 'danger' : 'default'}
                               >
                                 {a.label}
                               </ContextMenuItem>
@@ -314,12 +318,17 @@ function AutomationPage({
         createPortal(sidebar, drawer.container)
       ) : (
         <>
-          <aside className="hidden shrink-0 bg-page md:block" style={{ width: sidebarWidth.width }}>
+          <aside
+            id="automation-sidebar"
+            className="hidden shrink-0 bg-page md:block"
+            style={{ width: sidebarWidth.width }}
+          >
             {sidebar}
           </aside>
           <Resizable
-            className="hidden md:block"
-            defaultValue={256}
+            className="hidden w-1 md:flex"
+            controlsId="automation-sidebar"
+            resetValue={256}
             label="调整任务列表宽度"
             max={360}
             min={200}
@@ -369,27 +378,34 @@ function AutomationPage({
         )}
       </main>
       {editor && (
-        <TaskEditor
-          kinds={kinds}
-          task={editor === 'new' ? undefined : editor}
-          close={() => setEditor(null)}
-          saved={(id) => {
-            select(id);
-            setEditor(null);
-          }}
-        />
+        <Projects>
+          {(entries) => (
+            <TaskEditor
+              host={host}
+              entries={entries}
+              kinds={kinds}
+              task={editor === 'new' ? undefined : editor}
+              close={() => setEditor(null)}
+              saved={(id) => {
+                select(id);
+                setEditor(null);
+              }}
+            />
+          )}
+        </Projects>
       )}
       {deleting && (
-        <ConfirmDialog
+        <AlertDialog
+          cancelLabel="取消"
           open
           onOpenChange={(open) => {
             if (!open) setDeleting(null);
           }}
           title="删除任务？"
           description={deleting.name}
-          confirmLabel="删除"
-          destructive
-          onConfirm={() =>
+          actionLabel="删除"
+
+          onAction={() =>
             void automationClient
               .remove(deleting.id)
               .then(() => setDeleting(null))
@@ -400,13 +416,16 @@ function AutomationPage({
     </div>
   );
 }
-export function automationView(kinds: Record<string, NoticeKind>) {
+export function automationView(host: AutomationHost) {
+  const { Notices } = host;
   return defineView({
     pages: {
       automation: {
         nav: { label: '自动化', icon: Timer },
         drawer: true,
-        component: (props) => <AutomationPage {...props} kinds={kinds} />,
+        component: (props) => (
+          <Notices>{(kinds) => <AutomationPage {...props} host={host} kinds={kinds} />}</Notices>
+        ),
       },
     },
     sessionMarker: SessionMarker,

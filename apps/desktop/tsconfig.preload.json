@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM"],
+    "types": ["node"],
+    "tsBuildInfoFile": ".build/tsconfig.preload.tsbuildinfo",
+    "resolveJsonModule": true
+  },
+  "include": ["src/preload/**/*.ts", "../../packages/platform/src/protocol/**/*.ts"]
+}

@@ -6,14 +6,15 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { readLocalText, textRevision, writeLocalText } from '@dela-agent/platform/data/text';
 import { TEXT_FILE_MAX_BYTES } from '@dela-agent/platform/protocol/files';
+import { kynthosLicense, libraryBuild } from '../../scripts/library-build.ts';
 import manifest from './package.json' with { type: 'json' };
 
-const external = Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies });
 export default defineConfig({
   server: { host: '127.0.0.1', cors: false },
   plugins: [
     react(),
     tailwindcss(),
+    kynthosLicense(),
     {
       name: 'dela-editor-sample',
       configureServer(server) {
@@ -69,12 +70,5 @@ export default defineConfig({
       },
     },
   ],
-  build: {
-    license: { fileName: 'licenses.txt' },
-    lib: { entry: 'src/browser.ts', formats: ['es'], fileName: 'index', cssFileName: 'style' },
-    rolldownOptions: {
-      external: (id) =>
-        external.some((pkg) => id === pkg || id.startsWith(pkg + '/')) && !id.endsWith('.css'),
-    },
-  },
+  build: libraryBuild(manifest),
 });

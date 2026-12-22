@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { FileText } from 'lucide-react';
-import { Button } from '@dela-agent/ui/button';
+import { Button } from '@kynthos/ui/Button';
 import {
   createDocumentDrafts,
   EditorProvider,

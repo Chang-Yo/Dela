@@ -62,10 +62,10 @@ jobs:
                 color: 'EE0000',
                 description: '按新增+删除行统计 801+ 行（不含锁文件、vendor 与生成物）',
               },
-              core: { color: '5319E7', description: '涉及 packages 或 src/core 的内核与协议' },
-              ui: { color: 'C5DEF5', description: '涉及 src/ui：Design System' },
-              app: { color: '1D76DB', description: '涉及 src/app：Electron 宿主与工作台外壳' },
-              modules: { color: '0E8A16', description: '涉及 src/modules：通用功能' },
+              core: { color: '5319E7', description: '涉及 packages 的内核、协议或集成测试' },
+              ui: { color: 'C5DEF5', description: '涉及桌面 UI、共享组件或 Kynthos 主题' },
+              app: { color: '1D76DB', description: '涉及 apps/desktop 或 host 的应用宿主' },
+              modules: { color: '0E8A16', description: '涉及桌面端或宿主的通用功能模块' },
               extensions: { color: 'B60205', description: '涉及 extensions：内置扩展' },
               helper: { color: '006B75', description: '涉及 helper：Go 远端 helper' },
               bug: {
@@ -132,7 +132,7 @@ jobs:
               if (LABEL_DEFS[name]) return LABEL_DEFS[name]
               const [prefix, module] = name.split(':')
               return prefix === 'mod'
-                ? { color: 'C2E0C6', description: `涉及 src/modules/${module}` }
+                ? { color: 'C2E0C6', description: `涉及通用模块 ${module}` }
                 : { color: 'F9D0C4', description: `涉及 extensions/${module}` }
             }
 
@@ -140,7 +140,7 @@ jobs:
             const SIZE_IGNORES = [
               /^(?:pnpm-lock\.yaml|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|Cargo\.lock)$/,
               /^vendor\//,
-              /^(?:out|dist)\//,
+              /^(?:apps\/desktop\/)?(?:out|dist)\//,
             ]
 
             const isDocs = (name) => name.startsWith('docs/') || /\.(?:md|mdx)$/i.test(name)
@@ -218,16 +218,28 @@ jobs:
             // 范围标签按“包含即打”并行叠加；docs 不参与范围判断。
             for (const file of files) {
               if (isDocs(file.filename)) continue
-              if (file.filename.startsWith('helper/')) targets.add('helper')
-              if (file.filename.startsWith('packages/ui/')) targets.add('ui')
-              else if (file.filename.startsWith('packages/')) targets.add('core')
-              const match = /^src\/(core|ui|app|modules)\/(?:([^/]+)\/)?/.exec(file.filename)
-                ?? /^(extensions)\/(?:([^/]+)\/)?/.exec(file.filename)
-              if (!match) continue
-              const [, layer, module] = match
-              targets.add(layer)
-              if (module && layer === 'modules') targets.add(`mod:${module}`)
-              if (module && layer === 'extensions') targets.add(`ext:${module}`)
+              const path = file.filename
+              if (path.startsWith('helper/')) targets.add('helper')
+              if (path.startsWith('packages/') || path.startsWith('tests/integration/'))
+                targets.add('core')
+              if (/^(?:apps\/desktop\/src\/ui|shared|styles)\//.test(path)) targets.add('ui')
+
+              const module = /^(?:apps\/desktop\/src\/modules|host)\/([^/]+)\//.exec(path)
+              if (module) {
+                targets.add('modules')
+                targets.add('mod:' + module[1])
+              } else if (path.startsWith('apps/desktop/src/modules/')) {
+                targets.add('modules')
+              } else if (path.startsWith('host/') ||
+                (path.startsWith('apps/desktop/') && !path.startsWith('apps/desktop/src/ui/'))) {
+                targets.add('app')
+              }
+
+              if (path.startsWith('extensions/')) {
+                targets.add('extensions')
+                const extension = /^extensions\/([^/]+)\//.exec(path)
+                if (extension) targets.add('ext:' + extension[1])
+              }
             }
 
             // 类型优先取 closing issue 的 labels（Fixes/Closes/Resolves）；

@@ -19,10 +19,12 @@ import {
   type ExtraProps,
 } from 'streamdown';
 import { isMap, isScalar, isSeq, parseDocument } from 'yaml';
-import { Checkbox } from '@dela-agent/ui/checkbox';
-import { openLightbox } from '@dela-agent/ui/lightbox';
-import { cn } from '@dela-agent/ui/lib/cn';
-import { showToast } from '@dela-agent/ui/toast';
+import { Button } from '@kynthos/ui/Button';
+import { Checkbox } from '@kynthos/ui/Checkbox';
+import { InlineButton } from '@kynthos/ui/InlineButton';
+import { openLightbox } from '@dela-internal/components/lightbox';
+import { cn } from '@dela-internal/components/lib/cn';
+import { showToast } from '@dela-internal/components/toaster';
 import { errorMessage } from '@dela-agent/platform/contract';
 import { markdownAnchorTop } from './DocumentOutline';
 import { Markdown, codeBlockStyles } from '@dela-agent/markdown';
@@ -53,9 +55,8 @@ function PreviewListItem(props: ComponentProps<typeof defaultComponents.li>) {
 function PreviewCheckbox({ node, ...props }: ComponentProps<'input'> & ExtraProps) {
   const { text, onChange } = useContext(PreviewContext);
   const start = useContext(TaskStart);
-  // 原文中直接写入的 HTML input 有自己的位置，始终保留只读。
-  if (!onChange || start === undefined || node?.position) return <input {...props} disabled />;
-  const marker = text.indexOf('[', start);
+  // 只有真正的 Markdown 待办才有可替换的标记。原文 HTML 按原类型禁用渲染。
+  const marker = start === undefined || node?.position ? -1 : text.indexOf('[', start);
   if (marker < 0 || !/^\[[ xX]\]$/.test(text.slice(marker, marker + 3)))
     return <input {...props} disabled />;
   const label = text
@@ -64,11 +65,12 @@ function PreviewCheckbox({ node, ...props }: ComponentProps<'input'> & ExtraProp
     ?.trim();
   return (
     <Checkbox
-      className="inline-grid cursor-pointer align-middle"
+      className="inline-grid align-middle enabled:cursor-pointer print:border-ink print:bg-transparent print:text-ink print:opacity-100 print:transition-none"
+      disabled={!onChange}
       aria-label={label || '待办事项'}
       checked={props.checked ?? false}
       onCheckedChange={(checked) =>
-        onChange(text.slice(0, marker + 1) + (checked ? 'x' : ' ') + text.slice(marker + 2))
+        onChange?.(text.slice(0, marker + 1) + (checked ? 'x' : ' ') + text.slice(marker + 2))
       }
     />
   );
@@ -126,14 +128,15 @@ function PreviewImage({
     return linked ? (
       <span className="inline-flex items-center gap-1">{label}</span>
     ) : (
-      <button
-        type="button"
-        className="inline-flex items-center gap-1 rounded-control bg-inset px-2 py-1 text-xs text-ink-2 hover:bg-hover"
+      <Button
+        size="xs"
+        variant="ghost"
+        className="h-auto max-w-full bg-inset py-1 text-left wrap-anywhere whitespace-normal"
         title={typeof src === 'string' ? src : undefined}
         onClick={() => setFailed(undefined)}
       >
         {label} · 重试
-      </button>
+      </Button>
     );
   }
   const zoomable = !linked && !!address;
@@ -193,17 +196,16 @@ function PreviewLink(props: ComponentProps<typeof defaultComponents.a>) {
     }
   };
   return (
-    <button
+    <InlineButton
       id={props.id}
-      type="button"
       role="link"
       data-streamdown="link"
-      className="inline cursor-pointer wrap-anywhere text-left font-medium underline"
+      className="inline cursor-pointer wrap-anywhere text-left font-medium"
       title={title ?? href}
       onClick={follow}
     >
       {content}
-    </button>
+    </InlineButton>
   );
 }
 
@@ -510,7 +512,7 @@ export function MarkdownPreview({
     >
       <article
         aria-label={onChange ? 'Markdown 预览' : 'Markdown 只读预览'}
-        className="mx-auto max-w-4xl px-6 py-6 font-sans text-sm leading-relaxed text-ink"
+        className="mx-auto max-w-4xl px-6 py-6 font-sans text-sm leading-relaxed text-ink print:bg-surface print:scheme-light"
         onClickCapture={(event) => {
           // Chromium 在链接内拖选后仍会派发点击，保留选区供复制。
           if (!event.detail) return;
