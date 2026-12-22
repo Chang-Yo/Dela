@@ -21,6 +21,7 @@ export function TodoDetail({
   onClose,
   onEdit,
   onDelete,
+  onComplete,
   onOpenLink,
   openLabel,
 }: {
@@ -29,10 +30,12 @@ export function TodoDetail({
   onClose: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  onComplete: () => void;
   onOpenLink: (url: string) => void;
   openLabel: string;
 }) {
   const personal = item.source === 'personal';
+  const done = item.status === 'done';
   const overdue = todoOverdue(item, now);
   return (
     <TodoSheet fixedHeight title={item.title} onClose={onClose}>
@@ -74,26 +77,36 @@ export function TodoDetail({
         </div>
       )}
       {(personal || item.url) && (
-        <div className="mt-auto flex items-center justify-end gap-2 pt-4">
-          {personal ? (
-            <>
-              <Button variant="ghost" onClick={onDelete}>
-                <Trash2 className="size-4" />
-                删除
-              </Button>
-              <Button onClick={onEdit}>
-                <Pencil className="size-4" />
-                编辑
-              </Button>
-            </>
+        <div className="mt-auto flex items-center justify-between gap-2 pt-4">
+          {personal && !done ? (
+            <Button variant="ghost" onClick={onComplete}>
+              <CircleCheckBig className="size-4" />
+              标记为完成
+            </Button>
           ) : (
-            item.url && (
-              <Button onClick={() => onOpenLink(item.url!)}>
-                <ExternalLink className="size-4" />
-                {openLabel}
-              </Button>
-            )
+            <span />
           )}
+          <div className="flex gap-2">
+            {personal ? (
+              <>
+                <Button variant="ghost" onClick={onDelete}>
+                  <Trash2 className="size-4" />
+                  删除
+                </Button>
+                <Button onClick={onEdit}>
+                  <Pencil className="size-4" />
+                  编辑
+                </Button>
+              </>
+            ) : (
+              item.url && (
+                <Button onClick={() => onOpenLink(item.url!)}>
+                  <ExternalLink className="size-4" />
+                  {openLabel}
+                </Button>
+              )
+            )}
+          </div>
         </div>
       )}
     </TodoSheet>

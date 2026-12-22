@@ -105,4 +105,42 @@ describe('TODO 视图', () => {
     expect(saved.time).toMatchObject({ kind: 'due' });
     expect(saved.time?.kind === 'due' && Date.parse(saved.time.at) >= Date.now()).toBe(true);
   });
+
+  it('个人待办的详情左下角可标记完成，学校待办没有该入口', async () => {
+    const save = vi.fn(async (_input: unknown) => state);
+    api.save = save;
+    const at = new Date().toISOString();
+    const item = (id: string, source: string, title: string): TodoItem => ({
+      id,
+      source,
+      title,
+      notes: '',
+      time: { kind: 'due', at },
+      status: 'open',
+      completedAt: null,
+      readAt: null,
+      createdAt: at,
+    });
+    const personalItem = item('personal:1', 'personal', '测试待办');
+    const schoolItem = item('canvas:1', 'canvas', '课程作业');
+    api.state = vi.fn(async () => ({
+      items: [personalItem, schoolItem],
+      sources: [],
+      syncing: false,
+    }));
+    await renderView();
+
+    const chip = (title: string) =>
+      host.querySelector<HTMLButtonElement>(`button[aria-label^="打开 ${title}"]`)!;
+    await act(async () => chip('测试待办').click());
+    await act(async () => {
+      [...host.querySelectorAll('button')]
+        .find((button) => button.textContent?.includes('标记为完成'))!
+        .click();
+    });
+    expect(save).toHaveBeenCalledWith({ id: 'personal:1', title: '测试待办', completed: true });
+
+    await act(async () => chip('课程作业').click());
+    expect(host.textContent).not.toContain('标记为完成');
+  });
 });
