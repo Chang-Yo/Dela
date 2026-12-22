@@ -1,6 +1,6 @@
 import { build } from 'vite';
 import { builtinModules, createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { existsSync } from 'node:fs';
 import { copyFile } from 'node:fs/promises';
 import react from '@vitejs/plugin-react';
@@ -50,12 +50,14 @@ export async function buildApp(license?: string) {
 
   if (license) await copyFile(license, 'dist/LICENSE.txt');
   else if (existsSync('LICENSE')) await copyFile('LICENSE', 'dist/LICENSE.txt');
+  if (!existsSync('src/view/index.html')) return;
   const localRequire = createRequire(resolve('package.json'));
-  let notice: string | undefined;
+  let ui: string;
   try {
-    notice = localRequire.resolve('@dela-agent/ui/beautiful-ui.txt');
-  } catch {
-    /* 应用可以只使用 SDK。 */
+    ui = localRequire.resolve('@kynthos/ui/package.json');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'MODULE_NOT_FOUND') return;
+    throw error;
   }
-  if (notice) await copyFile(notice, 'dist/beautiful-ui.txt');
+  await copyFile(resolve(dirname(ui), 'LICENSE'), 'dist/kynthos-license.txt');
 }

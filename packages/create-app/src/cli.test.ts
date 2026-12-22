@@ -1,13 +1,13 @@
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
 import { test } from 'vitest';
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { existsSync, mkdtempDisposableSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { manifest } from '@dela-agent/sdk/manifest';
 
-const cli = fileURLToPath(new URL('./cli.ts', import.meta.url));
+const cli = fileURLToPath(new URL('./cli' + extname(import.meta.filename), import.meta.url));
 function run(...args: string[]) {
   return spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8' });
 }
@@ -24,6 +24,10 @@ test('creates the application, leaves existing data intact and supports safe dis
   assert.equal(data.id, 'local.my-notes');
   assert.deepEqual(data.permissions, []);
   assert.ok(read('src/api.ts').includes('serverApi'));
+  const spec = JSON.parse(read('package.json'));
+  assert.equal(spec.dependencies['@kynthos/ui'], '1.0.0');
+  assert.equal(spec.devDependencies['@kynthos/cli'], '1.0.0');
+  assert.ok(read('src/view/style.css').includes('@kynthos/ui/kynthos.css'));
   assert.deepEqual(data.contributes.skills, ['skills/local-my-notes']);
   assert.match(read('skills/local-my-notes/SKILL.md'), /name: local-my-notes/);
   assert.ok(!read('src/view/index.html').includes(name));

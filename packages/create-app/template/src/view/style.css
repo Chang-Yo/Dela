@@ -1,12 +1,16 @@
 @import 'tailwindcss';
-@import '@dela-agent/ui/tokens.css';
-@import '@dela-agent/ui/base.css';
+@import '@kynthos/ui/kynthos.css';
 @source './';
+
+@theme inline {
+  --color-ink-2: var(--kynthos-ink-2);
+  --font-sans: var(--kynthos-font-sans);
+}
 
 @layer base {
   body {
     margin: 0;
-    background: var(--page);
-    color: var(--ink);
+    background: var(--kynthos-page);
+    color: var(--kynthos-ink);
   }
 }
