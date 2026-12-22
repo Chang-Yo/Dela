@@ -13,7 +13,7 @@ import { writeFile } from 'node:fs/promises';
 import { emit, hostPorts } from '../../../core/ports';
 import { readSetting, writeSetting } from '../../../modules/settings';
 import { getCampusSession } from '../../campus';
-import { classroomContract, type VideoDownload } from '../contract';
+import { classroomContract, type ClassroomVideo, type VideoDownload } from '../contract';
 import { getStreams, getTranscript, formatTranscript } from './api';
 import { safeFileName } from './transcript';
 
@@ -45,8 +45,10 @@ export async function downloadVideo(
   videoId: number,
   view: number,
   suggestedName: string,
+  audited = false,
 ): Promise<void> {
-  const key = `${videoId}/${view}`;
+  // 选课与旁听的录像编号互不相干，键里带接口族避免撞号。
+  const key = audited ? `audited:${videoId}/${view}` : `${videoId}/${view}`;
   if (pending.has(key) || downloads.get(key)?.info.state === 'progressing')
     throw new Error('该画面正在下载');
   pending.add(key);
@@ -59,7 +61,7 @@ export async function downloadVideo(
       filters: [{ name: 'MP4 视频', extensions: ['mp4'] }],
     });
     if (selected.canceled || !selected.filePath) return;
-    const stream = (await getStreams(videoId)).find((stream) => stream.view === view);
+    const stream = (await getStreams(videoId, audited)).find((stream) => stream.view === view);
     if (!stream) throw new Error('该画面暂不可用');
     const target = stream.url;
     const campus = await getCampusSession();
@@ -145,8 +147,13 @@ export async function chooseDownloadDirectory(): Promise<string> {
   return setVideoDownloadDirectory(path);
 }
 
-export async function exportTranscript(videoId: number, title: string) {
-  const transcript = await getTranscript(videoId);
+export async function exportTranscript(
+  videoId: number,
+  title: string,
+  audited = false,
+  portal?: ClassroomVideo['portal'],
+) {
+  const transcript = await getTranscript(videoId, audited, portal);
   if (!transcript) throw new Error('该录像暂无语音文稿');
   const selected = await showSaveDialog({
     title: '导出语音文稿',
