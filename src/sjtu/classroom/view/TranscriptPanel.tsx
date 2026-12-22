@@ -19,7 +19,7 @@ export function TranscriptPanel() {
 }
 
 function TranscriptReader({ course, video }: { course: VideoCourse; video: ClassroomVideo }) {
-  const result = useTranscript(video.id);
+  const result = useTranscript(video);
   const transcript = result.data;
   const loading = !transcript && result.isFetching;
   const error = result.error ? errorMessage(result.error) : '';
@@ -39,6 +39,8 @@ function TranscriptReader({ course, video }: { course: VideoCourse; video: Class
       const { saved } = await classroomClient.exportTranscript({
         videoId: video.id,
         title: lectureFileName(course.name, video),
+        audited: video.audited,
+        portal: video.portal,
       });
       if (saved) showToast({ variant: 'success', title: '文稿已导出' });
     } catch (cause) {

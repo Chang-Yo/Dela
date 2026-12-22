@@ -5,7 +5,7 @@ import { resourceAddressSchema, withResourceFile } from '../../../core/capabilit
 import { entry, importWorkspaceFiles, workspaceFilePath } from './api';
 import { localFileFormat, textRevision } from './files';
 import {
-  TEXT_PREVIEW_MAX_BYTES,
+  TEXT_FILE_MAX_BYTES,
   formatByName,
   imageMimeOf,
   isTextContent,
@@ -33,8 +33,7 @@ export async function readWorkspaceResource(id: string): Promise<ResourceContent
   if (format !== 'text' && format !== 'markdown' && format !== 'image')
     return { title: item.name, format: 'file' };
   const stats = await stat(path);
-  // Agent 按 offset 分页读文本，不受编辑上限约束；只挡住整篇进内存会出问题的体量。
-  if (stats.size > TEXT_PREVIEW_MAX_BYTES) throw new Error('文件较大，请在外部应用中打开');
+  if (stats.size > TEXT_FILE_MAX_BYTES) throw new Error('文件较大，请在外部应用中打开');
   const bytes = await readFile(path);
   if (format === 'image')
     return {

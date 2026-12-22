@@ -3,6 +3,7 @@
   "compilerOptions": {
     "lib": ["ES2023", "DOM"],
     "types": ["node"],
+    "tsBuildInfoFile": ".build/tsconfig.preload.tsbuildinfo",
     "resolveJsonModule": true
   },
   "include": ["src/app/preload/**/*.ts", "src/core/protocol/**/*.ts"]

@@ -237,11 +237,7 @@ function ChatSessionView({
       aria-label="对话"
       className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-surface @container"
     >
-      <PanelHeader
-        variant="faded"
-        size="sm"
-        className={subagent || !chat?.configured ? 'after:hidden' : undefined}
-      >
+      <PanelHeader size="sm">
         <div className="flex items-center gap-1">
           <Button
             variant="ghost"

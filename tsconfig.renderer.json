@@ -4,7 +4,7 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["vite/client"],
     "jsx": "react-jsx",
-    "paths": { "@/*": ["./src/app/renderer/*"] },
+    "tsBuildInfoFile": ".build/tsconfig.renderer.tsbuildinfo",
     "resolveJsonModule": true
   },
   "include": [
@@ -16,6 +16,9 @@
     "src/app/views.ts",
     "src/modules/*/contract.ts",
     "src/modules/*/view/**/*.ts",
-    "src/modules/*/view/**/*.tsx"
+    "src/modules/*/view/**/*.tsx",
+    "src/sjtu/*/contract.ts",
+    "src/sjtu/*/view/**/*.ts",
+    "src/sjtu/*/view/**/*.tsx"
   ]
 }

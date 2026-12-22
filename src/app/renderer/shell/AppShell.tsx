@@ -536,10 +536,10 @@ export function AppShell({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label="打开项目终端"
+                aria-label="新建终端"
 
-                onClick={() => projectId && useNavigationStore.getState().openTerminal(projectId)}
-                title="打开项目终端"
+                onClick={() => projectId && useNavigationStore.getState().newTerminal(projectId)}
+                title="新建终端"
               >
                 <SquareTerminal strokeWidth={1.8} />
               </Button>

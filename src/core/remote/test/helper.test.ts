@@ -175,6 +175,28 @@ const waitFor = async (check: () => boolean, timeoutMs = 5_000) => {
   }
 };
 
+it('远端文件持续分块返回时，总耗时超过两分钟仍然一次读完', async () => {
+  const session = await readyHelper(target);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const text = '123456789';
+  let requests = 0;
+  helper.server.removeAllListeners('request');
+  helper.server.on('request', async (_request, response) => {
+    if (++requests > 1) {
+      response.writeHead(503).end();
+      return;
+    }
+    response.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+    for (const chunk of text) {
+      await vi.advanceTimersByTimeAsync(15_000);
+      response.write(chunk);
+    }
+    response.end();
+  });
+  expect((await session.readFileRange('/slow', 0, text.length)).toString()).toBe(text);
+  expect(requests).toBe(1);
+});
+
 it('文件响应中途断开时拒绝传输，不把半个文件当成成功', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'dela-stream-test-'));
   try {

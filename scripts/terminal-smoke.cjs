@@ -105,14 +105,15 @@ async function run(window) {
   await js(
     `[...document.querySelectorAll('[role="menuitem"]')].find(item => item.textContent.trim() === '打开项目').click()`,
   );
-  await waitDom(`!!document.querySelector('button[aria-label="打开项目终端"]')`, 'titlebar button');
-  await js(`document.querySelector('button[aria-label="打开项目终端"]').click()`);
+  await waitDom(`!!document.querySelector('button[aria-label="新建终端"]')`, 'titlebar button');
+  await js(`document.querySelector('button[aria-label="新建终端"]').click()`);
   await waitDom(`!!document.querySelector('.xterm-helper-textarea')`, 'Terminal tab and xterm');
   await wait(async () => {
     const items = await sessions();
     return items.length === 1 && /[$%>#]$/.test(lines(items[0].buffer).filter(Boolean).at(-1));
   }, 'shell prompt');
   const [first] = await sessions();
+  const firstTab = `terminal:${projectId}:${first.id}`;
   // 回归：pwsh 7 的模块路径漏给 5.1 时，PSReadLine 加载失败。
   assert.doesNotMatch(first.buffer, /Cannot load PSReadline/i);
 
@@ -156,13 +157,9 @@ async function run(window) {
     ['mouseUp', box.x2],
   ])
     window.webContents.sendInputEvent({ type, button: 'left', clickCount: 1, x, y: box.y });
-  await waitDom(
-    `!document.querySelector('button[aria-label="复制终端选区"]').disabled`,
-    'drag selection',
-  );
   await js(`window.terminalCopiedText = ''`);
   await press('c', clipboardModifiers);
-  await waitDom(`window.terminalCopiedText.length > 0`, 'shortcut copies selection');
+  await waitDom(`window.terminalCopiedText.length > 0`, 'drag selection copies');
   await js(`window.terminalCopiedText = ''`);
   for (const type of ['mouseDown', 'mouseUp'])
     window.webContents.sendInputEvent({
@@ -174,10 +171,11 @@ async function run(window) {
     });
   await waitDom(`window.terminalCopiedText.length > 0`, 'right-click copies selection');
 
-  // 第二个会话在项目目录启动，特殊字符路径不被 shell 拆开。
+  // 第二个终端在项目目录启动，特殊字符路径不被 shell 拆开；每个标签独立进程。
   await js(`document.querySelector('button[aria-label="新建终端"]').click()`);
   await wait(async () => (await sessions()).length === 2, 'second session');
   const second = (await sessions()).find((item) => item.id !== first.id);
+  const secondTab = `terminal:${projectId}:${second.id}`;
   await js(
     `window.dela.bridge.invoke('terminal:write', { id: '${second.id}', data: 'echo DELA_SECOND; pwd\\r' })`,
   );
@@ -191,18 +189,22 @@ async function run(window) {
   await waitDom(`!!document.querySelector('[role="tab"][data-tab^="chat:"]')`, 'chat tab');
   await js(`document.querySelector('[role="tab"][data-tab^="chat:"]').click()`);
   await waitDom(`!document.querySelector('.xterm')`, 'switch away');
-  await js(`document.querySelector('[data-tab="terminal:${projectId}"]').click()`);
+  await js(`document.querySelector('[data-tab="${firstTab}"]').click()`);
   await waitDom(`!!document.querySelector('.xterm-helper-textarea')`, 'remount terminal');
   assert.deepEqual(
     (await sessions()).map((item) => item.id),
     [first.id, second.id],
   );
 
-  await js(`document.querySelector('button[aria-label="关闭终端 2"]').click()`);
-  await wait(async () => (await sessions()).length === 1, 'close one session');
-  await js(`document.querySelector('[data-tab="terminal:${projectId}"] button').click()`);
-  await wait(async () => (await sessions()).length === 0, 'close Terminal tab');
+  await js(
+    `document.querySelector('[data-tab="${secondTab}"] button[aria-label="关闭标签"]').click()`,
+  );
+  await wait(async () => (await sessions()).length === 1, 'close second terminal tab');
+  await js(
+    `document.querySelector('[data-tab="${firstTab}"] button[aria-label="关闭标签"]').click()`,
+  );
+  await wait(async () => (await sessions()).length === 0, 'close first terminal tab');
   console.log(
-    'Terminal smoke passed: shell prompt, keyboard editing, Control+C, clipboard, project cwd, multi-session, remount, cleanup.',
+    'Terminal smoke passed: shell prompt, keyboard editing, Control+C, clipboard, project cwd, independent tabs, remount, cleanup.',
   );
 }

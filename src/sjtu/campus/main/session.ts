@@ -221,6 +221,8 @@ export interface CampusLoginOptions {
   readonly probe: () => Promise<void>;
   /** 课堂视频的入口页就在目标域，首次探测失败时需等待异步登录完成。 */
   readonly retryProbe?: boolean;
+  /** 登录过程中的每次页面跳转都会通知调用方（交大视频用它捕获取自跳转地址的凭据）。 */
+  readonly observe?: (url: string) => void;
 }
 
 export function createCampusLoginWindow(sender: WebContents, title: string): BrowserWindow {
@@ -293,6 +295,7 @@ export async function openCampusLoginWindow(
     let currentUrl = '';
     const checkNavigation = async (url: string) => {
       currentUrl = url;
+      options.observe?.(url);
       if (options.reached(url) && !checking && !completed) {
         checking = true;
         try {
@@ -334,7 +337,11 @@ export async function openCampusLoginWindow(
 const HIDDEN_LOGIN_PROBES = 30;
 
 /** 目标站点可能在页面脚本第一次请求时才下发会话，后台登录以探测结果为准。 */
-export async function hiddenCampusLogin(url: string, probe: () => Promise<void>): Promise<void> {
+export async function hiddenCampusLogin(
+  url: string,
+  probe: () => Promise<void>,
+  observe?: (url: string) => void,
+): Promise<void> {
   await getCampusSession();
   const window = new BrowserWindow({
     show: false,
@@ -346,6 +353,12 @@ export async function hiddenCampusLogin(url: string, probe: () => Promise<void>)
     },
   });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  if (observe) {
+    window.webContents.on('did-navigate', (_event, target) => observe(target));
+    window.webContents.on('did-navigate-in-page', (_event, target, isMainFrame) => {
+      if (isMainFrame) observe(target);
+    });
+  }
   try {
     let failure: unknown;
     window.loadURL(url).catch((error: unknown) => (failure = error));

@@ -7,6 +7,7 @@ import { useEntryDialog } from '../workspace/entry-dialog-store';
 import { useMobileDrawer } from '../shell/mobile-drawer';
 import type { SettingsSectionId } from '../../../modules/settings/contract';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
+import { terminalTabId } from '../../../modules/terminal/contract';
 import { showToast } from '../../../ui/toast';
 import type { NavTarget, NavTargets } from '../../module';
 import { pages, views } from '../../views';
@@ -36,10 +37,10 @@ interface NavigationState {
   goForward(): boolean;
   openProject(id: string): boolean;
   openGeneralChat(create: boolean): boolean;
-  newChat(projectId: string | null): Promise<string | null>;
+  newChat(projectId: string | null, groupId?: string): Promise<string | null>;
   openChat(sessionId: string, projectId: string | null): boolean;
   openDocument(key: string, options?: { keep?: boolean }): boolean;
-  openTerminal(projectId: string): boolean;
+  newTerminal(projectId: string, groupId?: string): boolean;
   openSettings(section?: SettingsSectionId): boolean;
   closeSettings(): void;
   newProject(): boolean;
@@ -235,7 +236,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
       return true;
     },
 
-    newChat: async (projectId) => {
+    newChat: async (projectId, groupId) => {
       // 首页发起的随聊留在首页，工作台发起的由标签组决定打开位置。主进程会复用同一池未发送的空会话。
       const onHome = projectId === null && get().view !== 'workbench';
       if (!window.dela || !get().navigate(onHome ? 'home' : 'workbench')) return null;
@@ -247,8 +248,12 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
           .getState()
           .refresh(projectId)
           .catch(() => {});
+        const tab = `chat:${chat.sessionId}` as const;
+        const layout = useWorkbenchLayout.getState();
         if (onHome) get().openChat(chat.sessionId, null);
-        else revealInProject(`chat:${chat.sessionId}`, projectId);
+        else if (groupId && layout.ready && layout.projectId === projectId)
+          layout.openTab(tab, groupId);
+        else revealInProject(tab, projectId);
         return chat.sessionId;
       } catch (cause) {
         showToast({ variant: 'error', title: '新建会话失败', description: errorMessage(cause) });
@@ -268,7 +273,16 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
 
     openDocument: (key, options) =>
       revealInProject(documentTabId(key), get().projectId, options?.keep),
-    openTerminal: (projectId) => revealInProject(`terminal:${projectId}`, projectId),
+    newTerminal: (projectId, groupId) => {
+      const tab = terminalTabId(projectId, crypto.randomUUID());
+      // 顶栏按钮只要开在当前焦点组；布局尚未载入时交给 reveal 等初始化完成。
+      if (!groupId) return revealInProject(tab, projectId);
+      if (!get().navigate('workbench')) return false;
+      const layout = useWorkbenchLayout.getState();
+      if (!layout.ready || layout.projectId !== projectId) return false;
+      layout.openTab(tab, groupId);
+      return true;
+    },
 
     openSettings: (section) => {
       useMobileDrawer.getState().setDrawer(null);

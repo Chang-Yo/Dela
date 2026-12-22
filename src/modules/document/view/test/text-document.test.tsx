@@ -179,6 +179,55 @@ it.each([false, true])('文本默认只读，切换复用同一编辑器（文�
   expect(editor.readOnly).toBe(readOnly);
 });
 
+it.each(['text', 'markdown'] as const)('大文件 %s 默认只读，主动切换后才可编辑', async (format) => {
+  useDocumentViews.setState({ views: {} });
+  const note = useDocumentDrafts.getState().drafts.note!;
+  useDocumentDrafts.setState({
+    drafts: { note: { ...note, content: { ...note.content, format, large: true } } },
+  });
+  await act(async () => {
+    root.render(
+      <ContentLoaderProvider loader={{ ...loader, documentShortcut: () => 'toggle-document-mode' }}>
+        <TextDocument entryId="note" groupId="right" />
+      </ContentLoaderProvider>,
+    );
+  });
+  const editor = container.querySelector('textarea')!;
+  expect(editor.readOnly).toBe(true);
+  await act(async () => revealDocumentLine('note', 'right', 1));
+  expect(editor.readOnly).toBe(true);
+  await act(async () => {
+    container.querySelector<HTMLButtonElement>('[aria-label="编辑文件"]')!.click();
+  });
+  expect(editor.readOnly).toBe(false);
+  await act(async () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', ctrlKey: true }));
+  });
+  expect(container.querySelector('textarea')).toBe(editor);
+  expect(editor.readOnly).toBe(true);
+});
+
+it.each([false, true])('只读文件不能通过快捷键编辑（截断：%s）', async (truncated) => {
+  useDocumentViews.setState({ views: {} });
+  const note = useDocumentDrafts.getState().drafts.note!;
+  const content = { ...note.content, large: true, readOnly: true, truncated };
+  useDocumentDrafts.setState({ drafts: { note: { ...note, content } } });
+  await act(async () => {
+    root.render(
+      <ContentLoaderProvider loader={{ ...loader, documentShortcut: () => 'toggle-document-mode' }}>
+        <TextDocument entryId="note" groupId="right" />
+      </ContentLoaderProvider>,
+    );
+  });
+  await act(async () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', ctrlKey: true }));
+  });
+  expect(container.querySelector('textarea')?.readOnly).toBe(true);
+  expect(useDocumentViews.getState().views['document:note:right']?.mode ?? 'preview').toBe(
+    'preview',
+  );
+});
+
 it('预览勾选嵌套任务时只改对应标记，另一栏同步显示原文', async () => {
   const original = '# 📝\r\n\r\n- [ ] 同名\r\n  1. [ ] 同名\r\n\r\n> - [X] 同名\r\n';
   const onEdit = vi.fn();
@@ -260,7 +309,7 @@ it('查找条只在当前分栏展开；预览下替换禁用并提示，切到�
       );
     });
   await press('h');
-  expect(toasts().at(-1)?.title).toBe('替换需要先切到源码');
+  expect(toasts().at(-1)?.title).toBe('替换前请先进入编辑模式');
   for (const toast of toasts()) dismissToast(toast.id);
   await press('f');
   expect(container.querySelectorAll('[role="search"]')).toHaveLength(1);

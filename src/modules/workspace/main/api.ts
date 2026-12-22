@@ -39,8 +39,19 @@ import {
   validateFileMove,
   importFilePath,
 } from './file-system';
-import { formatByName, imageMimeOf, pastedImageExtension } from '../../../core/protocol/files';
-import { localFileFormat, readLocalText, textRevision, writeLocalText } from './files';
+import {
+  formatByName,
+  imageMimeOf,
+  pastedImageExtension,
+  textDisplayOptions,
+} from '../../../core/protocol/files';
+import {
+  checkTextSaveSize,
+  localFileFormat,
+  readLocalText,
+  textRevision,
+  writeLocalText,
+} from './files';
 import type { DocumentContent } from '../../../core/protocol/workbench';
 
 export const idSchema = z.string().uuid();
@@ -598,9 +609,10 @@ export async function createWorkspaceEntry(input: WorkspaceCreateInput): Promise
       parentId: workspaceEntryIdSchema.nullable(),
       name: nameSchema,
       kind: z.enum(['folder', 'project', 'file']),
-      text: z.string().max(2_000_000).optional(),
+      text: z.string().optional(),
     })
     .parse(input);
+  if (parsed.text !== undefined) checkTextSaveSize(parsed.text);
   prepareStorage();
   const remote = parsed.parentId ? remoteLocation(parsed.parentId) : null;
   if (parsed.kind === 'project' && remote) throw new Error('请通过项目入口登记远端项目');
@@ -930,9 +942,8 @@ export async function readWorkspaceEntry(id: string): Promise<DocumentContent> {
       title: item.name,
       format: read.format,
       text: read.text,
-      readOnly: read.readOnly || undefined,
-      truncated: read.truncated || undefined,
-      revision: read.readOnly ? version : textRevision(read.text),
+      ...textDisplayOptions(read.text, read.byteLength),
+      revision: textRevision(read.text),
     };
   }
   if (format === 'binary') return { title: item.name, format, revision: version };

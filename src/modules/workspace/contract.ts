@@ -4,6 +4,7 @@ import { parseRemoteNodeId } from '../remotes/contract';
 import { workbenchLayoutSchema, type WorkbenchLayout } from './layout';
 import { z } from 'zod';
 import { defineContract } from '../../core/protocol/contract';
+import { TEXT_FILE_MAX_BYTES, TEXT_FILE_MAX_MB } from '../../core/protocol/files';
 
 export * from './layout';
 export * from './note-files';
@@ -120,7 +121,7 @@ export const workspaceContract = defineContract(
     saveNote: {
       input: z.object({
         id: documentId,
-        text: z.string().max(2_000_000),
+        text: z.string().max(TEXT_FILE_MAX_BYTES, `文件超过 ${TEXT_FILE_MAX_MB} MB，无法保存`),
         revision: z.string().length(64),
       }),
       output: z.string(),

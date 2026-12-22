@@ -1,5 +1,5 @@
 // CI 在临时副本里去掉校园模块，再构建和启动剩余应用。
-import { transformSync } from '@babel/core';
+import { transformSync, type PluginObj } from '@babel/core';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 for (const file of ['src/app/modules.ts', 'src/app/views.ts']) {
@@ -9,7 +9,7 @@ for (const file of ['src/app/modules.ts', 'src/app/views.ts']) {
     babelrc: false,
     parserOpts: { plugins: ['typescript'] },
     plugins: [
-      () => ({
+      (): PluginObj => ({
         visitor: {
           Program(program) {
             for (const statement of program.get('body')) {

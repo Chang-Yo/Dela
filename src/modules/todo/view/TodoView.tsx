@@ -586,6 +586,11 @@ export function TodoView({ target }: { target: NavTargets['todo'] }) {
               failTitle: '删除待办失败',
             })
           }
+          onComplete={() =>
+            void run(() => todo.save({ id: detail.id, title: detail.title, completed: true }), {
+              failTitle: '标记完成失败',
+            })
+          }
           onOpenLink={openLink}
           openLabel={openLabel(detail)}
         />

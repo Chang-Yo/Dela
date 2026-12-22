@@ -76,7 +76,7 @@ export function Player({
   collapsedSidebar?: boolean;
   onExpandSidebar?: () => void;
 }) {
-  const streamsQuery = useStreams(video.id);
+  const streamsQuery = useStreams(video);
   const streams = streamsQuery.data;
   const streamsLoading = !streams && streamsQuery.isFetching;
   const streamsError = streamsQuery.error ? errorMessage(streamsQuery.error) : null;
@@ -196,6 +196,7 @@ export function Player({
         videoId: video.id,
         view,
         name: lectureFileName(course.name, video),
+        audited: video.audited,
       });
     } catch (error) {
       showToast({ variant: 'error', title: '下载启动失败', description: errorMessage(error) });
