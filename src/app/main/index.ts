@@ -17,6 +17,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { closeDatabase, openDatabase } from './database';
 import { runMigrations } from './migrations';
+import { isDatabaseVersionError, recoverDatabase } from './recovery';
 import { checkWorkspaceSender } from './window';
 import type { TrayAction } from '../preload/api';
 import {
@@ -227,11 +228,17 @@ const initialized = app
       stopModules = modules.flatMap((module) => module.start?.() ?? []);
     }
   })
-  .catch((error: unknown) => {
+  .catch(async (error: unknown) => {
     // 数据库拒绝降级打开时走这里；没有 catch 用户只会看到窗口一直不出现。
     console.error(error);
     if (!smokeTest) {
-      dialog.showErrorBox('Dela 无法启动', error instanceof Error ? error.message : String(error));
+      const message = error instanceof Error ? error.message : String(error);
+      if (isDatabaseVersionError(error)) {
+        // 版本不符的数据库拦在这里：导出后清除，随后重启重建。
+        await recoverDatabase(message);
+        return;
+      }
+      dialog.showErrorBox('Dela 无法启动', message);
     }
     app.exit(1);
   });

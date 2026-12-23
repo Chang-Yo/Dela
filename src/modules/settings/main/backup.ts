@@ -2,6 +2,7 @@ import { app, type BrowserWindow, dialog } from 'electron';
 import { cp, lstat, mkdir, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { basename, isAbsolute, join, relative } from 'node:path';
+import type Database from 'better-sqlite3';
 import { builtinSkillsDirectory } from '../../../core/capabilities/skills';
 import { configFilePath } from '../../../core/config-files';
 import { hostPorts } from '../../../core/ports';
@@ -40,7 +41,11 @@ async function skipCacheAndLinks(source: string) {
   return skipLinks(source);
 }
 
-export async function exportUserData(window: BrowserWindow | null): Promise<BackupResult> {
+export async function exportUserData(
+  window: BrowserWindow | null,
+  /** 启动恢复时正式数据库尚未打开，由调用方现开连接并给出存储位置。 */
+  source?: { database: Database.Database; storage: string },
+): Promise<BackupResult> {
   const options = {
     title: '选择备份保存位置',
     buttonLabel: '导出到这里',
@@ -53,11 +58,12 @@ export async function exportUserData(window: BrowserWindow | null): Promise<Back
   if (picked.canceled || !parent) return { status: 'cancelled' };
 
   const dataDirectory = app.getPath('userData');
-  const workspace = hostPorts().paths.storage();
+  const workspace = source?.storage ?? hostPorts().paths.storage();
+  const database = source?.database ?? hostPorts().database();
   const skills = builtinSkillsDirectory();
   // 目标落在源目录里面会让导出边写边读自己（复制到一半才发现，还会留下半个文件夹）。
-  for (const source of [dataDirectory, workspace, skills]) {
-    if (isInside(source, parent)) {
+  for (const directory of [dataDirectory, workspace, skills]) {
+    if (isInside(directory, parent)) {
       return { status: 'failed', reason: '不能保存到 Dela 的数据目录里，请另选一个位置' };
     }
   }
@@ -65,9 +71,7 @@ export async function exportUserData(window: BrowserWindow | null): Promise<Back
   const destination = availablePath(parent, backupFolderName(new Date()), true);
   const backupData = join(destination, '应用数据');
   await mkdir(backupData, { recursive: true });
-  hostPorts()
-    .database()
-    .exec(`VACUUM INTO '${join(backupData, 'dela.db').replaceAll("'", "''")}'`);
+  database.exec(`VACUUM INTO '${join(backupData, 'dela.db').replaceAll("'", "''")}'`);
 
   const skipped: string[] = [];
   for (const entry of await readdir(dataDirectory)) {
