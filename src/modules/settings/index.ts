@@ -35,7 +35,7 @@ import { openAtLogin, setOpenAtLogin, setTheme, setZoom } from './main/system';
 import { reportDailyOpen, setUsageStatistics, usageStatistics } from './main/usage';
 
 export { reportDailyOpen };
-export { excludeFromBackup } from './main/backup';
+export { excludeFromBackup, exportUserData } from './main/backup';
 export { registerCacheDirectory } from './main/cache';
 export { hasConsented } from './main/consent';
 export { readSetting, savedIcon, savedTheme, savedZoom, writeSetting } from './main/prefs';
