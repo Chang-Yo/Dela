@@ -123,19 +123,20 @@ beforeEach(() => {
 });
 
 describe('远端路径归属', () => {
-  it('Markdown 图片按文档所在服务器解析，支持跨项目、绝对路径和 file URL', async () => {
+  it('Markdown 图片与媒体按文档所在服务器解析，支持跨项目、绝对路径和 file URL', async () => {
     const project = await importRemoteProject(remoteId, '/root/proj');
     const id = project.id + ':/root/proj/docs/笔记.md';
-    for (const [ref, path] of [
-      ['img/a.png', '/root/proj/docs/img/a.png'],
-      ['../图%201.png?raw#part', '/root/proj/图 1.png'],
-      ['../../外部.png', '/root/外部.png'],
-      ['/other/test.png', '/other/test.png'],
-      ['file:///home/user/a.png', '/home/user/a.png'],
+    for (const [ref, path, mime] of [
+      ['img/a.png', '/root/proj/docs/img/a.png', 'image/png'],
+      ['../图%201.png?raw#part', '/root/proj/图 1.png', 'image/png'],
+      ['../../外部.png', '/root/外部.png', 'image/png'],
+      ['/other/test.png', '/other/test.png', 'image/png'],
+      ['file:///home/user/a.png', '/home/user/a.png', 'image/png'],
+      ['../录音.m4a', '/root/proj/录音.m4a', 'audio/mp4'],
     ] as const) {
-      expect(resolveWorkspaceAsset(id, ref)).toEqual({ path, mime: 'image/png', remoteId });
+      expect(resolveWorkspaceAsset(id, ref)).toEqual({ path, mime, remoteId });
     }
-    expect(() => resolveWorkspaceAsset(id, '/home/user/note.txt')).toThrow('不支持的图片格式');
+    expect(() => resolveWorkspaceAsset(id, '/home/user/note.txt')).toThrow('不支持的文件格式');
   });
   it('读写前先折叠路径中的上级目录，拒绝越出项目根', () => {
     expect(remotePathIn('/root/proj', '/root/proj/docs/../note.md')).toBe('/root/proj/note.md');
@@ -160,6 +161,28 @@ describe('远端路径归属', () => {
     const outside = 'dela-resource://remote/' + project.id + '?path=/root/other.pdf';
     expect((await handle(new Request(outside))).status).toBe(404);
     expect(state.read).toHaveBeenCalledTimes(1);
+  });
+  it('远端媒体按请求的字节区间回传，供播放器拖动进度', async () => {
+    const project = await importRemoteProject(remoteId, '/root/proj');
+    registerPreviewProtocol();
+    const handle = state.handle.mock.calls[0]![1];
+    state.stat.mockResolvedValue([{ exists: true, directory: false, size: 10 }]);
+    state.read.mockResolvedValue(Buffer.from([1, 2, 3, 4]));
+    const id = project.id + ':/root/proj/note.md';
+    const response = await handle(
+      new Request(noteAssetUrl(id, '../录音.m4a')!, { headers: { range: 'bytes=2-5' } }),
+    );
+    expect(response.status).toBe(206);
+    expect(response.headers.get('content-type')).toBe('audio/mp4');
+    expect(response.headers.get('accept-ranges')).toBe('bytes');
+    expect(response.headers.get('content-range')).toBe('bytes 2-5/10');
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3, 4]));
+    expect(state.read).toHaveBeenCalledWith(
+      expect.objectContaining({ host: 'root@10.0.0.5' }),
+      '/root/录音.m4a',
+      2,
+      4,
+    );
   });
   it('只有根目录之内才算项目内', () => {
     expect(withinRemoteRoot('/root/proj', '/root/proj')).toBe(true);
