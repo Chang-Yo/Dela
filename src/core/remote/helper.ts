@@ -10,6 +10,7 @@ import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { createConnection, createServer } from 'node:net';
 import { join } from 'node:path';
 import { packDirectory, extractDirectory } from './archive';
+import { REMOTE_CONNECT_TIMEOUT_MS } from './timeouts';
 import type { RemoteChannelState, RemoteSetupProgress, RemoteTask } from '../protocol/remote';
 import type { FileChangeDetail } from '../protocol/agent';
 import type { UncommittedChanges } from '../protocol/changes';
@@ -31,11 +32,11 @@ const PROTOCOL_VERSION = 2;
 /** 客户端每 30 秒发一次心跳；helper 连续 1 小时收不到任何请求才退出。 */
 const HEARTBEAT_MS = 30_000;
 const IDLE_TIMEOUT = '1h';
-const BOOTSTRAP_TIMEOUT_MS = 30_000;
+const BOOTSTRAP_TIMEOUT_MS = REMOTE_CONNECT_TIMEOUT_MS;
 const UPLOAD_TIMEOUT_MS = 300_000;
 const REQUEST_TIMEOUT_MS = 120_000;
-const TUNNEL_READY_MS = 5_000;
-const STARTUP_WAIT_MS = 20_000;
+const TUNNEL_READY_MS = REMOTE_CONNECT_TIMEOUT_MS;
+const STARTUP_WAIT_MS = REMOTE_CONNECT_TIMEOUT_MS;
 const PROBE_TIMEOUT_MS = 3_000;
 /** 心跳连续失败几次算隧道断了：一次失败可能只是隧道被大响应占着。 */
 const HEARTBEAT_FAILURES_BEFORE_LOST = 3;
