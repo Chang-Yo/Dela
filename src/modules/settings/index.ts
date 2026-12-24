@@ -32,6 +32,7 @@ import {
   writeSetting,
 } from './main/prefs';
 import { openAtLogin, setOpenAtLogin, setTheme, setZoom } from './main/system';
+import { openWithMenu, setOpenWithMenu } from './main/shell-menu';
 import { reportDailyOpen, setUsageStatistics, usageStatistics } from './main/usage';
 
 export { reportDailyOpen };
@@ -82,6 +83,8 @@ export const settingsModule = defineModule({
     setOpenAtLogin,
     usageStatistics,
     setUsageStatistics,
+    openWithMenu,
+    setOpenWithMenu,
     submitFeedback,
     feedbackHistory,
     feedbackImages,

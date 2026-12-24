@@ -171,9 +171,9 @@ export const workspaceModule = defineModule({
     importDroppedFiles: async ({ parentId, paths }) => {
       await importWorkspaceFiles(parentId, paths);
     },
-    importProjectFolder: async () => {
-      const path = await pickProjectFolder();
-      return path ? linkProjectFolder(path) : null;
+    importProjectFolder: async (path) => {
+      const target = path ?? (await pickProjectFolder());
+      return target ? linkProjectFolder(target) : null;
     },
     importRemoteProject: async ({ remoteId, path, name }) => {
       const created = await importRemoteProject(remoteId, path, name);
