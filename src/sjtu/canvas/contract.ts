@@ -110,7 +110,7 @@ export const canvasContract = defineContract(
     archiveCourse: { input: z.object({ id: courseId, archived: z.boolean() }), output: state },
     download: { input: sourceId, output: z.void() },
     reveal: { input: sourceId, output: z.void() },
-    /** 已下载到本地、属于最新学期（未归档）的课件。 */
+    /** 最新学期未归档、已下载当前版本的课件。 */
     cachedFiles: { input: z.undefined(), output: z.custom<CachedCourseFile[]>() },
     /** 导出所选课程「文件」目录下的全部课件；取消选择目标文件夹时返回 null。 */
     exportCourseFiles: {
@@ -121,5 +121,6 @@ export const canvasContract = defineContract(
   {
     /** 后台目录同步与 Agent 刷新课程后推送。 */
     state,
+    cachedFiles: z.undefined(),
   },
 );
