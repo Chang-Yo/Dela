@@ -30,27 +30,27 @@ function SubagentBanner({
 }) {
   return (
     <div
-      className={cn('flex min-w-0 items-center gap-2', className)}
+      className={cn('flex min-w-0 items-center gap-2 text-xs @max-sm:gap-1', className)}
       data-slot="subagent-banner"
       {...props}
     >
-      <Button className="-ml-2 shrink-0" onClick={onBack} size="sm" variant="ghost">
+      <Button className="-ml-2" onClick={onBack} size="sm" title={backLabel} variant="ghost">
         <ArrowLeft />
-        {backLabel}
+        <span className="@max-xs:sr-only">{backLabel}</span>
       </Button>
-      <span aria-hidden className="text-ink-3 select-none">
+      <span aria-hidden className="text-ink-3 select-none @max-sm:hidden">
         /
       </span>
-      <Bot aria-hidden className="size-4 shrink-0 text-ink-3" />
-      <span className="min-w-0 truncate text-sm font-medium text-ink" title={title}>
+      <Bot aria-hidden className="size-4 shrink-0 text-ink-3 @max-sm:hidden" />
+      <span className="min-w-0 truncate font-medium text-ink" title={title}>
         {title}
       </span>
       <Badge className="shrink-0" size="2xs" tone={STATUS[status].tone}>
         {STATUS[status].label}
       </Badge>
       {status === 'running' && onStop && (
-        <Button className="ml-auto shrink-0" onClick={onStop} size="sm" variant="outline">
-          <Square />
+        <Button className="ml-auto" onClick={onStop} size="sm" variant="outline">
+          <Square className="@max-xs:hidden" />
           停止
         </Button>
       )}

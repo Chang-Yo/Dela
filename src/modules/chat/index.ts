@@ -18,7 +18,7 @@ import {
   revealSessionFile,
   uncommittedAvailability,
 } from '../../core/agent/session/files';
-import { archivedSessions, preloadPi } from '../../core/agent/session/store';
+import { archivedSessions, preloadPi, sessionTabInfo } from '../../core/agent/session/store';
 import { exportSession } from '../../core/agent/session-export';
 import { hostPorts } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
@@ -38,6 +38,7 @@ export const chatModule = defineModule({
   id: 'chat',
   ipc: implement(chatContract, {
     ...selectionHandlers,
+    tabInfo: sessionTabInfo,
     archived: withPi(archivedSessions),
     update: withPi(({ id, patch }) => updateSessionVisibility(id, patch)),
     archiveProject: withPi(archiveProjectSessions),

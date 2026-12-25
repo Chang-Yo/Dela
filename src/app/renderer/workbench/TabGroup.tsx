@@ -8,7 +8,7 @@ import { GroupEmptyState } from './GroupEmptyState';
 import { openFiles } from '../navigation/view';
 import { explorerFileDragType, localPathsOf } from '../../../modules/workspace/view';
 import { useWorkbenchLayout } from './layout-store';
-import { kindOf, registry, useTabTitles } from './registry';
+import { kindOf, registry, useTabInfo } from './registry';
 import { TabBar } from './TabBar';
 import {
   getCurrentTabDrag,
@@ -157,7 +157,7 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
   };
 
   const active = group.active;
-  const titleOf = useTabTitles();
+  const { titleOf } = useTabInfo(group.tabs);
 
   return (
     <section
