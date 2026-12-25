@@ -102,6 +102,8 @@ export const backgroundTaskViewSchema = z.object({
   startedAt: z.number(),
 });
 
+export const SESSION_TITLE_LIMIT = 60;
+
 export const chatSessionSummarySchema = z.object({
   id: z.string(),
   title: z.string(),

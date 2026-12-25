@@ -1,9 +1,18 @@
-import { useState, type ReactNode } from 'react';
+import { useActionState, useId, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Download, GitCompare, MessageCircleQuestion, SquarePen } from 'lucide-react';
-import type { ChatComment, ChatSessionSummary, WorkspaceChat } from '../../../core/protocol/agent';
+import {
+  SESSION_TITLE_LIMIT,
+  type ChatComment,
+  type ChatSessionSummary,
+  type WorkspaceChat,
+} from '../../../core/protocol/agent';
 import { chatClient } from './client';
 import { Button } from '../../../ui/button';
+import { Dialog, DialogContent, DialogFooter, DialogTitle } from '../../../ui/dialog';
+import { ErrorText } from '../../../ui/error-text';
+import { Field } from '../../../ui/field';
+import { Input } from '../../../ui/input';
 import { cn } from '../../../ui/lib/cn';
 import { PanelHeader } from '../../../ui/panel-header';
 import { SubagentBanner, type SubagentStatus } from '../../../ui/agent/subagent-banner';
@@ -18,7 +27,7 @@ import {
 } from './chat-source';
 import { useChat, useChatDraft, type ChatReference } from './use-chat';
 import { sessionReferences } from './reference-tokens';
-import { poolKey, useSessions } from './sessions';
+import { poolKey, useRenameSession, useSessions } from './sessions';
 import { useWorkspaceStore } from '../../workspace/view';
 import { showToast } from '../../../ui/toast';
 import { reviewTabId } from './review/tab-id';
@@ -26,6 +35,76 @@ import { SidechatPanel } from './SidechatPanel';
 import { openSidechat, useSidechats } from './sidechat-store';
 import { errorMessage } from '../../../core/protocol/contract';
 import type { TabId } from '../../../core/protocol/workbench';
+
+export function RenameSessionDialog({
+  sessionId,
+  title,
+  onClose,
+  restoreFocus,
+}: {
+  sessionId: string;
+  title: string;
+  onClose: () => void;
+  restoreFocus: () => void;
+}) {
+  const errorId = useId();
+  const renameSession = useRenameSession();
+  const [value, setValue] = useState(title);
+  const name = value.trim();
+  const tooLong = Array.from(name).length > SESSION_TITLE_LIMIT;
+  const canSave = Boolean(name) && name !== title && !tooLong;
+  const [failure, save, saving] = useActionState(async () => {
+    if (!canSave) return null;
+    try {
+      await renameSession(sessionId, name);
+      onClose();
+      return null;
+    } catch (cause) {
+      return { name, message: errorMessage(cause) };
+    }
+  }, null);
+  const error = tooLong
+    ? `会话名称最多 ${SESSION_TITLE_LIMIT} 个字符`
+    : failure?.name === name && failure.message;
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !saving) onClose();
+      }}
+    >
+      <DialogContent size="sm" aria-describedby={undefined} onCloseAutoFocus={restoreFocus}>
+        <DialogTitle>重命名会话</DialogTitle>
+        <form action={save} className="mt-4">
+          <Field label="会话名称">
+            <Input
+              aria-describedby={error ? errorId : undefined}
+              aria-invalid={Boolean(error)}
+              autoComplete="off"
+              value={value}
+              readOnly={saving}
+              onChange={(event) => setValue(event.target.value)}
+            />
+          </Field>
+          {error && (
+            <ErrorText className="mt-2" id={errorId}>
+              {error}
+            </ErrorText>
+          )}
+          <DialogFooter>
+            <Button variant="ghost" disabled={saving} onClick={onClose}>
+              取消
+            </Button>
+            <Button type="submit" disabled={saving || !canSave}>
+              {saving ? '保存中…' : '确定'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 function parseChatTabId(tabId: string): string | null {
   if (!tabId.startsWith('chat:')) return null;
@@ -296,7 +375,7 @@ function ChatSessionView({
       {subagent && (
         <SubagentBanner
           backLabel="父会话"
-          className="mx-auto w-full max-w-chat shrink-0 px-4 pb-1"
+          className="mx-auto w-full max-w-chat shrink-0 px-4 py-2"
           onBack={() => openSession(subagent.parentId)}
           onStop={chatState.stop}
           status={subagentStatus(chat)}
