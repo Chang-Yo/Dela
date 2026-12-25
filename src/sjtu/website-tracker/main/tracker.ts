@@ -1,6 +1,14 @@
 import { BrowserWindow, powerMonitor, session, type Session } from 'electron';
 import { join } from 'node:path';
-import type { AuthSessionResolver, DigestModel, TrackerEngine } from '@uni-watch/core';
+import type {
+  AuthSessionResolver,
+  ChannelPolicy,
+  DeliveryMode,
+  DigestModel,
+  SignalLevel,
+  SuppressionRuleKind,
+  TrackerEngine,
+} from '@uni-watch/core';
 import type { ElectronSessionLike } from '@uni-watch/core/electron';
 import { completeWithProvider } from '../../../core/agent/pi';
 import type { StoredLlmProvider } from '../../../core/agent/llm-config';
@@ -15,7 +23,16 @@ import {
   type NoticeSource,
 } from '../../../modules/notifications';
 import { CampusAuthError, campusRequest, getCampusSession } from '../../campus';
-import { websiteTrackerContract, type WebsiteTrackerCard } from '../contract';
+import {
+  websiteTrackerContract,
+  type WebsiteTrackerCard,
+  type WebsiteTrackerChannelInfo,
+  type WebsiteTrackerFeedExportResult,
+  type WebsiteTrackerPreferencePreview,
+  type WebsiteTrackerSuppressionRule,
+  type WebsiteTrackerTopicAlert,
+  type WebsiteTrackerTopicMatch,
+} from '../contract';
 import { hostOf, toWebsiteTrackerCard } from './card-projection';
 
 export { toWebsiteTrackerCard } from './card-projection';
@@ -147,10 +164,34 @@ export function createDelaDigestModel(
   });
 }
 
+function summarizeAlertCounts(event: {
+  newCount: number;
+  updatedCount: number;
+  focusCount: number;
+}): string {
+  const parts: string[] = [];
+  if (event.newCount > 0) parts.push(`${event.newCount} 条新公告`);
+  if (event.updatedCount > 0) parts.push(`${event.updatedCount} 条变更`);
+  if (event.focusCount > 0) parts.push(`${event.focusCount} 条重点关注`);
+  return parts.length > 0 ? parts.join(' · ') : '官网公告有新动态';
+}
+
+function sanitizeFilename(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return cleaned.slice(0, 64) || 'feed';
+}
+
+function countAtomEntries(xml: string): number {
+  return (xml.match(/<entry(?:\s|>)/g) ?? []).length;
+}
+
 let enginePromise: Promise<TrackerEngine> | undefined;
 let activeEngine: TrackerEngine | undefined;
 let unbindPowerMonitor: (() => void) | undefined;
-const seenDigestBySubscription = new Map<string, string>();
 
 async function ensureEngine(): Promise<TrackerEngine> {
   if (activeEngine) return activeEngine;
@@ -201,6 +242,9 @@ async function ensureEngine(): Promise<TrackerEngine> {
       parseWorkerMode: 'inline',
       polling: { enabled: true },
       network: { allowFakeIpProxy: true },
+      onListenerError: (event, error) => {
+        console.error('Website tracker listener failed', event, error);
+      },
     });
     engine.registerSiteParser(core.sjtuJwcParser);
 
@@ -217,14 +261,15 @@ async function ensureEngine(): Promise<TrackerEngine> {
       void (async () => {
         const status = await engine.getSubscriptionStatus(subscriptionId);
         if (status) {
-          const digest = await engine.getActiveDigest(subscriptionId, {
-            asOfUtc: new Date().toISOString(),
-          });
+          const [digest, deliveryPolicy] = await Promise.all([
+            engine.getActiveDigest(subscriptionId, { asOfUtc: new Date().toISOString() }),
+            engine.getDeliveryPolicy(subscriptionId),
+          ]);
           const scanMaterials =
             digest && !digest.renderData
               ? await engine.getScanMaterials(subscriptionId, digest.scanRunId)
               : undefined;
-          const card = toWebsiteTrackerCard(status, digest, scanMaterials);
+          const card = toWebsiteTrackerCard(status, digest, scanMaterials, deliveryPolicy);
           if (card.digest) {
             const host = hostOf(card.entryUrl);
             const noticeId = `website:${subscriptionId}:${card.digest.id}`;
@@ -241,37 +286,79 @@ async function ensureEngine(): Promise<TrackerEngine> {
             );
             saveNotificationRefresh('website', ACCOUNT_KEY, null);
             publishNotificationState();
-
-            const hadPrevious = seenDigestBySubscription.has(subscriptionId);
-            const previousDigestId = seenDigestBySubscription.get(subscriptionId);
-            seenDigestBySubscription.set(subscriptionId, card.digest.id);
-            if (
-              hadPrevious &&
-              previousDigestId !== card.digest.id &&
-              (card.digest.newCount > 0 || card.digest.updatedCount > 0)
-            ) {
-              systemNotifyItem(
-                {
-                  id: noticeId,
-                  source: 'website',
-                  title: `${host} 有新公告`,
-                  href: { subscriptionId },
-                },
-                card.digest.brief,
-              );
-              emit(websiteTrackerContract, 'alert', {
-                kind: 'updates',
-                subscriptionId,
-                host,
-                title: `${host} 有新公告`,
-                description: card.digest.brief,
-              });
-            }
           }
         }
         await broadcastList();
       })();
     });
+
+    engine.on('alert.triggered', (event) => {
+      void (async () => {
+        if (event.kind === 'topic') {
+          const topic = event.topicAlertId
+            ? await engine.getTopicAlert(event.topicAlertId)
+            : undefined;
+          const topicName = topic?.name ?? '主题追踪';
+          const description = summarizeAlertCounts(event);
+          const primarySubId = event.subscriptionIds[0] ?? event.topicAlertId ?? 'topic';
+          const noticeId = `website-topic:${event.topicAlertId ?? 'all'}:${event.createdAt}`;
+          upsertNotification(
+            'website',
+            ACCOUNT_KEY,
+            noticeId,
+            `主题：${topicName}`,
+            description,
+            event.createdAt,
+            { subscriptionId: event.subscriptionIds[0] },
+            'message',
+            Math.max(1, event.newCount),
+          );
+          publishNotificationState();
+          systemNotifyItem(
+            {
+              id: noticeId,
+              source: 'website',
+              title: `主题「${topicName}」有新匹配`,
+              href: { subscriptionId: event.subscriptionIds[0] },
+            },
+            description,
+          );
+          emit(websiteTrackerContract, 'alert', {
+            kind: 'topic',
+            subscriptionId: primarySubId,
+            topicAlertId: event.topicAlertId,
+            host: topicName,
+            title: `主题「${topicName}」有新匹配`,
+            description,
+          });
+          return;
+        }
+
+        const primarySubId = event.subscriptionIds[0];
+        const status = primarySubId ? await engine.getSubscriptionStatus(primarySubId) : undefined;
+        const host = status ? hostOf(status.entryUrl) : '官网汇总';
+        const title = event.kind === 'combined' ? '多站点官网汇总更新' : `${host} 有新公告`;
+        const description = summarizeAlertCounts(event);
+        const noticeId = `website-alert:${primarySubId ?? 'combined'}:${event.digestId ?? event.createdAt}`;
+        systemNotifyItem(
+          {
+            id: noticeId,
+            source: 'website',
+            title,
+            href: { subscriptionId: primarySubId },
+          },
+          description,
+        );
+        emit(websiteTrackerContract, 'alert', {
+          kind: 'updates',
+          subscriptionId: primarySubId ?? 'combined',
+          host,
+          title,
+          description,
+        });
+      })();
+    });
+
     engine.on('scan.started', () => void broadcastList());
     engine.on('scan.completed', () => void broadcastList());
     engine.on('scan.failed', () => void broadcastList());
@@ -317,19 +404,26 @@ async function ensureEngine(): Promise<TrackerEngine> {
   return enginePromise;
 }
 
+async function buildCardForStatus(
+  engine: TrackerEngine,
+  status: NonNullable<Awaited<ReturnType<TrackerEngine['getSubscriptionStatus']>>>,
+  asOfUtc: string,
+): Promise<WebsiteTrackerCard> {
+  const [digest, deliveryPolicy] = await Promise.all([
+    engine.getActiveDigest(status.subscriptionId, { asOfUtc }),
+    engine.getDeliveryPolicy(status.subscriptionId),
+  ]);
+  const scanMaterials =
+    digest && !digest.renderData
+      ? await engine.getScanMaterials(status.subscriptionId, digest.scanRunId)
+      : undefined;
+  return toWebsiteTrackerCard(status, digest, scanMaterials, deliveryPolicy);
+}
+
 async function collectCards(engine: TrackerEngine): Promise<readonly WebsiteTrackerCard[]> {
   const asOfUtc = new Date().toISOString();
   const statuses = await engine.listSubscriptions();
-  return Promise.all(
-    statuses.map(async (status) => {
-      const digest = await engine.getActiveDigest(status.subscriptionId, { asOfUtc });
-      const scanMaterials =
-        digest && !digest.renderData
-          ? await engine.getScanMaterials(status.subscriptionId, digest.scanRunId)
-          : undefined;
-      return toWebsiteTrackerCard(status, digest, scanMaterials);
-    }),
-  );
+  return Promise.all(statuses.map((status) => buildCardForStatus(engine, status, asOfUtc)));
 }
 
 export async function listWebsiteCards(): Promise<readonly WebsiteTrackerCard[]> {
@@ -340,35 +434,25 @@ export async function listWebsiteCards(): Promise<readonly WebsiteTrackerCard[]>
 export async function addWebsiteSite(input: {
   entryUrl: string;
   preference?: string;
+  signalLevel?: SignalLevel;
 }): Promise<WebsiteTrackerCard> {
   const engine = await ensureEngine();
+  const asOfUtc = new Date().toISOString();
   const existing = findExistingSubscriptionByUrl(await engine.listSubscriptions(), input.entryUrl);
   if (existing) {
-    const existingDigest = await engine.getActiveDigest(existing.subscriptionId, {
-      asOfUtc: new Date().toISOString(),
-    });
-    const existingMaterials =
-      existingDigest && !existingDigest.renderData
-        ? await engine.getScanMaterials(existing.subscriptionId, existingDigest.scanRunId)
-        : undefined;
-    return toWebsiteTrackerCard(existing, existingDigest, existingMaterials);
+    return buildCardForStatus(engine, existing, asOfUtc);
   }
   const job = await engine.subscribe({
     entryUrl: input.entryUrl,
     preference: input.preference,
+    signalLevel: input.signalLevel,
+    dedupeExisting: true,
   });
   const status = await engine.getSubscriptionStatus(job.subscriptionId);
   if (!status) throw new Error('创建官网订阅失败');
   const cards = await collectCards(engine);
   emit(websiteTrackerContract, 'list', cards);
-  const digest = await engine.getActiveDigest(job.subscriptionId, {
-    asOfUtc: new Date().toISOString(),
-  });
-  const scanMaterials =
-    digest && !digest.renderData
-      ? await engine.getScanMaterials(job.subscriptionId, digest.scanRunId)
-      : undefined;
-  return toWebsiteTrackerCard(status, digest, scanMaterials);
+  return buildCardForStatus(engine, status, asOfUtc);
 }
 
 async function runAndBroadcast(
@@ -399,7 +483,6 @@ export function updateWebsitePreference(input: {
 }
 
 export function removeWebsiteSite(subscriptionId: string): Promise<readonly WebsiteTrackerCard[]> {
-  seenDigestBySubscription.delete(subscriptionId);
   return runAndBroadcast((engine) => engine.unsubscribe(subscriptionId));
 }
 
@@ -416,19 +499,241 @@ export function retryWebsiteModel(subscriptionId: string): Promise<readonly Webs
   return runAndBroadcast((engine) => engine.retryDigestGeneration(subscriptionId));
 }
 
+export function setWebsiteSignalLevel(input: {
+  subscriptionId: string;
+  signalLevel: SignalLevel;
+}): Promise<readonly WebsiteTrackerCard[]> {
+  return runAndBroadcast((engine) =>
+    engine.setSignalLevel(input.subscriptionId, input.signalLevel),
+  );
+}
+
+export function configureWebsiteDelivery(input: {
+  subscriptionId: string;
+  mode: DeliveryMode;
+  hourLocal?: number;
+  weekday?: number;
+}): Promise<readonly WebsiteTrackerCard[]> {
+  return runAndBroadcast((engine) =>
+    engine.configureDelivery(input.subscriptionId, {
+      mode: input.mode,
+      hourLocal: input.hourLocal,
+      weekday: input.weekday,
+    }),
+  );
+}
+
+export async function listWebsiteChannels(
+  subscriptionId: string,
+): Promise<readonly WebsiteTrackerChannelInfo[]> {
+  const engine = await ensureEngine();
+  return engine.listChannels(subscriptionId);
+}
+
+export async function setWebsiteChannelPolicy(input: {
+  subscriptionId: string;
+  channelUrl: string;
+  policy: ChannelPolicy;
+}): Promise<readonly WebsiteTrackerChannelInfo[]> {
+  const engine = await ensureEngine();
+  await engine.setChannelPolicy(input.subscriptionId, input.channelUrl, input.policy);
+  return engine.listChannels(input.subscriptionId);
+}
+
+export async function previewWebsitePreference(input: {
+  subscriptionId: string;
+  candidatePreference: string;
+  signalLevel?: SignalLevel;
+}): Promise<WebsiteTrackerPreferencePreview> {
+  const engine = await ensureEngine();
+  return engine.previewPreference(input.subscriptionId, input.candidatePreference, {
+    signalLevel: input.signalLevel,
+    asOfUtc: new Date().toISOString(),
+  });
+}
+
+export async function listWebsiteSuppressions(
+  subscriptionId?: string,
+): Promise<readonly WebsiteTrackerSuppressionRule[]> {
+  const engine = await ensureEngine();
+  return engine.listSuppressionRules(subscriptionId);
+}
+
+export async function addWebsiteSuppression(input: {
+  subscriptionId?: string | null;
+  kind: SuppressionRuleKind;
+  pattern: string;
+  reason?: string;
+}): Promise<readonly WebsiteTrackerSuppressionRule[]> {
+  const engine = await ensureEngine();
+  await engine.addSuppressionRule({
+    subscriptionId: input.subscriptionId ?? null,
+    kind: input.kind,
+    pattern: input.pattern,
+    reason: input.reason,
+    sourceAccessLevel: input.kind === 'message_id' ? undefined : null,
+  });
+  return engine.listSuppressionRules(input.subscriptionId ?? undefined);
+}
+
+export async function removeWebsiteSuppression(
+  ruleId: string,
+): Promise<readonly WebsiteTrackerSuppressionRule[]> {
+  const engine = await ensureEngine();
+  await engine.removeSuppressionRule(ruleId);
+  return engine.listSuppressionRules();
+}
+
+export function dismissWebsitePost(input: {
+  subscriptionId: string;
+  originalUrl: string;
+  title?: string;
+}): Promise<readonly WebsiteTrackerCard[]> {
+  return runAndBroadcast(async (engine) => {
+    await engine.addSuppressionRule({
+      subscriptionId: input.subscriptionId,
+      kind: 'url_pattern',
+      pattern: input.originalUrl,
+      reason: input.title ? `已忽略：${input.title.slice(0, 120)}` : '已忽略',
+      // 保留空访问级别，防止受限 URL 被当作负例发送到未授权的云端模型。
+      sourceAccessLevel: null,
+    });
+    const status = await engine.getSubscriptionStatus(input.subscriptionId);
+    if (status?.scan?.status === 'acquired' || status?.scan?.status === 'partial_acquired') {
+      await engine.retryDigestGeneration(input.subscriptionId);
+    }
+  });
+}
+
+export async function listWebsiteTopicAlerts(): Promise<readonly WebsiteTrackerTopicAlert[]> {
+  const engine = await ensureEngine();
+  return engine.listTopicAlerts();
+}
+
+export async function createWebsiteTopicAlert(input: {
+  name: string;
+  queryText: string;
+  subscriptionIds?: readonly string[] | null;
+  signalLevel?: SignalLevel;
+  deliveryMode?: DeliveryMode;
+  deliveryHourLocal?: number;
+  deliveryWeekday?: number;
+  enabled?: boolean;
+}): Promise<readonly WebsiteTrackerTopicAlert[]> {
+  const engine = await ensureEngine();
+  const created = await engine.createTopicAlert(input);
+  await engine.evaluateTopicAlerts({ topicAlertId: created.id, includeAuthenticated: false });
+  return engine.listTopicAlerts();
+}
+
+export async function updateWebsiteTopicAlert(input: {
+  id: string;
+  name?: string;
+  queryText?: string;
+  subscriptionIds?: readonly string[] | null;
+  signalLevel?: SignalLevel;
+  deliveryMode?: DeliveryMode;
+  deliveryHourLocal?: number;
+  deliveryWeekday?: number;
+  enabled?: boolean;
+}): Promise<readonly WebsiteTrackerTopicAlert[]> {
+  const engine = await ensureEngine();
+  const { id, ...patch } = input;
+  await engine.updateTopicAlert(id, patch);
+  await engine.evaluateTopicAlerts({ topicAlertId: id, includeAuthenticated: false });
+  return engine.listTopicAlerts();
+}
+
+export async function deleteWebsiteTopicAlert(
+  topicAlertId: string,
+): Promise<readonly WebsiteTrackerTopicAlert[]> {
+  const engine = await ensureEngine();
+  await engine.deleteTopicAlert(topicAlertId);
+  return engine.listTopicAlerts();
+}
+
+export async function listWebsiteTopicMatches(input: {
+  topicAlertId: string;
+  limit?: number;
+}): Promise<readonly WebsiteTrackerTopicMatch[]> {
+  const engine = await ensureEngine();
+  return engine.listTopicAlertMatches(input.topicAlertId, {
+    limit: input.limit,
+    includeAuthenticated: false,
+  });
+}
+
+export async function previewWebsiteTopicAlert(input: {
+  queryText: string;
+  subscriptionIds?: readonly string[];
+  signalLevel?: SignalLevel;
+  limit?: number;
+}): Promise<readonly WebsiteTrackerTopicMatch[]> {
+  const engine = await ensureEngine();
+  return engine.previewTopicAlert(input.queryText, {
+    subscriptionIds: input.subscriptionIds,
+    signalLevel: input.signalLevel,
+    limit: input.limit,
+    includeAuthenticated: false,
+  });
+}
+
+export async function exportWebsiteFeed(input: {
+  scope: 'combined' | 'subscription' | 'topic';
+  format: 'atom' | 'jsonfeed';
+  subscriptionId?: string;
+  topicAlertId?: string;
+}): Promise<WebsiteTrackerFeedExportResult> {
+  const engine = await ensureEngine();
+  const options = { includeAuthenticated: false as const };
+  let raw: string | { readonly items: readonly unknown[] };
+  let baseName: string;
+
+  if (input.scope === 'subscription') {
+    if (!input.subscriptionId) throw new Error('请选择要导出的站点订阅');
+    const status = await engine.getSubscriptionStatus(input.subscriptionId);
+    baseName = status ? `dela-${hostOf(status.entryUrl)}` : 'dela-site';
+    raw = await engine.exportSubscriptionFeed(input.subscriptionId, input.format, options);
+  } else if (input.scope === 'topic') {
+    if (!input.topicAlertId) throw new Error('请选择要导出的主题追踪');
+    const topic = await engine.getTopicAlert(input.topicAlertId);
+    baseName = topic ? `dela-topic-${topic.name}` : 'dela-topic';
+    raw = await engine.exportTopicAlertFeed(input.topicAlertId, input.format, options);
+  } else {
+    baseName = 'dela-university-notices';
+    raw = await engine.exportCombinedFeed(input.format, options);
+  }
+
+  if (input.format === 'atom') {
+    const content = typeof raw === 'string' ? raw : '';
+    return {
+      format: 'atom',
+      filename: `${sanitizeFilename(baseName)}.atom.xml`,
+      mimeType: 'application/atom+xml;charset=utf-8',
+      content,
+      itemCount: countAtomEntries(content),
+    };
+  }
+
+  const doc = typeof raw === 'string' ? { items: [] } : raw;
+  return {
+    format: 'jsonfeed',
+    filename: `${sanitizeFilename(baseName)}.feed.json`,
+    mimeType: 'application/feed+json;charset=utf-8',
+    content: JSON.stringify(doc, null, 2),
+    itemCount: doc.items.length,
+  };
+}
+
 export async function startWebsiteTracker(): Promise<void> {
   const engine = await ensureEngine();
-  const existing = await engine.listSubscriptions();
-  for (const status of existing) {
-    if (status.activeDigestId) {
-      seenDigestBySubscription.set(status.subscriptionId, status.activeDigestId);
-    }
-  }
   await engine.start();
+  void engine.flushDueDeliveries().catch(() => {
+    // Ignore transient delivery errors during startup.
+  });
 }
 
 export async function stopWebsiteTracker(): Promise<void> {
-  seenDigestBySubscription.clear();
   unbindPowerMonitor?.();
   unbindPowerMonitor = undefined;
   if (!activeEngine) return;

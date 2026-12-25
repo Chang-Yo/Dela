@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CircleAlert,
+  Download,
   ExternalLink,
   Globe,
   Plus,
   RefreshCw,
+  Settings2,
   SlidersHorizontal,
   Sparkles,
   Trash2,
@@ -17,17 +19,28 @@ import { Badge } from '../../../ui/badge';
 import { Button } from '../../../ui/button';
 import { Collapsible, CollapsibleChevron } from '../../../ui/collapsible';
 import { ConfirmDialog } from '../../../ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../../../ui/dropdown-menu';
 import { EmptyState } from '../../../ui/empty-state';
 import { ErrorText } from '../../../ui/error-text';
 import { cn } from '../../../ui/lib/cn';
 import { SearchInput } from '../../../ui/search-input';
 import { SegmentedControl } from '../../../ui/segmented-control';
+import { showToast } from '../../../ui/toast';
 import {
   websiteTrackerContract,
   type WebsiteTrackerCard,
+  type WebsiteTrackerDeliveryMode,
+  type WebsiteTrackerFeedExportResult,
   type WebsiteTrackerPost,
 } from '../contract';
 import { PostCard, PostCardSkeleton, PostDetailDialog, safeHttpUrl } from './PostCard';
+import { SiteSettingsDialog } from './SiteSettingsDialog';
+import { TopicAlertsPanel } from './TopicAlertsPanel';
 import {
   AddSiteDialog,
   ArchiveDisclosure,
@@ -39,9 +52,13 @@ import {
 const client = createClient(websiteTrackerContract, window.dela?.bridge);
 const cardsQueryKey = ['websiteTracker', 'list'] as const;
 
-type ViewMode = 'feed' | 'sites';
-const VIEW_MODES: readonly ViewMode[] = ['feed', 'sites'];
-const VIEW_LABELS: Record<ViewMode, string> = { feed: '公告流', sites: '按站点' };
+type ViewMode = 'feed' | 'sites' | 'topics';
+const VIEW_MODES: readonly ViewMode[] = ['feed', 'sites', 'topics'];
+const VIEW_LABELS: Record<ViewMode, string> = {
+  feed: '公告流',
+  sites: '按站点',
+  topics: '主题追踪',
+};
 
 const statusLabel: Record<WebsiteTrackerCard['status'], string> = {
   waiting: '等待抓取',
@@ -70,15 +87,38 @@ const statusDotClass: Record<WebsiteTrackerCard['status'], string> = {
   failed: 'bg-danger',
 };
 
+const deliveryBadgeLabel: Record<WebsiteTrackerDeliveryMode, string> = {
+  immediate: '实时',
+  daily_digest: '每日汇总',
+  weekly_digest: '每周汇总',
+};
+
+function triggerFeedDownload(result: WebsiteTrackerFeedExportResult) {
+  const blob = new Blob([result.content], { type: result.mimeType });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = result.filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
+  showToast({
+    variant: 'success',
+    title: `已导出 ${result.format === 'atom' ? 'Atom' : 'JSON Feed'}`,
+    description: `${result.filename} · ${result.itemCount} 条公开公告`,
+  });
+}
+
 function SiteControlPanel({
   card,
   embedded = false,
   onEditPreference,
+  onOpenSettings,
   onRequestRemove,
 }: {
   card: WebsiteTrackerCard;
   embedded?: boolean;
   onEditPreference: (card: WebsiteTrackerCard) => void;
+  onOpenSettings: (card: WebsiteTrackerCard) => void;
   onRequestRemove: (card: WebsiteTrackerCard) => void;
 }) {
   const queryClient = useQueryClient();
@@ -102,6 +142,20 @@ function SiteControlPanel({
 
   const busy = action.isPending || card.status === 'scanning';
   const entryHref = safeHttpUrl(card.entryUrl);
+  const policyBadges = (
+    <>
+      {card.signalLevel === 'actionable_only' && (
+        <Badge size="2xs" tone="accent">
+          仅可行动
+        </Badge>
+      )}
+      {card.deliveryPolicy.mode !== 'immediate' && (
+        <Badge size="2xs" tone="neutral">
+          {deliveryBadgeLabel[card.deliveryPolicy.mode]}
+        </Badge>
+      )}
+    </>
+  );
   const actions = (
     <div className="flex flex-wrap items-center gap-1">
       {entryHref && (
@@ -120,6 +174,10 @@ function SiteControlPanel({
       <Button size="sm" variant="ghost" onClick={() => onEditPreference(card)}>
         <SlidersHorizontal aria-hidden="true" className="size-3.5" strokeWidth={1.8} />
         偏好
+      </Button>
+      <Button size="sm" variant="ghost" onClick={() => onOpenSettings(card)}>
+        <Settings2 aria-hidden="true" className="size-3.5" strokeWidth={1.8} />
+        设置
       </Button>
       <Button size="sm" variant="ghost" onClick={() => onRequestRemove(card)}>
         <Trash2 aria-hidden="true" className="size-3.5" strokeWidth={1.8} />
@@ -141,6 +199,7 @@ function SiteControlPanel({
                 · {card.digest.windowStart} 至 {card.digest.windowEnd}
               </span>
             )}
+            {policyBadges}
           </div>
           {actions}
         </div>
@@ -153,6 +212,7 @@ function SiteControlPanel({
               <Badge size="2xs" tone={statusTone[card.status]}>
                 {statusLabel[card.status]}
               </Badge>
+              {policyBadges}
               {card.digest?.windowStart && card.digest.windowEnd && (
                 <span className="text-xs tabular-nums text-ink-3">
                   {card.digest.windowStart} 至 {card.digest.windowEnd}
@@ -207,7 +267,9 @@ function SiteGroupCard({
   searchQuery,
   onlyUpdates,
   onSelectPost,
+  onDismissPost,
   onEditPreference,
+  onOpenSettings,
   onRequestRemove,
 }: {
   card: WebsiteTrackerCard;
@@ -215,7 +277,9 @@ function SiteGroupCard({
   searchQuery: string;
   onlyUpdates: boolean;
   onSelectPost: (post: WebsiteTrackerPost) => void;
+  onDismissPost: (post: WebsiteTrackerPost) => void;
   onEditPreference: (card: WebsiteTrackerCard) => void;
+  onOpenSettings: (card: WebsiteTrackerCard) => void;
   onRequestRemove: (card: WebsiteTrackerCard) => void;
 }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -274,6 +338,7 @@ function SiteGroupCard({
             card={card}
             embedded
             onEditPreference={onEditPreference}
+            onOpenSettings={onOpenSettings}
             onRequestRemove={onRequestRemove}
           />
           {posts.length > 0 ? (
@@ -281,6 +346,7 @@ function SiteGroupCard({
               {posts.map((post) => (
                 <PostCard
                   key={`${post.subscriptionId}-${post.id}-${post.originalUrl}`}
+                  onDismiss={onDismissPost}
                   onSelect={onSelectPost}
                   post={post}
                 />
@@ -315,6 +381,7 @@ export function WebsiteTrackerView({ target }: { target: { subscriptionId?: stri
   const [onlyUpdates, setOnlyUpdates] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [prefCard, setPrefCard] = useState<WebsiteTrackerCard | null>(null);
+  const [settingsCard, setSettingsCard] = useState<WebsiteTrackerCard | null>(null);
   const [removeCard, setRemoveCard] = useState<WebsiteTrackerCard | null>(null);
   const [selectedPost, setSelectedPost] = useState<WebsiteTrackerPost | null>(null);
 
@@ -359,6 +426,33 @@ export function WebsiteTrackerView({ target }: { target: { subscriptionId?: stri
       queryClient.setQueryData(cardsQueryKey, nextCards);
       if (selectedSiteId === removedId) setSelectedSiteId('all');
       setRemoveCard(null);
+    },
+  });
+
+  const dismissPost = useMutation({
+    mutationFn: (post: WebsiteTrackerPost) =>
+      client.dismissPost({
+        subscriptionId: post.subscriptionId,
+        originalUrl: post.originalUrl,
+        title: post.title,
+      }),
+    onSuccess: (nextCards) => {
+      queryClient.setQueryData(cardsQueryKey, nextCards);
+      void queryClient.invalidateQueries({ queryKey: ['websiteTracker', 'suppressions'] });
+      showToast({ variant: 'neutral', title: '已忽略该公告并加入屏蔽规则' });
+    },
+  });
+
+  const exportFeed = useMutation({
+    mutationFn: (input: {
+      scope: 'combined' | 'subscription' | 'topic';
+      format: 'atom' | 'jsonfeed';
+      subscriptionId?: string;
+      topicAlertId?: string;
+    }) => client.exportFeed(input),
+    onSuccess: triggerFeedDownload,
+    onError: (error) => {
+      showToast({ variant: 'error', title: '导出失败', description: errorMessage(error) });
     },
   });
 
@@ -441,7 +535,7 @@ export function WebsiteTrackerView({ target }: { target: { subscriptionId?: stri
             )}
           </div>
           <p className="mt-1 text-xs text-ink-3">
-            自动追踪高校官网近期动态，按公告呈现摘要、变更对比与官方原文溯源。
+            自动追踪高校官网近期动态，支持跨站主题追踪、偏好试跑预览与标准订阅源导出。
           </p>
         </div>
 
@@ -454,6 +548,45 @@ export function WebsiteTrackerView({ target }: { target: { subscriptionId?: stri
               value={viewMode}
               onValueChange={setViewMode}
             />
+          )}
+          {siteList.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  aria-label="导出订阅源"
+                  disabled={exportFeed.isPending}
+                  size="icon-md"
+                  title="导出订阅源（仅含公开公告）"
+                  variant="ghost"
+                >
+                  <Download aria-hidden="true" strokeWidth={1.8} />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  onSelect={() =>
+                    exportFeed.mutate({
+                      scope: selectedSiteCard ? 'subscription' : 'combined',
+                      format: 'atom',
+                      subscriptionId: selectedSiteCard?.subscriptionId,
+                    })
+                  }
+                >
+                  导出 Atom 1.0 (.xml)
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() =>
+                    exportFeed.mutate({
+                      scope: selectedSiteCard ? 'subscription' : 'combined',
+                      format: 'jsonfeed',
+                      subscriptionId: selectedSiteCard?.subscriptionId,
+                    })
+                  }
+                >
+                  导出 JSON Feed 1.1 (.json)
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
           {siteList.length > 0 && (
             <Button
@@ -480,8 +613,9 @@ export function WebsiteTrackerView({ target }: { target: { subscriptionId?: stri
 
       {cards.error && <Alert className="mt-4">{errorMessage(cards.error)}</Alert>}
       {refreshAll.error && <Alert className="mt-4">{errorMessage(refreshAll.error)}</Alert>}
+      {dismissPost.error && <Alert className="mt-4">{errorMessage(dismissPost.error)}</Alert>}
 
-      {attentionCards.length > 0 && (
+      {attentionCards.length > 0 && viewMode !== 'topics' && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-inset px-4 py-3 text-xs">
           <div className="flex min-w-0 items-center gap-2 text-ink-2">
             <CircleAlert aria-hidden="true" className="size-4 shrink-0 text-warning" />
@@ -510,7 +644,7 @@ export function WebsiteTrackerView({ target }: { target: { subscriptionId?: stri
         </div>
       )}
 
-      {siteList.length > 0 && (
+      {siteList.length > 0 && viewMode !== 'topics' && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <button
@@ -601,6 +735,19 @@ export function WebsiteTrackerView({ target }: { target: { subscriptionId?: stri
             icon={Globe}
             title="还没有订阅高校官网"
           />
+        ) : viewMode === 'topics' ? (
+          <TopicAlertsPanel
+            actions={{
+              listTopicAlerts: () => client.listTopicAlerts(),
+              createTopicAlert: (input) => client.createTopicAlert(input),
+              updateTopicAlert: (input) => client.updateTopicAlert(input),
+              deleteTopicAlert: (id) => client.deleteTopicAlert(id),
+              listTopicMatches: (input) => client.listTopicMatches(input),
+              previewTopicAlert: (input) => client.previewTopicAlert(input),
+              exportTopicFeed: (topicAlertId, format) =>
+                exportFeed.mutate({ scope: 'topic', format, topicAlertId }),
+            }}
+          />
         ) : viewMode === 'sites' ? (
           scopedCards.map((card) => (
             <SiteGroupCard
@@ -611,7 +758,9 @@ export function WebsiteTrackerView({ target }: { target: { subscriptionId?: stri
               }
               onlyUpdates={activeOnlyUpdates}
               searchQuery={queryText}
+              onDismissPost={(post) => dismissPost.mutate(post)}
               onEditPreference={setPrefCard}
+              onOpenSettings={setSettingsCard}
               onRequestRemove={setRemoveCard}
               onSelectPost={setSelectedPost}
             />
@@ -622,6 +771,7 @@ export function WebsiteTrackerView({ target }: { target: { subscriptionId?: stri
               <SiteControlPanel
                 card={selectedSiteCard}
                 onEditPreference={setPrefCard}
+                onOpenSettings={setSettingsCard}
                 onRequestRemove={setRemoveCard}
               />
             )}
@@ -645,6 +795,7 @@ export function WebsiteTrackerView({ target }: { target: { subscriptionId?: stri
                 {visiblePosts.map((post) => (
                   <PostCard
                     key={`${post.subscriptionId}-${post.id}-${post.originalUrl}`}
+                    onDismiss={(item) => dismissPost.mutate(item)}
                     onSelect={setSelectedPost}
                     post={post}
                   />
@@ -688,9 +839,29 @@ export function WebsiteTrackerView({ target }: { target: { subscriptionId?: stri
         onOpenChange={(open) => {
           if (!open) setPrefCard(null);
         }}
+        onPreview={(input) => client.previewPreference(input)}
         onSave={(input) => client.updatePreference(input)}
         onSaved={(nextCards) => {
           queryClient.setQueryData(cardsQueryKey, nextCards);
+        }}
+      />
+      <SiteSettingsDialog
+        key={settingsCard?.subscriptionId ?? 'none'}
+        actions={{
+          setSignalLevel: (input) => client.setSignalLevel(input),
+          configureDelivery: (input) => client.configureDelivery(input),
+          listChannels: (subscriptionId) => client.listChannels(subscriptionId),
+          setChannelPolicy: (input) => client.setChannelPolicy(input),
+          listSuppressions: (subscriptionId) => client.listSuppressions(subscriptionId),
+          addSuppression: (input) => client.addSuppression(input),
+          removeSuppression: (ruleId) => client.removeSuppression(ruleId),
+        }}
+        card={settingsCard}
+        onCardsUpdated={(nextCards) => {
+          queryClient.setQueryData(cardsQueryKey, nextCards);
+        }}
+        onOpenChange={(open) => {
+          if (!open) setSettingsCard(null);
         }}
       />
       <ConfirmDialog
@@ -713,6 +884,7 @@ export function WebsiteTrackerView({ target }: { target: { subscriptionId?: stri
       />
       <PostDetailDialog
         post={selectedPost}
+        onDismiss={(item) => dismissPost.mutate(item)}
         onOpenChange={(open) => {
           if (!open) setSelectedPost(null);
         }}

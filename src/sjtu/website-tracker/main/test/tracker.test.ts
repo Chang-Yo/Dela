@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
@@ -20,6 +23,7 @@ vi.mock('../../../campus', () => ({
 import {
   FetchError,
   createTextCompletionDigestModel,
+  createTrackerEngine,
   isAllowedWeChatAuthTarget,
   isLoopbackBaseUrl,
   isWeChatArticleUrl,
@@ -105,6 +109,7 @@ it('projects TrackerStatus into WebsiteTrackerCard and resolves notice link', ()
       subscriptionId: 'sub-1',
       entryUrl: 'https://www.whu.edu.cn/tzgg.htm',
       siteTimezone: 'Asia/Shanghai',
+      signalLevel: 'all',
       preferenceVersionId: 'pref-1',
       activeDigestId: 'dig-1',
       externalLlmConsentAt: null,
@@ -147,6 +152,7 @@ it('projects renderData into structured posts, archivePosts, groups, and coverag
       subscriptionId: 'sub-2',
       entryUrl: 'https://life.sjtu.edu.cn/',
       siteTimezone: 'Asia/Shanghai',
+      signalLevel: 'all',
       preferenceVersionId: 'pref-1',
       activeDigestId: 'dig-2',
       externalLlmConsentAt: null,
@@ -280,6 +286,7 @@ it('falls back to brief items and scanMaterials when renderData is absent', () =
       subscriptionId: 'sub-3',
       entryUrl: 'https://me.sjtu.edu.cn/',
       siteTimezone: 'Asia/Shanghai',
+      signalLevel: 'all',
       preferenceVersionId: 'pref-1',
       activeDigestId: 'dig-3',
       externalLlmConsentAt: null,
@@ -447,4 +454,69 @@ it('normalizes entry URLs and matches existing subscriptions without hash duplic
   );
   expect(findExistingSubscriptionByUrl(subs, 'https://jwc.sjtu.edu.cn')).toEqual(subs[1]);
   expect(findExistingSubscriptionByUrl(subs, 'https://seiee.sjtu.edu.cn/')).toBeUndefined();
+});
+
+it('projects 0.6.0 signalLevel and deliveryPolicy and supports zero-LLM topic alerts, suppressions, and D4-safe feed export', async () => {
+  const card = toWebsiteTrackerCard(
+    {
+      subscriptionId: 'sub-060',
+      entryUrl: 'https://jwc.sjtu.edu.cn/',
+      siteTimezone: 'Asia/Shanghai',
+      signalLevel: 'actionable_only',
+      preferenceVersionId: 'pref-1',
+      activeDigestId: null,
+      externalLlmConsentAt: null,
+      scan: null,
+      latestDigest: null,
+    },
+    undefined,
+    undefined,
+    { mode: 'daily_digest', hourLocal: 9, weekday: 1 },
+  );
+  expect(card.signalLevel).toBe('actionable_only');
+  expect(card.deliveryPolicy).toEqual({ mode: 'daily_digest', hourLocal: 9, weekday: 1 });
+
+  const dir = mkdtempSync(join(tmpdir(), 'dela-uniwatch-060-'));
+  const engine = createTrackerEngine({
+    dbPath: join(dir, 'tracker.sqlite'),
+    parseWorkerMode: 'inline',
+  });
+  try {
+    await engine.start();
+
+    const topic = await engine.createTopicAlert({
+      name: '奖学金追踪',
+      queryText: '奖学金 OR 资助 -体育',
+      signalLevel: 'actionable_only',
+      deliveryMode: 'daily_digest',
+      deliveryHourLocal: 9,
+    });
+    expect((await engine.listTopicAlerts()).map((item) => item.id)).toEqual([topic.id]);
+    expect(await engine.previewTopicAlert(topic.queryText)).toEqual([]);
+
+    const rule = await engine.addSuppressionRule({
+      kind: 'title_keyword',
+      pattern: '食堂菜单',
+      sourceAccessLevel: null,
+    });
+    expect((await engine.listSuppressionRules()).map((item) => item.id)).toEqual([rule.id]);
+    expect(await engine.removeSuppressionRule(rule.id)).toBe(true);
+    expect(await engine.listSuppressionRules()).toEqual([]);
+
+    const atom = await engine.exportCombinedFeed('atom', { includeAuthenticated: false });
+    expect(typeof atom).toBe('string');
+    expect(atom).toContain('<feed xmlns="http://www.w3.org/2005/Atom">');
+
+    const jsonFeed = await engine.exportCombinedFeed('jsonfeed', {
+      includeAuthenticated: false,
+    });
+    expect(typeof jsonFeed).toBe('object');
+    if (typeof jsonFeed === 'object') {
+      expect(jsonFeed.version).toBe('https://jsonfeed.org/version/1.1');
+      expect(jsonFeed.items).toEqual([]);
+    }
+  } finally {
+    await engine.pauseAndShutdown();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -14,3 +14,5 @@ allowBuilds:
   node-pty: true
   electron-winstaller: false
   protobufjs: false
+minimumReleaseAgeExclude:
+  - '@uni-watch/core@0.6.0'

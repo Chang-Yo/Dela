@@ -26,6 +26,19 @@ app.whenReady().then(async () => {
     await trackerEngine.start();
     const subs = await trackerEngine.listSubscriptions();
     assert.ok(Array.isArray(subs), 'UniWatch SQLite smoke check failed');
+    const topic = await trackerEngine.createTopicAlert({
+      name: 'Smoke Topic',
+      queryText: '奖学金 OR 选课',
+    });
+    const preview = await trackerEngine.previewTopicAlert(topic.queryText);
+    assert.ok(Array.isArray(preview), 'UniWatch topic alert preview smoke check failed');
+    const feed = await trackerEngine.exportCombinedFeed('jsonfeed', {
+      includeAuthenticated: false,
+    });
+    assert.ok(
+      typeof feed === 'object' && Array.isArray(feed.items),
+      'UniWatch JSON Feed export smoke check failed',
+    );
     await trackerEngine.pauseAndShutdown();
 
     const electronSessions = new Map<object, Electron.Session>();

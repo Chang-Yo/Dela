@@ -18,7 +18,7 @@ export const websiteTrackerView = defineView({
   start() {
     subscribe(websiteTrackerContract, window.dela?.bridge, 'alert', (event) => {
       showToast({
-        variant: event.kind === 'updates' ? 'neutral' : 'error',
+        variant: event.kind === 'updates' || event.kind === 'topic' ? 'neutral' : 'error',
         title: event.title,
         description: event.description,
       });

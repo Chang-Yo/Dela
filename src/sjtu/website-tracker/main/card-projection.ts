@@ -1,8 +1,14 @@
-import type { AcquisitionSnapshot, DigestPublication, TrackerStatus } from '@uni-watch/core';
+import type {
+  AcquisitionSnapshot,
+  DeliveryPolicy,
+  DigestPublication,
+  TrackerStatus,
+} from '@uni-watch/core';
 import type {
   WebsiteTrackerCard,
   WebsiteTrackerCardStatus,
   WebsiteTrackerCoverageGap,
+  WebsiteTrackerDeliveryPolicy,
   WebsiteTrackerDigestView,
   WebsiteTrackerPost,
   WebsiteTrackerPostChange,
@@ -376,6 +382,7 @@ export function toWebsiteTrackerCard(
   status: TrackerStatus,
   digest: DigestPublication | undefined,
   scanMaterials?: AcquisitionSnapshot,
+  deliveryPolicy?: DeliveryPolicy | WebsiteTrackerDeliveryPolicy,
 ): WebsiteTrackerCard {
   const coverage = (
     status.scan?.coverage && typeof status.scan.coverage === 'object' ? status.scan.coverage : {}
@@ -466,6 +473,8 @@ export function toWebsiteTrackerCard(
     subscriptionId: status.subscriptionId,
     entryUrl: status.entryUrl,
     siteTimezone: status.siteTimezone,
+    signalLevel: status.signalLevel ?? 'all',
+    deliveryPolicy: deliveryPolicy ?? { mode: 'immediate', hourLocal: 8, weekday: 1 },
     status: cardStatus,
     authRequired,
     consentRequired,

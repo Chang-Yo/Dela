@@ -1,9 +1,15 @@
 import { z } from 'zod';
 import { offset, query, tool, uuid } from '../../../../../../core/capabilities/domain-tools';
-import { listTrackedSites, queryTrackedNotices, readTrackedNotice } from './store';
+import {
+  listTrackedSites,
+  listTrackedTopics,
+  queryTopicMatches,
+  queryTrackedNotices,
+  readTrackedNotice,
+} from './store';
 
 const listSitesTool = tool(
-  'List all subscribed university websites with sync status and announcement counts.',
+  'List all subscribed university websites with sync status, signal level, delivery mode, and announcement counts.',
   z.object({}).strict(),
   () => listTrackedSites(),
 );
@@ -36,8 +42,28 @@ const readNoticeTool = tool(
   (input) => readTrackedNotice(input),
 );
 
+const listTopicsTool = tool(
+  'List configured cross-site topic alerts with their query rules, delivery mode, and public match counts.',
+  z.object({}).strict(),
+  () => listTrackedTopics(),
+);
+
+const queryTopicMatchesTool = tool(
+  'List public cross-site announcements matched by configured topic alerts.',
+  z
+    .object({
+      topicAlertId: uuid.optional(),
+      limit: z.number().int().min(1).max(50).default(20),
+      offset,
+    })
+    .strict(),
+  (input) => queryTopicMatches(input),
+);
+
 export const websiteTrackerCommands = {
   list_sites: listSitesTool,
   query_notices: queryNoticesTool,
   read_notice: readNoticeTool,
+  list_topics: listTopicsTool,
+  query_topic_matches: queryTopicMatchesTool,
 };

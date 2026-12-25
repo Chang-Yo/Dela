@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, FlaskConical, Sparkles } from 'lucide-react';
 import { errorMessage } from '../../../core/protocol/contract';
+import { Badge } from '../../../ui/badge';
 import { Button } from '../../../ui/button';
 import { Collapsible, CollapsibleChevron } from '../../../ui/collapsible';
 import {
@@ -16,12 +17,34 @@ import {
 import { ErrorText } from '../../../ui/error-text';
 import { Field } from '../../../ui/field';
 import { Input } from '../../../ui/input';
-import type { WebsiteTrackerCard, WebsiteTrackerPost } from '../contract';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select';
+import { Textarea } from '../../../ui/textarea';
+import type {
+  WebsiteTrackerCard,
+  WebsiteTrackerPost,
+  WebsiteTrackerPreferencePreview,
+  WebsiteTrackerSignalLevel,
+} from '../contract';
 import { safeHttpUrl } from './PostCard';
 
 export function hostOf(url: string): string {
   return URL.parse(url)?.hostname ?? url;
 }
+
+const PREVIEW_DECISION_LABEL: Record<'included' | 'excluded' | 'uncertain', string> = {
+  included: '收录',
+  excluded: '排除',
+  uncertain: '待核实',
+};
+
+const PREVIEW_DECISION_TONE: Record<
+  'included' | 'excluded' | 'uncertain',
+  'success' | 'neutral' | 'warning'
+> = {
+  included: 'success',
+  excluded: 'neutral',
+  uncertain: 'warning',
+};
 
 export function AddSiteDialog({
   open,
@@ -31,17 +54,23 @@ export function AddSiteDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onAdd: (input: { entryUrl: string; preference?: string }) => Promise<unknown>;
+  onAdd: (input: {
+    entryUrl: string;
+    preference?: string;
+    signalLevel?: WebsiteTrackerSignalLevel;
+  }) => Promise<unknown>;
   onAdded: () => void;
 }) {
   const [entryUrl, setEntryUrl] = useState('');
   const [preference, setPreference] = useState('');
+  const [signalLevel, setSignalLevel] = useState<WebsiteTrackerSignalLevel>('all');
 
   const add = useMutation({
     mutationFn: onAdd,
     onSuccess: () => {
       setEntryUrl('');
       setPreference('');
+      setSignalLevel('all');
       onOpenChange(false);
       onAdded();
     },
@@ -54,6 +83,7 @@ export function AddSiteDialog({
     add.mutate({
       entryUrl: url,
       preference: preference.trim() || undefined,
+      signalLevel,
     });
   };
 
@@ -80,16 +110,35 @@ export function AddSiteDialog({
             />
           </Field>
           <Field
-            hint="留空将追踪全站近期公告；填写偏好后可重点标出匹配内容。"
+            hint="支持自然语言或结构化查询语法，例如：奖学金 OR 选课 -体育 has:deadline"
             label="关注偏好（可选）"
           >
-            <Input
+            <Textarea
               disabled={add.isPending}
               maxLength={4000}
               placeholder="例如：重点关注奖学金、讲座与选课通知"
+              rows={2}
               value={preference}
               onChange={(event) => setPreference(event.target.value)}
             />
+          </Field>
+          <Field
+            hint="仅可行动提醒会过滤掉无截止日、活动时间或关键变更的常规动态。"
+            label="信号量级"
+          >
+            <Select
+              disabled={add.isPending}
+              value={signalLevel}
+              onValueChange={(value) => setSignalLevel(value as WebsiteTrackerSignalLevel)}
+            >
+              <SelectTrigger aria-label="信号量级">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">全部公告</SelectItem>
+                <SelectItem value="actionable_only">仅可行动提醒</SelectItem>
+              </SelectContent>
+            </Select>
           </Field>
           {add.error && <ErrorText>{errorMessage(add.error)}</ErrorText>}
           <DialogFooter>
@@ -110,6 +159,7 @@ export function PreferenceDialog({
   card,
   onOpenChange,
   onSave,
+  onPreview,
   onSaved,
 }: {
   card: WebsiteTrackerCard | null;
@@ -118,15 +168,29 @@ export function PreferenceDialog({
     subscriptionId: string;
     preference: string;
   }) => Promise<readonly WebsiteTrackerCard[]>;
+  onPreview: (input: {
+    subscriptionId: string;
+    candidatePreference: string;
+    signalLevel?: WebsiteTrackerSignalLevel;
+  }) => Promise<WebsiteTrackerPreferencePreview>;
   onSaved: (nextCards: readonly WebsiteTrackerCard[]) => void;
 }) {
   const [preference, setPreference] = useState('');
+  const [previewResult, setPreviewResult] = useState<WebsiteTrackerPreferencePreview | null>(null);
+
+  const preview = useMutation({
+    mutationFn: onPreview,
+    onSuccess: (result) => {
+      setPreviewResult(result);
+    },
+  });
 
   const save = useMutation({
     mutationFn: onSave,
     onSuccess: (nextCards) => {
       onSaved(nextCards);
       setPreference('');
+      setPreviewResult(null);
       onOpenChange(false);
     },
   });
@@ -137,9 +201,11 @@ export function PreferenceDialog({
     save.mutate({ subscriptionId: card.subscriptionId, preference: preference.trim() });
   };
 
+  const busy = save.isPending || preview.isPending;
+
   return (
     <Dialog open={card !== null} onOpenChange={onOpenChange}>
-      <DialogContent size="md">
+      <DialogContent scroll size="lg">
         {card && (
           <>
             <DialogHeader>
@@ -147,29 +213,100 @@ export function PreferenceDialog({
               <DialogClose />
             </DialogHeader>
             <DialogDescription>
-              保存后会基于本地快照重新整理公告重点，不重新抓取网页。
+              保存后会基于本地快照重新整理公告重点，不重新抓取网页。可先试跑预览筛选效果。
             </DialogDescription>
             <form className="mt-4 space-y-4" onSubmit={handleSubmit}>
-              <Field hint="提交空内容可清除已有筛选偏好。" label="关注偏好">
-                <Input
+              <Field
+                hint="支持自然语言或结构化查询（如 奖学金 OR 资助 -体育 has:deadline）；留空可清除筛选。"
+                label="关注偏好"
+              >
+                <Textarea
                   autoFocus
-                  disabled={save.isPending}
+                  disabled={busy}
                   maxLength={4000}
-                  placeholder="例如：只看本科生与奖学金相关通知"
+                  placeholder="例如：只看本科生与奖学金相关通知，排除体育活动"
+                  rows={3}
                   value={preference}
                   onChange={(event) => setPreference(event.target.value)}
                 />
               </Field>
+
+              {previewResult && (
+                <section
+                  aria-label="偏好试跑预览结果"
+                  className="space-y-2.5 rounded-card border border-line bg-inset p-3 text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge size="2xs" tone="accent">
+                        重点 {previewResult.focusCount}
+                      </Badge>
+                      <Badge size="2xs" tone="success">
+                        收录 {previewResult.includedCount}
+                      </Badge>
+                      <Badge size="2xs" tone="neutral">
+                        排除 {previewResult.excludedCount}
+                      </Badge>
+                      {previewResult.uncertainCount > 0 && (
+                        <Badge size="2xs" tone="warning">
+                          待核实 {previewResult.uncertainCount}
+                        </Badge>
+                      )}
+                    </div>
+                    <span className="text-ink-3">共评估 {previewResult.totalEvaluated} 条</span>
+                  </div>
+                  {previewResult.items.length > 0 ? (
+                    <ul className="divide-y divide-line">
+                      {previewResult.items.slice(0, 8).map((item) => (
+                        <li
+                          key={item.messageId}
+                          className="flex items-start justify-between gap-2 py-1.5"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-medium text-ink">{item.title}</p>
+                            {item.summary && <p className="truncate text-ink-3">{item.summary}</p>}
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1">
+                            {item.focus && (
+                              <Badge size="2xs" tone="accent">
+                                <Sparkles aria-hidden="true" className="size-3" />
+                                重点
+                              </Badge>
+                            )}
+                            <Badge size="2xs" tone={PREVIEW_DECISION_TONE[item.decision]}>
+                              {PREVIEW_DECISION_LABEL[item.decision]}
+                            </Badge>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="py-2 text-center text-ink-3">本地快照暂无可评估公告。</p>
+                  )}
+                </section>
+              )}
+
+              {preview.error && <ErrorText>{errorMessage(preview.error)}</ErrorText>}
               {save.error && <ErrorText>{errorMessage(save.error)}</ErrorText>}
               <DialogFooter>
                 <Button
-                  disabled={save.isPending}
-                  variant="ghost"
-                  onClick={() => onOpenChange(false)}
+                  disabled={busy}
+                  variant="outline"
+                  onClick={() =>
+                    preview.mutate({
+                      subscriptionId: card.subscriptionId,
+                      candidatePreference: preference.trim(),
+                      signalLevel: card.signalLevel,
+                    })
+                  }
                 >
+                  <FlaskConical aria-hidden="true" className="size-4" />
+                  {preview.isPending ? '正在试跑…' : '试跑预览'}
+                </Button>
+                <Button disabled={busy} variant="ghost" onClick={() => onOpenChange(false)}>
                   取消
                 </Button>
-                <Button disabled={save.isPending} type="submit">
+                <Button disabled={busy} type="submit">
                   {save.isPending ? '正在保存…' : '保存偏好'}
                 </Button>
               </DialogFooter>

@@ -66,10 +66,26 @@ function safeJsonParse<T>(raw: string | null | undefined): T | undefined {
   }
 }
 
+function hasTable(db: Database.Database, table: string): boolean {
+  const row = db
+    .prepare<[string], { name: string }>(
+      `SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`,
+    )
+    .get(table);
+  return row !== undefined;
+}
+
+function hasColumn(db: Database.Database, table: string, column: string): boolean {
+  const rows = db.prepare<[], { name: string }>(`PRAGMA table_info(${table})`).all();
+  return rows.some((row) => row.name === column);
+}
+
 interface SubscriptionRow {
   id: string;
   entryUrl: string;
   siteTimezone: string;
+  signalLevel?: string;
+  deliveryMode?: string;
   activeDigestId: string | null;
   externalLlmConsentAt: string | null;
 }
@@ -95,11 +111,20 @@ interface DigestRow {
 
 export function listTrackedSites(dbPath?: string) {
   const data = withReadonlyUniwatchDb((db) => {
+    const hasSignalLevel = hasColumn(db, 'subscriptions', 'signal_level');
+    const hasDeliveryMode = hasColumn(db, 'subscriptions', 'delivery_mode');
+    const selectFields = [
+      'id',
+      'entry_url AS entryUrl',
+      'site_timezone AS siteTimezone',
+      hasSignalLevel ? 'signal_level AS signalLevel' : `'all' AS signalLevel`,
+      hasDeliveryMode ? 'delivery_mode AS deliveryMode' : `'immediate' AS deliveryMode`,
+      'active_digest_id AS activeDigestId',
+      'external_llm_consent_at AS externalLlmConsentAt',
+    ].join(', ');
     const subs = db
       .prepare<[], SubscriptionRow>(
-        `SELECT id, entry_url AS entryUrl, site_timezone AS siteTimezone,
-                active_digest_id AS activeDigestId, external_llm_consent_at AS externalLlmConsentAt
-         FROM subscriptions ORDER BY created_at ASC, rowid ASC`,
+        `SELECT ${selectFields} FROM subscriptions ORDER BY created_at ASC, rowid ASC`,
       )
       .all();
 
@@ -139,6 +164,11 @@ export function listTrackedSites(dbPath?: string) {
         entryUrl: sub.entryUrl,
         host: hostOf(sub.entryUrl),
         siteTimezone: sub.siteTimezone,
+        signalLevel: sub.signalLevel === 'actionable_only' ? 'actionable_only' : 'all',
+        deliveryMode:
+          sub.deliveryMode === 'daily_digest' || sub.deliveryMode === 'weekly_digest'
+            ? sub.deliveryMode
+            : 'immediate',
         scanStatus: scan?.status ?? 'waiting',
         lastScanAt: scan?.finishedAt ?? null,
         activeDigestCreatedAt: activeDigest?.createdAt ?? null,
@@ -459,4 +489,139 @@ export function readTrackedNotice(
     );
   }
   return result;
+}
+
+export function listTrackedTopics(dbPath?: string) {
+  const data = withReadonlyUniwatchDb((db) => {
+    if (!hasTable(db, 'topic_alerts')) {
+      return { topics: [], supported: false };
+    }
+    const countStmt = hasTable(db, 'topic_alert_matches')
+      ? db.prepare<[string], { cnt: number }>(
+          `SELECT COUNT(*) AS cnt FROM topic_alert_matches tam
+           JOIN messages m ON m.id = tam.message_id
+           WHERE tam.topic_alert_id = ? AND m.access_level = 'public'`,
+        )
+      : undefined;
+    const rows = db
+      .prepare<
+        [],
+        {
+          id: string;
+          name: string;
+          queryText: string;
+          signalLevel: string;
+          deliveryMode: string;
+          enabled: number;
+          lastEvaluatedAt: string | null;
+        }
+      >(
+        `SELECT id, name, query_text AS queryText, signal_level AS signalLevel,
+                delivery_mode AS deliveryMode, enabled, last_evaluated_at AS lastEvaluatedAt
+         FROM topic_alerts ORDER BY created_at DESC, rowid DESC`,
+      )
+      .all();
+    return {
+      supported: true,
+      topics: rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        queryText: row.queryText,
+        signalLevel: row.signalLevel,
+        deliveryMode: row.deliveryMode,
+        enabled: row.enabled === 1,
+        lastEvaluatedAt: row.lastEvaluatedAt,
+        matchCount: countStmt ? (countStmt.get(row.id)?.cnt ?? 0) : 0,
+      })),
+    };
+  }, dbPath);
+
+  if (!data || !data.supported) {
+    return {
+      topics: [],
+      freshness: freshness('cached'),
+      coverage: coverage('website_tracker_topics', false, ['当前数据库尚未初始化跨站主题追踪表。']),
+    };
+  }
+  return {
+    topics: data.topics,
+    freshness: freshness('cached'),
+    coverage: coverage('website_tracker_topics', true),
+  };
+}
+
+export function queryTopicMatches(
+  input: { readonly topicAlertId?: string; readonly limit?: number; readonly offset?: number },
+  dbPath?: string,
+) {
+  const limit = input.limit ?? 20;
+  const offset = input.offset ?? 0;
+  const data = withReadonlyUniwatchDb((db) => {
+    if (!hasTable(db, 'topic_alerts') || !hasTable(db, 'topic_alert_matches')) {
+      return { supported: false, items: [] };
+    }
+    const rows = db
+      .prepare<
+        [string | null, string | null],
+        {
+          topicAlertId: string;
+          topicName: string;
+          messageId: string;
+          subscriptionId: string;
+          entryUrl: string;
+          title: string;
+          publishedAt: string | null;
+          effectiveAt: string;
+          originalUrl: string;
+          contentScope: string;
+          matchedAt: string;
+        }
+      >(
+        `SELECT tam.topic_alert_id AS topicAlertId, ta.name AS topicName,
+                m.id AS messageId, m.subscription_id AS subscriptionId,
+                s.entry_url AS entryUrl, m.title, m.published_at AS publishedAt,
+                m.effective_at AS effectiveAt, m.canonical_url AS originalUrl,
+                m.content_scope AS contentScope, tam.matched_at AS matchedAt
+         FROM topic_alert_matches tam
+         JOIN topic_alerts ta ON ta.id = tam.topic_alert_id
+         JOIN messages m ON m.id = tam.message_id
+         JOIN subscriptions s ON s.id = m.subscription_id
+         WHERE m.access_level = 'public' AND (? IS NULL OR tam.topic_alert_id = ?)
+         ORDER BY m.effective_at DESC, tam.matched_at DESC`,
+      )
+      .all(input.topicAlertId ?? null, input.topicAlertId ?? null);
+    return {
+      supported: true,
+      items: rows.map((row) => ({
+        topicAlertId: row.topicAlertId,
+        topicName: row.topicName,
+        messageId: row.messageId,
+        subscriptionId: row.subscriptionId,
+        host: hostOf(row.entryUrl),
+        title: row.title,
+        publishedAt: row.publishedAt ?? row.effectiveAt,
+        effectiveAt: row.effectiveAt,
+        originalUrl: row.originalUrl,
+        contentScope: row.contentScope,
+        matchedAt: row.matchedAt,
+      })),
+    };
+  }, dbPath);
+
+  if (!data || !data.supported) {
+    return {
+      items: [],
+      total: 0,
+      nextOffset: null,
+      freshness: freshness('cached'),
+      coverage: coverage('website_tracker_topic_matches', false, [
+        '当前数据库尚未初始化跨站主题追踪表。',
+      ]),
+    };
+  }
+  return {
+    ...page(data.items, offset, limit),
+    freshness: freshness('cached'),
+    coverage: coverage('website_tracker_topic_matches', true),
+  };
 }

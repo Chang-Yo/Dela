@@ -1,4 +1,4 @@
-import { ArrowRight, ExternalLink, Globe, Paperclip, Sparkles } from 'lucide-react';
+import { ArrowRight, ExternalLink, EyeOff, Globe, Paperclip, Sparkles } from 'lucide-react';
 import { Badge } from '../../../ui/badge';
 import { Button } from '../../../ui/button';
 import { Card } from '../../../ui/card';
@@ -97,9 +97,11 @@ function PostChangesBlock({ post }: { post: WebsiteTrackerPost }) {
 export function PostCard({
   post,
   onSelect,
+  onDismiss,
 }: {
   post: WebsiteTrackerPost;
   onSelect: (post: WebsiteTrackerPost) => void;
+  onDismiss?: (post: WebsiteTrackerPost) => void;
 }) {
   const href = safeHttpUrl(post.originalUrl);
 
@@ -164,6 +166,18 @@ export function PostCard({
           {post.contentScope === 'partial_body' && <span>已取得部分正文</span>}
         </div>
         <div className="flex items-center gap-1">
+          {onDismiss && (
+            <Button
+              aria-label={`忽略 ${post.title}`}
+              size="sm"
+              title="忽略此类公告并记为负反馈"
+              variant="ghost"
+              onClick={() => onDismiss(post)}
+            >
+              <EyeOff aria-hidden="true" className="size-3.5" strokeWidth={1.8} />
+              忽略
+            </Button>
+          )}
           <Button size="sm" variant="ghost" onClick={() => onSelect(post)}>
             查看详情
           </Button>
@@ -181,9 +195,11 @@ export function PostCard({
 export function PostDetailDialog({
   post,
   onOpenChange,
+  onDismiss,
 }: {
   post: WebsiteTrackerPost | null;
   onOpenChange: (open: boolean) => void;
+  onDismiss?: (post: WebsiteTrackerPost) => void;
 }) {
   const href = post ? safeHttpUrl(post.originalUrl) : undefined;
 
@@ -262,6 +278,18 @@ export function PostDetailDialog({
             </div>
 
             <DialogFooter>
+              {onDismiss && post && (
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    onDismiss(post);
+                    onOpenChange(false);
+                  }}
+                >
+                  <EyeOff aria-hidden="true" className="size-4" />
+                  忽略此类
+                </Button>
+              )}
               <Button variant="ghost" onClick={() => onOpenChange(false)}>
                 关闭
               </Button>

@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import {
   beginSubscription,
   commitAcquisition,
+  createTopicAlert,
+  evaluateTopicAlerts,
   openTrackerDatabase,
   publishDigest,
 } from '@uni-watch/core';
@@ -308,5 +310,48 @@ describe('website-tracker skill commands', () => {
         originalUrl: 'https://jwc.sjtu.edu.cn/info/1001/missing.htm',
       }),
     ).toThrow('未在本地缓存中找到该官网公告');
+  });
+
+  it('lists v0.6.0 topic alerts and returns public matches only', () => {
+    const seeded = setupTempUniwatchDb();
+    const db = openTrackerDatabase(join(process.env.DELA_USER_DATA!, 'uniwatch.sqlite'));
+    let topicId = '';
+    try {
+      const topic = createTopicAlert(db, {
+        name: '奖学金',
+        queryText: '奖学金',
+        signalLevel: 'all',
+        deliveryMode: 'immediate',
+      });
+      topicId = topic.id;
+      evaluateTopicAlerts(db, {
+        topicAlertId: topic.id,
+        nowIso: '2026-12-03T08:00:00Z',
+        includeAuthenticated: false,
+      });
+    } finally {
+      db.close();
+    }
+
+    const topics = websiteTrackerCommands.list_topics.execute({}) as {
+      topics: Array<{ id: string; name: string; matchCount: number }>;
+      coverage: { complete: boolean };
+    };
+    expect(topics.coverage.complete).toBe(true);
+    expect(topics.topics).toEqual([
+      expect.objectContaining({ id: topicId, name: '奖学金', matchCount: 1 }),
+    ]);
+
+    const matches = websiteTrackerCommands.query_topic_matches.execute({
+      topicAlertId: topicId,
+    }) as {
+      items: Array<{ originalUrl: string; topicName: string }>;
+      total: number;
+    };
+    expect(matches.total).toBe(1);
+    expect(matches.items[0]).toMatchObject({
+      originalUrl: seeded.recentUrl,
+      topicName: '奖学金',
+    });
   });
 });
