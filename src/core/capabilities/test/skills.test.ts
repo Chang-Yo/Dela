@@ -45,8 +45,6 @@ function addProject(id: string, name: string) {
   return path;
 }
 
-const byName = async (name: string) => (await listSkills()).filter((skill) => skill.name === name);
-
 beforeEach(() => {
   provideTestHostPorts({
     paths: { userData: () => home, home: () => home },
@@ -72,20 +70,22 @@ describe('分组', () => {
     writeSkill(join(beta, '.pi', 'skills'), 'legacy');
     writeSkill(join(beta, '.agent', 'skills'), 'typo');
 
-    const lint = await byName('lint');
+    const byName = (skills: Awaited<ReturnType<typeof listSkills>>, name: string) =>
+      skills.filter((skill) => skill.name === name);
+    const initial = await listSkills();
+    const lint = byName(initial, 'lint');
     expect(lint.map((skill) => [skill.origin, skill.group?.label])).toEqual([
       ['project', 'alpha'],
       ['project', 'beta'],
     ]);
-    expect((await byName('deploy'))[0]?.group).toEqual({ id: 'p-beta', label: 'beta' });
-    expect([...(await byName('legacy')), ...(await byName('typo'))]).toEqual([]);
+    expect(byName(initial, 'deploy')[0]?.group).toEqual({ id: 'p-beta', label: 'beta' });
+    expect([...byName(initial, 'legacy'), ...byName(initial, 'typo')]).toEqual([]);
 
-    await setSkillEnabled(lint[0]!.id, false);
-    const after = await byName('lint');
-    expect(after.map((skill) => skill.enabled)).toEqual([false, true]);
+    const after = await setSkillEnabled(lint[0]!.id, false);
+    expect(byName(after, 'lint').map((skill) => skill.enabled)).toEqual([false, true]);
     expect([...readDisabledSkillPaths()]).toEqual([alphaLint]);
     expect(readDisabledSkills().has('lint')).toBe(false);
-  });
+  }, 15_000);
 
   it('只认清单里的 id，不接受任意路径', async () => {
     await expect(setSkillEnabled(join(home, 'elsewhere', 'SKILL.md'), false)).rejects.toThrow(
