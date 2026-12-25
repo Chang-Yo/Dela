@@ -176,7 +176,10 @@ export const workspaceContract = defineContract(
       input: z.object({ parentId: entryId.nullable(), paths: localPaths.min(1) }),
       output: z.void(),
     },
-    importProjectFolder: { input: z.undefined(), output: z.custom<WorkspaceEntry | null>() },
+    importProjectFolder: {
+      input: z.string().min(1).max(32_767).optional(),
+      output: z.custom<WorkspaceEntry | null>(),
+    },
     importRemoteProject: {
       input: z.object({ remoteId: z.string(), path: z.string(), name: z.string().optional() }),
       output: z.custom<WorkspaceEntry>(),

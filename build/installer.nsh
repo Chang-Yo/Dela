@@ -190,5 +190,7 @@ Var DelaUpdateDir
 !macro customUnInstall
   ${IfNot} ${isUpdated}
     DeleteRegValue HKCU "${DELA_RUN_KEY}" "${APP_ID}"
+    DeleteRegKey HKCU "Software\Classes\Directory\shell\Dela"
+    DeleteRegKey HKCU "Software\Classes\*\shell\Dela"
   ${EndIf}
 !macroend
