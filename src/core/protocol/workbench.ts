@@ -11,9 +11,11 @@ export interface DocumentContent {
   /** html 只来自模块登记的资料；工作区与远端文件按 FileFormat 分类。 */
   format: FileFormat | 'html';
   text?: string;
-  /** 文本只读：超过编辑上限、或来自远端项目。truncated 表示 text 只是文件开头。 */
   readOnly?: boolean;
   truncated?: boolean;
+  /** 大文件默认显示源码，跳过 Markdown 全文预览。语法高亮另按文本长度和行数决定。 */
+  large?: boolean;
+  disableHighlighting?: boolean;
   bytes?: Uint8Array;
   previewUrl?: string;
   mime?: string;
@@ -25,5 +27,5 @@ export interface DocumentContent {
 
 export const tabKinds = ['chat', 'document', 'review', 'terminal'] as const;
 export type TabKind = (typeof tabKinds)[number];
-/** chat:{sessionId} | document:{sourceKey|entryId} | review:{...} | terminal:{projectId} */
+/** chat:{sessionId} | document:{sourceKey|entryId} | review:{...} | terminal:{projectId}:{terminalId} */
 export type TabId = `${TabKind}:${string}`;

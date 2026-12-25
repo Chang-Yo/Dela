@@ -36,7 +36,7 @@ function JCourseCredential() {
       {configured && (
         <DisconnectButton
           title="断开选课社区连接？"
-          description="移除本机的 API Key 并停用选课社区技能。要彻底撤销密钥，请前往选课社区网站。"
+          description="移除本机的 API Key，仍可通过校园登录查询教务网课程。要彻底撤销密钥，请前往选课社区网站。"
           onDisconnect={() => jcourseClient.disconnect().finally(refresh)}
         />
       )}
@@ -47,7 +47,7 @@ function JCourseCredential() {
           description={
             configured
               ? '新密钥验证通过后才会替换本机保存的密钥。'
-              : '连接后将开启选课社区技能，Agent 可以查询课程，也能以你的身份投票和发布评价。'
+              : '连接后，「课程与选课」技能可以查询社区评价，也能以你的身份投票和发布评价。'
           }
           url={keyUrl}
           onSave={(key) => jcourseClient.connect(key).finally(refresh)}

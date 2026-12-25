@@ -1,7 +1,7 @@
 import { ContextMenu as ContextMenuPrimitive } from 'radix-ui';
 import type * as React from 'react';
 import { cn } from './lib/cn';
-import { menuItem, menuItemDestructive, menuPanel } from './lib/menu-styles';
+import { menuCollisionPadding, menuItem, menuItemDestructive, menuPanel } from './lib/menu-styles';
 
 function ContextMenu({ ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Root>) {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />;
@@ -25,6 +25,7 @@ function ContextMenuContent({
           'max-h-(--radix-context-menu-content-available-height) max-w-(--radix-context-menu-content-available-width) origin-(--radix-context-menu-content-transform-origin)',
           className,
         )}
+        collisionPadding={menuCollisionPadding}
         data-slot="context-menu-content"
         {...props}
       />
@@ -49,4 +50,23 @@ function ContextMenuItem({
   );
 }
 
-export { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem };
+function ContextMenuSeparator({
+  className,
+  ...props
+}: React.ComponentProps<typeof ContextMenuPrimitive.Separator>) {
+  return (
+    <ContextMenuPrimitive.Separator
+      className={cn('-mx-1 my-0.5 h-px bg-line', className)}
+      data-slot="context-menu-separator"
+      {...props}
+    />
+  );
+}
+
+export {
+  ContextMenu,
+  ContextMenuTrigger,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+};

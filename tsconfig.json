@@ -1,6 +1,7 @@
 {
   "files": [],
   "references": [
+    { "path": "./tsconfig.core.json" },
     { "path": "./tsconfig.main.json" },
     { "path": "./tsconfig.preload.json" },
     { "path": "./tsconfig.renderer.json" },
@@ -12,6 +13,7 @@
     "moduleResolution": "Bundler",
     "strict": true,
     "noEmit": true,
+    "incremental": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "esModuleInterop": true,

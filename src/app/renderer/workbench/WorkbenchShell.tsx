@@ -9,18 +9,22 @@ import {
   type ReferenceEntry,
   type ReferenceSource,
   ChatHome,
+  chatClient,
   referenceEntryCandidates,
+  useSessions,
 } from '../../../modules/chat/view';
 import {
   useDocumentDrafts,
   ContentLoaderProvider,
   parseDocumentTabId,
+  revealDocumentLine,
   type ContentLoader,
   type LoadedDocument,
 } from '../../../modules/document/view';
 import { closeTabEverywhere, useWorkbenchLayout } from './layout-store';
 import { useShortcuts } from '../shell/shortcuts';
-import { matchShortcut } from '../../../modules/settings/contract';
+import { parseRemoteNodeId, remoteNodeId } from '../../../modules/remotes/contract';
+import { matchShortcut, acceleratorKeys } from '../../../modules/settings/contract';
 import { walkGroups } from './layout-schema';
 import { purgeRemovedEntries } from './removed-cleanup';
 import { Workbench } from './Workbench';
@@ -31,7 +35,6 @@ import { ancestorChainOf, useTreeState } from '../navigation/store';
 import { useLocalReferences } from '../navigation/remote-references';
 import { documentTabId, useNavigationStore } from '../navigation/view';
 import { currentContainerOf, WorkbenchExplorer } from './WorkbenchExplorer';
-import { ExplorerToggleButton } from './explorer-state';
 import { openTarget } from './open-target';
 import { ErrorText } from '../../../ui/error-text';
 import { chatReplyActions, chatSuggestions, opensInApp, sources } from '../../views';
@@ -107,8 +110,34 @@ function ReferenceEntries({
   return children(files, search);
 }
 
+function openDocumentTab(entryId: string) {
+  const tab = documentTabId(entryId);
+  useWorkbenchLayout.getState().openTab(tab);
+  const { root, focus } = useWorkbenchLayout.getState();
+  return walkGroups(root).find((group) => group.id === focus && group.active === tab)?.id;
+}
+
 const referenceSource: ReferenceSource = {
   Entries: ReferenceEntries,
+  openFile: async (sessionId, path, line) => {
+    const chat = useSessions.getState().chats[sessionId];
+    if (!chat) throw new Error('找不到文件所属的对话');
+    const project = useWorkspaceStore
+      .getState()
+      .workspace.entries.find((item) => item.id === chat.projectId);
+    const target = project?.remoteId
+      ? remoteNodeId(
+          project.id,
+          path.startsWith('/') ? path : `${chat.cwd ?? project.path}/${path}`,
+        )
+      : await chatClient.locateFile({ sessionId, path });
+    const file = await workspaceClient.inspectEntry(target);
+    if (file.kind !== 'file') throw new Error('链接指向的不是文件');
+    const nav = useNavigationStore.getState();
+    if (nav.projectId !== chat.projectId || !nav.navigate('workbench')) return;
+    const group = openDocumentTab(file.id);
+    if (group) revealDocumentLine(file.id, group, line);
+  },
   flushReference: async (key) => {
     if (!(await useDocumentDrafts.getState().save(key)))
       throw new Error('引用的笔记尚未保存成功，请先保存或移除该引用');
@@ -195,14 +224,17 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
   };
 
   const loader: ContentLoader = {
-    matchesModeShortcut: (event, groupId) =>
-      useWorkbenchLayout.getState().focus === groupId &&
-      matchShortcut(
-        bindings,
-        event,
-        'document',
-        window.dela?.platform === 'darwin' ? 'mac' : 'other',
-      ) === 'toggle-document-mode',
+    documentShortcut: (event, groupId) =>
+      useWorkbenchLayout.getState().focus === groupId
+        ? matchShortcut(
+            bindings,
+            event,
+            'document',
+            window.dela?.platform === 'darwin' ? 'mac' : 'other',
+          )
+        : null,
+    documentShortcutKeys: (id) =>
+      acceleratorKeys(bindings[id], window.dela?.platform === 'darwin' ? 'mac' : 'other'),
     onEdit: (key) => useWorkbenchLayout.getState().keepTab(`document:${key}`),
     saveAsNewFile: (entryId, text) =>
       openDialog(
@@ -220,20 +252,12 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
         const document = sources.of(sourceId)?.document;
         return { content, source: document ? { id: sourceId, document } : undefined };
       }
-      const entry = useWorkspaceStore
-        .getState()
-        .workspace.entries.find((item) => item.id === target.entryId);
       return {
         content: await workspaceClient.read(target.entryId),
-        watchesDisk: entry?.kind === 'file' && !entry.remoteId,
+        watchesDisk: !parseRemoteNodeId(target.entryId),
       };
     },
-    openDocument: (entryId) => {
-      const tab = documentTabId(entryId);
-      useWorkbenchLayout.getState().openTab(tab);
-      const { root, focus } = useWorkbenchLayout.getState();
-      return walkGroups(root).find((group) => group.id === focus && group.active === tab)?.id;
-    },
+    openDocument: openDocumentTab,
     openLink: (url) => {
       const sourceId = sources.fromLink(url, queryClient);
       if (sourceId) void useNavigationStore.getState().openDocument(`source:${sourceId}`);
@@ -260,7 +284,6 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
               <ChatHome request={generalChat} />
             ) : (
               <>
-                <ExplorerToggleButton className="absolute left-2 top-1.5 z-overlay" />
                 <WorkbenchExplorer
                   activeDocKey={activeDocKey}
                   onAction={openDialog}

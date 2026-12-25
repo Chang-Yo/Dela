@@ -35,11 +35,13 @@ export const personalLibraryId = 'library:personal';
 export type PendingCreate = { parentId: string | null; kind: 'file' | 'folder' };
 
 type Store = {
+  clipboard: { ids: string[]; cut: boolean } | null;
   pendingCreate: PendingCreate | null;
   startCreate: (pending: PendingCreate) => void;
   cancelCreate: () => void;
-  query: string;
-  setQuery: (query: string) => void;
+  // null 表示收起搜索框，空字符串表示已展开、尚未输入。
+  query: string | null;
+  setQuery: (query: string | null) => void;
   expanded: string[];
   expand: (id: string, open: boolean) => void;
   reveal: (chain: string[]) => void;
@@ -55,6 +57,7 @@ type Store = {
 };
 
 export const useTreeState = create<Store>((set) => ({
+  clipboard: null,
   pendingCreate: null,
   // 目标文件夹要展开，输入行才看得见。
   startCreate: (pending) =>
@@ -63,7 +66,7 @@ export const useTreeState = create<Store>((set) => ({
       expanded: pending.parentId ? [...new Set([...s.expanded, pending.parentId])] : s.expanded,
     })),
   cancelCreate: () => set({ pendingCreate: null }),
-  query: '',
+  query: null,
   setQuery: (query) => set({ query }),
   expanded: [personalLibraryId],
   expand: (id, open) =>

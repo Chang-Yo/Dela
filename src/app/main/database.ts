@@ -22,6 +22,14 @@ const hostSchema: Schema = {
 /** 18 起表结构由 schema_migrations 记账；更早的库先经 migrations/ 的旧版过渡。 */
 export const SCHEMA_VERSION = 18;
 
+/** 数据库记着本代码不认识的格式版本：旧到无法升级，或由更新版本的 Dela 创建。 */
+export class DatabaseVersionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'DatabaseVersionError';
+  }
+}
+
 /** 表示这一方的表已按当时的结构建好，此前的迁移不再执行。 */
 const baseline = 'baseline';
 
@@ -36,7 +44,7 @@ export function openDatabase(modules: ModuleDefinition[]): Database.Database {
     db.pragma('journal_mode = WAL');
     const version = db.pragma('user_version', { simple: true }) as number;
     if (version !== 0 && version !== SCHEMA_VERSION)
-      throw new Error('数据库格式不受支持，请使用当前版本创建的数据目录');
+      throw new DatabaseVersionError('数据库格式不受支持，请使用当前版本创建的数据目录');
     const owners: Owner[] = [
       { owner: 'app', ...hostSchema },
       { owner: 'core', ...coreSchema },
@@ -91,7 +99,7 @@ function applySchemas(db: Database.Database, owners: Owner[]): void {
       continue;
     }
     if (done.some((name) => name !== baseline && !migrations.some(([known]) => known === name)))
-      throw new Error('数据库由更新版本的 Dela 创建，请升级到最新版本');
+      throw new DatabaseVersionError('数据库由更新版本的 Dela 创建，请升级到最新版本');
     for (const [name, run] of migrations)
       if (!done.includes(name)) pending.push({ owner: schema.owner, name, run });
   }

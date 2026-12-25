@@ -10,7 +10,8 @@ const invoke = vi.hoisted(() => {
   } as unknown as NonNullable<typeof window.dela>;
   return invoke;
 });
-import { registerComposeSave } from '../../../modules/mail/view';
+const views = vi.hoisted(() => [] as { beforeInstall(): Promise<void> }[]);
+vi.mock('../../views', () => ({ views }));
 import { useDocumentDrafts } from '../../../modules/document/view';
 import { runUpdateAction, useUpdateState } from '../../../modules/update/view';
 import { registerChatAttachmentCheck, useChatDrafts, useRuns } from '../../../modules/chat/view';
@@ -26,6 +27,7 @@ let releases: (() => void)[];
 beforeEach(() => {
   vi.resetAllMocks();
   releases = [];
+  views.length = 0;
   install = vi.fn(async () => ({}));
   saveLayout = async () => {};
   invoke.mockImplementation(async (channel: string) => {
@@ -50,7 +52,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('保存所有文件草稿和邮件、写入聊天与布局后才安装', async () => {
+it('保存所有文件和模块草稿、写入聊天与布局后才安装', async () => {
   const order: string[] = [];
   useDocumentDrafts.setState({
     drafts: {
@@ -67,18 +69,13 @@ it('保存所有文件草稿和邮件、写入聊天与布局后才安装', asyn
       return true;
     },
   });
-  releases.push(
-    registerComposeSave(async () => {
-      order.push('mail1');
-      return true;
-    }),
-  );
-  releases.push(
-    registerComposeSave(async () => {
-      order.push('mail2');
-      return true;
-    }),
-  );
+  for (const name of ['first', 'second']) {
+    views.push({
+      async beforeInstall() {
+        order.push(name);
+      },
+    });
+  }
   useWorkbenchLayout.setState({ ready: true });
   install = vi.fn(async () => {
     expect(useUpdateState.getState().preparingInstall).toBe(true);
@@ -90,14 +87,19 @@ it('保存所有文件草稿和邮件、写入聊天与布局后才安装', asyn
   });
   saveLayout = async () => order.push('layout');
   expect(await runUpdateAction('install')).toBe(true);
-  expect(order).toEqual(['a', 'b', 'mail1', 'mail2', 'layout', 'install']);
+  expect(order).toEqual(['a', 'b', 'first', 'second', 'layout', 'install']);
   expect(useUpdateState.getState().preparingInstall).toBe(false);
 });
 
-it.each(['mail', 'layout', 'storage', 'attachment', 'image', 'run'])(
+it.each(['module', 'layout', 'storage', 'attachment', 'image', 'run'])(
   '%s 未能安全保存时不安装，并解除编辑锁',
   async (failure) => {
-    if (failure === 'mail') releases.push(registerComposeSave(async () => false));
+    if (failure === 'module')
+      views.push({
+        async beforeInstall() {
+          throw new Error('draft');
+        },
+      });
     if (failure === 'layout') {
       useWorkbenchLayout.setState({ ready: true });
       saveLayout = async () => {

@@ -103,7 +103,11 @@ export function SelectionExplanation({
           <div ref={contentRef} className="px-4 py-3 text-sm leading-7 wrap-anywhere">
             {error && <Alert role="alert">{error}</Alert>}
             {text ? (
-              <div data-assistant-body data-reply-live={busy ? true : undefined}>
+              <div
+                className="font-content"
+                data-assistant-body
+                data-reply-live={busy ? true : undefined}
+              >
                 <ChatMarkdown
                   mode={busy ? 'streaming' : 'static'}
                   isAnimating={busy}

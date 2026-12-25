@@ -14,12 +14,14 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const state = vi.hoisted(() => ({ root: '', execFile: vi.fn() }));
 vi.mock('node:child_process', () => ({ execFile: state.execFile }));
 
 import {
   createWorkspaceEntry,
+  copyWorkspaceEntry,
   importWorkspaceFiles,
   linkProjectFolder,
   readWorkspaceEntry,
@@ -32,6 +34,11 @@ import {
   entry,
 } from '../api';
 import { coreSchema } from '../../../../core/data/schema';
+import {
+  TEXT_FILE_MAX_BYTES,
+  TEXT_HIGHLIGHT_MAX_LENGTH,
+  TEXT_LARGE_FILE_LINES,
+} from '../../../../core/protocol/files';
 import { remotesModule } from '../../../remotes';
 import { workspaceSchema } from '../../data/schema';
 import { provideTestHostPorts } from '../../../../core/test/host-mock';
@@ -239,6 +246,25 @@ describe('磁盘工作区', () => {
     expect(await searchLocalWorkspace(project.id, 'needle', controller.signal)).toEqual([]);
   });
 
+  it('先在项目外原位打开带图笔记，主动导入和粘贴才创建独立副本', async () => {
+    const downloads = join(state.root, '我的下载');
+    mkdirSync(downloads);
+    const note = join(downloads, '课堂.md');
+    const image = join(downloads, '图 1.png');
+    writeFileSync(image, PNG);
+    writeFileSync(note, '![图](图%201.png)');
+    const content = await readWorkspaceEntry(note);
+    expect(resolveWorkspaceAsset(note, '图%201.png').path).toBe(image);
+    saveWorkspaceNote(note, content.text + '\n补充', content.revision!);
+    expect(readFileSync(note, 'utf8')).toContain('补充');
+    expect(getWorkspaceState().entries).toEqual([]);
+    const [imported] = await importWorkspaceFiles(null, [note]);
+    await copyWorkspaceEntry(imported!.id, null);
+    expect(readFileSync(join(workspaceRoot(), '课堂 (2).md'), 'utf8')).toContain('补充');
+    writeFileSync(note, '只改原件');
+    expect(readFileSync(imported!.path!, 'utf8')).not.toContain('只改原件');
+  });
+
   it('外部创建的文件可发现、打开与保存，无需数据库条目或笔记身份', async () => {
     const project = await createWorkspaceEntry({
       parentId: null,
@@ -304,16 +330,44 @@ describe('按内容判定格式（无扩展名白名单）', () => {
     expect(() => saveWorkspaceNote(gbk, 'x', 'any')).toThrow('只有文本文件可以编辑');
   });
 
-  it('超过 1 MB 只读头部且不可保存；超过 50 MB 不读内容', async () => {
-    const big = write('big.log', 'a'.repeat(1024 * 1024 + 10));
+  it('超过语法高亮上限仍能完整打开、编辑和保存', async () => {
+    const big = write('big.log', 'a'.repeat(TEXT_HIGHLIGHT_MAX_LENGTH + 1));
     const content = await readWorkspaceEntry(big);
-    expect(content).toMatchObject({
-      format: 'text',
-      readOnly: true,
-      truncated: true,
+    expect(content).toMatchObject({ format: 'text', large: true, disableHighlighting: true });
+    expect(content.readOnly).toBeUndefined();
+    expect(content.text).toHaveLength(TEXT_HIGHLIGHT_MAX_LENGTH + 1);
+    const edited = content.text + '结尾';
+    saveWorkspaceNote(big, edited, content.revision!);
+    expect(readFileSync(big, 'utf8')).toBe(edited);
+  });
+
+  it('保存与另存为都接受恰好达到上限的 UTF-8 文本，多一个字节就拒绝写入', async () => {
+    const text = '汉a'.repeat(TEXT_FILE_MAX_BYTES / 4);
+    const copy = await createWorkspaceEntry({
+      parentId: null,
+      kind: 'file',
+      name: '副本.txt',
+      text,
     });
-    expect(content.text).toHaveLength(1024 * 1024);
-    expect(() => saveWorkspaceNote(big, 'x', content.revision!)).toThrow('只能只读查看');
+    expect(statSync(copy.id).size).toBe(TEXT_FILE_MAX_BYTES);
+    const path = write('原文.txt', '原文');
+    const before = await readWorkspaceEntry(path);
+    const revision = saveWorkspaceNote(path, text, before.revision!);
+
+    const tooLarge = text + '!';
+    expect(() => saveWorkspaceNote(path, tooLarge, revision)).toThrow();
+    expect(statSync(path).size).toBe(TEXT_FILE_MAX_BYTES);
+    await expect(
+      createWorkspaceEntry({ parentId: null, kind: 'file', name: '超限/副本.txt', text: tooLarge }),
+    ).rejects.toThrow();
+    expect(existsSync(join(workspaceRoot(), '超限'))).toBe(false);
+  });
+
+  it('行数超过大文件阈值时仍可编辑，只关闭语法高亮', async () => {
+    const manyLines = write('lines.log', '\n'.repeat(TEXT_LARGE_FILE_LINES + 1));
+    const content = await readWorkspaceEntry(manyLines);
+    expect(content).toMatchObject({ format: 'text', large: true, disableHighlighting: true });
+    expect(content.readOnly).toBeUndefined();
   });
 
   it('保存只写用户给的文本：CRLF 与 BOM 原样保留，原地覆写不换掉文件', async () => {
@@ -559,14 +613,38 @@ describe('saveNoteImage / resolveWorkspaceAsset', () => {
     expect(readFileSync(resolved.path)).toEqual(Buffer.from(PNG));
   });
 
-  it('拒绝越界路径、非图片扩展名与非 Markdown 文件', async () => {
+  it('文档可以通过相对路径、绝对路径和 file URL 引用项目外图片，文件名只解码一次', () => {
+    const project = join(state.root, '项目');
+    mkdirSync(project);
+    linkProjectFolder(project);
+    const note = join(project, '笔记.md');
+    const name = '图 #1 (a)%20.png';
+    const path = join(state.root, name);
+    writeFileSync(note, '');
+    writeFileSync(path, PNG);
+    for (const ref of [
+      '../' + encodeURIComponent(name) + '?raw=true#preview',
+      '..%5C' + encodeURIComponent(name),
+      join(state.root, encodeURIComponent(name)),
+      pathToFileURL(path).href,
+    ]) {
+      expect(resolveWorkspaceAsset(note, ref)).toEqual({ path, mime: 'image/png', remoteId: null });
+    }
+  });
+
+  it('拒绝文件共享地址、非图片扩展名与非 Markdown 文件', async () => {
     const note = await createWorkspaceEntry({
       parentId: null,
       name: '笔记.md',
       kind: 'file',
       text: '',
     });
-    expect(() => resolveWorkspaceAsset(note.id, '../逃逸.png')).toThrow('资源路径超出文档目录');
+    expect(() => resolveWorkspaceAsset(note.id, 'file://server/share/a.png')).toThrow(
+      '不支持文件共享地址',
+    );
+    expect(() => resolveWorkspaceAsset(note.id, '%5C%5Cserver/share/a.png')).toThrow(
+      '文件路径无效',
+    );
     expect(() => resolveWorkspaceAsset(note.id, 'assets/notes.txt')).toThrow('不支持的图片格式');
     expect(() => saveNoteImage(note.id, 'a.exe', PNG)).toThrow('不支持的图片格式');
 
@@ -575,10 +653,9 @@ describe('saveNoteImage / resolveWorkspaceAsset', () => {
     writeFileSync(join(sourceDir, '外部.png'), PNG);
     const importedId = insertFileEntry(db, join(sourceDir, '外部.png'), 'file');
     expect(() => saveNoteImage(importedId, 'a.png', PNG)).toThrow('只有 Markdown 文件可以插入图片');
-    // 导入文件以自身目录为基准解析相对图片；向上跳出该目录的引用被拒绝。
-    expect(resolveWorkspaceAsset(importedId, '外部.png').mime).toBe('image/png');
-    writeFileSync(join(state.root, '逃逸.png'), PNG);
-    expect(() => resolveWorkspaceAsset(importedId, '../逃逸.png')).toThrow('资源路径超出文档目录');
+    expect(() => resolveWorkspaceAsset(importedId, '外部.png')).toThrow(
+      '只有 Markdown 文件可以引用图片',
+    );
   });
 });
 
@@ -637,6 +714,28 @@ describe('笔记移动携带图片', () => {
 });
 
 describe('saveWorkspaceNote 外部冲突', () => {
+  it('3 MB 草稿发生保存冲突后可完整另存，原文件保留外部修改', async () => {
+    const draft = 'a'.repeat(3 * 1024 * 1024);
+    const note = await createWorkspaceEntry({
+      parentId: null,
+      name: '笔记.md',
+      kind: 'file',
+      text: draft,
+    });
+    const before = await readWorkspaceEntry(note.id);
+    writeFileSync(note.id, '外部修改');
+    const edited = draft + '我的修改';
+    expect(() => saveWorkspaceNote(note.id, edited, before.revision!)).toThrow('外部修改');
+    const copy = await createWorkspaceEntry({
+      parentId: null,
+      name: '另存.md',
+      kind: 'file',
+      text: edited,
+    });
+    expect(readFileSync(copy.id, 'utf8')).toBe(edited);
+    expect(readFileSync(note.id, 'utf8')).toBe('外部修改');
+  });
+
   it('revision 与磁盘不一致时拒绝保存且不改文件；一致时写入并返回新 revision', async () => {
     const note = await createWorkspaceEntry({
       parentId: null,
@@ -705,6 +804,8 @@ describe('folder↔project 转换', () => {
       db.prepare(
         'INSERT INTO sessions (id, project_id, file, archived, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
       ).run(crypto.randomUUID(), project.id, '', archived, iso, iso);
+    await expect(removeWorkspaceEntry(directory)).rejects.toThrow('单独移除项目');
+    expect(db.prepare('SELECT count(*) AS n FROM sessions').get()).toEqual({ n: 2 });
     await removeWorkspaceEntry(project.id);
     expect(db.prepare('SELECT count(*) AS n FROM sessions').get()).toEqual({
       n: 0,

@@ -13,7 +13,6 @@ import type {
   SourceDefinition,
   ViewDefinition,
 } from './module';
-import { mailChatSuggestion, mailView } from '../modules/mail/view';
 import { automationView } from '../modules/automation/view';
 import { notificationsView } from '../modules/notifications/view';
 import { todoView } from '../modules/todo/view';
@@ -23,7 +22,7 @@ import { canvasChatSuggestion, canvasView } from '../sjtu/canvas/view';
 import { classroomView } from '../sjtu/classroom/view';
 import { jcourseView } from '../sjtu/jcourse/view';
 import { jwcView } from '../sjtu/jwc/view';
-import { sjtuMailView } from '../sjtu/mail/view';
+import { mailChatSuggestion, mailView } from '../sjtu/mail/view';
 import { shuiyuanChatSuggestion, shuiyuanView } from '../sjtu/shuiyuan/view';
 import { timetableView } from '../sjtu/timetable/view';
 import { panView } from '../sjtu/pan/view';
@@ -31,7 +30,6 @@ import { websiteTrackerView } from '../sjtu/website-tracker/view';
 
 const moduleViews = [
   mailView,
-  sjtuMailView,
   todoView,
   campusView,
   timetableView,

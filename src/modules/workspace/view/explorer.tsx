@@ -8,7 +8,6 @@ import {
   type ComponentType,
   type ReactNode,
   type KeyboardEvent,
-  type DragEvent,
   type CSSProperties,
 } from 'react';
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual';
@@ -29,13 +28,21 @@ export interface ExplorerItem {
   icon?: ComponentType<{ className?: string; strokeWidth?: number }>;
   accent?: string;
   title?: string;
-  /** 可展开可选中，但不参与内部拖拽与落点（远端条目只做浏览）。 */
   readOnly?: boolean;
-  /** 只读但仍接收外部文件拖放（远端目录上传）。 */
-  importable?: boolean;
 }
 
-const explorerDragType = 'application/x-dela-entry';
+export type ExplorerCommand =
+  | 'copy'
+  | 'cut'
+  | 'paste'
+  | 'remove'
+  | 'rename'
+  | 'open'
+  | 'escape'
+  | 'copyPath'
+  | 'copyRelativePath'
+  | 'reveal';
+export const explorerFileDragType = 'application/x-dela-files';
 
 export interface ExplorerPending {
   parentId: string | null;
@@ -58,9 +65,11 @@ export function Explorer({
   onSelect,
   label,
   actions,
-  onMove,
-  canDrop,
-  onImportFiles,
+  onDragItems,
+  dropTarget,
+  cut,
+  onCommand,
+  filtering = false,
   onOpenToSide,
   sortItems = false,
   pending,
@@ -72,10 +81,12 @@ export function Explorer({
   onExpand: (id: string, open: boolean) => void;
   onSelect: (id: string) => void;
   label: string;
-  actions?: (item: ExplorerItem) => ReactNode;
-  onMove?: (dragId: string, targetId: string | null) => void;
-  canDrop?: (dragId: string, targetId: string) => boolean;
-  onImportFiles?: (files: File[], targetId: string | null) => void;
+  actions?: (item: ExplorerItem, ids: string[], roots: string[]) => ReactNode;
+  filtering?: boolean;
+  onDragItems?: (ids: string[]) => void;
+  dropTarget?: string | null;
+  cut?: string[];
+  onCommand?: (command: ExplorerCommand, item: ExplorerItem, ids: string[]) => void;
   onOpenToSide?: (id: string) => void;
   sortItems?: boolean;
   pending?: ExplorerPending | null;
@@ -83,16 +94,19 @@ export function Explorer({
 }) {
   'use no memo';
   const root = useRef<HTMLDivElement>(null);
-  const [dragId, setDragId] = useState<string | null>(null);
-  const [dropTarget, setDropTarget] = useState<string | null>(null);
-  const [externalDropTarget, setExternalDropTarget] = useState<string | null>(null);
+  const [selection, setSelection] = useState<{
+    base: string | null;
+    anchor: string;
+    ids: string[];
+  } | null>(null);
+  if (selection && selection.base !== selected) setSelection(null);
   // reveal 只展开祖先链；选中行在视口外时滚到可见，否则点了像没反应。
   useEffect(() => {
     if (!selected) return;
     const index = visible.findIndex((row) => row.item.id === selected);
     if (virtualized && index >= 0) virtualizer.scrollToIndex(index, { align: 'auto' });
     root.current
-      ?.querySelector('[role="treeitem"][aria-selected="true"]')
+      ?.querySelector(`[data-tree-index="${index}"]`)
       ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [selected, expanded]);
   const children = useMemo(() => {
@@ -227,10 +241,29 @@ export function Explorer({
     selectedTrail.add(current);
   }
   const typeahead = useRef({ query: '', at: 0 });
-  const resetDrag = () => {
-    setDragId(null);
-    setDropTarget(null);
-    setExternalDropTarget(null);
+  const selectable = (item: ExplorerItem) => !item.readOnly && !item.project;
+  const chosen = new Set(selection?.ids ?? (selected ? [selected] : []));
+  const selectedItems = visible.filter(({ item }) => chosen.has(item.id) && selectable(item));
+  // 文件夹和子项同时选中时，只操作最外层的文件夹。
+  const selectedIds = new Set(selectedItems.map(({ item }) => item.id));
+  const roots = selectedItems
+    .filter(({ item }) => !trailOf(item.parentId).some((id) => selectedIds.has(id)))
+    .map(({ item }) => item.id);
+  const selectionIds = [...selectedIds];
+  // 筛选时显示的父目录可能还包含看不见的文件，不随范围选择或全选加入。
+  const inRange = (item: ExplorerItem) => selectable(item) && !(filtering && item.container);
+  const extend = (index: number, range: boolean, toggle: boolean, from?: string) => {
+    const item = visible[index]!.item;
+    if (!selectable(item)) return;
+    const anchor = selection?.anchor ?? from ?? selected ?? item.id;
+    const start = visible.findIndex((row) => row.item.id === anchor && selectable(row.item));
+    const ids = new Set(toggle ? selectedIds : []);
+    if (range && start >= 0) {
+      for (const row of visible.slice(Math.min(start, index), Math.max(start, index) + 1))
+        if (inRange(row.item)) ids.add(row.item.id);
+    } else if (ids.has(item.id)) ids.delete(item.id);
+    else ids.add(item.id);
+    setSelection({ base: selected, anchor: range && start >= 0 ? anchor : item.id, ids: [...ids] });
   };
   const focusItem = (index: number) => {
     pendingFocus.current = index;
@@ -242,6 +275,60 @@ export function Explorer({
     }
   };
   const keyDown = (event: KeyboardEvent, index: number, item: ExplorerItem, branch: boolean) => {
+    if (event.nativeEvent.isComposing) return;
+    const mod = event.ctrlKey || event.metaKey;
+    if (onCommand) {
+      const key = event.key.toLowerCase();
+      if (mod && key === 'enter' && !branch && onOpenToSide) {
+        event.preventDefault();
+        onOpenToSide(item.id);
+        return;
+      }
+      let command: ExplorerCommand | undefined;
+      if (event.shiftKey && event.altKey) {
+        if (event.code === 'KeyC' || key === 'c') command = mod ? 'copyRelativePath' : 'copyPath';
+        if (event.code === 'KeyR' || key === 'r') command = 'reveal';
+      } else if (mod) {
+        if (key === 'c') command = 'copy';
+        if (key === 'x') command = 'cut';
+        if (key === 'v') command = 'paste';
+        if (event.metaKey && key === 'backspace') command = 'remove';
+      } else if (key === 'delete') command = 'remove';
+      else if (key === 'f2') command = 'rename';
+      else if (key === 'escape') command = 'escape';
+      if (mod && key === 'a') {
+        event.preventDefault();
+        setSelection({
+          base: selected,
+          anchor: item.id,
+          ids: visible.filter((row) => inRange(row.item)).map((row) => row.item.id),
+        });
+        return;
+      }
+      if (command) {
+        event.preventDefault();
+        if (command === 'escape') setSelection(null);
+        if (command === 'remove' || command === 'cut' || command === 'copy') {
+          if (!selectable(item)) return;
+          if (selection && !roots.length) return;
+          onCommand(command, item, selection ? roots : [item.id]);
+        } else if (command === 'copyPath' || command === 'copyRelativePath') {
+          if (selection && selectionIds.length) onCommand(command, item, selectionIds);
+          else onCommand(command, item, [item.id]);
+        } else onCommand(command, item, [item.id]);
+        return;
+      }
+      if (event.key === ' ') {
+        event.preventDefault();
+        extend(index, event.shiftKey, true);
+        return;
+      }
+      if (event.key === 'Enter' && selectedIds.size > 1) {
+        event.preventDefault();
+        onCommand('open', item, selectionIds);
+        return;
+      }
+    }
     let target = index;
     if (event.key === 'ArrowDown') target = Math.min(visible.length - 1, index + 1);
     else if (event.key === 'ArrowUp') target = Math.max(0, index - 1);
@@ -257,6 +344,7 @@ export function Explorer({
         if (parent >= 0) target = parent;
       }
     } else if (event.key === 'Enter' || event.key === ' ') {
+      setSelection(null);
       onSelect(item.id);
     } else if (
       event.key.length === 1 &&
@@ -277,91 +365,25 @@ export function Explorer({
       target = (index + 1 + next) % visible.length;
     } else return;
     event.preventDefault();
+    if (onCommand && target !== index) {
+      if (event.shiftKey) extend(target, true, mod, item.id);
+      else {
+        const id = visible[target]!.item.id;
+        setSelection({ base: selected, anchor: id, ids: [id] });
+      }
+    }
     focusItem(target);
   };
-  const droppable = (drag: string, target: string) =>
-    drag !== target &&
-    !items.some((item) => item.id === target && item.readOnly) &&
-    (!canDrop || canDrop(drag, target));
-  // 悬停叶子行时落点解析到所属目录；内部拖拽中不可落的目录返回 null，文件拖放额外允许只读可导入目录。
-  const anchorBranch = (item: ExplorerItem, drag: string | null): string | null =>
-    item.parentId !== null &&
-    !items.some(
-      (candidate) =>
-        candidate.id === item.parentId &&
-        candidate.readOnly &&
-        !(drag === null && candidate.importable),
-    ) &&
-    (drag === null || droppable(drag, item.parentId))
-      ? item.parentId
-      : null;
-  const isFileDrag = (event: DragEvent) => event.dataTransfer.types.includes('Files');
-  const fileDropTarget = (item: ExplorerItem, branch: boolean): string | null =>
-    branch && (!item.readOnly || item.importable) ? item.id : anchorBranch(item, null);
-  const dragProps =
-    onMove || onImportFiles
-      ? (item: ExplorerItem, branch: boolean) => ({
-          draggable: Boolean(onMove) && !item.readOnly,
-          onDragStart: (event: DragEvent) => {
-            if (!onMove) return;
-            setDropTarget(null);
-            setExternalDropTarget(null);
-            event.dataTransfer.effectAllowed = 'move';
-            event.dataTransfer.setData(explorerDragType, item.id);
-            event.dataTransfer.setData('text/plain', item.name);
-            setDragId(item.id);
-          },
-          onDragEnd: resetDrag,
-          onDragOver: (event: DragEvent) => {
-            if (onImportFiles && isFileDrag(event)) {
-              const target = fileDropTarget(item, branch);
-              if (target === null) {
-                if (externalDropTarget !== null) setExternalDropTarget(null);
-                return;
-              }
-              event.preventDefault();
-              event.dataTransfer.dropEffect = 'copy';
-              if (externalDropTarget !== target) setExternalDropTarget(target);
-              return;
-            }
-            if (!dragId) return;
-            const target = branch
-              ? droppable(dragId, item.id)
-                ? item.id
-                : null
-              : anchorBranch(item, dragId);
-            if (target === null) {
-              if (dropTarget !== null) setDropTarget(null);
-              return;
-            }
-            event.preventDefault();
-            event.dataTransfer.dropEffect = 'move';
-            if (dropTarget !== target) setDropTarget(target);
-          },
-          onDrop: (event: DragEvent) => {
-            if (onImportFiles && isFileDrag(event)) {
-              const target = fileDropTarget(item, branch);
-              if (target === null) return;
-              event.preventDefault();
-              onImportFiles(Array.from(event.dataTransfer.files), target);
-              resetDrag();
-              return;
-            }
-            event.preventDefault();
-            const drag = dragId ?? event.dataTransfer.getData(explorerDragType);
-            const target = branch ? item.id : anchorBranch(item, drag);
-            if (drag && onMove && target !== null && droppable(drag, target)) onMove(drag, target);
-            resetDrag();
-          },
-        })
-      : undefined;
-  const activeDrop = dropTarget ?? externalDropTarget;
   return (
     <div
       ref={root}
       role="tree"
+      aria-multiselectable={onCommand ? true : undefined}
+      onBlur={(event) => {
+        if (event.relatedTarget?.contains(event.currentTarget)) setSelection(null);
+      }}
       aria-label={label}
-      className="grid min-w-0 w-full content-start gap-0 py-1"
+      className="mx-1.5 grid min-w-0 content-start gap-0 py-1"
       style={
         virtualized
           ? {
@@ -371,24 +393,6 @@ export function Explorer({
             }
           : undefined
       }
-      onDragLeave={(event) => {
-        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
-        resetDrag();
-      }}
-      onDragEnd={resetDrag}
-      onDragOver={(event) => {
-        if (onImportFiles && isFileDrag(event)) {
-          event.preventDefault();
-          event.dataTransfer.dropEffect = 'copy';
-        }
-      }}
-      onDrop={(event) => {
-        if (!onImportFiles || !isFileDrag(event)) return;
-        if (event.defaultPrevented) return;
-        event.preventDefault();
-        onImportFiles(Array.from(event.dataTransfer.files), null);
-        resetDrag();
-      }}
     >
       {pending && visible.length === 0 && pendingAt && (
         <PendingRow key="pending" pending={pending} level={pendingAt.level} />
@@ -402,7 +406,10 @@ export function Explorer({
         const accent = item.accent ? { color: item.accent } : undefined;
         const ancestors = trailOf(item.parentId);
         const dropRegion =
-          activeDrop !== null && (activeDrop === item.id || ancestors.includes(activeDrop));
+          dropTarget != null && (dropTarget === item.id || ancestors.includes(dropTarget));
+        const ids = selectedIds.has(item.id) ? selectionIds : [item.id];
+        const targets = selectedIds.has(item.id) ? roots : ids;
+        const marked = chosen.has(item.id);
         return (
           <div
             key={item.id}
@@ -427,12 +434,15 @@ export function Explorer({
             <div
               role="treeitem"
               data-tree-index={index}
+              data-drop-folder={
+                onDragItems ? (branch ? item.id : (item.parentId ?? '')) : undefined
+              }
               aria-posinset={(children.get(item.parentId) ?? []).indexOf(item) + 1}
               aria-setsize={children.get(item.parentId)?.length}
               aria-label={item.name}
               aria-level={level}
               aria-expanded={branch ? open.has(item.id) : undefined}
-              aria-selected={selected === item.id}
+              aria-selected={marked}
               tabIndex={
                 selected === item.id ||
                 (!visible.some((v) => v.item.id === selected) && index === 0)
@@ -442,14 +452,33 @@ export function Explorer({
               onKeyDown={(event) => {
                 if (event.target === event.currentTarget) keyDown(event, index, item, branch);
               }}
-              {...dragProps?.(item, branch)}
+              draggable={onDragItems && !item.readOnly}
+              onDragStart={(event) => {
+                if (!onDragItems) return;
+                event.dataTransfer.effectAllowed = 'copyMove';
+                event.dataTransfer.setData('application/x-dela-entry', item.id);
+                if (
+                  !branch &&
+                  (!selectedIds.has(item.id) || selectedItems.every((row) => !row.item.container))
+                )
+                  event.dataTransfer.setData(explorerFileDragType, ids.join('\n'));
+                event.dataTransfer.setData('text/plain', item.name);
+                onDragItems(targets);
+              }}
+              onDragEnd={() => onDragItems?.([])}
               onClick={(event) => {
                 event.currentTarget.focus();
+                if (onCommand && (event.ctrlKey || event.metaKey || event.shiftKey)) {
+                  extend(index, event.shiftKey, event.ctrlKey || event.metaKey);
+                  return;
+                }
+                if (onCommand) setSelection({ base: selected, ids: [item.id], anchor: item.id });
                 if (event.altKey && onOpenToSide) onOpenToSide(item.id);
                 else onSelect(item.id);
               }}
-              onDoubleClick={() => {
-                if (!branch) onActivate?.(item.id);
+              onDoubleClick={(event) => {
+                if (!branch && !event.shiftKey && !event.ctrlKey && !event.metaKey)
+                  onActivate?.(item.id);
               }}
               onContextMenu={(event) => {
                 const trigger = event.currentTarget.querySelector<HTMLButtonElement>(
@@ -457,6 +486,8 @@ export function Explorer({
                 );
                 if (trigger) {
                   event.preventDefault();
+                  if (onCommand && !marked)
+                    setSelection({ base: selected, ids: [item.id], anchor: item.id });
                   trigger.focus();
                   trigger.dispatchEvent(
                     new KeyboardEvent('keydown', {
@@ -468,8 +499,9 @@ export function Explorer({
                 }
               }}
               className={cn(
-                'group isolate relative flex h-6 min-w-0 cursor-default items-center gap-1 pr-1 text-sm outline-none before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:transition-colors focus-visible:ring-2 focus-visible:ring-accent',
-                selected === item.id
+                'group isolate relative flex h-6 min-w-0 cursor-default items-center gap-1 rounded-chip pr-1 text-sm outline-none before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:rounded-chip before:transition-colors focus-visible:inset-ring-2 focus-visible:inset-ring-accent',
+                cut?.includes(item.id) && 'opacity-50',
+                marked
                   ? 'before:bg-selected font-medium text-ink'
                   : 'text-ink-2 hover:text-ink hover:before:bg-hover-strong',
                 dropRegion && 'rounded-none bg-accent-tint text-ink',
@@ -532,11 +564,11 @@ export function Explorer({
                     'group-focus-within:pointer-events-auto group-focus-within:opacity-100',
                     'has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100',
                     'max-md:pointer-events-auto max-md:opacity-100',
-                    selected === item.id ? 'bg-selected' : 'bg-hover-strong',
+                    marked ? 'bg-selected' : 'bg-hover-strong',
                   )}
                   onClick={(event) => event.stopPropagation()}
                 >
-                  {actions(item)}
+                  {actions(item, ids, targets)}
                 </span>
               )}
             </div>

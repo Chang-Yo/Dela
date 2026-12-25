@@ -1,19 +1,37 @@
-import { Columns2, Ellipsis, Lock, LockOpen, Rows2, X } from 'lucide-react';
+import {
+  Ellipsis,
+  GapHorizontal,
+  Lock,
+  LockOpen,
+  Rows2,
+  SquarePen,
+  SquareTerminal,
+  X,
+} from 'lucide-react';
 import type { GroupNode } from '../../../modules/workspace/contract';
 import { Button } from '../../../ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../../../ui/dropdown-menu';
+import { useNavigationStore } from '../navigation/view';
 import { useWorkbenchLayout } from './layout-store';
 
 export function GroupToolbar({ group }: { group: GroupNode }) {
+  const projectId = useWorkbenchLayout((s) => s.projectId);
   const splitGroup = useWorkbenchLayout((s) => s.splitGroup);
   const closeTabs = useWorkbenchLayout((s) => s.closeTabs);
   const toggleGroupLock = useWorkbenchLayout((s) => s.toggleGroupLock);
   const toggleLock = () => toggleGroupLock(group.id);
+  const newSession = () => {
+    void useNavigationStore.getState().newChat(projectId, group.id);
+  };
+  const newTerminal = () => {
+    if (projectId) useNavigationStore.getState().newTerminal(projectId, group.id);
+  };
   return (
     <div className="flex shrink-0 items-center gap-0.5">
       {group.locked && (
@@ -36,7 +54,7 @@ export function GroupToolbar({ group }: { group: GroupNode }) {
           title="向右分屏"
           onClick={() => splitGroup(group.id, 'vertical')}
         >
-          <Columns2 />
+          <GapHorizontal />
         </Button>
       )}
       <DropdownMenu>
@@ -60,6 +78,19 @@ export function GroupToolbar({ group }: { group: GroupNode }) {
           <DropdownMenuItem disabled={!group.active} onSelect={() => closeTabs(group.id, 'all')}>
             <X />
             关闭全部标签
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={newSession}>
+            <SquarePen />
+            新增会话
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={!projectId}
+            onSelect={newTerminal}
+            title={projectId ? undefined : '通用工作台没有关联项目，无法打开终端'}
+          >
+            <SquareTerminal />
+            新增终端
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

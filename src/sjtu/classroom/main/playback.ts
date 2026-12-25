@@ -1,5 +1,6 @@
-// 课堂视频在线播放代理：dela-resource://vsjtu/video/<videoId>/<view>?t=<token>。
+// 课堂视频在线播放代理：dela-resource://vsjtu/video/<course|audited>/<videoId>/<view>?t=<token>。
 // 签名媒体地址与校园 cookie 留在 main；token 防止远程内容按可猜测的 videoId 盗播，Range 原样转发以支持拖拽。
+// 选课与旁听是两套编号不同的录像，路径里带接口族避免 id 撞号。
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { getCampusSession } from '../../campus';
@@ -10,9 +11,11 @@ const MAX_ENTRIES = 32;
 const NETWORK_TIMEOUT_MS = 15000;
 const playbackKey = randomBytes(32);
 
+type PlaybackScope = 'course' | 'audited';
+
 // 授权凭据在本次应用运行期间有效，不随签名缓存淘汰而失效。
-function playbackToken(videoId: number): string {
-  return createHmac('sha256', playbackKey).update(String(videoId)).digest('hex').slice(0, 32);
+function playbackToken(scope: PlaybackScope, videoId: number): string {
+  return createHmac('sha256', playbackKey).update(`${scope}:${videoId}`).digest('hex').slice(0, 32);
 }
 
 interface PlaybackEntry {
@@ -22,8 +25,8 @@ interface PlaybackEntry {
 }
 
 // 只限制签名元数据缓存；淘汰最久未用的条目，不撤销已签发的播放凭据。
-const entries = new Map<number, PlaybackEntry>();
-const resolving = new Map<number, Promise<PlaybackEntry>>();
+const entries = new Map<string, PlaybackEntry>();
+const resolving = new Map<string, Promise<PlaybackEntry>>();
 
 export interface PlaybackStream {
   view: number;
@@ -31,39 +34,45 @@ export interface PlaybackStream {
   playbackUrl: string;
 }
 
-async function streamsOf(videoId: number, force = false): Promise<PlaybackEntry> {
-  const pending = resolving.get(videoId);
+async function streamsOf(
+  key: string,
+  scope: PlaybackScope,
+  videoId: number,
+  force = false,
+): Promise<PlaybackEntry> {
+  const pending = resolving.get(key);
   if (pending) return pending;
-  const cached = entries.get(videoId);
+  const cached = entries.get(key);
   if (!force && cached && Date.now() - cached.resolvedAt < URL_TTL_MS) {
     cached.usedAt = Date.now();
     return cached;
   }
   const task = (async () => {
     try {
-      const streams = await getStreams(videoId);
+      const streams = await getStreams(videoId, scope === 'audited');
       if (streams.length === 0) throw new Error('暂未获取到可播放录像，请稍后重试');
       const entry = { streams, resolvedAt: Date.now(), usedAt: Date.now() };
-      entries.set(videoId, entry);
+      entries.set(key, entry);
       if (entries.size > MAX_ENTRIES) {
         const oldest = [...entries.values()].reduce((a, b) => (a.usedAt <= b.usedAt ? a : b));
-        for (const [key, value] of entries) if (value === oldest) entries.delete(key);
+        for (const [entryKey, value] of entries) if (value === oldest) entries.delete(entryKey);
       }
       return entry;
     } finally {
-      resolving.delete(videoId);
+      resolving.delete(key);
     }
   })();
-  resolving.set(videoId, task);
+  resolving.set(key, task);
   return task;
 }
 
-export async function issuePlayback(videoId: number): Promise<PlaybackStream[]> {
-  const entry = await streamsOf(videoId);
+export async function issuePlayback(videoId: number, audited = false): Promise<PlaybackStream[]> {
+  const scope: PlaybackScope = audited ? 'audited' : 'course';
+  const entry = await streamsOf(`${scope}:${videoId}`, scope, videoId);
   return entry.streams.map((stream) => ({
     view: stream.view,
     duration: stream.duration,
-    playbackUrl: `dela-resource://vsjtu/video/${videoId}/${stream.view}?t=${playbackToken(videoId)}`,
+    playbackUrl: `dela-resource://vsjtu/video/${scope}/${videoId}/${stream.view}?t=${playbackToken(scope, videoId)}`,
   }));
 }
 
@@ -82,23 +91,25 @@ export async function handleVsjtuMediaRequest(request: Request): Promise<Respons
     if (request.method !== 'GET' && request.method !== 'HEAD')
       return new Response(null, { status: 405 });
     const url = new URL(request.url);
-    const match = /^\/video\/(\d+)\/(\d+)$/.exec(url.pathname);
+    const match = /^\/video\/(course|audited)\/(\d+)\/(\d+)$/.exec(url.pathname);
     const token = url.searchParams.get('t');
-    const videoId = match ? Number(match[1]) : 0;
+    const scope = (match?.[1] as PlaybackScope | undefined) ?? 'course';
+    const videoId = match ? Number(match[2]) : 0;
+    const key = `${scope}:${videoId}`;
     if (
       url.hostname !== 'vsjtu' ||
       !match ||
       !token ||
       !/^[0-9a-f]{32}$/.test(token) ||
-      !timingSafeEqual(Buffer.from(token), Buffer.from(playbackToken(videoId)))
+      !timingSafeEqual(Buffer.from(token), Buffer.from(playbackToken(scope, videoId)))
     )
       return new Response(null, { status: 403 });
-    const view = Number(match[2]);
+    const view = Number(match[3]);
     // 播放流中断后不支持无缝续接（2026-10 记录）。
     let response: Response | undefined;
     for (let attempt = 0; attempt < 2; attempt++) {
       request.signal.throwIfAborted();
-      const entry = await streamsOf(videoId);
+      const entry = await streamsOf(key, scope, videoId);
       const stream = entry.streams.find((value) => value.view === view);
       if (!stream) return new Response(null, { status: 404 });
       try {
@@ -111,7 +122,7 @@ export async function handleVsjtuMediaRequest(request: Request): Promise<Respons
       if (attempt === 0 && (response.status === 401 || response.status === 403)) {
         await response.body?.cancel();
         // 其他 Range 可能已更新签名，避免每个旧请求各自重取。
-        if (entries.get(videoId) === entry) await streamsOf(videoId, true);
+        if (entries.get(key) === entry) await streamsOf(key, scope, videoId, true);
         continue;
       }
       if (attempt === 0 && [408, 500, 502, 503, 504].includes(response.status)) {

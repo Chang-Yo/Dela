@@ -413,7 +413,12 @@ function sendRequest(
       (response) => {
         responded = true;
         const chunks: Buffer[] = [];
-        response.on('data', (chunk: Buffer) => chunks.push(chunk));
+        // 文件在慢速连接上可能传输数分钟，只在连续收不到数据时判定超时。
+        const fileResponse = response.headers['content-type'] === 'application/octet-stream';
+        response.on('data', (chunk: Buffer) => {
+          if (fileResponse) timer.refresh();
+          chunks.push(chunk);
+        });
         response.on('end', () =>
           settle(undefined, { status: response.statusCode ?? 0, body: Buffer.concat(chunks) }),
         );

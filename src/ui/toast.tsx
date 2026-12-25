@@ -1,17 +1,18 @@
-import { CircleAlert, CircleCheck, Sparkles, X, type LucideIcon } from 'lucide-react';
+import { CircleAlert, CircleCheck, Info, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { Toast as ToastPrimitive } from 'radix-ui';
 import type { ReactNode } from 'react';
 import { create } from 'zustand';
 import { cn } from './lib/cn';
 import { Button } from './button';
 
-type ToastVariant = 'error' | 'success';
-
 const tone = {
   error: { icon: CircleAlert, badge: 'bg-danger-tint text-danger', role: 'alert' },
+  warning: { icon: TriangleAlert, badge: 'bg-warning-tint text-warning', role: 'status' },
   success: { icon: CircleCheck, badge: 'bg-success-tint text-success', role: 'status' },
-  neutral: { icon: Sparkles, badge: 'bg-inset text-ink-2', role: 'group' },
+  neutral: { icon: Info, badge: 'bg-inset text-ink-2', role: 'group' },
 } as const;
+
+type ToastVariant = keyof typeof tone;
 
 function Toast({
   variant,
@@ -23,7 +24,7 @@ function Toast({
   action,
   children,
 }: {
-  variant: ToastVariant | 'neutral';
+  variant: ToastVariant;
   title: string;
   description?: string;
   onClose?: () => void;
@@ -74,7 +75,7 @@ function Toast({
 interface ToastItem {
   id: string;
   open: boolean;
-  variant: ToastVariant | 'neutral';
+  variant: ToastVariant;
   title: string;
   description?: string;
 }
@@ -82,6 +83,7 @@ interface ToastItem {
 const MAX_OPEN_TOASTS = 4;
 const DURATION_MS: Record<ToastItem['variant'], number> = {
   error: 8000,
+  warning: 6000,
   success: 4000,
   neutral: 6000,
 };
@@ -120,7 +122,7 @@ function Toaster() {
           onOpenChange={(open) => {
             if (!open) dismissToast(toast.id);
           }}
-          className="data-[state=closed]:animate-toast-out data-[state=open]:animate-toast-in motion-reduce:animate-none"
+          className="max-w-full data-[state=closed]:animate-toast-out data-[state=open]:animate-toast-in motion-reduce:animate-none"
         >
           <Toast
             variant={toast.variant}

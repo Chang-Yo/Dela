@@ -9,6 +9,8 @@ export type ShortcutActionId =
   | 'zoom-reset'
   | 'toggle-word-wrap'
   | 'toggle-document-mode'
+  | 'find-in-document'
+  | 'replace-in-document'
   | 'split-right'
   | 'close-tab'
   | 'next-tab'
@@ -47,6 +49,20 @@ export const shortcutActions: readonly ShortcutAction[] = [
     group: '工作台',
     label: '切换文本编辑与预览',
     defaultKeys: 'Mod+E',
+  },
+  {
+    id: 'find-in-document',
+    scope: 'document',
+    group: '工作台',
+    label: '在文档中查找',
+    defaultKeys: 'Mod+F',
+  },
+  {
+    id: 'replace-in-document',
+    scope: 'document',
+    group: '工作台',
+    label: '在文档中替换',
+    defaultKeys: globalThis.navigator?.platform.startsWith('Mac') ? 'Mod+Alt+F' : 'Mod+H',
   },
   {
     id: 'split-right',

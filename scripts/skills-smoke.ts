@@ -1,4 +1,4 @@
-import { mailModule, openEmailDraft } from '../src/modules/mail';
+import { openEmailDraft } from '../src/sjtu/mail';
 import {
   getTodoState,
   publishTodoState,
@@ -65,6 +65,8 @@ async function main() {
   });
   for (const skill of [canvasSkill, classroomSkill, jcourseSkill, shuiyuanSkill])
     registerBuiltinSkill(skill);
+  const mailModule = modules.find((item) => item.id === 'mail');
+  assert.ok(mailModule?.migrateFiles);
   const timetable = modules.find((item) => item.id === 'timetable');
   const database = openDatabase([
     workspaceModule,
@@ -74,12 +76,13 @@ async function main() {
     ...(timetable ? [timetable] : []),
   ]);
   timetable?.register?.();
+  const academics = modules.find((item) => item.id === 'academics');
+  assert.ok(academics?.register);
+  academics.register();
   todoModule.register?.();
   mailModule.register?.();
   ensureBuiltinSkills();
-  assert.ok(!existsSync(join(builtinSkillsDirectory(), 'jcourse', 'SKILL.md')));
-  writeCredential(jcourseCredential, 'fake-jcourse-key');
-  ensureBuiltinSkills();
+  assert.ok(existsSync(join(builtinSkillsDirectory(), 'jcourse', 'SKILL.md')));
   const token = 'fake-canvas-token';
   electronPorts.secrets.write('canvas-token', token);
   migrateCredential('canvas-token');
@@ -93,6 +96,13 @@ async function main() {
     if (parsed.origin === 'https://course.sjtu.plus' && parsed.pathname === '/api/auth/me') {
       if (options.headers.Authorization !== 'Bearer fake-jcourse-key') throw new Error('Missing jCourse key');
       return Response.json({ id: 42, username: 'student', email: 'private@example.com' });
+    }
+    if (parsed.origin === 'https://i.sjtu.edu.cn') {
+      if (options.headers.has('Authorization')) throw new Error('Unexpected community key');
+      const item = parsed.pathname.includes('funcData') ? { kcdm: 'CS42', kcmc: '测试课程' }
+        : parsed.pathname.includes('kscx') ? { kcmc: '测试考试', kssj: '2026-12-20(09:00-11:00)' }
+        : { xnm: '2026', xqm: '3', kch: 'CS42', kcmc: '测试成绩', cj: 'A' };
+      return Response.json({ items: [{ ...item, xh: 'private-student' }], totalResult: 1, totalPage: 1 });
     }
     if (parsed.origin === 'https://v.sjtu.edu.cn') {
       if (!options.headers.get('Cookie').includes('campus-test=fake-session')) throw new Error('Missing campus cookie');
@@ -157,6 +167,7 @@ async function main() {
       'fake-session',
       'fake-mail-password',
       'fake-jcourse-key',
+      'private-student',
     ])
       assert.ok(!result.stdout.includes(secret));
     const payload = JSON.parse(result.stdout);
@@ -187,10 +198,14 @@ async function main() {
   const large = 'cookie'.repeat(5000);
   writeCredential('large-test', large);
   assert.equal(readCredential('large-test'), large);
+  assert.equal(run('offerings', { course: '测试课程' }, 'jcourse').items[0].courseCode, 'CS42');
+  assert.equal(run('grades', {}, 'academics').items[0].score, 'A');
+  writeCredential(jcourseCredential, 'fake-jcourse-key');
   assert.deepEqual(run('me', {}, 'jcourse'), { id: 42, username: 'student' });
-  for (const skill of ['canvas', 'classroom', 'shuiyuan', 'todo', 'mail', 'jcourse'])
+  for (const skill of ['canvas', 'classroom', 'shuiyuan', 'todo', 'mail', 'jcourse', 'academics'])
     assert.ok(run('help', {}, skill).length > 0);
   if (timetable) {
+    assert.equal(run('exam_schedule', {}, 'timetable').items[0].courseName, '测试考试');
     assert.ok(run('help', {}, 'timetable').length > 0);
     database
       .prepare('INSERT INTO timetable_sync VALUES (?, ?, ?)')
@@ -266,7 +281,9 @@ async function main() {
     'mail-credentials',
     JSON.stringify({ address: 'test@example.com', password: 'fake-mail-password' }),
   );
-  migrateCredential('mail-credentials');
+  assert.deepEqual(await mailModule.migrateFiles(), []);
+  assert.equal(electronPorts.secrets.read('mail-credentials'), null);
+  assert.ok(readCredential('mail-credentials'));
   database
     .prepare(
       'INSERT INTO mail_accounts (id, address, imap_host, imap_port, created_at) VALUES (1, ?, ?, 993, ?)',

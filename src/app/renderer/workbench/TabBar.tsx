@@ -8,11 +8,15 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import { Pin, X } from 'lucide-react';
+import { parseRemoteNodeId } from '../../../modules/remotes/contract';
+import { useWorkspaceStore, workspaceClient } from '../../../modules/workspace/view';
+import { walkGroups } from './layout-schema';
 import type { GroupNode } from '../../../modules/workspace/contract';
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
+  ContextMenuSeparator,
   ContextMenuTrigger,
 } from '../../../ui/context-menu';
 import { cn } from '../../../ui/lib/cn';
@@ -29,11 +33,76 @@ import {
   tabMoveIndex,
 } from './tab-dnd';
 import { GroupToolbar } from './GroupToolbar';
+import { useExplorerHidden } from './explorer-state';
 import { Button } from '../../../ui/button';
+import { showToast } from '../../../ui/toast';
+import { errorMessage } from '../../../core/protocol/contract';
 import type { TabId } from '../../../core/protocol/workbench';
 
 export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: boolean }) {
   const titleOf = useTabTitles();
+  const root = useWorkbenchLayout((s) => s.root);
+  const explorerHidden = useExplorerHidden();
+  const groups = walkGroups(root);
+  const entries = useWorkspaceStore((s) => s.workspace.entries);
+  const byId = new Map(entries.map((entry) => [entry.id, entry]));
+  const projectRoots = entries.flatMap((entry) =>
+    entry.kind === 'project' && !entry.remoteId && entry.path
+      ? [entry.path.replace(/[\\/]+$/, '')]
+      : [],
+  );
+  // 项目根按最长前缀匹配：标签引用的条目不一定在镜像里，无法沿 parentId 上溯。
+  const projectRootOf = (path: string) => {
+    const normalize = (value: string) =>
+      (/^(?:[a-z]:[\\/]|\\\\)/i.test(value) ? value.toLowerCase() : value).replaceAll('\\', '/');
+    const target = normalize(path);
+    return (
+      projectRoots
+        .filter((base) => target.startsWith(`${normalize(base)}/`))
+        .sort((a, b) => b.length - a.length)[0] ?? null
+    );
+  };
+  const files = new Map<
+    TabId,
+    { path: string; relativePath: string | null; revealId: string | null }
+  >();
+  for (const node of groups)
+    for (const tab of node.tabs) {
+      if (!tab.startsWith('document:') || tab.startsWith('document:source:')) continue;
+      const id = tab.slice('document:'.length);
+      const remote = parseRemoteNodeId(id);
+      if (remote) {
+        const base = byId.get(remote.projectId)?.path?.replace(/[\\/]+$/, '') ?? null;
+        files.set(tab, {
+          path: remote.path,
+          relativePath:
+            base && remote.path.startsWith(`${base}/`) ? remote.path.slice(base.length + 1) : null,
+          revealId: null,
+        });
+        continue;
+      }
+      const entry = byId.get(id);
+      const path = entry?.path ?? (/[\\/]/.test(id) ? id : null);
+      if (!path) continue;
+      const base = projectRootOf(path);
+      files.set(tab, {
+        path,
+        relativePath: base ? path.slice(base.length + 1) : null,
+        revealId: entry?.id ?? path,
+      });
+    }
+  const copyPath = (text: string) =>
+    void navigator.clipboard
+      .writeText(text)
+      .catch((cause: unknown) =>
+        showToast({ variant: 'error', title: '复制路径失败', description: errorMessage(cause) }),
+      );
+  const revealInFolder = (id: string) =>
+    void workspaceClient
+      .openLocal(id)
+      .catch((cause: unknown) =>
+        showToast({ variant: 'error', title: '定位失败', description: errorMessage(cause) }),
+      );
   const openTab = useWorkbenchLayout((s) => s.openTab);
   const closeTab = useWorkbenchLayout((s) => s.closeTab);
   const closeTabs = useWorkbenchLayout((s) => s.closeTabs);
@@ -120,10 +189,15 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
   };
 
   useEffect(() => {
-    if (!group.active) return;
-    listRef.current
-      ?.querySelector('[data-active="true"]')
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const list = listRef.current;
+    if (!list || !group.active) return;
+    const reveal = () =>
+      list
+        .querySelector('[data-active="true"]')
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    return () => observer.disconnect();
   }, [group.active]);
 
   const setTabRef = (tab: TabId) => (element: HTMLDivElement | null) => {
@@ -203,19 +277,20 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
   const activeTab = group.active;
   if (!group.tabs.length)
     return (
-      <div className="flex h-10 shrink-0 items-center justify-end px-2">
+      <div className="flex h-10 shrink-0 items-center justify-end border-b border-line px-2">
         <GroupToolbar group={group} />
       </div>
     );
 
   return (
-    <div className="@container flex h-10 min-w-0 shrink-0 items-center bg-surface px-2">
+    <div className="@container flex h-10 min-w-0 shrink-0 items-center border-b border-line bg-surface px-2">
       <div
         ref={listRef}
         role="tablist"
         aria-label={activeTab ? `标签页：${titleOf(activeTab)}` : '工作组标签页'}
         className={cn(
-          'ml-7 flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto rounded-card bg-inset p-1 [scrollbar-width:none]',
+          'flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]',
+          explorerHidden && groups[0]?.id === group.id && 'ml-7',
           preview && '[&_[role=tab]]:pointer-events-none',
         )}
         onDragOver={onDragOver}
@@ -230,6 +305,27 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
           const isPreview = group.preview === tab;
           const Icon = iconOf(tab);
           const title = titleOf(tab);
+          const file = files.get(tab);
+          const duplicates = file
+            ? [...files].filter(([key]) => key !== tab && titleOf(key) === title)
+            : [];
+          let suffix = '';
+          if (file && duplicates.length) {
+            const parts = file.path.split(/[\\/]/).slice(0, -1);
+            for (let count = 1; count <= parts.length; count++) {
+              suffix = parts.slice(-count).join('/');
+              if (
+                !duplicates.some(
+                  ([, other]) =>
+                    other.path
+                      .split(/[\\/]/)
+                      .slice(-count - 1, -1)
+                      .join('/') === suffix,
+                )
+              )
+                break;
+            }
+          }
           return (
             <ContextMenu key={tab}>
               <ContextMenuTrigger asChild>
@@ -246,10 +342,10 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
                   tabIndex={active ? 0 : -1}
                   style={{ order: preview ? previewTabs.indexOf(tab) : undefined }}
                   className={cn(
-                    'group/tab relative flex h-7 min-w-32 max-w-56 shrink-0 select-none items-center gap-1.5 px-2 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
+                    'group/tab relative flex h-7 min-w-32 max-w-56 shrink-0 select-none items-center gap-1.5 px-2 focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent @max-xs:min-w-0 @max-xs:max-w-full',
                     preview?.tabId === tab && 'opacity-30',
                     active
-                      ? 'rounded-control bg-surface text-ink shadow-hairline'
+                      ? 'rounded-control bg-surface text-ink inset-ring-1 inset-ring-line'
                       : 'rounded-control text-ink-3 hover:bg-hover hover:text-ink',
                   )}
                   onClick={() => openTab(tab, group.id)}
@@ -274,13 +370,18 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
                   <Icon className="size-3.5 shrink-0 opacity-70" tabId={tab} />
                   <span
                     className={cn(
-                      'min-w-0 flex-1 truncate px-0.5 text-left text-xs',
+                      'flex min-w-0 flex-1 items-baseline gap-1.5 px-0.5 text-left text-xs',
                       isPreview && 'italic',
                       unfocused && 'opacity-55',
                     )}
-                    title={isPreview ? `${title}（预览，双击保留）` : title}
+                    title={
+                      isPreview ? `${file?.path ?? title}（预览，双击保留）` : (file?.path ?? title)
+                    }
                   >
-                    {title}
+                    <span className="truncate">{title}</span>
+                    {suffix && (
+                      <span className="max-w-1/2 shrink-0 truncate text-ink-3">{suffix}</span>
+                    )}
                   </span>
                   {isPinned ? (
                     <Button
@@ -339,6 +440,27 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
                 >
                   关闭右侧
                 </ContextMenuItem>
+                {file && (
+                  <>
+                    <ContextMenuSeparator />
+                    <ContextMenuItem onSelect={() => copyPath(file.path)}>
+                      复制绝对路径
+                    </ContextMenuItem>
+                    <ContextMenuItem
+                      disabled={!file.relativePath}
+                      onSelect={() => {
+                        if (file.relativePath) copyPath(file.relativePath);
+                      }}
+                    >
+                      复制相对路径
+                    </ContextMenuItem>
+                    {file.revealId && (
+                      <ContextMenuItem onSelect={() => revealInFolder(file.revealId!)}>
+                        在文件夹中显示
+                      </ContextMenuItem>
+                    )}
+                  </>
+                )}
               </ContextMenuContent>
             </ContextMenu>
           );

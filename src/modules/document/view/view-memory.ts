@@ -1,7 +1,7 @@
 // 文档的显示模式、阅读位置与 CodeMirror 快照仅在本次运行内保留，关闭文档时释放。
 import { create } from 'zustand';
 import type { EditorState } from '@codemirror/state';
-import type { DocumentMode } from '../../../ui/document-toolbar';
+import type { DocumentMode } from './DocumentToolbar';
 import { relocateWorkspacePath } from '../../workspace/contract';
 
 type DocumentView = {
@@ -9,6 +9,7 @@ type DocumentView = {
   scroll?: { top: number; fraction?: number; mode?: DocumentMode };
   editor?: { state: EditorState };
   pendingHeading?: string;
+  pendingLine?: number;
 };
 
 // 只编码分栏名，最后一个冒号之前保留完整的盘符、远程项目编号和文件名。
@@ -23,6 +24,14 @@ export const rememberDocumentView = (key: string, changes: DocumentView) =>
   useDocumentViews.setState((state) => ({
     views: { ...state.views, [key]: { ...state.views[key], ...changes } },
   }));
+
+export function revealDocumentLine(entryId: string, groupId: string, line: number) {
+  const key = documentViewKey(`document:${entryId}`, groupId);
+  rememberDocumentView(key, {
+    pendingLine: line,
+    pendingHeading: undefined,
+  });
+}
 
 export function documentScrollOf(key: string, scroller?: HTMLElement, mode?: DocumentMode) {
   const scroll = useDocumentViews.getState().views[key]?.scroll;

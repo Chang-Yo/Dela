@@ -7,6 +7,7 @@ import {
   referenceCandidates,
   referenceContext,
   referenceEntryCandidates,
+  referenceText,
   sessionReferences,
   withCourseReferences,
 } from '../reference-tokens';
@@ -58,6 +59,31 @@ describe('matchReferenceTokens（@token 扫描）', () => {
 });
 
 describe('referenceContext（发送解析，按 key 去重）', () => {
+  it('候选按完整路径和标题发送，短前缀、空格与中英文标点不改变所选对象', () => {
+    const file = ref('/course/lecture notes.md', 'lecture notes.md');
+    const session = { key: 'long', title: '复习计划， 第 2 周, “网络”', session: true as const };
+    const long = ref('many', 'One two three four five six seven eight nine ten.md');
+    const refs = [
+      ref('lecture'),
+      { ...session, key: 'short', title: '复习计划' },
+      file,
+      session,
+      long,
+    ];
+    const input = `读${referenceText(file)}，参考${referenceText(session)}和${referenceText(long)}。`;
+    expect(referenceContext(input, refs)).toEqual([file, session, long]);
+    expect(referenceContext(input, refs.slice(0, 2))).toEqual([]);
+  });
+
+  it('文件名中的 # 不会附带同名会话，后续独立引用仍可命中', () => {
+    const file = ref('/course/lecture #1.md', 'lecture #1.md');
+    const session: ChatReference = { key: 'week1', title: '1.md', session: true };
+    for (const text of [referenceText(file), '@lecture #1.md']) {
+      expect(referenceContext(text, [file, session])).toEqual([file]);
+      expect(referenceContext(text + ' #1.md', [file, session])).toEqual([file, session]);
+    }
+  });
+
   it('重复引用同一文件只保留一次，保持出现顺序', () => {
     const refs = referenceContext('@readme.md 和 @Test/authAPI.js 与 @readme.md', options);
     expect(refs).toEqual([options[2], options[0]]);

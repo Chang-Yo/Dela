@@ -4,8 +4,12 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { acceptCompletion, startCompletion } from '@codemirror/autocomplete';
+import { language } from '@codemirror/language';
 import { EditorSelection, EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
+import { SearchQuery } from '@codemirror/search';
+import { history, undo } from '@codemirror/commands';
+import { documentSearch, findInEditor } from '../editor-find';
 import { TextEditor, lineSeparatorOf, markdownImageInsert } from '../TextEditor';
 
 let root: Root;
@@ -33,6 +37,37 @@ describe('lineSeparatorOf', () => {
 });
 
 describe('TextEditor', () => {
+  it('按查询逐个跳转，正则替换保留换行符，全部替换可一次撤销', () => {
+    const original = 'p1 p2\r\np3 p4';
+    const report = vi.fn();
+    const view = new EditorView({
+      parent: container,
+      doc: original,
+      extensions: [
+        history(),
+        EditorState.lineSeparator.of(lineSeparatorOf(original)),
+        documentSearch.of([]),
+      ],
+    });
+    try {
+      const query = new SearchQuery({ search: 'p(\\d)', regexp: true });
+      const find = findInEditor(view, query, report);
+      expect(report).toHaveBeenLastCalledWith({ current: 1, total: 4 });
+      find.step(true);
+      expect(report).toHaveBeenLastCalledWith({ current: 4, total: 4 });
+      find.replace('page $1', false);
+      expect(view.state.sliceDoc()).toBe('p1 p2\r\np3 page 4');
+      find.replace('page $1', true);
+      expect(view.state.sliceDoc()).toBe('page 1 page 2\r\npage 3 page 4');
+      expect(report).toHaveBeenLastCalledWith({ current: 0, total: 0 });
+      undo(view);
+      expect(view.state.sliceDoc()).toBe('p1 p2\r\np3 page 4');
+      find.close();
+    } finally {
+      view.destroy();
+    }
+  });
+
   it.each([
     ['example.py', 'pri', 'print'],
     ['example.ts', 'fo', 'for'],
@@ -56,6 +91,35 @@ describe('TextEditor', () => {
       await vi.waitFor(() => expect(acceptCompletion(view)).toBe(true));
     });
     expect(view.state.sliceDoc()).toBe(expected);
+  });
+
+  it('外部修改使文件超过高亮阈值时，载入新正文前就停用解析，缩小后恢复', async () => {
+    const parsed = vi.fn();
+    const listener = EditorView.updateListener.of((update) => {
+      if (update.docChanged) parsed(update.state.facet(language) !== null);
+    });
+    const render = (value: string, disableHighlighting: boolean) =>
+      act(async () =>
+        root.render(
+          <TextEditor
+            value={value}
+            filename="a.md"
+            disableHighlighting={disableHighlighting}
+            extensions={[listener]}
+            onChange={() => {}}
+            onSave={() => {}}
+            onScroll={() => {}}
+          />,
+        ),
+      );
+    await render('原文', false);
+    const view = EditorView.findFromDOM(container.querySelector<HTMLElement>('.cm-editor')!)!;
+    expect(view.state.facet(language)).not.toBeNull();
+    await render('外部写入的大文件', true);
+    expect(parsed).toHaveBeenCalledExactlyOnceWith(false);
+    expect(view.state.facet(language)).toBeNull();
+    await render('缩小', false);
+    expect(view.state.facet(language)).not.toBeNull();
   });
 
   it('外部改写 CRLF 文件的中间行并追加内容后，继续输入只改动指定位置', async () => {

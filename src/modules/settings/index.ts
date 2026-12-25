@@ -21,6 +21,8 @@ import {
   getTaskNotificationPrefs,
   normalizeFontSize,
   resetKeybindingOverrides,
+  savedEditorFontSize,
+  savedFontFamily,
   savedFontSize,
   savedIcon,
   savedTheme,
@@ -33,7 +35,7 @@ import { openAtLogin, setOpenAtLogin, setTheme, setZoom } from './main/system';
 import { reportDailyOpen, setUsageStatistics, usageStatistics } from './main/usage';
 
 export { reportDailyOpen };
-export { excludeFromBackup } from './main/backup';
+export { excludeFromBackup, exportUserData } from './main/backup';
 export { registerCacheDirectory } from './main/cache';
 export { hasConsented } from './main/consent';
 export { readSetting, savedIcon, savedTheme, savedZoom, writeSetting } from './main/prefs';
@@ -59,6 +61,21 @@ export const settingsModule = defineModule({
     setFontSize: (value) => {
       const size = normalizeFontSize(value);
       writeSetting('font-size', String(size));
+      return size;
+    },
+    contentFont: () => savedFontFamily('content-font'),
+    setContentFont: (family) => {
+      writeSetting('content-font', family);
+      return family;
+    },
+    codeFont: () => savedFontFamily('code-font'),
+    setCodeFont: (family) => {
+      writeSetting('code-font', family);
+      return family;
+    },
+    editorFontSize: savedEditorFontSize,
+    setEditorFontSize: (size) => {
+      writeSetting('editor-font-size', String(size));
       return size;
     },
     openAtLogin,

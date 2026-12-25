@@ -21,6 +21,8 @@ const { api, dela, listeners } = vi.hoisted(() => {
     },
   } as unknown as NonNullable<typeof window.dela>;
   window.dela = dela;
+  // 标签栏跟随目录和分栏宽度变化，jsdom 没有这两个浏览器 API。
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {} }));
   return { api, dela, listeners };
 });
 import { useNavigationStore } from '../navigation/view';
@@ -168,6 +170,13 @@ it('随聊发送首条消息后保持首页聊天，继续显示同一会话的�
 });
 
 it('标题晚于回答到达时，已打开的项目标签直接显示新标题', async ({ onTestFinished }) => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
   const scrollIntoView = Element.prototype.scrollIntoView;
   Element.prototype.scrollIntoView = () => {};
   onTestFinished(() => {
@@ -242,7 +251,7 @@ it('历史快速切换时延迟返回不能覆盖最新会话，项目历史仍�
   await act(async () => useNavigationStore.getState().openChat('project-history', 'project'));
   expect(useNavigationStore.getState().view).toBe('workbench');
   expect(useNavigationStore.getState().projectId).toBe('project');
-  expect(useWorkbenchLayout.getState().pendingReveal?.tabId).toBe('chat:project-history');
+  expect(useWorkbenchLayout.getState().pendingReveal?.tabs).toEqual(['chat:project-history']);
 });
 
 describe('会话命令', () => {

@@ -14,10 +14,3 @@ allowBuilds:
   node-pty: true
   electron-winstaller: false
   protobufjs: false
-minimumReleaseAgeExclude:
-  - electron@44.10.1
-  - lucide-react@1.44.0
-  - '@mdream/js@2.0.1'
-  - file-type@22.2.0
-  - office-lite@0.1.1
-  - '@uni-watch/core@0.5.0'

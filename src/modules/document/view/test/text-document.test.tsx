@@ -3,10 +3,11 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { defaultKeybindings, matchShortcut } from '../../../settings/contract';
+import { dismissToast, toasts } from '../../../../ui/toast';
 import { TextDocument } from '../TextDocument';
 import { ContentLoaderProvider, type ContentLoader } from '../loader';
 import { useDocumentDrafts } from '../drafts';
-import { useDocumentViews } from '../view-memory';
+import { revealDocumentLine, useDocumentViews } from '../view-memory';
 
 vi.mock('../TextEditor', () => ({
   markdownImageInsert: () => [],
@@ -115,6 +116,34 @@ it('外壳操作变化不重新读取，隐藏页面保留草稿，窗口聚焦�
   expect(container.querySelector('textarea')?.value).toBe('尚未保存的修改');
 });
 
+it('从回答跳到 Markdown 直接进入源码，再次定位不覆盖草稿', async () => {
+  const id = '课程/笔记.md';
+  const note = useDocumentDrafts.getState().drafts.note!;
+  useDocumentDrafts.setState({ drafts: { [id]: { ...note, text: '未保存的内容' } } });
+  revealDocumentLine(id, 'right', 1);
+  await act(async () => {
+    root.render(
+      <ContentLoaderProvider loader={loader}>
+        <TextDocument entryId={id} groupId="right" />
+      </ContentLoaderProvider>,
+    );
+  });
+  const editor = container.querySelector('textarea')!;
+  expect(editor.readOnly).toBe(false);
+  expect(editor.value).toBe('未保存的内容');
+  await act(async () => {
+    container.querySelector<HTMLButtonElement>('[aria-label="切换到预览"]')!.click();
+  });
+  expect(container.querySelector('textarea')).toBeNull();
+  await act(async () => revealDocumentLine(id, 'right', 1));
+  const again = container.querySelector('textarea')!;
+  expect(again.readOnly).toBe(false);
+  await act(async () => revealDocumentLine(id, 'right', 1));
+  expect(container.querySelector('textarea')).toBe(again);
+  expect(again.readOnly).toBe(false);
+  expect(again.value).toBe('未保存的内容');
+});
+
 it.each([false, true])('文本默认只读，切换复用同一编辑器（文件只读：%s）', async (readOnly) => {
   useDocumentViews.setState({ views: {} });
   const store = useDocumentDrafts.getState();
@@ -145,6 +174,58 @@ it.each([false, true])('文本默认只读，切换复用同一编辑器（文�
   });
   expect(editor.readOnly).toBe(true);
   expect(editor.value).toBe('正文');
+  await act(async () => revealDocumentLine('note', 'right', 1));
+  expect(container.querySelector('textarea')).toBe(editor);
+  expect(editor.readOnly).toBe(readOnly);
+});
+
+it.each(['text', 'markdown'] as const)('大文件 %s 默认只读，主动切换后才可编辑', async (format) => {
+  useDocumentViews.setState({ views: {} });
+  const note = useDocumentDrafts.getState().drafts.note!;
+  useDocumentDrafts.setState({
+    drafts: { note: { ...note, content: { ...note.content, format, large: true } } },
+  });
+  await act(async () => {
+    root.render(
+      <ContentLoaderProvider loader={{ ...loader, documentShortcut: () => 'toggle-document-mode' }}>
+        <TextDocument entryId="note" groupId="right" />
+      </ContentLoaderProvider>,
+    );
+  });
+  const editor = container.querySelector('textarea')!;
+  expect(editor.readOnly).toBe(true);
+  await act(async () => revealDocumentLine('note', 'right', 1));
+  expect(editor.readOnly).toBe(true);
+  await act(async () => {
+    container.querySelector<HTMLButtonElement>('[aria-label="编辑文件"]')!.click();
+  });
+  expect(editor.readOnly).toBe(false);
+  await act(async () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', ctrlKey: true }));
+  });
+  expect(container.querySelector('textarea')).toBe(editor);
+  expect(editor.readOnly).toBe(true);
+});
+
+it.each([false, true])('只读文件不能通过快捷键编辑（截断：%s）', async (truncated) => {
+  useDocumentViews.setState({ views: {} });
+  const note = useDocumentDrafts.getState().drafts.note!;
+  const content = { ...note.content, large: true, readOnly: true, truncated };
+  useDocumentDrafts.setState({ drafts: { note: { ...note, content } } });
+  await act(async () => {
+    root.render(
+      <ContentLoaderProvider loader={{ ...loader, documentShortcut: () => 'toggle-document-mode' }}>
+        <TextDocument entryId="note" groupId="right" />
+      </ContentLoaderProvider>,
+    );
+  });
+  await act(async () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', ctrlKey: true }));
+  });
+  expect(container.querySelector('textarea')?.readOnly).toBe(true);
+  expect(useDocumentViews.getState().views['document:note:right']?.mode ?? 'preview').toBe(
+    'preview',
+  );
 });
 
 it('预览勾选嵌套任务时只改对应标记，另一栏同步显示原文', async () => {
@@ -182,11 +263,11 @@ it('预览勾选嵌套任务时只改对应标记，另一栏同步显示原文'
 it('快捷键只切换当前分栏，长按不重复切换，切回预览后仍可再次编辑', async () => {
   useDocumentViews.setState({ views: {} });
   const bindings = defaultKeybindings();
-  const matchesModeShortcut = (event: KeyboardEvent, group: string) =>
-    group === 'right' && matchShortcut(bindings, event, 'document') === 'toggle-document-mode';
+  const documentShortcut = (event: KeyboardEvent, group: string) =>
+    group === 'right' ? matchShortcut(bindings, event, 'document') : null;
   await act(async () =>
     root.render(
-      <ContentLoaderProvider loader={{ ...loader, matchesModeShortcut }}>
+      <ContentLoaderProvider loader={{ ...loader, documentShortcut }}>
         <TextDocument entryId="note" groupId="left" />
         <TextDocument entryId="note" groupId="right" />
       </ContentLoaderProvider>,
@@ -206,6 +287,62 @@ it('快捷键只切换当前分栏，长按不重复切换，切回预览后仍�
   expect(container.querySelectorAll('article')).toHaveLength(2);
   await toggle();
   expect(container.querySelector('textarea')?.value).toBe('正文');
+});
+
+it('查找条只在当前分栏展开；预览下替换禁用并提示，切到源码后 Mod+H 聚焦替换框', async () => {
+  useDocumentViews.setState({ views: {} });
+  const bindings = defaultKeybindings();
+  const documentShortcut = (event: KeyboardEvent, group: string) =>
+    group === 'right' ? matchShortcut(bindings, event, 'document') : null;
+  await act(async () =>
+    root.render(
+      <ContentLoaderProvider loader={{ ...loader, documentShortcut }}>
+        <TextDocument entryId="note" groupId="left" />
+        <TextDocument entryId="note" groupId="right" />
+      </ContentLoaderProvider>,
+    ),
+  );
+  const press = (key: string, ctrlKey = true) =>
+    act(async () => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key, ctrlKey, bubbles: true, cancelable: true }),
+      );
+    });
+  await press('h');
+  expect(toasts().at(-1)?.title).toBe('替换前请先进入编辑模式');
+  for (const toast of toasts()) dismissToast(toast.id);
+  await press('f');
+  expect(container.querySelectorAll('[role="search"]')).toHaveLength(1);
+  expect(document.activeElement).toBe(container.querySelector('[aria-label="查找内容"]'));
+  expect(container.querySelectorAll('article')).toHaveLength(2);
+  // 预览下替换段照常显示但禁用，快捷键只提示、不切模式。
+  const blocked = container.querySelector<HTMLInputElement>('[aria-label="替换为"]')!;
+  expect(blocked.disabled).toBe(true);
+  await press('h');
+  expect(container.querySelectorAll('article')).toHaveLength(2);
+  expect(useDocumentViews.getState().views['document:note:right']?.mode ?? 'preview').toBe(
+    'preview',
+  );
+  expect(document.querySelector('[role="tooltip"]')).not.toBeNull();
+  const search = container.querySelector<HTMLInputElement>('[aria-label="查找内容"]')!;
+  await press('e');
+  expect(container.querySelectorAll('article')).toHaveLength(1);
+  expect(useDocumentViews.getState().views['document:note:right']?.mode).toBe('source');
+  expect(document.activeElement).toBe(search);
+  const replacement = container.querySelector<HTMLInputElement>('[aria-label="替换为"]')!;
+  expect(replacement.disabled).toBe(false);
+  await press('h');
+  expect(document.activeElement).toBe(replacement);
+  replacement.blur();
+  await press('h');
+  expect(document.activeElement).toBe(replacement);
+  await press('f');
+  search.blur();
+  await press('f');
+  expect(document.activeElement).toBe(search);
+  expect(container.querySelectorAll('[role="search"]')).toHaveLength(1);
+  await press('Escape', false);
+  expect(container.querySelectorAll('[role="search"]')).toHaveLength(0);
 });
 
 it('预览与编辑共享滚动比例，模式切换按对方容器换算位置', async () => {

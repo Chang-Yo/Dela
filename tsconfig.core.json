@@ -1,7 +1,12 @@
 {
   "extends": "./tsconfig.json",
-  // rootDir 让 tsc 拒绝 core 之外的源码：core 只依赖 Pi、Node 与 zod。
-  "compilerOptions": { "lib": ["ES2023"], "types": ["node"], "rootDir": "src/core" },
+  // 限定源码根目录，防止内核反向引用宿主或业务模块。
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": ["node"],
+    "rootDir": "src/core",
+    "tsBuildInfoFile": ".build/tsconfig.core.tsbuildinfo"
+  },
   "include": ["src/core/**/*.ts"],
   "exclude": ["src/core/**/test/**"]
 }

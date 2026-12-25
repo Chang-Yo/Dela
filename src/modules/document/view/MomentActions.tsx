@@ -6,6 +6,7 @@ import type { MomentTarget } from '../../workspace/contract';
 import { CommentFloatAction } from '../../../ui/agent/comment-float';
 import { CommentInput } from '../../../ui/agent/comment-input';
 import { Button } from '../../../ui/button';
+import { menuRow } from '../../../ui/lib/menu-styles';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
 import { showToast } from '../../../ui/toast';
 import { errorMessage } from '../../../core/protocol/contract';
@@ -146,20 +147,24 @@ export function MomentActions({
             <button
               key={file.id}
               type="button"
-              className="flex w-full items-center gap-2 rounded-control px-2 py-2 text-left text-sm hover:bg-hover"
+              className={menuRow({
+                className: 'w-full text-left hover:bg-hover focus-visible:-outline-offset-2',
+              })}
               onPointerDown={(event) => event.preventDefault()}
               onClick={() => {
                 useMomentSelection.getState().select(projectId!, file.id);
                 setOpen(false);
               }}
             >
-              <span className="min-w-0 flex-1 truncate">{file.name}</span>
-              {file.id === note?.id && <Check className="size-4 text-accent-ink" />}
+              <span className="min-w-0 flex-1 truncate" title={file.name}>
+                {file.name}
+              </span>
+              {file.id === note?.id && <Check className="size-4 shrink-0 text-accent-ink" />}
             </button>
           ))}
         </div>
         <CommentFloatAction
-          className="w-full justify-start"
+          className={menuRow({ className: 'w-full justify-start font-normal text-ink' })}
           disabled={busy}
           onClick={() => {
             setBusy(true);

@@ -32,14 +32,26 @@ import {
 } from '../contract';
 import { parseRemoteNodeId, remoteNodeId, withinRemotePath } from '../../remotes/contract';
 import { helperSession } from '../../../core/remote/helper';
+import { shellQuote } from '../../../core/remote/transport';
 import {
   workspaceFileSystem,
   createFilePath,
   validateFileMove,
   importFilePath,
 } from './file-system';
-import { imageMimeOf, pastedImageExtension } from '../../../core/protocol/files';
-import { localFileFormat, readLocalText, textRevision, writeLocalText } from './files';
+import {
+  formatByName,
+  imageMimeOf,
+  pastedImageExtension,
+  textDisplayOptions,
+} from '../../../core/protocol/files';
+import {
+  checkTextSaveSize,
+  localFileFormat,
+  readLocalText,
+  textRevision,
+  writeLocalText,
+} from './files';
 import type { DocumentContent } from '../../../core/protocol/workbench';
 
 export const idSchema = z.string().uuid();
@@ -170,18 +182,34 @@ export async function importRemoteProject(
   return entry(id);
 }
 
-export function resolveWorkspaceAsset(id: string, ref: string): { path: string; mime: string } {
-  const item = entry(id);
-  if (item.kind !== 'file') throw new Error('此条目没有本地目录');
-  const base = dirname(entryLocalPath(item));
-  const path = join(base, ...ref.split('/'));
-  const within = relative(base, path);
-  if (!within || within.startsWith('..') || isAbsolute(within))
-    throw new Error('资源路径超出文档目录');
-  const mime = imageMimeOf(path);
+export function resolveWorkspaceAsset(id: string, ref: string) {
+  const remote = parseRemoteNodeId(id);
+  const local = remote ? undefined : entry(id);
+  const source = remote?.path ?? (local?.kind === 'file' ? entryLocalPath(local) : undefined);
+  if (!source || formatByName(source) !== 'markdown')
+    throw new Error('只有 Markdown 文件可以引用图片');
+
+  const url = /^file:/i.test(ref) ? new URL(ref) : null;
+  if (url?.host) throw new Error('不支持文件共享地址');
+  const filename = url
+    ? fileURLToPath(url, { windows: !remote && process.platform === 'win32' })
+    : decodeURIComponent(ref.split(/[?#]/, 1)[0]!).replaceAll('\\', '/');
+  if (/^[\\/]{2}/.test(filename) || filename.includes('\0')) throw new Error('文件路径无效');
+  const mime = imageMimeOf(filename);
   if (!mime) throw new Error('不支持的图片格式');
-  if (!statSync(path).isFile()) throw new Error('图片文件不存在');
-  return { path, mime };
+
+  // 图片相对于文档所在机器和目录解析，允许跨项目，但不能借远端文档读取本机图片。
+  if (remote) {
+    const project = remoteProjectOf(id);
+    if (!project) throw new Error('找不到远程项目');
+    return {
+      path: posix.resolve(posix.dirname(remote.path), filename),
+      mime,
+      remoteId: project.remoteId,
+    };
+  }
+  const path = resolve(dirname(source), filename);
+  return { path, mime, remoteId: null };
 }
 
 export function saveNoteImage(id: string, name: string, bytes: Uint8Array): string {
@@ -581,9 +609,10 @@ export async function createWorkspaceEntry(input: WorkspaceCreateInput): Promise
       parentId: workspaceEntryIdSchema.nullable(),
       name: nameSchema,
       kind: z.enum(['folder', 'project', 'file']),
-      text: z.string().max(2_000_000).optional(),
+      text: z.string().optional(),
     })
     .parse(input);
+  if (parsed.text !== undefined) checkTextSaveSize(parsed.text);
   prepareStorage();
   const remote = parsed.parentId ? remoteLocation(parsed.parentId) : null;
   if (parsed.kind === 'project' && remote) throw new Error('请通过项目入口登记远端项目');
@@ -774,6 +803,30 @@ export async function updateWorkspaceEntry(
   return { id: nextId, ...(from !== to ? { fromPath: from, toPath: to } : {}) };
 }
 
+export async function copyWorkspaceEntry(id: string, parentId: string | null): Promise<void> {
+  const source = await inspectWorkspaceEntry(id);
+  const target = parentId ? remoteLocation(parentId) : null;
+  const remote = remoteLocation(id);
+  if (remote?.project.id !== target?.project.id) throw new Error('跨本地与远端请使用上传或下载');
+  if (!remote || !target) {
+    await importWorkspaceFiles(parentId, [entryLocalPath(source)]);
+    return;
+  }
+  await target.fs.directory(target.path);
+  const to = await importFilePath(target.fs, target.path, source.name, source.kind !== 'file');
+  await validateFileMove(target.fs, remote.path, to);
+  const session = helperSession(targetOf(remoteById(remote.project.remoteId)));
+  try {
+    const result = await session.exec(`cp -RnT -- ${shellQuote(remote.path)} ${shellQuote(to)}`, {
+      cwd: remote.project.path,
+    });
+    if (result.code !== 0 || result.state !== 'exited')
+      throw new Error(`远端复制失败，请检查 ${to}`);
+  } finally {
+    target.fs.changed(target.path);
+  }
+}
+
 export async function importWorkspaceFiles(
   parentId: string | null,
   paths: string[],
@@ -889,9 +942,8 @@ export async function readWorkspaceEntry(id: string): Promise<DocumentContent> {
       title: item.name,
       format: read.format,
       text: read.text,
-      readOnly: read.readOnly || undefined,
-      truncated: read.truncated || undefined,
-      revision: read.readOnly ? version : textRevision(read.text),
+      ...textDisplayOptions(read.text, read.byteLength),
+      revision: textRevision(read.text),
     };
   }
   if (format === 'binary') return { title: item.name, format, revision: version };
@@ -982,6 +1034,7 @@ export async function removeWorkspaceEntry(value: unknown): Promise<void> {
     return;
   }
   if (item.kind === 'project') {
+    if (id !== item.id) throw new Error('此目录已经是项目，请单独移除项目');
     assertNoChildProjects(item.id);
     // 「移除项目」＝项目终结：名下会话（含归档）一并删除，目录与文件保留。
     // 动态导入避开 agent/session → workspace/api 的环。

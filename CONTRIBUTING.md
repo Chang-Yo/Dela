@@ -86,7 +86,7 @@ pnpm build
 pnpm test
 ```
 
-以上四项组合为 `pnpm check`。`pnpm build` 已包含五组 tsconfig 的类型检查（core / main / preload / renderer / scripts）；类型检查也可单独执行 `pnpm typecheck`。
+以上四项组合为 `pnpm check`。`pnpm build` 会按根目录 `tsconfig.json` 的清单检查内核、主进程、preload、渲染端和脚本（含 Vite 与 Vitest 配置）。单独检查类型用 `pnpm typecheck`。
 
 根据改动范围补充相应的冒烟或真机测试：
 
@@ -148,7 +148,7 @@ Dela/
 │  │  └─ ports.ts             宿主端口（HostPorts）
 │  ├─ ui/                     Design System（fork 自 beautiful-ui），零业务依赖
 │  │  └─ agent/               Agent 对话外观组件（消息、工具卡片、输入框）
-│  ├─ modules/                通用模块，没有交大也成立（chat、document、mail、notifications、
+│  ├─ modules/                通用模块，没有交大也成立（chat、document、notifications、
 │  │                          onboarding、remotes、search、settings、terminal、
 │  │                          todo、update、workspace）
 │  ├─ sjtu/                   交大模块，离开交大就没有意义，经 register() 向通用模块登记
@@ -156,7 +156,7 @@ Dela/
 │  │  ├─ canvas/              Canvas 课程资料、作业与公告
 │  │  ├─ classroom/           课堂视频回看（v.sjtu.edu.cn）
 │  │  ├─ jwc/                 教务处通知
-│  │  ├─ mail/                交大邮箱的服务器预设，登记给通用邮件模块
+│  │  ├─ mail/                邮件收发、草稿与附件，支持交大邮箱和手动配置其他邮箱
 │  │  ├─ shuiyuan/            水源社区
 │  │  └─ timetable/           课表（只读）
 │  └─ app/                    宿主与外壳
@@ -182,7 +182,7 @@ Dela/
 1. `core` 不依赖 Electron、React，也不引用 `app`、`modules`、`sjtu`、`ui`，宿主能力经 `core/ports.ts` 注入；`core/protocol` 只依赖 zod
 2. `ui` 只依赖 react、radix、Ramka、cva、lucide、zustand、DOMPurify 与样式工具；`ui/agent` 建在基础组件之上，基础组件不能反过来引用它
 3. 模块之间只通过对方的 `index.ts`、`runtime.ts`、`contract.ts` 或 `view/index.ts` 引用；`view/` 只能引用 `core/protocol`、`app/module.ts`、其他模块的 `contract.ts` 与 `ui`，不能引用本模块的 `main/`；主进程侧不能引用 `view/`
-4. `core`、`modules`、`app` 都不能引用 `sjtu`，例外是 `app/modules.ts`、`app/views.ts` 两份清单。通用模块需要交大数据时，在通用模块的 `index.ts` 里开注册口，由交大模块注册进来。CI 还会去掉全部交大模块后再做类型检查、构建与冒烟
+4. `core`、`modules`、`app` 都不能引用 `sjtu`，例外是 `app/modules.ts`、`app/views.ts` 两份清单。通用模块需要交大数据时，在通用模块的 `index.ts` 里开注册口，由交大模块注册进来。CI 从两份清单移除交大模块后，运行完整类型检查，再用 `tsconfig.shell.json` 检查通用界面是否依赖已移除的页面，最后构建并启动应用
 5. 模块只能引用 `app/module.ts`，不能引用 app 的其他部分
 6. `app/module.ts` 不引用任何模块，它与模块共用的类型放在 `core/protocol`
 7. 模块自行把资料导出成项目目录中的普通文件。文件树和编辑器通过磁盘读取。

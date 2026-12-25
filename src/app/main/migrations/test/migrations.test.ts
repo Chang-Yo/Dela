@@ -151,7 +151,8 @@ it('新安装与当前版本不迁移；缺少中间步骤的旧版本明确拒�
 
 it('v7→v8：保留原通知与已读状态，允许教务处与 Canvas 来源，水源引用补快照状态列', () => {
   const before = new Database(dbPath());
-  before.exec(`CREATE TABLE IF NOT EXISTS shuiyuan_topics (
+  before.exec(`BEGIN;
+CREATE TABLE IF NOT EXISTS shuiyuan_topics (
     topic_id INTEGER PRIMARY KEY,
     title TEXT NOT NULL,
     url TEXT NOT NULL,
@@ -183,8 +184,9 @@ CREATE TABLE IF NOT EXISTS notification_refreshes (
   );
     INSERT INTO notifications VALUES ('old', 'mail', 'student', '原通知', '', '2026-10-01', '2026-10-02', 1, '{}');
     INSERT INTO notification_refreshes VALUES ('mail', 'student', '2026-10-01', NULL);
-    INSERT INTO shuiyuan_topics (topic_id, title, url, added_at) VALUES (1, '旧引用', 'u', '2026-10-01');`);
-  before.pragma('user_version = 7');
+    INSERT INTO shuiyuan_topics (topic_id, title, url, added_at) VALUES (1, '旧引用', 'u', '2026-10-01');
+    PRAGMA user_version = 7;
+COMMIT;`);
   before.close();
   expect(runMigrations({ userData, home: userData, seal }, 8)).toBe(1);
   const db = new Database(dbPath());
@@ -198,14 +200,14 @@ CREATE TABLE IF NOT EXISTS notification_refreshes (
   expect(db.prepare('SELECT last_success_at FROM notification_refreshes').get()).toEqual({
     last_success_at: '2026-10-01',
   });
-  db.prepare(
-    "INSERT INTO notifications (id, source, account_key, title, body, created_at, read_at, source_unread, href) VALUES ('new', 'jwc', 'students', '新通知', '', '2026-11-01', NULL, 1, '{}')",
-  ).run();
-  db.prepare("INSERT INTO notification_refreshes VALUES ('jwc', 'students', NULL, NULL)").run();
-  db.prepare(
-    "INSERT INTO notifications (id, source, account_key, title, created_at, href) VALUES ('c', 'canvas', 'owner', '公告', '2026-11-01', '{}')",
-  ).run();
-  db.prepare("INSERT INTO notification_refreshes VALUES ('canvas', 'owner', NULL, NULL)").run();
+  db.exec(`BEGIN;
+    INSERT INTO notifications (id, source, account_key, title, body, created_at, read_at, source_unread, href)
+      VALUES ('new', 'jwc', 'students', '新通知', '', '2026-11-01', NULL, 1, '{}');
+    INSERT INTO notification_refreshes VALUES ('jwc', 'students', NULL, NULL);
+    INSERT INTO notifications (id, source, account_key, title, created_at, href)
+      VALUES ('c', 'canvas', 'owner', '公告', '2026-11-01', '{}');
+    INSERT INTO notification_refreshes VALUES ('canvas', 'owner', NULL, NULL);
+COMMIT;`);
   expect(
     db
       .prepare('SELECT title, snapshot_status, snapshot_at, snapshot_error FROM shuiyuan_topics')

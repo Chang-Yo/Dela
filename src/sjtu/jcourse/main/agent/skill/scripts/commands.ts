@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { tool } from '../../../../../../core/capabilities/domain-tools';
 import { jcourseRequest, jcourseUser } from '../../../api';
+import { offerings, syllabi, syllabus, teachingProgress } from './catalog';
 
 const id = z.int().positive();
 const text = z.string().trim().min(1);
@@ -17,6 +18,10 @@ const review = {
 const confirmed = z.literal(true).describe('Only after the user confirms this exact change.');
 
 export const jcourseCommands = {
+  offerings,
+  syllabi,
+  syllabus,
+  teaching_progress: teachingProgress,
   me: tool('Verify the current account.', empty, () => jcourseUser()),
   course_filters: tool('List available course filters.', empty, () =>
     jcourseRequest('course/filter'),

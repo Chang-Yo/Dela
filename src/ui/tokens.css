@@ -257,8 +257,8 @@
     'Helvetica Neue', Arial, 'Noto Sans', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
     'Segoe UI Symbol', 'Noto Color Emoji';
   --font-mono:
-    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
-    monospace;
+    var(--code-font, ui-monospace), SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono',
+    'Courier New', monospace;
 
   /* 字号只用 Tailwind 内置档位，随根字号（设置 › 外观 › 字号）缩放。
      xs、sm 的行高继承父级：密集界面由容器决定行距，base 以上沿用 Tailwind 行高比。 */
@@ -277,6 +277,8 @@
 }
 
 @theme {
+  --font-content: var(--font-sans);
+
   /* 全局层级：非模态侧栏用 drawer；模态的遮罩用 scrim、内容用 overlay。
      组件内部的局部叠放用 z-10/z-20，并在父元素加 isolate。 */
   --z-index-drawer: 30;
@@ -293,7 +295,7 @@
   /* 用户一侧内容（气泡、chip、评论）的最大宽度；浮层与容器边缘留的余量。 */
   --container-message: 85%;
   --container-float: calc(100% - 1rem);
-  --container-chat: 72rem;
+  --container-chat: 60rem;
 
   --animate-fade-in: fade-in 150ms ease-out both;
   --animate-overlay-in: fade-in 150ms cubic-bezier(0.23, 1, 0.32, 1) both;

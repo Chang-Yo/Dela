@@ -22,7 +22,7 @@ import { fileIconUrl } from '../../workspace/view';
 import { cn } from '../../../ui/lib/cn';
 import { codeHighlightStyle, markdownHighlightStyle } from '../../document/view';
 import type { ChatReference } from './drafts';
-import { matchReferenceTokens } from './reference-tokens';
+import { matchReferenceTokens, referenceLabel } from './reference-tokens';
 
 /** 容器注入的菜单键盘协议：返回 True 表示已消费该按键。 */
 type ComposerMenuApi = {
@@ -36,8 +36,8 @@ export type ComposerEditorHandle = {
   selectionStart: () => number;
 };
 
-// @ 引用 token：文档文本就是「@相对路径」，这里只负责画出来——折叠成文件图标加文件名，
-// 并经 atomicRanges 让光标/退格把整段路径当整体。
+// 文档保留完整路径或会话标题，界面只显示图标和名称。
+// atomicRanges 让光标和退格一次跨过整段引用，包括引号。
 const setReferenceOptions = StateEffect.define<ChatReference[]>();
 const referenceField = StateField.define<ChatReference[]>({
   create: () => [],
@@ -56,51 +56,39 @@ const SESSION_ICON_SVG =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
   'stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
 
-class ReferenceIconWidget extends WidgetType {
-  constructor(
-    readonly title: string,
-    readonly session = false,
-  ) {
+class ReferenceWidget extends WidgetType {
+  constructor(readonly ref: ChatReference) {
     super();
   }
-  eq(other: ReferenceIconWidget) {
-    return other.title === this.title && other.session === this.session;
+  eq(other: ReferenceWidget) {
+    return other.ref.title === this.ref.title && other.ref.session === this.ref.session;
   }
   toDOM() {
+    const { title, session } = this.ref;
+    const label = document.createElement('span');
+    label.className = 'font-semibold text-accent-ink';
+    label.title = title;
     const span = document.createElement('span');
     span.className = 'dela-ref-icon';
     span.setAttribute('aria-hidden', 'true');
-    span.title = this.title;
-    const url = this.session ? null : fileIconUrl(this.title);
+    const url = session ? null : fileIconUrl(title);
     if (url) {
       const image = document.createElement('img');
       image.src = url;
       image.alt = '';
       image.draggable = false;
       span.append(image);
-    } else span.innerHTML = this.session ? SESSION_ICON_SVG : FILE_ICON_SVG;
-    return span;
+    } else span.innerHTML = session ? SESSION_ICON_SVG : FILE_ICON_SVG;
+    label.append(span, referenceLabel(this.ref));
+    return label;
   }
 }
 
 function referenceDecorations(view: EditorView): DecorationSet {
   const options = view.state.field(referenceField, false) ?? [];
   const builder = new RangeSetBuilder<Decoration>();
-  for (const token of matchReferenceTokens(view.state.doc.toString(), options)) {
-    const { start, end, ref } = token;
-    // 文本里仍是完整「@路径」，解析不受显示折叠影响；会话标题里的 / 不是目录，只折叠 #。
-    const split = ref.session ? -1 : ref.title.lastIndexOf('/');
-    const nameStart = start + 1 + (split < 0 ? 0 : split + 1);
-    builder.add(
-      start,
-      nameStart,
-      Decoration.replace({ widget: new ReferenceIconWidget(ref.title, ref.session) }),
-    );
-    builder.add(
-      nameStart,
-      end,
-      Decoration.mark({ attributes: { title: ref.title }, class: 'cm-ref-name' }),
-    );
+  for (const { start, end, ref } of matchReferenceTokens(view.state.doc.toString(), options)) {
+    builder.add(start, end, Decoration.replace({ widget: new ReferenceWidget(ref) }));
   }
   return builder.finish();
 }
@@ -141,7 +129,6 @@ const composerTheme = EditorView.theme({
   // CM 默认的内边距会让光标/正文相对自绘占位符偏移，统一归零，共用同一原点。
   '.cm-content': { caretColor: 'inherit', padding: '0' },
   '.cm-line': { padding: '0' },
-  '.cm-ref-name': { color: 'var(--accent-ink)', fontWeight: 600 },
   '.dela-ref-icon': {
     display: 'inline-flex',
     alignItems: 'center',

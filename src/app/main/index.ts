@@ -11,11 +11,13 @@ import {
   shell,
   Tray,
 } from 'electron';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
+import { workspaceContract } from '../../modules/workspace/contract';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { closeDatabase, openDatabase } from './database';
 import { runMigrations } from './migrations';
+import { isDatabaseVersionError, recoverDatabase } from './recovery';
 import { checkWorkspaceSender } from './window';
 import type { TrayAction } from '../preload/api';
 import {
@@ -30,8 +32,6 @@ import { closeRemoteWatch } from '../../core/remote/watch';
 import { registerSearchProvider } from '../../modules/search';
 import { registerModuleIpc } from './ipc';
 import { modules } from '../modules';
-import { hasMailComposer } from '../../modules/mail';
-import { mailContract } from '../../modules/mail/contract';
 import {
   gcChatMedia,
   hasLiveSessions,
@@ -114,8 +114,26 @@ electronAutoUpdater.on('before-quit-for-update', () => {
   quitting = true;
 });
 
-app.on('second-instance', () => {
+// Finder 可能在 ready 以前送达文件，Windows 则通过启动参数传入。
+const launchFiles = (argv: string[]) =>
+  argv.slice(process.defaultApp ? 2 : 1).filter((arg) => isAbsolute(arg));
+const pendingFiles = launchFiles(process.argv);
+function flushOpenFiles() {
+  if (pendingFiles.length) emit(workspaceContract, 'openFiles', pendingFiles.splice(0));
+}
+function openFiles(paths: string[]) {
+  pendingFiles.push(...paths);
+  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isLoadingMainFrame())
+    flushOpenFiles();
+}
+app.on('open-file', (event, path) => {
+  event.preventDefault();
   if (mainWindow && !mainWindow.isDestroyed()) showMainWindow(mainWindow);
+  openFiles([path]);
+});
+app.on('second-instance', (_event, argv) => {
+  if (mainWindow && !mainWindow.isDestroyed()) showMainWindow(mainWindow);
+  openFiles(launchFiles(argv));
 });
 if (smokeTest) {
   setTimeout(
@@ -210,11 +228,17 @@ const initialized = app
       stopModules = modules.flatMap((module) => module.start?.() ?? []);
     }
   })
-  .catch((error: unknown) => {
+  .catch(async (error: unknown) => {
     // 数据库拒绝降级打开时走这里；没有 catch 用户只会看到窗口一直不出现。
     console.error(error);
     if (!smokeTest) {
-      dialog.showErrorBox('Dela 无法启动', error instanceof Error ? error.message : String(error));
+      const message = error instanceof Error ? error.message : String(error);
+      if (isDatabaseVersionError(error)) {
+        // 版本不符的数据库拦在这里：导出后清除，随后重启重建。
+        await recoverDatabase(message);
+        return;
+      }
+      dialog.showErrorBox('Dela 无法启动', message);
     }
     app.exit(1);
   });
@@ -289,17 +313,14 @@ async function createWindow(): Promise<void> {
   window.webContents.on('will-prevent-unload', (event) => {
     const wasQuitting = quitting;
     quitting = false;
-    if (hasMailComposer()) {
-      emit(mailContract, 'requestClose', wasQuitting);
-      return;
-    }
+    if (modules.some((module) => module.handlePreventUnload?.(wasQuitting))) return;
     const choice = dialog.showMessageBoxSync(window, {
       type: 'warning',
       buttons: ['抛弃并退出', '继续编辑'],
       defaultId: 1,
       cancelId: 1,
       title: '仍有未保存的内容',
-      message: '有未保存的笔记或未发送的邮件，确定抛弃并退出 Dela 吗？',
+      message: '有内容尚未保存，确定抛弃并退出 Dela 吗？',
     });
     if (choice === 0) {
       quitting = wasQuitting;
@@ -323,6 +344,8 @@ async function createWindow(): Promise<void> {
   window.on('maximize', sendWindowState);
   window.on('unmaximize', sendWindowState);
 
+  // did-finish-load 回调里 isLoadingMainFrame() 仍可能为 true，此时页面已订阅事件。
+  window.webContents.on('did-finish-load', flushOpenFiles);
   const devUrl = !app.isPackaged ? process.env.DELA_DEV_URL : undefined;
   if (devUrl) {
     if (new URL(devUrl).origin !== 'http://127.0.0.1:5173') {

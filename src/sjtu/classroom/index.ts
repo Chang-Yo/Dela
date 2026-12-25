@@ -25,11 +25,12 @@ export const classroomModule = defineModule({
   ipc: implement(classroomContract, {
     connect: () => connectClassroom(hostPorts().workspaceClient() as WebContents),
     courses: listCourses,
-    videos: listVideos,
-    streams: issuePlayback,
-    transcript: getTranscript,
-    exportTranscript: ({ videoId, title }) => exportTranscript(videoId, title),
-    download: ({ videoId, view, name }) => downloadVideo(videoId, view, name),
+    videos: ({ courseId, audited }) => listVideos(courseId, audited),
+    streams: ({ videoId, audited }) => issuePlayback(videoId, audited),
+    transcript: ({ videoId, audited, portal }) => getTranscript(videoId, audited, portal),
+    exportTranscript: ({ videoId, title, audited, portal }) =>
+      exportTranscript(videoId, title, audited, portal),
+    download: ({ videoId, view, name, audited }) => downloadVideo(videoId, view, name, audited),
     downloads: listDownloads,
     cancelDownload,
     revealDownload,

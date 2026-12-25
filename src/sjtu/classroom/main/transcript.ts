@@ -1,17 +1,38 @@
 import { z } from 'zod';
 import type { TranscriptSegment, VideoTranscript } from '../contract';
 
+const milliseconds = z
+  .union([z.number(), z.string().regex(/^\d+$/).transform(Number)])
+  .pipe(z.number().nonnegative());
 const segment = z
-  .object({ bg: z.number().nonnegative(), ed: z.number().nonnegative(), res: z.string() })
-  .refine((value) => value.ed >= value.bg);
-const transcriptData = z.object({ afterAssemblyList: z.array(segment) });
+  .object({
+    bg: milliseconds,
+    ed: milliseconds,
+    res: z.string().nullish(),
+    zh: z.string().nullish(),
+  })
+  .refine((value) => value.ed >= value.bg && (value.res != null || value.zh != null));
+const transcriptData = z
+  .union([
+    z.array(z.unknown()),
+    z
+      .object({
+        afterAssemblyList: z.array(z.unknown()).nullish(),
+        beforeAssemblyList: z.unknown().optional(),
+      })
+      .refine((data) => 'afterAssemblyList' in data || 'beforeAssemblyList' in data)
+      .transform(({ afterAssemblyList, beforeAssemblyList }) =>
+        afterAssemblyList?.length ? afterAssemblyList : (beforeAssemblyList ?? []),
+      ),
+  ])
+  .pipe(z.array(segment));
 
 export function parseTranscript(data: unknown, videoId: number): VideoTranscript | null {
   if (data === null) return null;
   const parsed = transcriptData.safeParse(data);
   if (!parsed.success) throw new Error('交大视频文稿数据格式已变化');
-  const segments = parsed.data.afterAssemblyList
-    .map(({ bg, ed, res }) => ({ startMs: bg, endMs: ed, text: res.trim() }))
+  const segments = parsed.data
+    .map(({ bg, ed, res, zh }) => ({ startMs: bg, endMs: ed, text: (res || zh || '').trim() }))
     .filter(({ text }) => text.length > 0)
     .sort((a, b) => a.startMs - b.startMs);
   return segments.length ? { videoId, segments } : null;

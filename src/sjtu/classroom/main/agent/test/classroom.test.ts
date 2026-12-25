@@ -77,8 +77,19 @@ it('defaults to five minutes and distinguishes unavailable text from an empty in
   });
 });
 
+it('keeps the course source warning alongside the available search results', async () => {
+  const course = { id: 1, code: 'CS', name: '测试课程' };
+  vi.mocked(listCourses).mockResolvedValue({ courses: [course], warning: 'partial failure' });
+  await expect(
+    classroomCommands.list_classroom_courses.execute({ query: 'CS' }),
+  ).resolves.toMatchObject({
+    items: [course],
+    warning: 'partial failure',
+  });
+});
+
 it('downloads selected complete lectures, reports partial failure and protects existing files', async () => {
-  vi.mocked(listCourses).mockResolvedValue([{ id: 1, code: 'CS', name: '测试/课程' }]);
+  vi.mocked(listCourses).mockResolvedValue({ courses: [{ id: 1, code: 'CS', name: '测试/课程' }] });
   vi.mocked(listVideos).mockResolvedValue(
     [11, 12, 13].map((id) => ({
       id,

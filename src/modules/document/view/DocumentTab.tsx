@@ -1,4 +1,6 @@
-import { lazy, Suspense, useEffect, useEffectEvent, useRef } from 'react';
+import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react';
+import type { EditorView } from '@codemirror/view';
+import { DocumentFind } from './DocumentFind';
 import { MarkdownOutline } from './DocumentOutline';
 import { useQuery } from '@tanstack/react-query';
 import { Copy } from 'lucide-react';
@@ -17,7 +19,7 @@ import { parseDocumentTabId } from './tab-id';
 import { Spinner } from '../../../ui/spinner';
 import { errorMessage } from '../../../core/protocol/contract';
 import type { TabId } from '../../../core/protocol/workbench';
-import { DocumentToolbar, type DocumentToolbarSlots } from '../../../ui/document-toolbar';
+import { DocumentToolbar, type DocumentToolbarSlots } from './DocumentToolbar';
 import { parseRemoteNodeId } from '../../workspace/contract';
 import { MarkdownPreview } from './MarkdownPreview';
 
@@ -43,6 +45,7 @@ export type DocumentPreviewBranch =
 function previewBranchOf(doc: LoadedDocument): DocumentPreviewBranch {
   if (doc.source) return 'source';
   const { format } = doc.content;
+  if (format === 'markdown' && doc.content.large) return 'text';
   if (
     format === 'html' ||
     format === 'pdf' ||
@@ -60,16 +63,38 @@ function previewBranchOf(doc: LoadedDocument): DocumentPreviewBranch {
 export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string }) {
   const loader = useContentLoader();
   const markdownRef = useRef<HTMLDivElement | null>(null);
+  const [editor, setEditor] = useState<EditorView | null>(null);
   const target = parseDocumentTabId(tabId);
   const entryId = target && 'entryId' in target ? target.entryId : null;
   const query = useQuery<LoadedDocument>({
     queryKey: ['preview', tabId],
-    queryFn: async () => {
+    queryFn: async ({ client, queryKey }) => {
       const drafts = useDocumentDrafts.getState();
       const cached = entryId ? drafts.drafts[entryId] : undefined;
-      if (!entryId || !cached) return loader.loadDocument(tabId);
-      await drafts.load(entryId, 'refresh');
-      return { content: (useDocumentDrafts.getState().drafts[entryId] ?? cached).content };
+      if (entryId && cached) {
+        await drafts.load(entryId, 'refresh');
+        return { content: (useDocumentDrafts.getState().drafts[entryId] ?? cached).content };
+      }
+      const loaded = await loader.loadDocument(tabId);
+      const { content } = loaded;
+      const skipMarkdown = content.format === 'markdown' && content.large;
+      // 桌面端读取无法中止。切换标签时复用正在读取的文件，只给仍打开的文档提示。
+      if (
+        (content.truncated || content.disableHighlighting || skipMarkdown) &&
+        client.getQueryCache().find({ queryKey, type: 'active' })
+      ) {
+        let title = '文件较大，已关闭语法高亮';
+        if (skipMarkdown)
+          title = content.disableHighlighting
+            ? '文件较大，已关闭语法高亮和 Markdown 预览'
+            : '文件较大，已关闭 Markdown 预览';
+        showToast({
+          variant: 'warning',
+          title: content.truncated ? '远端文件未完整读取' : title,
+          description: content.truncated ? '仅显示开头。请重新载入后再编辑。' : undefined,
+        });
+      }
+      return loaded;
     },
     enabled: target !== null,
     initialData: () => {
@@ -174,10 +199,9 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
         <Copy />
       </Button>
     ) : null;
-  const toolbar = ({ items, actions, tools }: DocumentToolbarSlots = {}) => (
+  const toolbar = ({ tools, ...slots }: DocumentToolbarSlots = {}) => (
     <DocumentToolbar
-      items={items}
-      actions={actions}
+      {...slots}
       tools={
         <>
           {tools}
@@ -199,9 +223,16 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
         branch !== 'docx' &&
         branch !== 'xlsx' &&
         branch !== 'pptx' &&
-        toolbar(
-          branch === 'markdown' ? { items: <MarkdownOutline rootRef={markdownRef} /> } : undefined,
-        )}
+        toolbar({
+          items: branch === 'markdown' && <MarkdownOutline rootRef={markdownRef} />,
+          find: (branch === 'markdown' || branch === 'text') && (
+            <DocumentFind
+              groupId={groupId}
+              editor={editor}
+              root={branch === 'markdown' ? markdownRef : undefined}
+            />
+          ),
+        })}
       {SourceDocument && (
         <SourceDocument
           content={content}
@@ -229,6 +260,7 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
         (content.previewUrl ? (
           <Suspense fallback={<p className="p-4 text-sm text-ink-3">正在加载阅读器…</p>}>
             <PdfReader
+              groupId={groupId}
               key={content.previewUrl}
               url={content.previewUrl}
               title={content.title}
@@ -242,7 +274,7 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
           <p className="p-4 text-sm text-ink-3">正在准备预览…</p>
         ))}
       {branch === 'image' && (
-        <div className="min-h-0 flex-1 overflow-auto p-4 pt-14">
+        <div className="min-h-0 flex-1 overflow-auto p-4">
           {bytes && (
             <img
               alt={content.title}
@@ -277,19 +309,15 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
           这个文件不是 UTF-8 文本或体积过大，无法内嵌预览，请下载文件或用默认程序打开。
         </p>
       )}
-      {content.truncated && branch === 'text' && (
-        <p className="shrink-0 border-b px-4 py-2 text-xs text-ink-3">
-          文件超过 1 MB，这里只显示开头部分。
-        </p>
-      )}
       {branch === 'text' && (
         <TextEditor
+          onView={setEditor}
           readOnly
+          disableHighlighting={content.disableHighlighting}
           ariaLabel="文件只读预览"
           onChange={() => {}}
           onSave={() => {}}
           saveOnBlur={false}
-          topInset
           value={content.text ?? ''}
           filename={content.title}
           initialScroll={initialScroll}
@@ -299,7 +327,6 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
       {branch === 'markdown' && (
         <MarkdownPreview
           scrollerRef={markdownRef}
-          className="pt-14"
           text={content.text ?? ''}
           resolveImage={(src) => src}
           initialScroll={initialScroll}

@@ -8,7 +8,6 @@ export default defineConfig({
   root: 'src/app/renderer',
   base: './',
   envDir: false,
-  resolve: { alias: { '@': resolve('src/app/renderer') } },
   define: {
     __PDF_ASSET_DIR__: JSON.stringify(resolve('node_modules/pdfjs-dist').replaceAll('\\', '/')),
     __FILE_ICONS_DIR__: JSON.stringify(
@@ -29,9 +28,7 @@ export default defineConfig({
       },
     },
     {
-      // 文件图标资产：上游 icons/ 里一半以上是目录图标等文件树用不到的 SVG，按
-      // manifest 的 fileExtensions/fileNames 引用集只拷用到的部分。MIT 要求随分发
-      // 保留许可文本。
+      // 只分发清单引用的文件图标，并随图标保留上游许可证。
       name: 'file-icons-assets',
       apply: 'build',
       async closeBundle() {

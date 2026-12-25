@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check } from 'lucide-react';
 import {
+  editorFontSizeMax,
+  editorFontSizeMin,
   fontSizeMax,
   fontSizeMin,
   zoomLevels,
@@ -10,13 +12,14 @@ import {
   type ZoomPreference,
 } from '../contract';
 import { cn } from '../../../ui/lib/cn';
+import { Input } from '../../../ui/input';
 import { Stepper } from '../../../ui/stepper';
 import blackLogo from '../../../../assets/Dela_black_bg.svg';
 import whiteLogo from '../../../../assets/Dela_white_bg.svg';
 import { SectionHeader } from './SectionHeader';
 import { SettingRow } from './SettingRow';
 import { SettingsGroup } from './SettingsGroup';
-import { settingsClient } from './client';
+import { settingsClient, useFontPreferences } from './client';
 import { showToast } from '../../../ui/toast';
 import { errorMessage } from '../../../core/protocol/contract';
 
@@ -77,6 +80,40 @@ function useOptionSave() {
   return { busy, save };
 }
 
+function useFontInput(name: 'contentFont' | 'codeFont', family: string) {
+  const queryClient = useQueryClient();
+  const { busy, save } = useOptionSave();
+  const [draft, setDraft] = useState<string | null>(null);
+  const setFamily =
+    name === 'contentFont' ? settingsClient.setContentFont : settingsClient.setCodeFont;
+  return {
+    autoComplete: 'off',
+    className: 'w-48',
+    disabled: busy,
+    maxLength: 128,
+    onBlur: () => {
+      const next = draft?.trim();
+      setDraft(null);
+      if (next === undefined || next === family) return;
+      void save(async () => {
+        queryClient.setQueryData(['settings', name], window.dela ? await setFamily(next) : next);
+      });
+    },
+    onChange: (event) => setDraft(event.target.value),
+    onKeyDown: (event) => {
+      if (event.nativeEvent.isComposing) return;
+      if (event.key === 'Enter') event.currentTarget.blur();
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setDraft(null);
+      }
+    },
+    placeholder: '系统默认',
+    spellCheck: false,
+    value: draft ?? family,
+  } satisfies ComponentProps<typeof Input>;
+}
+
 export function AppearanceSection({
   fontSize,
   onFontSizeChange,
@@ -103,6 +140,10 @@ export function AppearanceSection({
   const iconSave = useOptionSave();
   const zoomSave = useOptionSave();
   const fontSave = useOptionSave();
+  const editorSizeSave = useOptionSave();
+  const { contentFont, codeFont, editorFontSize } = useFontPreferences();
+  const contentInput = useFontInput('contentFont', contentFont);
+  const codeInput = useFontInput('codeFont', codeFont);
 
   const selectTheme = (next: ThemePreference) => {
     if (next === theme || themeSave.busy) return;
@@ -128,6 +169,16 @@ export function AppearanceSection({
   const selectFontSize = (next: number) => {
     if (next === fontSize || fontSave.busy) return;
     void fontSave.save(() => onFontSizeChange(next));
+  };
+
+  const selectEditorSize = (next: number) => {
+    if (next === editorFontSize) return;
+    void editorSizeSave.save(async () => {
+      queryClient.setQueryData(
+        ['settings', 'editorFontSize'],
+        window.dela ? await settingsClient.setEditorFontSize(next) : next,
+      );
+    });
   };
 
   return (
@@ -179,7 +230,7 @@ export function AppearanceSection({
             }}
           />
         </SettingRow>
-        <SettingRow settingId="font-size" title="字号">
+        <SettingRow settingId="font-size" title="界面字号">
           <Stepper
             canDecrease={fontSize > fontSizeMin}
             canIncrease={fontSize < fontSizeMax}
@@ -191,7 +242,7 @@ export function AppearanceSection({
               value: fontSize,
               onValueChange: selectFontSize,
             }}
-            label="字号"
+            label="界面字号"
             onStep={(delta) => selectFontSize(fontSize + delta)}
           />
         </SettingRow>
@@ -221,6 +272,56 @@ export function AppearanceSection({
             ))}
           </div>
         </SettingRow>
+      </SettingsGroup>
+      <SettingsGroup title="字体与编辑器" description="输入本机字体名，留空恢复默认。">
+        <SettingRow description="用于模型回复的正文。" settingId="content-font" title="回复字体">
+          <Input aria-label="回复字体" {...contentInput} />
+        </SettingRow>
+        <SettingRow description="编辑器、代码块和终端共用。" settingId="code-font" title="代码字体">
+          <Input aria-label="代码字体" {...codeInput} />
+        </SettingRow>
+        <SettingRow settingId="editor-font-size" title="编辑器字号">
+          <Stepper
+            canDecrease={editorFontSize > editorFontSizeMin}
+            canIncrease={editorFontSize < editorFontSizeMax}
+            display={`${editorFontSize}px`}
+            input={{
+              min: editorFontSizeMin,
+              max: editorFontSizeMax,
+              unit: 'px',
+              value: editorFontSize,
+              onValueChange: selectEditorSize,
+            }}
+            label="编辑器字号"
+            onStep={(delta) => selectEditorSize(editorFontSize + delta)}
+          />
+        </SettingRow>
+        <div className="my-3.5 grid min-w-0 gap-2 rounded-control bg-surface px-3 py-2 text-ink">
+          <p
+            aria-label="回复预览"
+            className="text-sm leading-7"
+            style={{
+              fontFamily: contentInput.value.trim()
+                ? `${JSON.stringify(contentInput.value.trim())}, var(--font-sans)`
+                : 'var(--font-sans)',
+            }}
+          >
+            变量 score 的值是 100。
+          </p>
+          <code
+            aria-label="编辑器预览"
+            className="block overflow-x-auto font-mono whitespace-nowrap"
+            style={{
+              fontFamily: codeInput.value.trim()
+                ? `${JSON.stringify(codeInput.value.trim())}, var(--font-mono)`
+                : undefined,
+              fontSize: editorFontSize,
+            }}
+          >
+            <span style={{ color: 'var(--syntax-keyword)' }}>const</span> score ={' '}
+            <span style={{ color: 'var(--syntax-constant)' }}>100</span>
+          </code>
+        </div>
       </SettingsGroup>
     </div>
   );

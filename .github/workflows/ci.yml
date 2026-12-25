@@ -24,7 +24,7 @@ jobs:
       pull-requests: read
     outputs:
       workflows: ${{ steps.filter.outputs.workflows }}
-      app: ${{ steps.filter.outputs.app == 'true' || steps.filter.outputs.common == 'true' || steps.filter.outputs.windows == 'true' || steps.filter.outputs.helper == 'true' }}
+      app: ${{ steps.filter.outputs.app == 'true' || steps.filter.outputs.common == 'true' || steps.filter.outputs.runtime == 'true' || steps.filter.outputs.windows == 'true' || steps.filter.outputs.helper == 'true' }}
       helper: ${{ steps.filter.outputs.helper == 'true' || steps.filter.outputs.common == 'true' || steps.filter.outputs.runtime == 'true' || steps.filter.outputs.windows == 'true' || steps.filter.outputs.macos == 'true' || steps.filter.outputs.archives == 'true' }}
       windows: ${{ steps.filter.outputs.common == 'true' || steps.filter.outputs.runtime == 'true' || steps.filter.outputs.helper == 'true' || steps.filter.outputs.windows == 'true' }}
       macos: ${{ steps.filter.outputs.archives == 'true' || steps.filter.outputs.common == 'true' || steps.filter.outputs.runtime == 'true' || steps.filter.outputs.helper == 'true' || steps.filter.outputs.macos == 'true' }}
@@ -50,6 +50,7 @@ jobs:
               - '.github/workflows/test.yml'
               - '.oxlintrc*'
               - 'oxlint.config.*'
+              - '*.config.ts'
               - 'vitest*.config.*'
               - 'tsconfig*.json'
             common:
@@ -75,18 +76,16 @@ jobs:
               - 'scripts/**'
               - 'src/app/main/**'
               - 'src/core/remote/**'
-              - 'src/core/data/{credentials,local}.ts'
-              - 'src/core/capabilities/{skill*,tools,resources}.ts'
+              - 'src/core/data/{credentials,external-writes,local}.ts'
+              - 'src/core/capabilities/{discovery,skill*,tools,resources}.ts'
               - 'src/core/agent/environment.ts'
               - 'src/sjtu/**/main/**'
               - 'src/sjtu/**/{index,runtime}.ts'
-              - 'src/modules/{mail,todo,workspace}/main/**'
-              - 'src/modules/{mail,todo,workspace}/{index,runtime}.ts'
+              - 'src/modules/*/main/agent/**'
+              - 'src/modules/{todo,workspace}/main/**'
+              - 'src/modules/*/{index,runtime}.ts'
               - 'src/app/modules.ts'
-              - 'src/modules/terminal/**'
-              - 'src/modules/remotes/**'
-              - 'src/modules/document/**'
-              - 'src/modules/update/**'
+              - 'src/modules/{document,remotes,terminal,update}/**'
               - 'src/app/preload/**'
               - 'vendor/bin/*'
             windows:

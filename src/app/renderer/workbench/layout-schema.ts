@@ -7,6 +7,7 @@ import {
   type LayoutNode,
   type WorkbenchLayout,
 } from '../../../modules/workspace/contract';
+import { parseTerminalTabId } from '../../../modules/terminal/contract';
 
 export type {
   GroupNode,
@@ -23,14 +24,20 @@ export {
 } from '../../../modules/workspace/contract';
 
 function normalizeGroup(group: GroupNode): GroupNode {
-  const pinned = [...new Set(group.pinned ?? [])].filter((tab) => group.tabs.includes(tab));
+  // 旧版 terminal:{项目} 标签没有终端 id，升级后丢弃；终端会话本就不跨重启保留。
+  const tabs = group.tabs.filter(
+    (tab) => !tab.startsWith('terminal:') || parseTerminalTabId(tab) !== null,
+  );
+  const pinned = [...new Set(group.pinned ?? [])].filter((tab) => tabs.includes(tab));
+  const active = group.active && !tabs.includes(group.active) ? (tabs[0] ?? null) : group.active;
   const preview =
-    group.preview && group.tabs.includes(group.preview) && !pinned.includes(group.preview)
+    group.preview && tabs.includes(group.preview) && !pinned.includes(group.preview)
       ? group.preview
       : undefined;
   return {
     ...group,
-    tabs: [...pinned, ...group.tabs.filter((tab) => !pinned.includes(tab))],
+    tabs: [...pinned, ...tabs.filter((tab) => !pinned.includes(tab))],
+    active,
     pinned: pinned.length ? pinned : undefined,
     preview,
   };

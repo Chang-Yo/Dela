@@ -4,6 +4,7 @@ import { parseRemoteNodeId } from '../remotes/contract';
 import { workbenchLayoutSchema, type WorkbenchLayout } from './layout';
 import { z } from 'zod';
 import { defineContract } from '../../core/protocol/contract';
+import { TEXT_FILE_MAX_BYTES, TEXT_FILE_MAX_MB } from '../../core/protocol/files';
 
 export * from './layout';
 export * from './note-files';
@@ -120,7 +121,7 @@ export const workspaceContract = defineContract(
     saveNote: {
       input: z.object({
         id: documentId,
-        text: z.string().max(2_000_000),
+        text: z.string().max(TEXT_FILE_MAX_BYTES, `文件超过 ${TEXT_FILE_MAX_MB} MB，无法保存`),
         revision: z.string().length(64),
       }),
       output: z.string(),
@@ -160,6 +161,7 @@ export const workspaceContract = defineContract(
       input: z.object({ parentId: entryId.nullable(), kind: importSelection }),
       output: z.void(),
     },
+    copyEntry: { input: z.object({ id: entryId, parentId: entryId.nullable() }), output: z.void() },
     importDroppedFiles: {
       input: z.object({ parentId: entryId.nullable(), paths: localPaths.min(1) }),
       output: z.void(),
@@ -206,6 +208,7 @@ export const workspaceContract = defineContract(
     },
   },
   {
+    openFiles: z.array(entryId),
     changed: z.custom<string[]>(),
     /** 远端某个目录可能变了（工具写过文件、跑过 bash 或远端监视报告）。 */
     remoteChange: z.string(),

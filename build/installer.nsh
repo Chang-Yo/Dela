@@ -177,11 +177,8 @@ Var DelaUpdateDir
   FunctionEnd
 !macroend
 
-!macro customFiles_x64
-  DetailPrint "应用文件已解压到：$INSTDIR"
-!macroend
-
 !macro customInstall
+  DetailPrint "应用文件已解压到：$INSTDIR"
   ${If} $DelaAutoStart == "1"
     WriteRegStr HKCU "${DELA_RUN_KEY}" "${APP_ID}" '"$appExe" --hidden'
   ${ElseIf} $DelaAutoStart == "0"

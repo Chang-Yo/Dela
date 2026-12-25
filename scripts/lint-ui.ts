@@ -17,7 +17,7 @@ function variantKeys(source: string, group: 'size' | 'tone'): string[] {
     let depth = 1;
     let index = match.index + match[0].length;
     while (depth > 0 && index < source.length) {
-      const char = source[index];
+      const char = source.charAt(index);
       if (char === "'" || char === '"' || char === '`') {
         const start = index + 1;
         index = source.indexOf(char, start);
@@ -41,9 +41,9 @@ function exportedNames(source: string): string[] {
     ...source.matchAll(
       /export\s+(?:default\s+)?(?:async\s+)?(?:function|const|let|class|interface|type|enum)\s+(\w+)/g,
     ),
-  ].map((match) => match[1]);
+  ].map((match) => match[1]!);
   for (const match of source.matchAll(/export\s*(?:type\s*)?\{([^}]*)\}/g))
-    for (const item of match[1].split(',')) {
+    for (const item of match[1]!.split(',')) {
       const name = item
         .trim()
         .replace(/^type\s+/, '')
@@ -59,7 +59,7 @@ function violations(file: string, source: string): { rule: Rule; message: string
   const expected = file
     .replace(/\.tsx$/, '')
     .split('-')
-    .map((word) => word[0].toUpperCase() + word.slice(1))
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join('');
   if (!exportedNames(source).includes(expected))
     found.push({
@@ -77,7 +77,7 @@ function violations(file: string, source: string): { rule: Rule; message: string
   const badTones = [
     ...variantKeys(source, 'tone'),
     ...[...source.matchAll(/(?<![\w-])tone\??\s*:\s*((?:'[^']*'\s*\|?\s*)+)/g)].flatMap((match) =>
-      [...match[1].matchAll(/'([^']*)'/g)].map((literal) => literal[1]),
+      [...match[1]!.matchAll(/'([^']*)'/g)].map((literal) => literal[1]!),
     ),
   ].filter((key) => !tones.has(key));
   if (badTones.length > 0)

@@ -26,7 +26,8 @@ import {
 } from './layout-schema';
 import { tabMoveIndex, type EdgeZone } from './tab-dnd';
 import { workspaceClient } from '../../../modules/workspace/view';
-import { terminalClient } from '../../../modules/terminal/view';
+import { useTerminalStore } from '../../../modules/terminal/view';
+import { parseTerminalTabId } from '../../../modules/terminal/contract';
 import { showToast } from '../../../ui/toast';
 import { errorMessage } from '../../../core/protocol/contract';
 import type { TabId } from '../../../core/protocol/workbench';
@@ -47,7 +48,7 @@ export function previewable(tabId: TabId): boolean {
 type Store = WorkbenchLayout & {
   projectId: string | null;
   ready: boolean;
-  pendingReveal: { tabId: TabId; projectId: string | null; keep: boolean } | null;
+  pendingReveal: { tabs: TabId[]; projectId: string | null; keep: boolean } | null;
   init(projectId: string | null): Promise<void>;
   reveal(tabId: TabId, projectId: string | null, keep?: boolean): void;
   openTab(
@@ -219,7 +220,10 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
       if (keep) get().keepTab(tabId, get().focus);
       return;
     }
-    set({ pendingReveal: { tabId, projectId, keep } });
+    const pending = get().pendingReveal;
+    const tabs =
+      keep && pending?.keep && pending.projectId === projectId ? [...pending.tabs, tabId] : [tabId];
+    set({ pendingReveal: { tabs, projectId, keep } });
   },
 
   init: async (projectId) => {
@@ -246,7 +250,7 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
     if (pendingReveal) {
       set({ pendingReveal: null });
       if (pendingReveal.projectId === projectId)
-        get().reveal(pendingReveal.tabId, projectId, pendingReveal.keep);
+        for (const tab of pendingReveal.tabs) get().reveal(tab, projectId, pendingReveal.keep);
     }
     if (!loadFailed) schedulePersist();
   },
@@ -316,14 +320,15 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
       nextFocus = neighbor ?? walkGroups(nextRoot)[0]!.id;
     }
     setFocusedLayout(nextRoot, nextFocus);
-    if (
-      tabId.startsWith('terminal:') &&
-      !walkGroups(nextRoot).some((node) => node.tabs.includes(tabId))
-    )
-      void terminalClient.closeProject(tabId.slice('terminal:'.length)).catch((cause) => {
-        console.error(cause);
-        showToast({ variant: 'error', title: '关闭终端失败', description: errorMessage(cause) });
-      });
+    const terminal = parseTerminalTabId(tabId);
+    if (terminal && !walkGroups(nextRoot).some((node) => node.tabs.includes(tabId)))
+      void useTerminalStore
+        .getState()
+        .close(terminal.terminalId)
+        .catch((cause) => {
+          console.error(cause);
+          showToast({ variant: 'error', title: '关闭终端失败', description: errorMessage(cause) });
+        });
   },
 
   closeTabs: (groupId, mode, anchor) => {
