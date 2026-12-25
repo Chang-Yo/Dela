@@ -559,7 +559,6 @@ export function markdownImageInsert(
           const ref = await save(file);
           if (!pending.active) return;
           const pos = pending.positions.get(id)!;
-          // 空格与括号会截断 `(...)` 链接目标：编码写入，读取方经 decodeAssetPath 还原。
           const target = encodeURI(ref).replace(/\(/g, '%28').replace(/\)/g, '%29');
           const text = `![${file.name.replace(/[[\]\n]/g, ' ')}](${target})`;
           view.dispatch({

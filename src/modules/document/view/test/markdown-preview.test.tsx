@@ -159,6 +159,17 @@ it('拖选链接中的几个字不会打开文件，仍可通过键盘激活链�
   expect(openFile).toHaveBeenCalledWith('docs/terms.md', undefined);
 });
 
+it.each([
+  ['section', 'Section'],
+  ['课堂笔记', '课堂笔记'],
+])('笔记内链接 #%s 可按普通标题定位折叠章节', async (fragment, heading) => {
+  await render(
+    `[跳转](#${fragment})\n\n<details><summary>章节</summary>\n\n## ${heading}\n\n</details>`,
+  );
+  await act(async () => container.querySelector<HTMLElement>('[role=link]')!.click());
+  expect(container.querySelector('details')?.open).toBe(true);
+});
+
 it('自定义标题锚点可定位折叠章节，代码里的示例按原样显示', async () => {
   await render(
     '[定位](#result)\n\n<details><summary>解答</summary>\n\n## 验证结果 {#result}\n\n`![](a.png){width=80}`\n\n</details>',
@@ -190,4 +201,40 @@ it('内嵌 HTML 不能执行脚本、覆盖界面或直接请求内部资源', a
   expect(styled.style.color).toBe('red');
   expect(styled.style.position).toBe('');
   expect(styled.style.backgroundImage).toBe('');
+});
+
+it('音视频与媒体 source 地址交给调用方解析，危险来源和内部地址不渲染', async () => {
+  await render(
+    [
+      '<audio controls src="a.m4a" loop muted></audio>',
+      '',
+      '<video controls src="b.mp4" width="320" autoplay playsinline></video>',
+      '',
+      '<video><source src="c.mp4" type="video/mp4"><source src="w.webm" type="video/webm"></video>',
+      '',
+      '<audio controls src="javascript:alert(1)"></audio>',
+      '',
+      '<video controls src="dela-resource://workspace/private"></video>',
+    ].join('\n'),
+    (src) =>
+      ['a.m4a', 'b.mp4', 'c.mp4', 'w.webm'].includes(src)
+        ? noteAssetUrl('note', src)
+        : 'javascript:alert(1)',
+  );
+  const audios = container.querySelectorAll<HTMLAudioElement>('audio');
+  expect(audios[0]?.getAttribute('src')).toBe(noteAssetUrl('note', 'a.m4a'));
+  expect(audios[0]?.controls).toBe(true);
+  expect(audios[0]?.loop).toBe(true);
+  expect(audios[0]?.muted).toBe(true);
+  const videos = container.querySelectorAll<HTMLVideoElement>('video');
+  expect(videos[0]?.getAttribute('src')).toBe(noteAssetUrl('note', 'b.mp4'));
+  expect(videos[0]?.getAttribute('width')).toBe('320');
+  expect(videos[0]?.autoplay).toBe(true);
+  expect(videos[0]?.hasAttribute('playsinline')).toBe(true);
+  const sources = videos[1]?.querySelectorAll('source');
+  expect(sources?.[0]?.getAttribute('src')).toBe(noteAssetUrl('note', 'c.mp4'));
+  expect(sources?.[0]?.getAttribute('type')).toBe('video/mp4');
+  expect(sources?.[1]?.getAttribute('src')).toBe(noteAssetUrl('note', 'w.webm'));
+  expect(audios[1]?.getAttribute('src')).toBeNull();
+  expect(videos[2]?.getAttribute('src')).toBeNull();
 });
