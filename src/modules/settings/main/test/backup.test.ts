@@ -1,7 +1,15 @@
 // 导出本机数据的回归：断言落在磁盘上真实存在（或不存在）什么，而不是「某个函数被调用了」。
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import Database from 'better-sqlite3';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -153,6 +161,32 @@ it('跳过可再生缓存、保留用户数据，并给数据库取一致快照'
     });
   } finally {
     snapshot.close();
+  }
+});
+
+it('启动恢复时可由调用方注入尚未打开的数据库来源', async () => {
+  // 版本报错时正式数据库还没打开，恢复流程自己开一个裸连接，连存储位置一起交进来。
+  closeDatabase();
+  expect(() => getDatabase()).toThrow('数据库尚未打开');
+
+  const storage = join(base, '自定义存储位置');
+  mkdirSync(storage, { recursive: true });
+  writeFileSync(join(storage, 'note.txt'), 'custom');
+
+  const recovery = new Database(join(userData, 'dela.db'));
+  try {
+    const result = exported(await exportUserData(null, { database: recovery, storage }));
+
+    // 工作目录取自注入的位置（host 默认位置下同名文件的内容是 keep，能区分两者）。
+    expect(readFileSync(join(result.path, '工作目录', 'note.txt'), 'utf8')).toBe('custom');
+    const snapshot = new Database(join(result.path, '应用数据', 'dela.db'), { readonly: true });
+    try {
+      expect(snapshot.pragma('user_version', { simple: true })).toBe(SCHEMA_VERSION);
+    } finally {
+      snapshot.close();
+    }
+  } finally {
+    recovery.close();
   }
 });
 

@@ -16,7 +16,7 @@ The script reads the Canvas credential saved in Dela Settings and shares the des
 
 If the cache is missing, run `refresh_canvas_courses` and then `refresh_canvas_course` for the relevant course. Use `search_canvas_sources` to search cached titles and `query_assignments` for cached deadlines. Use `refresh_assignments` to synchronize assignment deadlines and submission states.
 
-`link_canvas_source` exports material to an existing absolute local `directory`, preserving existing files. Read the exported text with the standard file tools; use `read_document` for supported document formats. The result includes the exported path.
+Use the search result's `ref` directly with `read_resource` for pages and images. For PDF and Office files, `read_document` (if enabled) uploads the file to MinerU. Use `link_canvas_source` to export material to an existing absolute local `directory`, preserving existing files. It returns the exported path.
 
 For long text, write the JSON arguments to a UTF-8 file and pass `-` to read stdin (avoids command-line length limits):
 

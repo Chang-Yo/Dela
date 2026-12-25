@@ -23,6 +23,12 @@ const settingsSearchItems: SettingsSearchItem[] = [
     keywords: ['通用', '自启动', '开机', '启动', 'login', 'auto'],
   },
   {
+    id: 'open-with-menu',
+    section: 'general',
+    title: '在 Dela 中打开',
+    keywords: ['通用', '右键', '菜单', '资源管理器', '上下文菜单', 'explorer', 'context menu'],
+  },
+  {
     id: 'feedback',
     section: 'general',
     title: '提交反馈建议',
@@ -211,7 +217,7 @@ export function registerSettingsSearch(item: SettingsSearchItem): void {
 }
 
 export const settingsSectionSummaries: Record<SettingsSectionId, string> = {
-  general: '开机自启动、使用统计、导航入口与软件更新',
+  general: '开机自启动、右键菜单、使用统计、导航入口与软件更新',
   appearance: '主题、缩放、字体、字号与图标',
   shortcuts: '查看与修改快捷键',
   notifications: '系统通知、新消息与任务提醒',

@@ -13,7 +13,7 @@ import { parseSessionCommand } from '../../../core/protocol/agent';
 import { agentClient } from './client';
 import { showToast } from '../../../ui/toast';
 import { useChatTabSource } from './chat-source';
-import { useSessions } from './sessions';
+import { useRenameSession, useSessions } from './sessions';
 import { isSessionViewed, useRuns } from './runs';
 import {
   emptyDraft,
@@ -66,6 +66,7 @@ export function useChat(
 ) {
   const { navigate } = useChatTabSource();
   const chat = useSessions((state) => state.chats[sessionId] ?? null);
+  const renameSession = useRenameSession();
   const [attachments, setAttachments] = useState<ChatMediaView[]>([]);
   const [error, setError] = useState<string | null>(null);
   // 计数而非开关：插队的请求很快返回，不能把仍在等待的那一轮也算作结束。
@@ -214,16 +215,14 @@ export function useChat(
     }
     setPending((count) => count + 1);
     try {
+      if (name === 'name') {
+        await renameSession(requested, args);
+        showToast({ variant: 'success', title: '已重命名' });
+        return;
+      }
       const result = await agentClient['run-command']({ sessionId: requested, name, args });
       useSessions.getState().putChat(requested, result);
-      if (name === 'name') {
-        // 标题只在会话列表里，推送不带列表：重读一次，标签与侧栏才会换成新标题。
-        void useSessions
-          .getState()
-          .refresh(result.projectId)
-          .catch(() => {});
-        showToast({ variant: 'success', title: '已重命名' });
-      } else if (name === 'reload') {
+      if (name === 'reload') {
         showToast({
           variant: 'success',
           title: '已重新加载',

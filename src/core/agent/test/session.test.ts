@@ -794,6 +794,16 @@ describe('会话命令', () => {
       }
     ).title;
 
+  it.each([null, 'p1'])('命名后的空会话进入列表，新对话不会复用它（%s）', async (projectId) => {
+    state.projects.set('p1', { name: '课题', path: state.root, remote: false });
+    const id = newSession(projectId).sessionId!;
+    expect(listSessions(projectId, '')).toHaveLength(0);
+    expect(newSession(projectId).sessionId).toBe(id);
+    await runSessionCommand(id, 'name', '期末复习');
+    expect(listSessions(projectId, '')).toMatchObject([{ id, title: '期末复习' }]);
+    expect(newSession(projectId).sessionId).not.toBe(id);
+  });
+
   it('/name 改过的标题，首条消息不再覆盖', async () => {
     state.configured = true;
     const chat = newSession(null);

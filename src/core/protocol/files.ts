@@ -33,6 +33,16 @@ const imageMime: Record<string, string> = {
   '.svg': 'image/svg+xml',
 };
 
+const mediaMime: Record<string, string> = {
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
+  '.opus': 'audio/ogg',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+};
+
 const byExtension: Record<string, FileFormat> = {
   '.md': 'markdown',
   '.markdown': 'markdown',
@@ -52,6 +62,24 @@ export function extensionOf(name: string): string {
 
 export function imageMimeOf(name: string): string | undefined {
   return imageMime[extensionOf(name)];
+}
+
+export function mediaMimeOf(name: string): string | undefined {
+  return mediaMime[extensionOf(name)];
+}
+
+export const documentExtensions: readonly string[] = [
+  'pdf',
+  'doc',
+  'docx',
+  'ppt',
+  'pptx',
+  'xls',
+  'xlsx',
+];
+
+export function isDocumentName(name: string): boolean {
+  return documentExtensions.includes(extensionOf(name).slice(1));
 }
 
 export function pastedImageExtension(name: string, bytes: Uint8Array): string {

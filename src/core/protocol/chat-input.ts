@@ -1,4 +1,4 @@
-import { SNIFF_BYTES, formatByName, imageMimeOf, isTextContent } from './files';
+import { SNIFF_BYTES, formatByName, imageMimeOf, isDocumentName, isTextContent } from './files';
 
 export const CHAT_IMAGE_MAX = 6;
 export const CHAT_ATTACHMENT_MAX = 5;
@@ -6,7 +6,7 @@ export const CHAT_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 export const CHAT_TEXT_ATTACHMENT_MAX_BYTES = 1024 * 1024;
 export const CHAT_DOCUMENT_MAX_BYTES = 128 * 1024 * 1024;
 
-// 视觉模型普遍接受的位图格式；svg 按文本附件、bmp 交给文档 skill。
+// 视觉模型普遍接受的位图格式，SVG 按文本附件读取。
 const chatImageMimes = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 
 /** 兼容旧版客户端和本地草稿中嵌在正文里的图片。 */
@@ -22,7 +22,6 @@ export function readLegacyChatImages(text: string) {
   return { text: body, images };
 }
 
-/** 附件分流：位图走图片附件；PDF/Office 与读不成文本的交文档 skill；其余按文本附件。 */
 export function chatFileKind(
   name: string,
   head: Uint8Array,
@@ -30,9 +29,9 @@ export function chatFileKind(
 ): 'image' | 'text' | 'document' {
   const format = formatByName(name);
   if (format === 'image' && chatImageMimes.has(imageMimeOf(name) ?? '')) return 'image';
-  if (format === 'markdown') return 'text';
-  if (format && format !== 'image') return 'document';
-  return isTextContent(head, truncated) ? 'text' : 'document';
+  if (isDocumentName(name)) return 'document';
+  if (format === 'markdown' || isTextContent(head, truncated)) return 'text';
+  throw new Error('不支持的附件格式，请选择文本、图片、PDF 或 Office 文档');
 }
 
 export async function chatFileKindOfFile(file: File): Promise<'image' | 'text' | 'document'> {
