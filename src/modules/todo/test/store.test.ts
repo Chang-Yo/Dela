@@ -126,7 +126,9 @@ describe('TODO 持久化与同步', () => {
   it('多个来源并存，断开一个只隐藏它自己的条目和通知', async () => {
     other.owner.mockReturnValue('someone');
     await refreshTodos();
-    expect(getTodoState().items.map((row) => row.title)).toEqual(['作业 1', '其他条目']);
+    expect(getTodoState().items.map((row) => row.title)).toEqual(
+      ['作业 1', '其他条目'].sort((a, b) => a.localeCompare(b)),
+    );
     source.owner.mockReturnValue(null);
     expect(getTodoState().items.map((row) => row.title)).toEqual(['其他条目']);
     expect(todoNotifications()).toHaveLength(0);
