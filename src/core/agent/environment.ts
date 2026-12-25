@@ -18,7 +18,7 @@ import { piAgentDir, type OpenSessionInput } from './pi';
 import { readDisabledTools, builtinToolDefinitions } from '../capabilities/tools';
 import { readWebSearchConfig, webSearch } from '../capabilities/web-search';
 import { fetchWebPage } from '../capabilities/web-fetch';
-import { readDocument } from '../capabilities/documents';
+import { createDocumentReader, documentInputSchema } from '../capabilities/documents';
 import { remoteTools } from './remote-tools';
 import { sessionTools } from './session-read';
 
@@ -64,8 +64,7 @@ export function agentEnvironment() {
             (name) => !BUILTIN_TOOL_NAMES.includes(name),
           ),
           customTools: [
-            // read_document 依赖本机文件，接通远端资源读取前不在远端会话注册。
-            ...webTools.filter((tool) => tool.name !== 'read_document'),
+            ...webTools,
             ...sessionTools(projectId),
             ...(await remoteTools(cwd, remoteBackend(target))),
           ],
@@ -97,7 +96,7 @@ export function agentEnvironment() {
         globalSkillDirs: [...globalSkillDirectories(), join(piAgentDir(), 'skills')],
         disabledSkills: readDisabledSkills(),
         disabledTools: [...readDisabledTools()],
-        customTools: [...moduleTools(), ...webTools, ...sessionTools(projectId)],
+        customTools: [...moduleTools(), ...webTools, documentTool(cwd), ...sessionTools(projectId)],
         disabledSkillPaths,
       };
     },
@@ -176,23 +175,19 @@ const webTools: ToolDefinition[] = [
       return text(await fetchWebPage(params.url, params.offset, deepseek));
     },
   },
-  {
+];
+
+function documentTool(cwd: string): ToolDefinition {
+  const readDocument = createDocumentReader();
+  return {
     name: 'read_document',
     label: 'read_document',
     description:
-      'Upload a local PDF, Word, PowerPoint, or Excel file to MinerU and return Markdown. Pass nextOffset as offset to continue from the local cache.',
-    parameters: {
-      type: 'object',
-      properties: {
-        ref: {
-          type: 'object',
-          description:
-            'Reference to a local file, attachment, or registered resource. Pass an existing ref unchanged.',
-        },
-        offset: { type: 'integer', minimum: 0 },
-      },
-      required: ['ref'],
-    } as unknown as ToolDefinition['parameters'],
-    execute: async (_id, params, signal) => text(await readDocument(params, signal)),
-  },
-];
+      'Upload a PDF, Word, PowerPoint, or Excel file to MinerU and return Markdown. Supply exactly one of path or ref. To continue, reuse the same source and pass nextOffset as offset.',
+    parameters: z.toJSONSchema(documentInputSchema, {
+      io: 'input',
+    }) as ToolDefinition['parameters'],
+    execute: async (_id, params, signal, _onUpdate, ctx) =>
+      text(await readDocument(params, ctx?.cwd || cwd, signal)),
+  };
+}

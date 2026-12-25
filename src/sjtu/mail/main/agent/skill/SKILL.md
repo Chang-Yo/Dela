@@ -14,7 +14,7 @@ Read `help` for operation names and JSON schemas. Results are JSON; failures use
 
 Use `list_mail_folders` for folder IDs and `search_mail` for cached subjects and previews. Read a message with the `read_resource` tool, passing `{"ref":{"type":"mail","id":123}}`.
 
-Pass the attachment reference to `read_document` to read it or to `copy_file_to_project` to keep a local copy. Use `prepare_email` to create a draft the user can review and send.
+For PDF and Office attachments, pass the attachment ref to `read_document` if enabled. This uploads the file to MinerU. Use `copy_file_to_project` if available to keep a copy, or `prepare_email` to create a draft for review.
 
 Attachment references are resolved when the user opens the draft. For a local file, use `{"type":"workspace","id":"/absolute/path"}`.
 

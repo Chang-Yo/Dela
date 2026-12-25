@@ -4,7 +4,8 @@ import type { ResourceAddress } from '../protocol/workbench';
 
 export interface ResourceResolver<Address extends ResourceAddress = ResourceAddress> {
   schema: z.ZodType<Address>;
-  /** 给 Agent 的一行说明：地址的写法，以及读到的是什么。 */
+  /** 同一来源也包含页面时，文件工具只接受其中的文件。 */
+  fileSchema?: z.ZodType<Address>;
   description: string;
   read(address: Address, offset: number, limit: number): Promise<unknown>;
   path?(address: Address): Promise<string>;
@@ -36,25 +37,18 @@ export async function withResourceFile<T>(
   return resolver.withFile(source, consume);
 }
 
-export function resourceAddressGuide(): string {
-  return [...resolvers].map(([type, resolver]) => `- ${type}: ${resolver.description}`).join('\n');
+function addressSchema(filesOnly: boolean) {
+  const schemas = [...resolvers.values()]
+    .filter((resolver) => !filesOnly || resolver.path || resolver.withFile)
+    .map((resolver) =>
+      filesOnly && resolver.fileSchema
+        ? resolver.fileSchema
+        : resolver.schema.describe(resolver.description),
+    );
+  if (!schemas.length) return z.never();
+  return schemas.length === 1 ? schemas[0]! : z.union(schemas);
 }
 
-export const resourceAddressSchema = z
-  .looseObject({ type: z.string().min(1).max(64) })
-  .transform((value, ctx): ResourceAddress => {
-    const resolver = resolvers.get(value.type);
-    if (!resolver) {
-      ctx.addIssue({ code: 'custom', message: `无法识别 ${value.type} 类型的资源地址` });
-      return z.NEVER;
-    }
-    const parsed = resolver.schema.safeParse(value);
-    if (!parsed.success) {
-      ctx.addIssue({ code: 'custom', message: z.prettifyError(parsed.error) });
-      return z.NEVER;
-    }
-    return parsed.data;
-  })
-  .meta({
-    description: `Resource reference. Fields depend on type. See read_resource for supported references.`,
-  });
+// 模块全部注册后，首次生成工具参数或解析输入时再收集地址。
+export const resourceAddressSchema = z.lazy(() => addressSchema(false));
+export const fileAddressSchema = z.lazy(() => addressSchema(true));

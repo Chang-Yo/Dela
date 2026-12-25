@@ -54,6 +54,20 @@ export function imageMimeOf(name: string): string | undefined {
   return imageMime[extensionOf(name)];
 }
 
+export const documentExtensions: readonly string[] = [
+  'pdf',
+  'doc',
+  'docx',
+  'ppt',
+  'pptx',
+  'xls',
+  'xlsx',
+];
+
+export function isDocumentName(name: string): boolean {
+  return documentExtensions.includes(extensionOf(name).slice(1));
+}
+
 export function pastedImageExtension(name: string, bytes: Uint8Array): string {
   if (bytes.byteLength > PASTED_IMAGE_MAX_BYTES) throw new Error('图片超过 20MB，无法保存');
   if (!imageMimeOf(name)) throw new Error('不支持的图片格式');
