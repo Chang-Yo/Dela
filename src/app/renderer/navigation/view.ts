@@ -6,6 +6,7 @@ import { useWorkbenchLayout } from '../workbench/layout-store';
 import { useEntryDialog } from '../workspace/entry-dialog-store';
 import { useMobileDrawer } from '../shell/mobile-drawer';
 import type { SettingsSectionId } from '../../../modules/settings/contract';
+import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import { terminalTabId } from '../../../modules/terminal/contract';
 import { showToast } from '../../../ui/toast';
@@ -79,6 +80,30 @@ export function documentTabId(key: string): TabId {
   return `document:${key}`;
 }
 
+async function openFolders(folders: WorkspaceEntry[]): Promise<void> {
+  const results = await Promise.allSettled(
+    folders.map((folder) =>
+      folder.kind === 'project' ? folder : workspaceClient.importProjectFolder(folder.path!),
+    ),
+  );
+  const projects = results.flatMap((result) =>
+    result.status === 'fulfilled' && result.value ? [result.value] : [],
+  );
+  const failed = results.find((result) => result.status === 'rejected');
+  if (failed) {
+    showToast({
+      variant: 'error',
+      title: `${folders.length - projects.length} 个文件夹无法打开`,
+      description: errorMessage(failed.reason),
+    });
+  }
+  const latest = projects.at(-1);
+  if (!latest) return;
+  if (folders.some((folder) => folder.kind === 'folder'))
+    await useWorkspaceStore.getState().refresh();
+  useNavigationStore.getState().openProject(latest.id);
+}
+
 export async function openFiles(paths: string[], groupId?: string): Promise<void> {
   try {
     const requested = [...new Set(paths)];
@@ -86,28 +111,32 @@ export async function openFiles(paths: string[], groupId?: string): Promise<void
     const results = await Promise.allSettled(
       requested.map((path) => workspaceClient.inspectEntry(path)),
     );
-    const files = results.flatMap((result) =>
-      result.status === 'fulfilled' && result.value.kind === 'file' ? [result.value.id] : [],
-    );
-    if (files.length !== requested.length) {
+    const files: string[] = [];
+    const folders: WorkspaceEntry[] = [];
+    for (const result of results) {
+      if (result.status !== 'fulfilled') continue;
+      if (result.value.kind === 'file') files.push(result.value.id);
+      else folders.push(result.value);
+    }
+    const handled = files.length + folders.length;
+    if (handled !== requested.length) {
       const failed = results.find((result) => result.status === 'rejected');
       showToast({
         variant: 'error',
-        title: `${requested.length - files.length} 项无法打开`,
-        description: failed
-          ? errorMessage(failed.reason)
-          : '请选择文件，文件夹可通过新建项目打开。',
+        title: `${requested.length - handled} 项无法打开`,
+        description: failed ? errorMessage(failed.reason) : '无法打开所选项。',
       });
     }
-    const nav = useNavigationStore.getState();
-    if (!files.length || !nav.navigate('workbench')) return;
+    if (folders.length) await openFolders(folders);
+    if (!files.length || !useNavigationStore.getState().navigate('workbench')) return;
+    const projectId = useNavigationStore.getState().projectId;
     for (const id of files) {
       const layout = useWorkbenchLayout.getState();
       const tab = documentTabId(id);
-      if (layout.ready && layout.projectId === nav.projectId) {
+      if (layout.ready && layout.projectId === projectId) {
         layout.openTab(tab, groupId);
         layout.keepTab(tab, useWorkbenchLayout.getState().focus);
-      } else layout.reveal(tab, nav.projectId, true);
+      } else layout.reveal(tab, projectId, true);
     }
   } catch (cause) {
     showToast({ variant: 'error', title: '打开文件失败', description: errorMessage(cause) });

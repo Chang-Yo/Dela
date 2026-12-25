@@ -85,7 +85,7 @@ export const themeSchema = z.enum(['system', 'light', 'dark']);
 export const iconSchema = z.enum(['white', 'black']);
 export const zoomSchema = z.literal(zoomLevels);
 export const taskNotificationsSchema = z.object({ completed: z.boolean(), failed: z.boolean() });
-const usageStatisticsSchema = z.object({ enabled: z.boolean(), available: z.boolean() });
+const featureStateSchema = z.object({ enabled: z.boolean(), available: z.boolean() });
 export const feedbackTypes = ['bug', 'suggestion', 'other'] as const;
 export const screenshotPrefix = 'data:image/jpeg;base64,';
 export const screenshotMaxLength = screenshotPrefix.length + ((300 * 1024) / 3) * 4;
@@ -139,8 +139,10 @@ export const settingsContract = defineContract('settings', {
   setEditorFontSize: { input: editorFontSizeSchema, output: editorFontSizeSchema },
   openAtLogin: { input: z.undefined(), output: z.boolean() },
   setOpenAtLogin: { input: z.boolean(), output: z.boolean() },
-  usageStatistics: { input: z.undefined(), output: usageStatisticsSchema },
-  setUsageStatistics: { input: z.boolean(), output: usageStatisticsSchema },
+  usageStatistics: { input: z.undefined(), output: featureStateSchema },
+  setUsageStatistics: { input: z.boolean(), output: featureStateSchema },
+  openWithMenu: { input: z.undefined(), output: featureStateSchema },
+  setOpenWithMenu: { input: z.boolean(), output: featureStateSchema },
   submitFeedback: { input: feedbackInput, output: z.number() },
   feedbackHistory: { input: z.undefined(), output: z.custom<FeedbackItem[]>() },
   feedbackImages: { input: z.int().positive(), output: feedbackInput.shape.images },

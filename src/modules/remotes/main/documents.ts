@@ -1,4 +1,3 @@
-// 远端文本只允许完整读取后编辑，PDF/Office 按 Range 拉取。
 import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
 import {
@@ -7,6 +6,7 @@ import {
   formatByName,
   imageMimeOf,
   isTextContent,
+  mediaMimeOf,
   pastedImageExtension,
   textDisplayOptions,
 } from '../../../core/protocol/files';
@@ -32,6 +32,8 @@ export function remoteDocumentMime(path: string): string {
   if (ext === '.pdf') return 'application/pdf';
   const image = imageMimeOf(path);
   if (image) return image;
+  const media = mediaMimeOf(path);
+  if (media) return media;
   if (formatByName(path) === 'docx')
     return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   if (formatByName(path) === 'xlsx')
