@@ -5,9 +5,28 @@ import { provideTestHostPorts } from '../../../../core/test/host-mock';
 import { mailModule } from '../../index';
 import { setComposeActive } from '../actions';
 import { mailSchema } from '../../data/schema';
+import { emailDraftSchema } from '../prepared';
 import { isPreparedSent, markPreparedSent, openEmailDraft, prepareEmail } from '../drafts';
 
 vi.mock('electron', () => ({ app: { getPath: () => tmpdir() } }));
+
+it('脚本创建草稿时即可区分文件、页面与不完整的邮件附件引用', () => {
+  const attachments = emailDraftSchema.shape.attachments;
+  expect(
+    attachments.safeParse([
+      { type: 'workspace', id: '01234567-89ab-4cde-8123-456789abcdef' },
+      { type: 'canvas', id: 'canvas-file:123' },
+      { type: 'attachment', messageId: 8, part: '2.1' },
+    ]).success,
+  ).toBe(true);
+  for (const ref of [
+    { type: 'workspace', path: 'test.pdf' },
+    { type: 'canvas', id: 'canvas-page:123' },
+    { type: 'attachment', messageId: 8 },
+    { type: 'mail', id: 8 },
+  ])
+    expect(attachments.safeParse([ref]).success).toBe(false);
+});
 
 it('Agent 准备的草稿发出后不能再次打开发送', async () => {
   const db = new Database(':memory:');

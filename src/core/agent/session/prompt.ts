@@ -4,6 +4,8 @@ import { posix, win32 } from 'node:path';
 import type { ImageContent } from '@earendil-works/pi-ai';
 import type { ChatAskInput } from '../../protocol/agent';
 import { readLegacyChatImages } from '../../protocol/chat-input';
+import { isDocumentName } from '../../protocol/files';
+import { readDisabledTools } from '../../capabilities/tools';
 import { hostPorts } from '../../ports';
 import { readChatAttachment, readChatMediaBytes } from '../media';
 import { encodeMeta } from './projection';
@@ -16,8 +18,8 @@ const imageMime: Record<string, string> = {
   webp: 'image/webp',
 };
 
-const sourcesBlock = (keys: string[]) =>
-  `Files (read to load):\n${keys.map((key) => `- ${key}`).join('\n')}\n`;
+const sourcesBlock = (keys: string[], action: string) =>
+  keys.length ? `Files (${action}):\n${keys.map((key) => `- ${key}`).join('\n')}\n` : '';
 const materialsBlock = (materials: ChatAskInput['materials']) =>
   materials?.length ? `Reference material:\n${JSON.stringify(materials)}\n` : '';
 export function composePrompt(
@@ -31,9 +33,10 @@ export function composePrompt(
   const displayPath = (path: string) => {
     if (projectId === null || !paths.isAbsolute(path)) return path;
     const relative = paths.relative(cwd, path);
-    return relative === '..' || relative.startsWith(`..${paths.sep}`) || paths.isAbsolute(relative)
-      ? path
-      : (paths === win32 ? relative.replaceAll('\\', '/') : relative) || '.';
+    if (relative === '..' || relative.startsWith(`..${paths.sep}`) || paths.isAbsolute(relative))
+      return path;
+    const local = paths === win32 ? relative.replaceAll('\\', '/') : relative;
+    return local.startsWith('@') || local.startsWith('~/') ? `./${local}` : local || '.';
   };
   const content = input.images
     ? { text: input.text, images: input.images }
@@ -51,13 +54,27 @@ export function composePrompt(
   const { comments } = input;
   if (!userText && !images.length && !attachments.length && !comments.length)
     throw new Error('请输入内容或添加文件');
-  if (attachments.length && projectId && hostPorts().projects.remoteOf(projectId))
-    throw new Error('本地附件目前只支持本机会话，请切换到随聊或本地项目');
-  // @ 引用即路径：只告诉模型路径，读取由模型用 read 自主完成（pull 模型）。
   const sources = input.context.map((key, index) => ({
     key,
     title: input.contextTitles?.[index] ?? key,
   }));
+  const files: string[] = [];
+  const documents: string[] = [];
+  for (const key of input.context) {
+    const group = isDocumentName(key) ? documents : files;
+    group.push(displayPath(key));
+  }
+  const remote =
+    (attachments.length || documents.length) &&
+    projectId &&
+    hostPorts().projects.remoteOf(projectId);
+  if (attachments.length && remote)
+    throw new Error('本地附件目前只支持本机会话，请切换到随聊或本地项目');
+  const hasDocuments = documents.length > 0 || attachments.some((file) => file.kind === 'document');
+  const documentAction =
+    hasDocuments && (remote || readDisabledTools().has('read_document'))
+      ? 'document parsing unavailable in this session'
+      : 'read_document to load';
   const sessions = input.sessions ?? [];
   const meta = {
     turnId,
@@ -81,13 +98,14 @@ export function composePrompt(
   const prompt = [
     encodeMeta(meta),
     materialsBlock(input.materials),
-    sources.length ? sourcesBlock(sources.map(({ key }) => displayPath(key))) : '',
+    sourcesBlock(files, 'read to load'),
+    sourcesBlock(documents, documentAction),
     sessions.length
       ? `Conversations (session_read to load):\n${sessions.map((s) => `- ${s.title} (sessionId: ${s.id})`).join('\n')}\n`
       : '',
     ...attachments.map(
       ({ name, path, kind }) =>
-        `Attachment (${kind === 'document' ? 'read_document' : 'read'} to load): ${JSON.stringify(kind === 'document' ? { name, ref: { type: 'workspace', id: path } } : { name, path: displayPath(path!) })}\n`,
+        `Attachment (${kind === 'document' ? documentAction : 'read to load'}): ${JSON.stringify({ name, path: displayPath(path!) })}\n`,
     ),
     comments.length
       ? `User feedback on earlier replies:\n${comments

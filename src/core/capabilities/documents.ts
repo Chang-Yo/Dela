@@ -1,8 +1,6 @@
-// 文档读取：PDF 与 Office 上传到 MinerU 精准解析，Token 由用户自备并加密保存。
-// 图片不在这里解析：多模态模型直接看图，不支持图片的模型如实说明读不了。
-// 结果按文件内容缓存在临时目录，续读与重读不再上传，也不再消耗用户的解析额度。
+// PDF 与 Office 上传到 MinerU 解析，结果按文件内容缓存在本机。
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream, existsSync, openAsBlob } from 'node:fs';
+import { existsSync, openAsBlob } from 'node:fs';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join, sep } from 'node:path';
 import { buffer } from 'node:stream/consumers';
@@ -10,8 +8,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileTypeFromBlob } from 'file-type';
 import { fromBufferPromise } from 'yauzl';
 import { z } from 'zod';
+import { toolFilePath } from '../agent/session-path';
 import { CredentialDecryptionError, hostPorts, registerSecretLabel } from '../ports';
-import { resourceAddressSchema, withResourceFile } from './resources';
+import { documentExtensions } from '../protocol/files';
+import { fileAddressSchema, withResourceFile } from './resources';
 
 const API = 'https://mineru.net/api/v4';
 const TOKEN = 'mineru-token';
@@ -20,7 +20,6 @@ const TEXT_LIMIT = 20000;
 const POLL_INTERVAL_MS = 3000;
 const PARSE_TIMEOUT_MS = 15 * 60 * 1000;
 const CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
-const EXTENSIONS = new Set(['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx']);
 const TOKEN_HINT = '请在 设置 › 内置能力 › 文档 中配置 MinerU Token';
 
 registerSecretLabel(TOKEN, 'MinerU 凭据');
@@ -92,7 +91,7 @@ async function mineru<T>(token: string, path: string, schema: z.ZodType<T>, init
 
 async function extract(
   token: string,
-  path: string,
+  file: Blob,
   name: string,
   ocr: boolean,
   signal?: AbortSignal,
@@ -111,7 +110,7 @@ async function extract(
   // 签名地址不接受 Content-Type；openAsBlob 的空类型不会带上这个头。
   const upload = await hostPorts().network.fetch(file_urls[0]!, {
     method: 'PUT',
-    body: await openAsBlob(path),
+    body: file,
     signal,
   });
   if (!upload.ok) throw new Error(`Upload to MinerU failed (HTTP ${upload.status}).`);
@@ -148,83 +147,113 @@ async function unpack(archive: Buffer, directory: string): Promise<string> {
   return markdown;
 }
 
-/** MinerU 按扩展名判断格式；附件等文件名不可靠时按内容识别。 */
-async function extension(path: string, name: string): Promise<string> {
-  const named = extname(name).slice(1).toLowerCase();
-  if (EXTENSIONS.has(named)) return named;
-  const detected = (await fileTypeFromBlob(await openAsBlob(path)))?.ext ?? '';
-  if (EXTENSIONS.has(detected)) return detected;
+async function extension(file: Blob, path: string): Promise<string> {
+  const detected = (await fileTypeFromBlob(file))?.ext;
+  if (detected && documentExtensions.includes(detected)) return detected;
+  // 老版 Office 共用 CFB 容器，确认容器后才用后缀区分三种格式。
+  const named = extname(path).slice(1).toLowerCase();
+  if (detected === 'cfb' && ['doc', 'ppt', 'xls'].includes(named)) return named;
   throw new Error('Expected a PDF, Word, PowerPoint, or Excel file.');
 }
 
-async function contentHash(path: string): Promise<string> {
+async function parseCached(token: string, root: string, path: string, signal?: AbortSignal) {
+  const info = await stat(path);
+  if (!info.isFile()) throw new Error('Expected a local file.');
+  if (info.size > FILE_BYTE_LIMIT) throw new Error('MinerU limit: 200 MB.');
+  const file = await openAsBlob(path);
+  const upload = `document.${await extension(file, path)}`;
   const hash = createHash('sha256');
-  for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer);
-  return hash.digest('hex');
-}
-
-async function parseCached(
-  token: string,
-  root: string,
-  path: string,
-  name: string,
-  signal?: AbortSignal,
-) {
-  const directory = join(root, await contentHash(path));
+  for await (const chunk of file.stream()) hash.update(chunk);
+  const directory = join(root, hash.digest('hex'));
   const content = join(directory, 'content.md');
-  if (existsSync(content)) return { directory, markdown: await readFile(content, 'utf8') };
-  if ((await stat(path)).size > FILE_BYTE_LIMIT) throw new Error('MinerU limit: 200 MB.');
-  const upload = `document.${await extension(path, name)}`;
+  if (existsSync(content)) return directory;
   const staging = `${directory}.${randomUUID()}`;
   try {
-    let markdown = await unpack(await extract(token, path, upload, false, signal), staging);
+    let markdown = await unpack(await extract(token, file, upload, false, signal), staging);
     if (!markdown.trim())
-      markdown = await unpack(await extract(token, path, upload, true, signal), staging);
+      markdown = await unpack(await extract(token, file, upload, true, signal), staging);
     const linked = markdown.replaceAll('](images/', `](${directory}${sep}images${sep}`);
     await writeFile(join(staging, 'content.md'), linked);
     // 同一文件并发解析时先到者生效，后到者的结果丢弃。
-    await rename(staging, directory).catch(() => {});
-    return { directory, markdown: linked };
+    await rename(staging, directory).catch((error) => {
+      if (!existsSync(content)) throw error;
+    });
+    return directory;
   } finally {
     await rm(staging, { recursive: true, force: true });
   }
 }
 
-const inputSchema = z
-  .object({ ref: resourceAddressSchema, offset: z.number().int().min(0).optional() })
-  .strict();
+export const documentInputSchema = z
+  .strictObject({
+    path: z
+      .string()
+      .min(1)
+      .max(32_767)
+      .optional()
+      .describe(
+        'Local path, relative to the current working directory or absolute. Omit when using ref.',
+      ),
+    ref: fileAddressSchema.optional().describe('Existing file reference. Omit when using path.'),
+    offset: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe('Character offset from the previous nextOffset.'),
+  })
+  .refine(({ path, ref }) => (path === undefined) !== (ref === undefined), {
+    message: 'Provide exactly one of path or ref.',
+  });
 
-export async function readDocument(input: unknown, signal?: AbortSignal) {
-  const { ref, offset = 0 } = inputSchema.parse(input);
-  const token = hostPorts().secrets.read(TOKEN);
-  if (!token)
-    throw new Error(
-      `Missing MinerU token. Configure it in Settings > Built-in Capabilities > Documents.`,
-    );
-  const root = join(hostPorts().paths.temp(), 'dela-documents');
-  await mkdir(root, { recursive: true });
-  for (const entry of await readdir(root)) {
-    const path = join(root, entry);
-    if (Date.now() - (await stat(path)).mtimeMs > CACHE_MAX_AGE_MS)
-      await rm(path, { recursive: true, force: true });
-  }
-  const [title, { directory, markdown }] = await withResourceFile(
-    ref,
-    async (path) =>
-      [basename(path), await parseCached(token, root, path, basename(path), signal)] as const,
-  );
-  const images = (await readdir(join(directory, 'images'))).length;
-  const nextOffset = offset + TEXT_LIMIT < markdown.length ? offset + TEXT_LIMIT : null;
-  const notes = [
-    !markdown.trim() && 'No text extracted.',
-    images > 0 && `${images} images were extracted separately. Use read to inspect them.`,
-    nextOffset !== null && `Continue with offset=${nextOffset}.`,
-  ].filter(Boolean);
-  return {
-    title,
-    text: markdown.slice(offset, offset + TEXT_LIMIT),
-    totalCharacters: markdown.length,
-    nextOffset,
-    ...(notes.length ? { note: notes.join(' ') } : {}),
+export function createDocumentReader() {
+  // 仅在当前会话续读时复用同一份解析结果，避免每页重新下载临时附件。
+  const continuations = new Map<string, { title: string; directory: string }>();
+  return async (input: unknown, cwd: string, signal?: AbortSignal) => {
+    const { path, ref, offset = 0 } = documentInputSchema.parse(input);
+    const token = hostPorts().secrets.read(TOKEN);
+    if (!token)
+      throw new Error(
+        `Missing MinerU token. Configure it in Settings > Built-in Capabilities > Documents.`,
+      );
+    const root = join(hostPorts().paths.temp(), 'dela-documents');
+    await mkdir(root, { recursive: true });
+    for (const entry of await readdir(root)) {
+      const path = join(root, entry);
+      if (Date.now() - (await stat(path)).mtimeMs > CACHE_MAX_AGE_MS)
+        await rm(path, { recursive: true, force: true });
+    }
+    const source = path !== undefined ? toolFilePath(path, cwd) : ref!;
+    const key = JSON.stringify(source);
+    let cached = offset > 0 ? continuations.get(key) : undefined;
+    if (!cached || !existsSync(join(cached.directory, 'content.md'))) {
+      continuations.delete(key);
+      const parse = async (file: string) => ({
+        title: basename(file),
+        directory: await parseCached(token, root, file, signal),
+      });
+      cached =
+        typeof source === 'string' ? await parse(source) : await withResourceFile(source, parse);
+    }
+    const { title, directory } = cached;
+    const [markdown, images] = await Promise.all([
+      readFile(join(directory, 'content.md'), 'utf8'),
+      readdir(join(directory, 'images')),
+    ]);
+    const nextOffset = offset + TEXT_LIMIT < markdown.length ? offset + TEXT_LIMIT : null;
+    if (nextOffset !== null) continuations.set(key, cached);
+    const notes = [
+      !markdown.trim() && 'No text extracted.',
+      images.length > 0 &&
+        `${images.length} images were extracted separately. Use read to inspect them.`,
+      nextOffset !== null && `Continue with offset=${nextOffset}.`,
+    ].filter(Boolean);
+    return {
+      title,
+      text: markdown.slice(offset, offset + TEXT_LIMIT),
+      totalCharacters: markdown.length,
+      nextOffset,
+      ...(notes.length ? { note: notes.join(' ') } : {}),
+    };
   };
 }

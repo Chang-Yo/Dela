@@ -6,24 +6,20 @@ import type { ResourceResolver } from '../../../core/capabilities/resources';
 import { hostPorts } from '../../../core/ports';
 import { diskName, documentHint } from '../../../modules/workspace';
 import { mailAttachment, readMailMessage, saveMailAttachment } from './api';
-
-const messageId = z.number().int().positive().safe();
+import { attachmentRefSchema } from './prepared';
 
 async function withAttachmentFile<T>(
   messageId: number,
   part: string,
   consume: (path: string) => Promise<T> | T,
 ): Promise<T> {
-  const mail = await readMailMessage(messageId);
-  const attachment = mail.attachments.find((item) => item.part === part);
-  if (!attachment) throw new Error('附件不存在，请先同步邮件');
+  const { attachment } = mailAttachment(messageId, part);
   const temporaryDirectory = await mkdtemp(join(hostPorts().paths.temp(), 'dela-attachment-'));
   try {
     const path = join(temporaryDirectory, diskName(attachment.filename));
     await saveMailAttachment(messageId, part, path);
     return await consume(path);
   } finally {
-    // Only remove the temporary directory created by this call.
     await rm(temporaryDirectory, { recursive: true, force: true });
   }
 }
@@ -39,8 +35,8 @@ async function readMail(id: number) {
 }
 
 export const mailResourceResolver: ResourceResolver<{ type: 'mail'; id: number }> = {
-  schema: z.object({ type: z.literal('mail'), id: messageId }).strict(),
-  description: '{"type":"mail","id":<message ID>} — Message body and attachment references.',
+  schema: z.strictObject({ type: z.literal('mail'), id: attachmentRefSchema.shape.messageId }),
+  description: 'Message body and attachment references.',
   async read(ref, offset, limit) {
     const mail = await readMail(ref.id);
     const text = mail.bodyText ?? mail.bodyHtml ?? '';
@@ -67,20 +63,9 @@ export const mailResourceResolver: ResourceResolver<{ type: 'mail'; id: number }
   },
 };
 
-export const attachmentResourceResolver: ResourceResolver<{
-  type: 'attachment';
-  messageId: number;
-  part: string;
-}> = {
-  schema: z
-    .object({
-      type: z.literal('attachment'),
-      messageId,
-      part: z.string().regex(/^\d+(?:\.\d+)*$/),
-    })
-    .strict(),
-  description:
-    '{"type":"attachment","messageId":<message ID>,"part":"<attachment part>"} — Mail attachment (use read_document).',
+export const attachmentResourceResolver: ResourceResolver<z.infer<typeof attachmentRefSchema>> = {
+  schema: attachmentRefSchema,
+  description: 'Mail attachment. Use the part string from the message.',
   read: async (ref) =>
     documentHint(ref, mailAttachment(ref.messageId, ref.part).attachment.filename, 'file'),
   withFile: (ref, consume) => withAttachmentFile(ref.messageId, ref.part, consume),

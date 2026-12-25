@@ -1,8 +1,7 @@
 /** Pi Coding Agent 接线：内核就是 pi-coding-agent SDK；这里只做加载、提供商注册与按 cwd 建会话，工具与会话树仍归 Pi。 */
 import { isAbsolute, join, posix, relative, resolve } from 'node:path';
 import { writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { fileURLToPath } from 'node:url';
+import { toolFilePath } from './session-path';
 import type {
   AgentSession,
   ResourceLoader,
@@ -260,26 +259,6 @@ export interface OpenSessionInput {
   /** 每个工具执行前等待它完成，用于先拍完本轮的目录快照再动文件。 */
   beforeTool?: () => Promise<void> | undefined;
   mapToolPath?: (absolutePath: string) => string;
-}
-
-/** 与 Pi 文件工具接受的路径写法对齐；远端项目再映射到 helper 实际访问的路径。 */
-export function toolFilePath(
-  input: string,
-  cwd: string,
-  mapPath?: OpenSessionInput['mapToolPath'],
-) {
-  let path = input.replace(/^@/, '').replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g, ' ');
-  if (process.platform === 'win32' && !path.includes('\\'))
-    path = path.replace(/^\/(?:mnt\/|cygdrive\/)?([a-z])(?:\/|$)/i, '$1:/');
-  if (
-    path === '~' ||
-    path.startsWith('~/') ||
-    (process.platform === 'win32' && path.startsWith('~\\'))
-  )
-    path = join(homedir(), path.slice(2));
-  if (path.startsWith('file://')) path = fileURLToPath(path);
-  const absolute = isAbsolute(path) ? resolve(path) : resolve(cwd, path);
-  return mapPath ? mapPath(absolute) : absolute;
 }
 
 export async function openPiSession(input: OpenSessionInput) {
