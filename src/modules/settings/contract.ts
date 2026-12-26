@@ -29,6 +29,7 @@ export interface TaskNotificationPrefs {
 
 export type SettingsSectionId =
   | 'general'
+  | 'browser'
   | 'appearance'
   | 'shortcuts'
   | 'notifications'
@@ -49,6 +50,7 @@ export type SettingsSectionId =
 
 export const settingsSectionLabels: Record<SettingsSectionId, string> = {
   general: '通用',
+  browser: '浏览器',
   appearance: '外观',
   shortcuts: '快捷键',
   notifications: '通知',
