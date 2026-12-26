@@ -27,6 +27,7 @@ import { errorMessage } from '../../../../core/protocol/contract';
 const webSearchProviderLabels: Record<WebSearchEntry['provider'], string> = {
   deepseek: 'DeepSeek',
   brave: 'Brave Search API',
+  keenable: 'Keenable',
   google: 'Google 搜索',
   custom: '自定义端点',
 };
@@ -230,6 +231,14 @@ function EntryForm({
             apiKey: apiKey.trim(),
           }),
         );
+      else if (provider === 'keenable')
+        onSaved(
+          await capabilitiesClient.saveWebSearchEntry({
+            ...base,
+            provider: 'keenable',
+            apiKey: apiKey.trim(),
+          }),
+        );
       else if (provider === 'google')
         onSaved(
           await capabilitiesClient.saveWebSearchEntry({
@@ -349,6 +358,22 @@ function EntryForm({
               autoComplete="off"
               onChange={(event) => setApiKey(event.target.value)}
               placeholder="BSA…"
+              required
+              spellCheck={false}
+              type="password"
+              value={apiKey}
+            />
+          </Field>
+        )}
+        {provider === 'keenable' && (
+          <Field
+            label="API Key"
+            hint="使用 Keenable Search API（POST https://api.keenable.ai/v1/search），需配置 KEENABLE_API_KEY。"
+          >
+            <Input
+              autoComplete="off"
+              onChange={(event) => setApiKey(event.target.value)}
+              placeholder="kn_…"
               required
               spellCheck={false}
               type="password"
