@@ -5,6 +5,7 @@ import {
   BotMessageSquare,
   FileText,
   GitCompare,
+  Globe,
   MessageSquare,
   SquareTerminal,
 } from 'lucide-react';
@@ -12,6 +13,7 @@ import { ChatTab, ReviewTab, reviewTabTitle, useSessionTabs } from '../../../mod
 import { titleOf as entryTitleOf } from '../workspace/entry-dialogs';
 import { DocumentTab } from '../../../modules/document/view';
 import { TerminalTab } from '../../../modules/terminal/view';
+import { BrowserTab, browserTabTitle, useBrowserStore } from '../../../modules/browser/view';
 import { fileIconUrl } from '../../../modules/workspace/view';
 import type { TabId, TabKind } from '../../../core/protocol/workbench';
 
@@ -21,11 +23,12 @@ export interface TabComponentProps {
 }
 
 type ChatTabs = ReturnType<typeof useSessionTabs>;
+type BrowserPages = ReturnType<typeof useBrowserStore.getState>['pages'];
 
 export interface TabDescriptor {
   component: ComponentType<TabComponentProps>;
   icon: ComponentType<TabIconProps>;
-  title: (tabId: TabId, client: QueryClient, chats: ChatTabs) => string;
+  title: (tabId: TabId, client: QueryClient, chats: ChatTabs, pages: BrowserPages) => string;
 }
 
 type TabIconProps = { className?: string; tabId?: TabId };
@@ -41,6 +44,9 @@ function ReviewTabIcon({ className }: TabIconProps) {
 }
 function TerminalTabIcon({ className }: TabIconProps) {
   return <SquareTerminal className={className} />;
+}
+function BrowserTabIcon({ className }: TabIconProps) {
+  return <Globe className={className} />;
 }
 function DocumentTabIcon({ className, tabId }: TabIconProps) {
   const client = useQueryClient();
@@ -67,6 +73,11 @@ export const registry: Record<TabKind, TabDescriptor> = {
   },
   review: { component: ReviewTab, icon: ReviewTabIcon, title: reviewTabTitle },
   terminal: { component: TerminalTab, icon: TerminalTabIcon, title: () => 'Terminal' },
+  browser: {
+    component: BrowserTab,
+    icon: BrowserTabIcon,
+    title: (tabId, _client, _chats, pages) => browserTabTitle(tabId, pages),
+  },
 };
 
 export function kindOf(tabId: TabId): TabKind {
@@ -76,8 +87,9 @@ export function kindOf(tabId: TabId): TabKind {
 export function useTabInfo(tabs: TabId[]) {
   const client = useQueryClient();
   const chats = useSessionTabs(tabs.filter((tab) => kindOf(tab) === 'chat').map(payloadOf));
+  const pages = useBrowserStore((state) => state.pages);
   return {
-    titleOf: (tab: TabId) => registry[kindOf(tab)].title(tab, client, chats),
+    titleOf: (tab: TabId) => registry[kindOf(tab)].title(tab, client, chats, pages),
     iconOf: (tab: TabId) =>
       kindOf(tab) === 'chat' && chats[payloadOf(tab)]?.subagent
         ? SubagentTabIcon

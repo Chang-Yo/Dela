@@ -42,6 +42,7 @@ export { excludeFromBackup, exportUserData } from './main/backup';
 export { registerCacheDirectory } from './main/cache';
 export { hasConsented } from './main/consent';
 export {
+  getKeybindingOverrides,
   readSetting,
   savedAgentProxy,
   savedIcon,

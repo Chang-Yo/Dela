@@ -41,6 +41,18 @@ const settingsSearchItems: SettingsSearchItem[] = [
     keywords: ['隐私', '活跃设备', '日活', '数据收集', '上报', 'Cloudflare', 'analytics'],
   },
   {
+    id: 'browser-search-engine',
+    section: 'browser',
+    title: '搜索引擎',
+    keywords: ['网页', '搜索', '必应', '百度', 'bing', 'baidu', 'google', 'browser'],
+  },
+  {
+    id: 'browser-data',
+    section: 'browser',
+    title: '浏览数据',
+    keywords: ['网页', '清除', 'Cookie', '登录状态', '缓存', 'browser'],
+  },
+  {
     id: 'message-alerts',
     section: 'notifications',
     title: '新消息提醒',
@@ -224,6 +236,7 @@ export function registerSettingsSearch(item: SettingsSearchItem): void {
 
 export const settingsSectionSummaries: Record<SettingsSectionId, string> = {
   general: '开机自启动、右键菜单、使用统计、导航入口与软件更新',
+  browser: '网页标签的搜索引擎与浏览数据',
   appearance: '主题、缩放、字体、字号与图标',
   shortcuts: '查看与修改快捷键',
   notifications: '系统通知、新消息与任务提醒',

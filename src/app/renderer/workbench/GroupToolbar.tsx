@@ -1,6 +1,7 @@
 import {
   Ellipsis,
   GapHorizontal,
+  Globe,
   Lock,
   LockOpen,
   Rows2,
@@ -8,6 +9,7 @@ import {
   SquareTerminal,
   X,
 } from 'lucide-react';
+import { browserTabId } from '../../../modules/browser/contract';
 import type { GroupNode } from '../../../modules/workspace/contract';
 import { Button } from '../../../ui/button';
 import {
@@ -16,6 +18,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  useAfterMenuClose,
 } from '../../../ui/dropdown-menu';
 import { useNavigationStore } from '../navigation/view';
 import { useWorkbenchLayout } from './layout-store';
@@ -25,6 +28,8 @@ export function GroupToolbar({ group }: { group: GroupNode }) {
   const splitGroup = useWorkbenchLayout((s) => s.splitGroup);
   const closeTabs = useWorkbenchLayout((s) => s.closeTabs);
   const toggleGroupLock = useWorkbenchLayout((s) => s.toggleGroupLock);
+  const openTab = useWorkbenchLayout((s) => s.openTab);
+  const afterMenuClose = useAfterMenuClose();
   const toggleLock = () => toggleGroupLock(group.id);
   const newSession = () => {
     void useNavigationStore.getState().newChat(projectId, group.id);
@@ -63,7 +68,7 @@ export function GroupToolbar({ group }: { group: GroupNode }) {
             <Ellipsis />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" onCloseAutoFocus={afterMenuClose.onCloseAutoFocus}>
           <DropdownMenuItem
             disabled={!group.active}
             onSelect={() => splitGroup(group.id, 'horizontal')}
@@ -91,6 +96,16 @@ export function GroupToolbar({ group }: { group: GroupNode }) {
           >
             <SquareTerminal />
             新增终端
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={() =>
+              afterMenuClose.defer(() =>
+                openTab(browserTabId(projectId, crypto.randomUUID()), group.id),
+              )
+            }
+          >
+            <Globe />
+            新建浏览器标签
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
