@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage } from '../../../core/protocol/contract';
 import { Button } from '../../../ui/button';
+import { InfoTip } from '../../../ui/info-tip';
 import { Input } from '../../../ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select';
 import { ErrorText } from '../../../ui/error-text';
@@ -40,8 +41,28 @@ export function AgentProxySetting() {
     <SettingsGroup title="Agent 代理" settingId="agent-proxy">
       <SettingRow
         settingId="agent-proxy-mode"
-        title="代理模式"
-        description="用于模型、联网搜索、网页读取、文档解析、MCP 和 Agent 启动的本地命令。内置校园脚本、手动打开的终端和 SSH 远端命令沿用原设置。"
+        title={
+          <span className="inline-flex items-center gap-1">
+            代理模式
+            <InfoTip label="Agent 代理说明" align="start" side="bottom">
+              <div className="grid gap-2">
+                <p>
+                  开启后，模型请求、联网搜索、网页读取、文档解析、MCP 和 Agent
+                  启动的本地命令使用代理。
+                </p>
+                <p>本机服务直连。内置校园和邮件脚本、手动打开的终端、SSH 远端命令沿用原设置。</p>
+                {mode === 'auto' && (
+                  <p>
+                    自动检测支持 HTTP 和 HTTPS。本地命令和本地 MCP 按协议使用代理，无法按网址分流。
+                  </p>
+                )}
+                {mode === 'manual' && <p>代理连接失败时，请求会停止，不会改为直连。</p>}
+                <p>保存后对新请求和新命令生效。</p>
+              </div>
+            </InfoTip>
+          </span>
+        }
+        description={mode === 'auto' && '跟随系统代理，无代理时直连。'}
       >
         <Select
           disabled={save.isPending}
@@ -60,16 +81,13 @@ export function AgentProxySetting() {
           </SelectContent>
         </Select>
       </SettingRow>
-      {mode === 'auto' && (
-        <p className="py-3 text-xs leading-relaxed text-ink-3">
-          跟随系统的 HTTP 或 HTTPS 代理，无代理时直连。本地命令和本地 MCP
-          只能按协议设置代理，无法逐个网址匹配系统规则。
-        </p>
-      )}
       {mode === 'manual' && (
-        <div className="grid gap-2 py-3">
+        <div className="grid gap-2 pt-3 last:pb-3">
           <label className="grid gap-2 text-sm">
-            代理地址
+            <span className="flex flex-wrap items-baseline gap-x-2">
+              代理地址
+              <span className="text-xs text-ink-3">仅使用可信的 HTTP 或 HTTPS 代理</span>
+            </span>
             <Input
               autoComplete="off"
               disabled={save.isPending}
@@ -82,20 +100,14 @@ export function AgentProxySetting() {
               }}
             />
           </label>
-          {url && parsed.error ? (
-            <ErrorText>请输入 HTTP 或 HTTPS 代理地址，去掉账号、密码和路径。</ErrorText>
-          ) : (
-            <p className="text-xs leading-relaxed text-ink-3">
-              请使用可信的 HTTP 或 HTTPS 代理。访问本机服务时直连，代理故障时停止请求。
-            </p>
+          {url && parsed.error && (
+            <ErrorText>地址无效，请检查端口并去掉账号、密码和路径。</ErrorText>
           )}
         </div>
       )}
       {changed && (
-        <div className="flex flex-wrap items-center justify-end gap-2 pb-3">
-          <span className="mr-auto text-xs text-ink-3">
-            保存后用于新请求和新命令，MCP 将重新连接。
-          </span>
+        <div className="flex flex-wrap items-center justify-end gap-2 py-3">
+          <span className="mr-auto text-xs text-ink-3">保存后将重连 MCP</span>
           <Button
             size="sm"
             variant="ghost"
