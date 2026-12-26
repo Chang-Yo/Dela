@@ -39,7 +39,14 @@ export { reportDailyOpen };
 export { excludeFromBackup, exportUserData } from './main/backup';
 export { registerCacheDirectory } from './main/cache';
 export { hasConsented } from './main/consent';
-export { readSetting, savedIcon, savedTheme, savedZoom, writeSetting } from './main/prefs';
+export {
+  getKeybindingOverrides,
+  readSetting,
+  savedIcon,
+  savedTheme,
+  savedZoom,
+  writeSetting,
+} from './main/prefs';
 export { applyTheme } from './main/system';
 export { registerSettingsSearch } from './main/search-index';
 export { settingsSearch } from './main/search';
