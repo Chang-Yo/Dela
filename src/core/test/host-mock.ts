@@ -51,7 +51,14 @@ const testPorts: HostPorts = {
     sendToWindows: vi.fn(),
   },
   network: {
-    fetch: vi.fn(() => Promise.reject(new Error('单元测试不访问网络'))),
+    fetch: async (input, init) => {
+      const { hostname } = new URL(input instanceof Request ? input.url : input);
+      if (!vi.isMockFunction(fetch) && !['127.0.0.1', 'localhost', '[::1]'].includes(hostname))
+        throw new Error('单元测试不访问外网');
+      return fetch(input, init);
+    },
+    withAgentFetch: (operation) => operation(),
+    proxyEnv: async () => ({}),
   },
   // setupFile 不能 import 主进程模块，否则用例里的 vi.mock 对它们失效；用到数据库的用例自己提供。
   database: () => {
@@ -65,7 +72,16 @@ provideHostPorts(testPorts);
 
 export function provideTestHostPorts({
   paths,
+  network,
   ...overrides
-}: Partial<Omit<HostPorts, 'paths'>> & { paths?: Partial<HostPorts['paths']> }): void {
-  provideHostPorts({ ...testPorts, ...overrides, paths: { ...testPorts.paths, ...paths } });
+}: Partial<Omit<HostPorts, 'paths' | 'network'>> & {
+  paths?: Partial<HostPorts['paths']>;
+  network?: Partial<HostPorts['network']>;
+}): void {
+  provideHostPorts({
+    ...testPorts,
+    ...overrides,
+    paths: { ...testPorts.paths, ...paths },
+    network: { ...testPorts.network, ...network },
+  });
 }

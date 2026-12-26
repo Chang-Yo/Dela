@@ -85,6 +85,32 @@ export const themeSchema = z.enum(['system', 'light', 'dark']);
 export const iconSchema = z.enum(['white', 'black']);
 export const zoomSchema = z.literal(zoomLevels);
 export const taskNotificationsSchema = z.object({ completed: z.boolean(), failed: z.boolean() });
+export const agentProxySchema = z
+  .object({
+    mode: z.enum(['off', 'auto', 'manual']),
+    url: z.string().trim().max(2000),
+  })
+  .transform(({ mode, url }, ctx) => {
+    if (!url && mode !== 'manual') return { mode, url };
+    const hasScheme = url.includes('://');
+    const address = hasScheme ? url : `http://${url}`;
+    const parsed = URL.parse(address);
+    if (
+      !parsed ||
+      (!hasScheme && !/:\d+\/?$/.test(url)) ||
+      !/^https?:\/\/[^\s/?#@\\;,=%*]+\/?$/i.test(address) ||
+      /:\/?$/.test(address) ||
+      parsed.port === '0'
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        message: '请填写不含账号、密码和路径的 HTTP 或 HTTPS 代理地址',
+      });
+      return z.NEVER;
+    }
+    return { mode, url: parsed.origin };
+  });
+export type AgentProxy = z.infer<typeof agentProxySchema>;
 const featureStateSchema = z.object({ enabled: z.boolean(), available: z.boolean() });
 export const feedbackTypes = ['bug', 'suggestion', 'other'] as const;
 export const screenshotPrefix = 'data:image/jpeg;base64,';
@@ -165,6 +191,8 @@ export const settingsContract = defineContract('settings', {
   resetKeybindings: { input: z.undefined(), output: z.custom<KeybindingOverrides>() },
   instruction: { input: z.undefined(), output: z.string() },
   setInstruction: { input: z.string(), output: z.string() },
+  agentProxy: { input: z.undefined(), output: agentProxySchema },
+  setAgentProxy: { input: agentProxySchema, output: agentProxySchema },
   /** 条款接受记录只追加；revision 是正文顶部的「最后更新」日期。 */
   recordConsent: {
     input: z.undefined(),

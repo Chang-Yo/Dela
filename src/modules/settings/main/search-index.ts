@@ -154,6 +154,12 @@ const settingsSearchItems: SettingsSearchItem[] = [
     title: '模型服务',
     keywords: ['模型', 'llm', 'ai', 'api', '提供商', '供应商', '密钥', 'key', '推理'],
   },
+  {
+    id: 'agent-proxy',
+    section: 'capabilities',
+    title: 'Agent 代理',
+    keywords: ['代理', '网络', '自动检测', 'proxy', 'http', 'https'],
+  },
   // 这些能力已并入 Agent 分组；「插件」仍作为搜索同义词保留
   {
     id: 'capabilities',
