@@ -28,6 +28,8 @@ import { tabMoveIndex, type EdgeZone } from './tab-dnd';
 import { workspaceClient } from '../../../modules/workspace/view';
 import { useTerminalStore } from '../../../modules/terminal/view';
 import { parseTerminalTabId } from '../../../modules/terminal/contract';
+import { useBrowserStore } from '../../../modules/browser/view';
+import { browserTabId } from '../../../modules/browser/contract';
 import { showToast } from '../../../ui/toast';
 import { errorMessage } from '../../../core/protocol/contract';
 import type { TabId } from '../../../core/protocol/workbench';
@@ -329,6 +331,7 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
           console.error(cause);
           showToast({ variant: 'error', title: '关闭终端失败', description: errorMessage(cause) });
         });
+    if (tabId.startsWith('browser:')) useBrowserStore.getState().close(tabId);
   },
 
   closeTabs: (groupId, mode, anchor) => {
@@ -457,10 +460,17 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
   },
 
   splitGroup: (groupId, orientation, emptyNew = false) => {
-    const { root } = get();
+    const { root, projectId } = get();
     const group = findGroup(root, groupId);
     if (!group?.active) return;
-    splitWithTab(root, groupId, orientation, emptyNew ? null : group.active);
+    let tab = emptyNew ? null : group.active;
+    // 一个网页只能显示在一处，分屏时在新组打开同一地址的另一个标签。
+    if (tab?.startsWith('browser:')) {
+      const copy = browserTabId(projectId, crypto.randomUUID());
+      useBrowserStore.getState().duplicate(tab, copy);
+      tab = copy;
+    }
+    splitWithTab(root, groupId, orientation, tab);
   },
 
   setRatio: (path, ratio) => {

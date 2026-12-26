@@ -33,6 +33,7 @@ import { useNavigationStore } from '../navigation/view';
 import { useMobileDrawer } from './mobile-drawer';
 import { useNotificationCounts } from '../../../modules/notifications/view';
 import { useAppearance } from './theme';
+import { BrowserLayer } from '../workbench/BrowserLayer';
 import { WorkbenchShell, workbenchChatSource } from '../workbench/WorkbenchShell';
 import { errorMessage } from '../../../core/protocol/contract';
 
@@ -275,6 +276,7 @@ export default function App() {
               )}
             </ErrorBoundary>
           </div>
+          <BrowserLayer />
         </AppShell>
       )}
       {appVisible && (
