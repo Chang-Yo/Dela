@@ -12,7 +12,7 @@ export {
 export { ArchivedSection } from './ArchivedSection';
 export { ChatHome, type HomeChatRequest } from './ChatHome';
 export { ModelOptions } from './ModelOptions';
-export { ChatTab } from './ChatTab';
+export { ChatTab, RenameSessionDialog } from './ChatTab';
 export {
   ChatTabSourceProvider,
   type ChatTabSource,
@@ -23,7 +23,7 @@ export { registerChatAttachmentCheck, saveChatDrafts, useChatDrafts } from './dr
 export { referenceEntryCandidates } from './reference-tokens';
 export { reviewTabTitle } from './review/tab-id';
 export { runBadge, useRuns, useSessionRunStatus } from './runs';
-export { refreshSessionLists, updateSession, useSessions } from './sessions';
+export { refreshSessionLists, updateSession, useSessions, useSessionTabs } from './sessions';
 
 export const ReviewTab = lazy(() =>
   import('./review/ReviewTab').then((module) => ({ default: module.ReviewTab })),

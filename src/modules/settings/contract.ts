@@ -29,6 +29,7 @@ export interface TaskNotificationPrefs {
 
 export type SettingsSectionId =
   | 'general'
+  | 'browser'
   | 'appearance'
   | 'shortcuts'
   | 'notifications'
@@ -49,6 +50,7 @@ export type SettingsSectionId =
 
 export const settingsSectionLabels: Record<SettingsSectionId, string> = {
   general: '通用',
+  browser: '浏览器',
   appearance: '外观',
   shortcuts: '快捷键',
   notifications: '通知',
@@ -85,7 +87,33 @@ export const themeSchema = z.enum(['system', 'light', 'dark']);
 export const iconSchema = z.enum(['white', 'black']);
 export const zoomSchema = z.literal(zoomLevels);
 export const taskNotificationsSchema = z.object({ completed: z.boolean(), failed: z.boolean() });
-const usageStatisticsSchema = z.object({ enabled: z.boolean(), available: z.boolean() });
+export const agentProxySchema = z
+  .object({
+    mode: z.enum(['off', 'auto', 'manual']),
+    url: z.string().trim().max(2000),
+  })
+  .transform(({ mode, url }, ctx) => {
+    if (!url && mode !== 'manual') return { mode, url };
+    const hasScheme = url.includes('://');
+    const address = hasScheme ? url : `http://${url}`;
+    const parsed = URL.parse(address);
+    if (
+      !parsed ||
+      (!hasScheme && !/:\d+\/?$/.test(url)) ||
+      !/^https?:\/\/[^\s/?#@\\;,=%*]+\/?$/i.test(address) ||
+      /:\/?$/.test(address) ||
+      parsed.port === '0'
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        message: '请填写不含账号、密码和路径的 HTTP 或 HTTPS 代理地址',
+      });
+      return z.NEVER;
+    }
+    return { mode, url: parsed.origin };
+  });
+export type AgentProxy = z.infer<typeof agentProxySchema>;
+const featureStateSchema = z.object({ enabled: z.boolean(), available: z.boolean() });
 export const feedbackTypes = ['bug', 'suggestion', 'other'] as const;
 export const screenshotPrefix = 'data:image/jpeg;base64,';
 export const screenshotMaxLength = screenshotPrefix.length + ((300 * 1024) / 3) * 4;
@@ -139,8 +167,10 @@ export const settingsContract = defineContract('settings', {
   setEditorFontSize: { input: editorFontSizeSchema, output: editorFontSizeSchema },
   openAtLogin: { input: z.undefined(), output: z.boolean() },
   setOpenAtLogin: { input: z.boolean(), output: z.boolean() },
-  usageStatistics: { input: z.undefined(), output: usageStatisticsSchema },
-  setUsageStatistics: { input: z.boolean(), output: usageStatisticsSchema },
+  usageStatistics: { input: z.undefined(), output: featureStateSchema },
+  setUsageStatistics: { input: z.boolean(), output: featureStateSchema },
+  openWithMenu: { input: z.undefined(), output: featureStateSchema },
+  setOpenWithMenu: { input: z.boolean(), output: featureStateSchema },
   submitFeedback: { input: feedbackInput, output: z.number() },
   feedbackHistory: { input: z.undefined(), output: z.custom<FeedbackItem[]>() },
   feedbackImages: { input: z.int().positive(), output: feedbackInput.shape.images },
@@ -163,6 +193,8 @@ export const settingsContract = defineContract('settings', {
   resetKeybindings: { input: z.undefined(), output: z.custom<KeybindingOverrides>() },
   instruction: { input: z.undefined(), output: z.string() },
   setInstruction: { input: z.string(), output: z.string() },
+  agentProxy: { input: z.undefined(), output: agentProxySchema },
+  setAgentProxy: { input: agentProxySchema, output: agentProxySchema },
   /** 条款接受记录只追加；revision 是正文顶部的「最后更新」日期。 */
   recordConsent: {
     input: z.undefined(),

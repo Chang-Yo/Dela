@@ -26,6 +26,7 @@ import {
   registerPreviewScheme,
 } from '../../modules/workspace';
 import { closeAllTerminals, locateBash, prependRuntimePath } from '../../modules/terminal';
+import { attachBrowserPages } from '../../modules/browser';
 import { closeHelper } from '../../core/remote/helper';
 import { closeAllPortTunnels, closeRemoteOpens } from '../../modules/remotes';
 import { closeRemoteWatch } from '../../core/remote/watch';
@@ -280,6 +281,7 @@ async function createWindow(): Promise<void> {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      webviewTag: true,
       additionalArguments: [
         ...(app.isPackaged && process.argv.includes('--updated') ? ['--dela-updated'] : []),
       ],
@@ -287,6 +289,7 @@ async function createWindow(): Promise<void> {
   });
   mainWindow = window;
   attachContextMenu(window.webContents);
+  attachBrowserPages(window.webContents);
   const syncBackground = () => window.setBackgroundColor(windowBackground());
   nativeTheme.on('updated', syncBackground);
   window.on('closed', () => {

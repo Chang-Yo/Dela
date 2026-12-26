@@ -1,4 +1,6 @@
 import changelog from '../../../../CHANGELOG.md?raw';
+import openWith from '../../../../assets/release-notes/open-with.webm';
+import openWithPoster from '../../../../assets/release-notes/open-with.webp';
 import customFonts from '../../../../assets/release-notes/custom-fonts.webm';
 import customFontsPoster from '../../../../assets/release-notes/custom-fonts.webp';
 import chatFileLinks from '../../../../assets/release-notes/chat-file-links.webm';
@@ -40,6 +42,14 @@ export interface Highlight {
 
 // 新介绍放在最前。afterVersion 填上一个已发布的版本，发版时无需提前猜测新版本号。
 export const highlights: readonly Highlight[] = [
+  {
+    afterVersion: '3.5.2',
+    video: openWith,
+    image: openWithPoster,
+    title: '右键用 Dela 打开文件和文件夹',
+    description:
+      '在 Windows 安装版的「设置 → 通用 → 系统集成」中开启「在 Dela 中打开」。右键点击文件或文件夹，选择同名菜单即可打开文件或进入项目。找不到时，先点「显示更多选项」。',
+  },
   {
     afterVersion: '3.5.0',
     video: customFonts,

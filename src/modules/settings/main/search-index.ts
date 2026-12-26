@@ -23,6 +23,12 @@ const settingsSearchItems: SettingsSearchItem[] = [
     keywords: ['通用', '自启动', '开机', '启动', 'login', 'auto'],
   },
   {
+    id: 'open-with-menu',
+    section: 'general',
+    title: '在 Dela 中打开',
+    keywords: ['通用', '右键', '菜单', '资源管理器', '上下文菜单', 'explorer', 'context menu'],
+  },
+  {
     id: 'feedback',
     section: 'general',
     title: '提交反馈建议',
@@ -33,6 +39,18 @@ const settingsSearchItems: SettingsSearchItem[] = [
     section: 'general',
     title: '使用统计',
     keywords: ['隐私', '活跃设备', '日活', '数据收集', '上报', 'Cloudflare', 'analytics'],
+  },
+  {
+    id: 'browser-search-engine',
+    section: 'browser',
+    title: '搜索引擎',
+    keywords: ['网页', '搜索', '必应', '百度', 'bing', 'baidu', 'google', 'browser'],
+  },
+  {
+    id: 'browser-data',
+    section: 'browser',
+    title: '浏览数据',
+    keywords: ['网页', '清除', 'Cookie', '登录状态', '缓存', 'browser'],
   },
   {
     id: 'message-alerts',
@@ -148,6 +166,12 @@ const settingsSearchItems: SettingsSearchItem[] = [
     title: '模型服务',
     keywords: ['模型', 'llm', 'ai', 'api', '提供商', '供应商', '密钥', 'key', '推理'],
   },
+  {
+    id: 'agent-proxy',
+    section: 'capabilities',
+    title: 'Agent 代理',
+    keywords: ['代理', '网络', '自动检测', 'proxy', 'http', 'https'],
+  },
   // 这些能力已并入 Agent 分组；「插件」仍作为搜索同义词保留
   {
     id: 'capabilities',
@@ -211,7 +235,8 @@ export function registerSettingsSearch(item: SettingsSearchItem): void {
 }
 
 export const settingsSectionSummaries: Record<SettingsSectionId, string> = {
-  general: '开机自启动、使用统计、导航入口与软件更新',
+  general: '开机自启动、右键菜单、使用统计、导航入口与软件更新',
+  browser: '网页标签的搜索引擎与浏览数据',
   appearance: '主题、缩放、字体、字号与图标',
   shortcuts: '查看与修改快捷键',
   notifications: '系统通知、新消息与任务提醒',

@@ -1,10 +1,10 @@
 /** Pi Coding Agent 接线：内核就是 pi-coding-agent SDK；这里只做加载、提供商注册与按 cwd 建会话，工具与会话树仍归 Pi。 */
 import { isAbsolute, join, posix, relative, resolve } from 'node:path';
 import { writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { fileURLToPath } from 'node:url';
+import { toolFilePath } from './session-path';
 import type {
   AgentSession,
+  BashOperations,
   ResourceLoader,
   Skill,
   FileEntry,
@@ -19,7 +19,7 @@ import {
   LLM_DEFAULT_CONTEXT_WINDOW,
   LLM_DEFAULT_OUTPUT_TOKENS,
 } from '../protocol/llm-models';
-import { hostPorts } from '../ports';
+import { agentProcessEnv, hostPorts } from '../ports';
 import { mcpExtension } from '../capabilities/mcp';
 import type { HelperSession } from '../remote/helper';
 import systemPrompt from './prompts/system.md?raw';
@@ -86,9 +86,15 @@ function offeredProviders(runtime: Runtime) {
   });
 }
 
+function refreshCatalog(runtime: Runtime) {
+  void hostPorts()
+    .network.withAgentFetch(() => runtime.refresh({ allowNetwork: true }))
+    .catch(() => undefined);
+}
+
 export async function llmCatalog(): Promise<LlmCatalogProvider[]> {
   const runtime = await modelRuntime();
-  void runtime.refresh({ allowNetwork: true }).catch(() => undefined);
+  refreshCatalog(runtime);
   const { getSupportedThinkingLevels } = await import('@earendil-works/pi-ai');
   return offeredProviders(runtime).map(({ provider, models }) => ({
     id: provider.id,
@@ -187,7 +193,7 @@ async function modelRuntime() {
     refreshOnCreate: false,
   }).then(async (runtime) => {
     await runtime.refresh({ allowNetwork: false });
-    void runtime.refresh({ allowNetwork: true }).catch(() => undefined);
+    refreshCatalog(runtime);
     return runtime;
   });
   return runtimePromise;
@@ -211,7 +217,11 @@ export async function completeText(
       systemPrompt: input.systemPrompt,
       messages: [{ role: 'user', content: input.prompt, timestamp: Date.now() }],
     },
-    { signal: input.signal, reasoning: thinking === 'off' ? undefined : thinking },
+    {
+      fetch: hostPorts().network.fetch,
+      signal: input.signal,
+      reasoning: thinking === 'off' ? undefined : thinking,
+    },
   );
   let text = '';
   for await (const event of stream) {
@@ -262,24 +272,20 @@ export interface OpenSessionInput {
   mapToolPath?: (absolutePath: string) => string;
 }
 
-/** 与 Pi 文件工具接受的路径写法对齐；远端项目再映射到 helper 实际访问的路径。 */
-export function toolFilePath(
-  input: string,
-  cwd: string,
-  mapPath?: OpenSessionInput['mapToolPath'],
-) {
-  let path = input.replace(/^@/, '').replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g, ' ');
-  if (process.platform === 'win32' && !path.includes('\\'))
-    path = path.replace(/^\/(?:mnt\/|cygdrive\/)?([a-z])(?:\/|$)/i, '$1:/');
-  if (
-    path === '~' ||
-    path.startsWith('~/') ||
-    (process.platform === 'win32' && path.startsWith('~\\'))
-  )
-    path = join(homedir(), path.slice(2));
-  if (path.startsWith('file://')) path = fileURLToPath(path);
-  const absolute = isAbsolute(path) ? resolve(path) : resolve(cwd, path);
-  return mapPath ? mapPath(absolute) : absolute;
+export function localBashOperations(pi: Sdk, shellPath: string): BashOperations {
+  const operations = pi.createLocalBashOperations({ shellPath });
+  return {
+    async exec(command, cwd, options) {
+      const env = await agentProcessEnv(options.env ?? process.env);
+      // Windows 创建进程时会合并同名变量，Git Bash 中的 curl 只认小写 http_proxy。
+      if (process.platform === 'win32' && (env.HTTP_PROXY || env.HTTPS_PROXY)) {
+        command =
+          'export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY" no_proxy="$NO_PROXY"\n' +
+          command;
+      }
+      return operations.exec(command, cwd, { ...options, env });
+    },
+  };
 }
 
 export async function openPiSession(input: OpenSessionInput) {
@@ -399,6 +405,16 @@ export async function openPiSession(input: OpenSessionInput) {
           input.parentSession ? { parentSession: input.parentSession } : undefined,
         ));
   cleanSessionHistory(sessionManager);
+  const customTools = [...input.customTools];
+  // 主会话有后台 Bash，远端有 SSH Bash。旁问和子会话也要在每次执行时读取本机代理。
+  if (!input.loadRemoteContext && !customTools.some((tool) => tool.name === 'bash')) {
+    customTools.push(
+      pi.createBashToolDefinition(input.cwd, {
+        commandPrefix: input.commandPrefix,
+        operations: localBashOperations(pi, input.shellPath),
+      }) as ToolDefinition,
+    );
+  }
   const { session } = await pi.createAgentSession({
     cwd: input.cwd,
     agentDir,
@@ -408,7 +424,7 @@ export async function openPiSession(input: OpenSessionInput) {
     settingsManager,
     resourceLoader,
     sessionManager,
-    customTools: input.customTools,
+    customTools,
     excludeTools: input.disabledTools,
   });
   session.subscribe((event) => {
@@ -433,7 +449,7 @@ export async function openPiSession(input: OpenSessionInput) {
             ],
           }
         : context,
-      options,
+      { ...options, fetch: hostPorts().network.fetch },
     );
   const refreshContext = async () => {
     let next: typeof context;
@@ -567,7 +583,12 @@ export async function verifyModel(input: {
   const reply = await completeSimple(
     model,
     { messages: [{ role: 'user', content: 'Reply with OK.', timestamp: Date.now() }] },
-    { apiKey: input.apiKey, maxTokens: 256, signal: AbortSignal.timeout(30000) },
+    {
+      apiKey: input.apiKey,
+      fetch: hostPorts().network.fetch,
+      maxTokens: 256,
+      signal: AbortSignal.timeout(30000),
+    },
   );
   if (reply.stopReason === 'error') throw new Error(reply.errorMessage ?? '请求失败');
   return reply.content

@@ -6,6 +6,7 @@ import {
   BriefcaseBusiness,
   CirclePlay,
   Cloud,
+  Globe,
   HardDrive,
   Info,
   KeyRound,
@@ -27,6 +28,7 @@ export type { SettingsSectionId };
 
 const sections: Array<{ id: SettingsSectionId; group: string; icon: LucideIcon }> = [
   { id: 'general', group: '通用', icon: SlidersHorizontal },
+  { id: 'browser', group: '通用', icon: Globe },
   { id: 'appearance', group: '通用', icon: Palette },
   { id: 'shortcuts', group: '通用', icon: Keyboard },
   { id: 'notifications', group: '通用', icon: Bell },

@@ -76,8 +76,7 @@ export function groupCanvasCoursesByTerm(
     }));
 }
 
-/** 已下载到本地 courses 目录的课件文件（@ 引用候选）：
- *  path 为本地绝对路径（模型用 read 读取），title 为「课程名/相对课程目录的路径」。 */
+/** 下载后的课件可由 @ 引用，title 为「课程名/相对课程目录的路径」。 */
 export interface CachedCourseFile {
   path: string;
   title: string;
@@ -93,6 +92,11 @@ export interface CanvasExportResult {
 const state = z.custom<CanvasState>();
 const courseId = z.number().int().positive();
 const sourceId = z.string().max(512);
+
+export const canvasFileRefSchema = z.strictObject({
+  type: z.literal('canvas'),
+  id: sourceId.regex(/^canvas-file:\d+$/).describe('Canvas file ID, e.g. canvas-file:123.'),
+});
 
 export const canvasContract = defineContract(
   'canvas',

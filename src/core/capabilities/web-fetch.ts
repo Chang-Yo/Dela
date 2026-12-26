@@ -2,6 +2,7 @@ import { htmlToMarkdown } from '@mdream/js';
 import { clean } from '@mdream/js/clean';
 import { extractionPlugin, filterPlugin } from '@mdream/js/plugins';
 import { fetchDeepSeek } from './deepseek';
+import { hostPorts } from '../ports';
 
 // 抓取的站点没有官方契约；使用桌面 Chrome UA，降低被判定为机器人的概率。
 const BROWSER_UA =
@@ -55,7 +56,7 @@ async function fetchDirectly(start: URL): Promise<Page> {
   let url = start;
   let response: Response;
   for (let hop = 0; ; hop += 1) {
-    response = await fetch(url, {
+    response = await hostPorts().network.fetch(url, {
       redirect: 'manual',
       headers: {
         'user-agent': BROWSER_UA,

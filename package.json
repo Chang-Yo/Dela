@@ -1,6 +1,6 @@
 {
   "name": "dela",
-  "version": "3.5.2",
+  "version": "3.6.0",
   "private": true,
   "description": "A local-first campus project workspace",
   "author": "Dela contributors",
@@ -59,6 +59,7 @@
     "tar": "8.1.7",
     "tough-cookie": "6.1.0",
     "turndown": "7.2.5",
+    "undici": "8.14.1",
     "yazl": "3.3.1",
     "zod": "4.6.7"
   },
