@@ -109,6 +109,53 @@ describe('syncCanvasCourse discussions', () => {
   });
 });
 
+it('课件换版后，@ 候选只列出已下载的当前版本，保留同名的其他课件', async () => {
+  const file = { id: 3, display_name: '课件.pdf', updated_at: '2026-09-01' };
+  const other = { ...file, id: 4 };
+  const fetch = vi.fn(async (input: URL) => {
+    const { pathname } = new URL(input);
+    if (pathname.endsWith('/courses/1/files')) return respond([file, other]);
+    if (pathname.startsWith('/api/v1/files/')) return respond({ url: '/download' });
+    if (pathname === '/download') return new Response(file.updated_at);
+    return respond([]);
+  });
+  vi.stubGlobal('fetch', fetch);
+  await syncCanvasCourse(1);
+  const original = await canvasFilePath('canvas-file:3');
+  const unchanged = await canvasFilePath('canvas-file:4');
+  const paths = () => cachedCourseFiles().map((entry) => entry.path);
+  expect(paths()).toEqual(expect.arrayContaining([original, unchanged]));
+
+  file.updated_at = '2026-10-01';
+  await syncCanvasCourse(1);
+  fetch.mockClear();
+  expect(paths()).toEqual([unchanged]);
+  expect(fetch).not.toHaveBeenCalled();
+
+  const current = await canvasFilePath('canvas-file:3');
+  expect(new Set(paths())).toEqual(new Set([current, unchanged]));
+  expect(readFileSync(current, 'utf8')).toBe('2026-10-01');
+  expect(readFileSync(original, 'utf8')).toBe('2026-09-01');
+});
+
+it('旧版下载完成时不覆盖下载期间同步到的新版', async () => {
+  const file = { id: 3, display_name: '课件.pdf', updated_at: '2026-09-01' };
+  vi.stubGlobal('fetch', async (input: URL) => {
+    const { pathname } = new URL(input);
+    if (pathname.endsWith('/courses/1/files')) return respond([file]);
+    if (pathname === '/api/v1/files/3') return respond({ url: '/download' });
+    if (pathname === '/download') {
+      file.updated_at = '2026-10-01';
+      await syncCanvasCourse(1);
+      return new Response('旧版');
+    }
+    return respond([]);
+  });
+  await syncCanvasCourse(1);
+  await canvasFilePath('canvas-file:3');
+  expect(cachedCourseFiles()).toEqual([]);
+});
+
 it('opens a course file from the old cache directory offline and updates its location', async () => {
   const source = {
     id: 'canvas-file:3',

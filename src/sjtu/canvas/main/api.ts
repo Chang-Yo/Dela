@@ -1,4 +1,5 @@
 import { localDatabase, localStorage } from '../../../core/data/local';
+import { emit } from '../../../core/ports';
 import { copyFile, link, open, readFile, rename, rm, stat } from 'node:fs/promises';
 import { constants, createWriteStream, existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -7,7 +8,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { z } from 'zod';
 import { availablePath, diskName } from '../../../modules/workspace/runtime';
-import { latestTermOf } from '../contract';
+import { canvasContract, latestTermOf } from '../contract';
 import type {
   CachedCourseFile,
   CanvasCourse,
@@ -129,6 +130,10 @@ export async function syncCanvasCourses(): Promise<CanvasState> {
   return storeCanvasCourses(await list(coursesPath));
 }
 
+export function invalidateCourseFiles(): void {
+  if (!process.env.DELA_USER_DATA) emit(canvasContract, 'cachedFiles', undefined);
+}
+
 function storeCanvasCourses(courses: Row[]): CanvasState {
   const db = localDatabase();
   const old = new Map(getCanvasState().courses.map((c) => [c.id, c]));
@@ -156,6 +161,7 @@ function storeCanvasCourses(courses: Row[]): CanvasState {
       new Date().toISOString(),
     );
   })();
+  invalidateCourseFiles();
   return getCanvasState();
 }
 
@@ -421,6 +427,7 @@ async function syncCourse(id: number): Promise<CanvasState> {
     const insert = db.prepare('INSERT OR REPLACE INTO canvas_sources VALUES (?, ?, ?)');
     for (const source of sources.values()) insert.run(source.id, id, JSON.stringify(source));
   })();
+  invalidateCourseFiles();
   return getCanvasState();
 }
 
@@ -441,6 +448,7 @@ export function archiveCanvasCourse(id: number, archived: boolean): CanvasState 
   if (!rowById) throw new Error('课程不存在，请刷新课程列表');
   const course: CanvasCourse = { ...JSON.parse(rowById.data), archived };
   db.prepare('UPDATE canvas_courses SET data=? WHERE id=?').run(JSON.stringify(course), id);
+  invalidateCourseFiles();
   return getCanvasState();
 }
 
@@ -519,20 +527,21 @@ function sourceDirectory(source: StoredSource): string {
   );
 }
 
+function fileCacheKey(source: StoredSource): string {
+  const version = `${source.fileId}:${source.updatedAt ?? ''}`;
+  return `canvas-file:${createHash('sha256').update(version).digest('hex')}`;
+}
+
 async function downloadFile(source: StoredSource): Promise<{ path: string; mime: string }> {
   if (!source.fileId) throw new Error('文件不可用');
-  const key = createHash('sha256')
-    .update(`${source.fileId}:${source.updatedAt ?? ''}`)
-    .digest('hex');
   const db = localDatabase();
-  const cacheKey = `canvas-file:${key}`;
+  const cacheKey = fileCacheKey(source);
   const cached = db.prepare('SELECT value FROM workspace_settings WHERE key=?').get(cacheKey) as
     | { value: string }
     | undefined;
   const dir = sourceDirectory(source);
   if (cached && existsSync(cached.value)) {
-    // availablePath treats our own cached file as a collision. Reusing a file
-    // must not rename it underneath another active PDF range request.
+    // 复用缓存时保留路径，避免并发的 PDF 分段读取找不到原文件。
     if (resolve(dirname(cached.value)) === resolve(dir))
       return { path: cached.value, mime: source.mime || 'application/octet-stream' };
     mkdirSync(dir, { recursive: true });
@@ -540,6 +549,7 @@ async function downloadFile(source: StoredSource): Promise<{ path: string; mime:
     if (path !== cached.value) {
       await rename(cached.value, path);
       db.prepare('INSERT OR REPLACE INTO workspace_settings VALUES (?, ?)').run(cacheKey, path);
+      invalidateCourseFiles();
       return { path, mime: source.mime || 'application/octet-stream' };
     }
     return { path: cached.value, mime: source.mime || 'application/octet-stream' };
@@ -588,9 +598,14 @@ async function downloadFile(source: StoredSource): Promise<{ path: string; mime:
     throw error;
   }
   db.prepare('INSERT OR REPLACE INTO workspace_settings VALUES (?, ?)').run(cacheKey, path);
-  source.mime = str(metadata['content-type']) || 'application/octet-stream';
-  db.prepare('UPDATE canvas_sources SET data=? WHERE id=?').run(JSON.stringify(source), source.id);
-  return { path, mime: source.mime };
+  const mime = str(metadata['content-type']) || 'application/octet-stream';
+  // 下载期间课程可能已同步到新版，旧请求不能回写整条资料。
+  db.prepare(
+    `UPDATE canvas_sources SET data=json_set(data, '$.mime', ?)
+     WHERE id=? AND json_extract(data, '$.updatedAt') IS ?`,
+  ).run(mime, source.id, source.updatedAt ?? null);
+  invalidateCourseFiles();
+  return { path, mime };
 }
 
 async function isPdf(path: string): Promise<boolean> {
@@ -741,7 +756,7 @@ export function listTodoCanvasAssignments(courseId: number) {
   return list(`courses/${courseId}/assignments?include[]=submission&per_page=50`);
 }
 
-/** 通用会话的 @ 引用只列出最新学期未归档、已下载的课件。 */
+/** 课程树决定哪些资料仍可引用，缓存键决定其当前版本是否已下载。 */
 export function cachedCourseFiles(): CachedCourseFile[] {
   const state = getCanvasState();
   const latest = latestTermOf(state.courses);
@@ -760,10 +775,19 @@ export function cachedCourseFiles(): CachedCourseFile[] {
         diskName(`${course.name || `course-${course.id}`} [${course.id}]`),
       ),
     }));
-  if (!roots.length) return [];
-  const rows = localDatabase()
-    .prepare("SELECT value FROM workspace_settings WHERE key LIKE 'canvas-file:%'")
-    .all() as { value: string }[];
+  const courseIds = new Set(roots.map((root) => root.courseId));
+  const sourceIds = state.items.flatMap((item) =>
+    item.kind === 'file' && item.sourceId && courseIds.has(item.courseId) ? [item.sourceId] : [],
+  );
+  if (!sourceIds.length) return [];
+  const db = localDatabase();
+  const sources = db
+    .prepare('SELECT data FROM canvas_sources WHERE id IN (SELECT value FROM json_each(?))')
+    .all(JSON.stringify(sourceIds)) as { data: string }[];
+  const keys = sources.map(({ data }) => fileCacheKey(JSON.parse(data)));
+  const rows = db
+    .prepare('SELECT value FROM workspace_settings WHERE key IN (SELECT value FROM json_each(?))')
+    .all(JSON.stringify(keys)) as { value: string }[];
   return pickCourseFiles(
     roots,
     rows.map((row) => row.value),
