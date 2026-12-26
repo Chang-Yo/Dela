@@ -11,6 +11,7 @@ import {
   exportCanvasCourseFiles,
   getCanvasState,
   getSource,
+  invalidateCourseFiles,
   isCanvasFileLink,
   linkedCanvasFile,
   syncCanvasCourseTrees,
@@ -78,7 +79,10 @@ export function publishCanvasState(): CanvasState {
 
 /** Canvas 技能脚本在独立进程里刷新课程后，界面立刻拿到新数据，而不是等下一次定时同步。 */
 export function watchExternalCanvasWrites(): () => void {
-  return onExternalWrites(() => void publishCanvasState());
+  return onExternalWrites(() => {
+    publishCanvasState();
+    invalidateCourseFiles();
+  });
 }
 
 let activeTreeSync: Promise<CanvasState> | null = null;
