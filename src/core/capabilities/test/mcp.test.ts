@@ -25,6 +25,7 @@ import {
   mcpTools,
   refreshMcpServer,
   removeMcpServer,
+  resetMcpConnections,
   signInMcpServer,
   signOutMcpServer,
   updateMcpServer,
@@ -36,6 +37,7 @@ import { loadPi, openPiSession } from '../../agent/pi';
 import { mockFrames } from '../../agent/test/mock-openai-server';
 import { reply, startMockModel } from '../../test/mock-model';
 import { provideTestHostPorts } from '../../test/host-mock';
+import { hostPorts } from '../../ports';
 
 const echoServer = fileURLToPath(new URL('./echo-server.ts', import.meta.url));
 const echoConfig = {
@@ -92,6 +94,37 @@ async function withFastDiscovery<T>(run: () => Promise<T>) {
 }
 
 describe('MCP 连接与工具发现', () => {
+  it('仅查看过设置的本地 MCP 不会在修改代理时被启动', async () => {
+    updateConfigFile('mcp.json', (file) => {
+      file.mcpServers = { idle: { command: echoConfig.command, args: echoConfig.args } };
+    });
+    expect(listMcpServers()[0]?.status).toBe('disconnected');
+    resetMcpConnections();
+    await Promise.resolve();
+    expect(listMcpServers()[0]?.status).toBe('disconnected');
+  });
+
+  it('切换代理后停止使用旧连接，本地 MCP 重新读取环境', async () => {
+    const proxy = vi.spyOn(hostPorts().network, 'proxyEnv');
+    const setup = 'process.env.DELA_TOOL_NAME = process.env.HTTPS_PROXY ? "via_proxy" : "direct"';
+    try {
+      proxy.mockResolvedValue({ HTTPS_PROXY: 'http://127.0.0.1:7890' });
+      await addMcpServer({
+        ...echoConfig,
+        args: ['--import', 'data:text/javascript,' + encodeURIComponent(setup), echoServer],
+      });
+      const first = (await mcpTools()).find((tool) => tool.name.endsWith('__via_proxy'))!;
+      expect(first).toBeDefined();
+      proxy.mockResolvedValue({});
+      resetMcpConnections();
+      await expect(call(first)).rejects.toThrow('unavailable');
+      const tools = await withFastDiscovery(() => mcpTools());
+      expect(tools.some((tool) => tool.name.endsWith('__direct'))).toBe(true);
+    } finally {
+      proxy.mockRestore();
+    }
+  });
+
   it('冷启动的首个模型请求就能调用已有工具，同一会话停用后不再声明它', async () => {
     updateConfigFile('mcp.json', (file) => {
       file.mcpServers = { cold: { command: echoConfig.command, args: echoConfig.args } };

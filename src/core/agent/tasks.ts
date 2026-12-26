@@ -20,7 +20,7 @@ import type {
   TaskStatus,
 } from '../protocol/agent';
 import type { RemoteBackend } from '../remote/operations';
-import { loadPi } from './pi';
+import { loadPi, localBashOperations } from './pi';
 import { hostPorts } from '../ports';
 
 export interface TaskNotice {
@@ -278,9 +278,11 @@ export async function backgroundTools(
   remote: RemoteBackend | null,
 ): Promise<ToolDefinition[]> {
   const pi = await loadPi();
-  const bash = remote
-    ? pi.createBashToolDefinition(cwd, { operations: remote.bash })
-    : pi.createBashToolDefinition(cwd, { shellPath, commandPrefix });
+  const operations = remote?.bash ?? localBashOperations(pi, shellPath);
+  const bash = pi.createBashToolDefinition(cwd, {
+    operations,
+    commandPrefix: remote ? undefined : commandPrefix,
+  });
   const schema = bash.parameters as unknown as {
     properties: Record<string, unknown>;
   };
@@ -310,7 +312,7 @@ export async function backgroundTools(
         if (!remote) pi.getShellConfig(shellPath);
         const run: BashRunner = remote
           ? (command, options) => remote.runInBackground(command, cwd, options)
-          : localBash(cwd, pi.createLocalBashOperations({ shellPath }), commandPrefix);
+          : localBash(cwd, operations, commandPrefix);
         const id = startBash(parent, params.command, params.timeout, run);
         return {
           ...text(`Started background task (taskId: ${id}). Completion will be reported.`),

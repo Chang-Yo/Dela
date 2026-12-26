@@ -4,7 +4,6 @@ import {
   app,
   dialog,
   nativeImage,
-  net,
   safeStorage,
   shell,
   type WebContents,
@@ -28,6 +27,7 @@ import {
   type SecretNamespace,
 } from '../../core/ports';
 import { getDatabase } from './database';
+import { agentNetwork } from './agent-proxy';
 import { workspaceWindow } from './window';
 import { notifyRunFinished } from '../../modules/settings';
 import { setStorageDirectory, storageDirectory } from './storage';
@@ -180,7 +180,7 @@ export const electronPorts: HostPorts = {
     },
   },
   desktop,
-  network: { fetch: (url, init) => net.fetch(url, init) },
+  network: agentNetwork,
   database: getDatabase,
   workspaceClient: () => workspaceWindow()?.webContents ?? null,
   projects: workspaceProjects,

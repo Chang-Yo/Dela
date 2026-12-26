@@ -11,6 +11,7 @@ import {
   getKeybindingOverrides,
   getTaskNotificationPrefs,
   normalizeFontSize,
+  savedAgentProxy,
   savedEditorFontSize,
   savedFontFamily,
   savedFontSize,
@@ -101,6 +102,25 @@ describe('keybinding overrides', () => {
     expect(() => input.parse({ 'zoom-in': 'Nope' })).toThrow();
     expect(getKeybindingOverrides()).toEqual({});
   });
+});
+
+it('代理默认关闭，保留手动地址，拒绝夹带凭据、路径或无效端口', () => {
+  expect(savedAgentProxy()).toEqual({ mode: 'off', url: '' });
+  const input = settingsContract.procedures.setAgentProxy.input;
+  const proxy = input.parse({ mode: 'manual', url: ' 127.0.0.1:7890 ' });
+  insert("INSERT INTO workspace_settings VALUES ('agent-proxy', ?)", JSON.stringify(proxy));
+  expect(savedAgentProxy()).toEqual({ mode: 'manual', url: 'http://127.0.0.1:7890' });
+  for (const url of [
+    '',
+    'invalid',
+    'http://proxy:',
+    'https://name:password@proxy',
+    'http://proxy/path',
+    'http://proxy:99999',
+    'socks5://proxy',
+  ]) {
+    expect(input.safeParse({ mode: 'manual', url }).success).toBe(false);
+  }
 });
 
 describe('agent instruction', () => {

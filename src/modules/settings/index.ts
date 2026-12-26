@@ -2,6 +2,7 @@
 import { BrowserWindow, type WebContents } from 'electron';
 import { defineModule } from '../../app/module';
 import { getAgentInstruction, setAgentInstruction } from '../../core/agent/instruction';
+import { resetMcpConnections } from '../../core/capabilities/mcp';
 import { hostPorts } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
 import { settingsContract } from './contract';
@@ -21,6 +22,7 @@ import {
   getTaskNotificationPrefs,
   normalizeFontSize,
   resetKeybindingOverrides,
+  savedAgentProxy,
   savedEditorFontSize,
   savedFontFamily,
   savedFontSize,
@@ -42,6 +44,7 @@ export { hasConsented } from './main/consent';
 export {
   getKeybindingOverrides,
   readSetting,
+  savedAgentProxy,
   savedIcon,
   savedTheme,
   savedZoom,
@@ -104,6 +107,12 @@ export const settingsModule = defineModule({
     resetKeybindings: resetKeybindingOverrides,
     instruction: getAgentInstruction,
     setInstruction: setAgentInstruction,
+    agentProxy: savedAgentProxy,
+    setAgentProxy: (proxy) => {
+      writeSetting('agent-proxy', JSON.stringify(proxy));
+      resetMcpConnections();
+      return proxy;
+    },
     recordConsent: () => {
       recordConsent();
       void reportDailyOpen();

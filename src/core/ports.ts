@@ -70,7 +70,20 @@ export interface Projects {
 }
 
 export interface Network {
-  fetch(url: string, init?: RequestInit): Promise<Response>;
+  fetch: typeof fetch;
+  withAgentFetch<T>(operation: () => T): T;
+  proxyEnv(): Promise<Record<string, string>>;
+}
+
+export const proxyEnvironmentKey = /^(?:https?_proxy|all_proxy|no_proxy|node_use_env_proxy)$/i;
+
+/** 只给 Agent 新启动的程序换代理，保留 Git Bash 的路径、Pi 会话信息等原有环境。 */
+export async function agentProcessEnv(base: NodeJS.ProcessEnv): Promise<Record<string, string>> {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(base)) {
+    if (value !== undefined && !proxyEnvironmentKey.test(key)) env[key] = value;
+  }
+  return { ...env, ...(await hostPorts().network.proxyEnv()) };
 }
 
 /** 加密保存的凭据，每一类一个命名空间，互不覆盖；模块的命名空间经 registerSecretLabel 登记。 */

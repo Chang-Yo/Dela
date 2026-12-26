@@ -92,6 +92,7 @@ async function main() {
   writeFileSync(
     fixture,
     `global.fetch = async (url, options) => {
+    if (process.env.HTTPS_PROXY || process.env.http_proxy) throw new Error('Agent proxy leaked to bundled skill');
     const parsed = new URL(url);
     if (parsed.origin === 'https://course.sjtu.plus' && parsed.pathname === '/api/auth/me') {
       if (options.headers.Authorization !== 'Bearer fake-jcourse-key') throw new Error('Missing jCourse key');
@@ -154,6 +155,9 @@ async function main() {
         env: {
           ...process.env,
           ELECTRON_RUN_AS_NODE: '1',
+          NODE_USE_ENV_PROXY: '1',
+          HTTPS_PROXY: 'http://127.0.0.1:7890',
+          http_proxy: 'http://127.0.0.1:7890',
           DELA_USER_DATA: profile,
           DELA_STORAGE: profile,
           NODE_PATH: join(bundle, 'node_modules'),
