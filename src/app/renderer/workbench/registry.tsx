@@ -14,6 +14,9 @@ import { titleOf as entryTitleOf } from '../workspace/entry-dialogs';
 import { DocumentTab } from '../../../modules/document/view';
 import { TerminalTab } from '../../../modules/terminal/view';
 import { BrowserTab, browserTabTitle, useBrowserStore } from '../../../modules/browser/view';
+import { useShortcuts } from '../shell/shortcuts';
+import { useWorkbenchLayout } from './layout-store';
+import { cn } from '../../../ui/lib/cn';
 import { fileIconUrl } from '../../../modules/workspace/view';
 import type { TabId, TabKind } from '../../../core/protocol/workbench';
 
@@ -45,8 +48,26 @@ function ReviewTabIcon({ className }: TabIconProps) {
 function TerminalTabIcon({ className }: TabIconProps) {
   return <SquareTerminal className={className} />;
 }
-function BrowserTabIcon({ className }: TabIconProps) {
-  return <Globe className={className} />;
+function BrowserTabIcon({ className, tabId }: TabIconProps) {
+  const icons = useBrowserStore((state) => tabId && state.live[tabId]?.favicons);
+  const url = icons?.[0];
+  if (!icons || !url || !tabId) return <Globe className={className} />;
+  return (
+    <img
+      key={url}
+      alt=""
+      className={cn(className, 'object-contain opacity-100')}
+      draggable={false}
+      referrerPolicy="no-referrer"
+      src={url}
+      onError={() => useBrowserStore.getState().updateLive(tabId, { favicons: icons.slice(1) })}
+    />
+  );
+}
+function BrowserTabContent({ tabId, groupId }: TabComponentProps) {
+  const focused = useWorkbenchLayout((state) => state.focus === groupId);
+  const bindings = useShortcuts((state) => state.bindings);
+  return <BrowserTab tabId={tabId} bindings={bindings} focused={focused} />;
 }
 function DocumentTabIcon({ className, tabId }: TabIconProps) {
   const client = useQueryClient();
@@ -74,7 +95,7 @@ export const registry: Record<TabKind, TabDescriptor> = {
   review: { component: ReviewTab, icon: ReviewTabIcon, title: reviewTabTitle },
   terminal: { component: TerminalTab, icon: TerminalTabIcon, title: () => 'Terminal' },
   browser: {
-    component: BrowserTab,
+    component: BrowserTabContent,
     icon: BrowserTabIcon,
     title: (tabId, _client, _chats, pages) => browserTabTitle(tabId, pages),
   },

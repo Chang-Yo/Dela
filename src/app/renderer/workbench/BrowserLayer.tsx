@@ -1,9 +1,9 @@
 // 网页标签的外壳接线：常驻层放在各视图之外，离开工作台再回来时网页保持原样。
 import { useEffect, useState } from 'react';
-import { browserTabId } from '../../../modules/browser/contract';
 import { BrowserPages, onBrowserEvent, useBrowserStore } from '../../../modules/browser/view';
 import { walkGroups } from './layout-schema';
 import { useWorkbenchLayout } from './layout-store';
+import { openBrowserTab } from './open-target';
 
 export function BrowserLayer() {
   const [dragging, setDragging] = useState(false);
@@ -21,23 +21,21 @@ export function BrowserLayer() {
     };
   }, []);
 
-  useEffect(
-    () =>
-      onBrowserEvent('openPage', (url) => {
-        const { projectId, openTab } = useWorkbenchLayout.getState();
-        const tab = browserTabId(projectId, crypto.randomUUID());
-        useBrowserStore.getState().navigate(tab, url);
-        openTab(tab);
-      }),
-    [],
-  );
+  useEffect(() => onBrowserEvent('openPage', openBrowserTab), []);
 
-  // 网页里的按键不会冒泡到应用：在当前标签上重放，沿用工作台与全局原有的快捷键处理。
+  // 网页焦点事件可能晚于按键，用实际发出按键的页面定位分栏。
   useEffect(
     () =>
-      onBrowserEvent('shortcut', (key) => {
+      onBrowserEvent('shortcut', ({ contentsId, key }) => {
+        const { root, focusGroup } = useWorkbenchLayout.getState();
+        const { live } = useBrowserStore.getState();
+        const group = walkGroups(root).find(
+          ({ active }) => active && live[active]?.visible && live[active].contentsId === contentsId,
+        );
+        if (!group) return;
+        focusGroup(group.id);
         document
-          .getElementById(`tabpanel-${useWorkbenchLayout.getState().focus}`)
+          .getElementById(`tabpanel-${group.id}`)
           ?.dispatchEvent(
             new KeyboardEvent('keydown', { ...key, bubbles: true, cancelable: true }),
           );

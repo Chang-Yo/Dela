@@ -13,6 +13,11 @@ export interface PageView extends HTMLElement {
   canGoBack(): boolean;
   canGoForward(): boolean;
   getTitle(): string;
+  getWebContentsId(): number;
+  getZoomFactor(): number;
+  setZoomFactor(factor: number): void;
+  findInPage(text: string, options: { forward: boolean; findNext: boolean }): number;
+  stopFindInPage(action: 'clearSelection'): void;
 }
 
 interface BrowserPage {
@@ -22,12 +27,16 @@ interface BrowserPage {
 
 interface LivePage {
   view: PageView | null;
+  contentsId: number | null;
+  favicons: string[];
   /** 标签不在屏幕上时网页继续保留现场，直到标签关闭。 */
   visible: boolean;
   loading: boolean;
+  zoom: number | null;
   canGoBack: boolean;
   canGoForward: boolean;
   error: string | null;
+  responseCode: number | null;
 }
 
 interface BrowserStore {
@@ -44,11 +53,15 @@ interface BrowserStore {
 
 const idle: LivePage = {
   view: null,
+  contentsId: null,
+  favicons: [],
   visible: false,
   loading: false,
+  zoom: null,
   canGoBack: false,
   canGoForward: false,
   error: null,
+  responseCode: null,
 };
 
 export const useBrowserStore = create<BrowserStore>()(

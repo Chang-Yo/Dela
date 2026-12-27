@@ -35,6 +35,6 @@ export const browserContract = defineContract(
     /** 网页要开新窗口，改为在工作台开新标签。 */
     openPage: z.string(),
     /** 焦点在网页里时，工作台快捷键由主进程截下后转交界面。 */
-    shortcut: z.custom<KeyEventLike>(),
+    shortcut: z.object({ contentsId: z.number(), key: z.custom<KeyEventLike>() }),
   },
 );
