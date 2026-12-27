@@ -267,6 +267,25 @@ export function AppShell({
   const visibleEntries = useVisibleNavEntries();
   const sourcesActive = view === 'workbench' && projectId === null && !activeTabIsChat;
 
+  // 图片载入时取一次平均色，覆盖在不透明文档上的菜单也能跟随自定义壁纸。
+  useEffect(() => {
+    if (typeof wallpaper === 'string') return;
+    const image = new Image();
+    image.onload = () => {
+      const sample = new OffscreenCanvas(1, 1).getContext('2d');
+      if (!sample) return;
+      sample.imageSmoothingQuality = 'high';
+      sample.drawImage(image, 0, 0, 1, 1);
+      const [r, g, b] = sample.getImageData(0, 0, 1, 1).data;
+      document.body.style.setProperty('--wallpaper-photo', `rgb(${r} ${g} ${b})`);
+    };
+    image.src = wallpaper.src;
+    return () => {
+      image.onload = null;
+      document.body.style.removeProperty('--wallpaper-photo');
+    };
+  }, [wallpaper]);
+
   const openProjectDirectory = (target: 'vscode' | 'explorer') => {
     if (view !== 'workbench' || !projectId || !window.dela) return;
     const effective: 'vscode' | 'explorer' = projectIsRemote ? 'vscode' : target;
@@ -653,8 +672,8 @@ export function AppShell({
           'flex min-h-0 flex-col overflow-hidden pb-3 text-ink',
           narrow
             ? cn(
-                drawerFromLeft,
-                'absolute inset-y-0 left-0 row-start-2 z-overlay w-70 max-w-[85vw] bg-page px-2 shadow-overlay',
+                wallpaper === 'plain' ? drawerFromLeft : fadeIn,
+                'nav-drawer absolute inset-y-0 left-0 row-start-2 z-overlay w-70 max-w-[85vw] bg-page px-2 shadow-overlay',
                 !navDrawerOpen && 'hidden',
               )
             : cn(

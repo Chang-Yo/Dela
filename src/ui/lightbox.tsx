@@ -41,7 +41,7 @@ function closeLightbox() {
 
 function Notice({ children }: { children: string }) {
   return (
-    <p role="status" className="rounded-card bg-surface p-3 text-ink">
+    <p role="status" className="floating-panel rounded-card bg-surface p-3 text-ink">
       {children}
     </p>
   );
@@ -96,7 +96,7 @@ function Lightbox() {
         ) : (
           <Notice>{image.failed ? '原图读取失败' : '正在读取原图…'}</Notice>
         ))}
-      <div className="absolute top-3 right-3 flex gap-1 rounded-card border border-line bg-surface/90 p-1 shadow-overlay backdrop-blur-md dark:bg-field/90">
+      <div className="floating-panel absolute top-3 right-3 flex gap-1 rounded-card border border-line bg-surface/90 p-1 shadow-overlay backdrop-blur-md dark:bg-field/90">
         <Viewer.ZoomOut
           render={
             <Button

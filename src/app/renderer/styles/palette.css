@@ -7,33 +7,44 @@
   --font-script: Italianno, cursive;
 }
 
-[data-wallpaper='dawn'] {
+[data-wallpaper='dawn'],
+body:has(> #root > .app-shell[data-wallpaper='dawn']) {
+  --wallpaper-color: light-dark(#facdc9, #452e39);
   --wallpaper-image:
     radial-gradient(ellipse at top left, light-dark(#ffdfbe, #543b31), transparent 65%),
-    linear-gradient(145deg, light-dark(#facdc9, #452e39), light-dark(#c4d7f1, #24324a));
+    linear-gradient(145deg, var(--wallpaper-color), light-dark(#c4d7f1, #24324a));
 }
 
-[data-wallpaper='tide'] {
+[data-wallpaper='tide'],
+body:has(> #root > .app-shell[data-wallpaper='tide']) {
+  --wallpaper-color: light-dark(#bcd6ff, #273a57);
   --wallpaper-image:
     radial-gradient(ellipse at bottom left, light-dark(#a6e8dd, #194444), transparent 65%),
-    linear-gradient(120deg, light-dark(#bcd6ff, #273a57), light-dark(#d8f3fe, #192e3a));
+    linear-gradient(120deg, var(--wallpaper-color), light-dark(#d8f3fe, #192e3a));
 }
 
-[data-wallpaper='grove'] {
+[data-wallpaper='grove'],
+body:has(> #root > .app-shell[data-wallpaper='grove']) {
+  --wallpaper-color: light-dark(#e4edcb, #2a4034);
   --wallpaper-image:
     radial-gradient(ellipse at top left, light-dark(#f7e9b6, #404533), transparent 60%),
-    linear-gradient(155deg, light-dark(#e4edcb, #2a4034), light-dark(#a8d9cb, #183735));
+    linear-gradient(155deg, var(--wallpaper-color), light-dark(#a8d9cb, #183735));
 }
 
-[data-wallpaper='dusk'] {
+[data-wallpaper='dusk'],
+body:has(> #root > .app-shell[data-wallpaper='dusk']) {
+  --wallpaper-color: light-dark(#c8c4fa, #382f54);
   --wallpaper-image:
     radial-gradient(ellipse at bottom left, light-dark(#f6cce1, #512e45), transparent 60%),
-    linear-gradient(135deg, light-dark(#c8c4fa, #382f54), light-dark(#e1ddfa, #25223c));
+    linear-gradient(135deg, var(--wallpaper-color), light-dark(#e1ddfa, #25223c));
+}
+
+:root {
+  --wallpaper-chrome-ink: light-dark(#373a44, #e2e5e5);
+  --wallpaper-chrome-muted: light-dark(#494c55, #c8cccc);
 }
 
 .app-shell[data-wallpaper] {
-  --wallpaper-chrome-ink: light-dark(#373a44, #e2e5e5);
-  --wallpaper-chrome-muted: light-dark(#494c55, #c8cccc);
   --wallpaper-content-muted: light-dark(#5b5f69, #b1b5b5);
   --wallpaper-content: color-mix(in srgb, var(--surface) 64%, transparent);
 }
@@ -41,6 +52,10 @@
 .dark .app-shell[data-wallpaper] {
   --wallpaper-content: color-mix(in srgb, var(--surface) 57%, transparent);
   --wallpaper-field: rgb(255 255 255 / 6%);
+}
+
+body:has(> #root > .app-shell[data-wallpaper='custom']) {
+  --wallpaper-color: color-mix(in srgb, var(--wallpaper-photo, var(--raised)) 24%, var(--raised));
 }
 
 .app-shell[data-wallpaper='custom'] {

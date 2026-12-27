@@ -428,7 +428,7 @@ export function AppearanceSection({
             onStep={(delta) => selectEditorSize(editorFontSize + delta)}
           />
         </SettingRow>
-        <div className="my-3.5 grid min-w-0 gap-2 rounded-control bg-surface px-3 py-2 text-ink">
+        <div className="settings-font-preview my-3.5 grid min-w-0 gap-2 rounded-control bg-surface px-3 py-2 text-ink">
           <p
             aria-label="回复预览"
             className="text-sm leading-7"

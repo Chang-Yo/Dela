@@ -42,7 +42,7 @@ export function SettingsView({
   zoom,
 }: SettingsViewProps) {
   return (
-    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto scrollbar-gutter-stable">
+    <div className="settings-view min-h-0 min-w-0 flex-1 overflow-y-auto scrollbar-gutter-stable">
       <div className="mx-auto w-full max-w-228 px-4 pb-8 pt-5 md:px-8 lg:px-10 lg:pt-8">
         {section === 'general' && <GeneralSection />}
         {section === 'appearance' && (
