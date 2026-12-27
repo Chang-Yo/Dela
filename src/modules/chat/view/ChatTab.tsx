@@ -209,7 +209,7 @@ function ChatComposerArea({
   );
   if (sticky)
     return (
-      <div className="pointer-events-none sticky bottom-0 z-10 w-full bg-gradient-to-t from-surface from-65% via-surface/90 to-transparent px-3 pt-5 pb-3">
+      <div className="chat-composer-footer pointer-events-none sticky bottom-0 z-10 w-full bg-gradient-to-t from-surface from-65% via-surface/90 to-transparent px-3 pt-5 pb-3">
         <div className="pointer-events-auto">{composer}</div>
       </div>
     );
@@ -312,10 +312,7 @@ function ChatSessionView({
     (conversation && !sidechatOpen && !subagent) || Boolean(chat && chat.messages.length > 0);
 
   return (
-    <div
-      aria-label="对话"
-      className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-surface @container"
-    >
+    <div aria-label="对话" className="relative flex min-h-0 min-w-0 flex-1 flex-col @container">
       <PanelHeader size="sm">
         <div className="flex items-center gap-1">
           <Button

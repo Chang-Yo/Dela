@@ -7,6 +7,18 @@ const bridge = typeof window === 'undefined' ? undefined : window.dela?.bridge;
 
 export const settingsClient = createClient(settingsContract, bridge);
 
+export function useWallpaper() {
+  return (
+    useQuery({
+      queryKey: ['settings', 'wallpaper'],
+      queryFn: () => settingsClient.wallpaper(),
+      enabled: Boolean(bridge),
+      networkMode: 'always',
+      staleTime: Infinity,
+    }).data ?? 'plain'
+  );
+}
+
 export function useFontPreferences() {
   const enabled = Boolean(bridge);
   const contentFont =

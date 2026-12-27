@@ -28,6 +28,7 @@ import {
   savedFontSize,
   savedIcon,
   savedTheme,
+  savedWallpaper,
   savedZoom,
   setKeybindingOverrides,
   setTaskNotificationPrefs,
@@ -61,6 +62,8 @@ export const settingsModule = defineModule({
   ipc: implement(settingsContract, {
     theme: savedTheme,
     setTheme,
+    wallpaper: savedWallpaper,
+    setWallpaper: (wallpaper) => writeSetting('wallpaper', JSON.stringify(wallpaper)),
     icon: savedIcon,
     setIcon: (icon) => {
       writeSetting('icon', icon);

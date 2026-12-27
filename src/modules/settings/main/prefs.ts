@@ -13,11 +13,13 @@ import {
   iconSchema,
   taskNotificationsSchema,
   themeSchema,
+  wallpaperSchema,
   zoomSchema,
   type AgentProxy,
   type IconPreference,
   type TaskNotificationPrefs,
   type ThemePreference,
+  type Wallpaper,
   type ZoomPreference,
 } from '../contract';
 
@@ -43,6 +45,16 @@ export function writeSetting(key: string, value: string): void {
 
 export function savedTheme(): ThemePreference {
   return themeSchema.catch('system').parse(readSetting('theme'));
+}
+
+export function savedWallpaper(): Wallpaper {
+  const raw = readSetting('wallpaper');
+  if (!raw) return 'plain';
+  try {
+    return wallpaperSchema.parse(JSON.parse(raw));
+  } catch {
+    return 'plain';
+  }
 }
 
 export function savedAgentProxy(): AgentProxy {
