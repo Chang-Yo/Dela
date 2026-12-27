@@ -633,6 +633,7 @@ export async function completeWithProvider(input: {
     },
     {
       apiKey: input.provider.apiKey,
+      fetch: hostPorts().network.fetch,
       maxTokens: input.maxTokens ?? LLM_DEFAULT_OUTPUT_TOKENS,
       signal: input.signal,
     },
