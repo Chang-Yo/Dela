@@ -29,6 +29,7 @@ import {
   editLineCounts,
   lineCount,
   listingCount,
+  parseBrowserRead,
   parseReadOutput,
   parseWebSearch,
   prettyJson,
@@ -411,6 +412,28 @@ const toolEntries: Record<string, ToolEntry> = {
     meta: () => undefined,
     body: (result, failed) => (failed ? genericBody(result, failed) : null),
   },
+  browser_read: {
+    icon: <Globe />,
+    doing: '正在读取内置浏览器',
+    done: '读取内置浏览器',
+    noun: '次',
+    target: (result) => {
+      if (!inputText(result, 'tab')) return { text: '已打开的标签' };
+      const details = result.output?.details as { title?: string; url?: string } | undefined;
+      const kind = inputText(result, 'element')
+        ? '网页元素'
+        : inputOf(result).viewport
+          ? '当前屏幕'
+          : '网页';
+      return {
+        text: details?.title ? `${kind} · ${details.title}` : kind,
+        title: details?.url,
+        key: 'tab',
+      };
+    },
+    meta: () => undefined,
+    body: genericBody,
+  },
   web_fetch: {
     icon: <Globe />,
     doing: '正在读取网页',
@@ -459,6 +482,23 @@ export function toolEntry(name: string): ToolEntry {
 
 /** 折叠行的结果数和展开后的来源共用同一份搜索结果。 */
 export function toolStepContent(entry: ToolEntry, result: AgentToolResult, status: ToolStepStatus) {
+  if (result.name === 'browser_read' && status === 'done') {
+    const data = parseBrowserRead(outputText(result));
+    if (data && 'tabs' in data) {
+      const text = data.tabs
+        .map((tab) => `${tab.title}${tab.visible ? ' · 显示中' : ''}\n${tab.url}`)
+        .join('\n\n');
+      return {
+        meta: `${data.tabs.length} 个标签`,
+        body: text ? <TextView title="已打开的网页" text={text} failed={false} /> : null,
+      };
+    }
+    if (data)
+      return {
+        meta: new Date(data.readAt).toLocaleTimeString(),
+        body: <TextView title={data.url} text={data.text || '没有可读取的文字'} failed={false} />,
+      };
+  }
   if (result.name === 'web_search' && status === 'done') {
     const items = parseWebSearch(outputText(result))?.results;
     if (!items) return { meta: '无法解析结果', body: null };

@@ -1,6 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { localDatabase } from '../../../core/data/local';
+import { workspaceFileRefSchema } from '../../../modules/workspace/runtime';
+import { canvasFileRefSchema } from '../../canvas/contract';
+
+export const attachmentRefSchema = z.strictObject({
+  type: z.literal('attachment'),
+  messageId: z.number().int().positive().safe(),
+  part: z.string().regex(/^\d+(?:\.\d+)*$/),
+});
 
 export const emailDraftSchema = z
   .object({
@@ -8,7 +16,7 @@ export const emailDraftSchema = z
     subject: z.string().max(500),
     text: z.string().max(1000000),
     attachments: z
-      .array(z.looseObject({ type: z.string().min(1).max(64) }))
+      .array(z.union([workspaceFileRefSchema, canvasFileRefSchema, attachmentRefSchema]))
       .max(30)
       .default([]),
   })
@@ -16,8 +24,6 @@ export const emailDraftSchema = z
 
 export function prepareEmail(input: unknown) {
   const draft = emailDraftSchema.parse(input);
-  if (draft.attachments.some((ref) => ref.type === 'mail'))
-    throw new Error('附件必须引用文件或邮件附件，不能引用整封邮件');
   const id = randomUUID();
   localDatabase()
     .prepare('INSERT INTO workspace_settings VALUES (?, ?)')

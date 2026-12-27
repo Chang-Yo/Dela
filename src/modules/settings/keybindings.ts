@@ -1,5 +1,5 @@
-// 可配置快捷键的单一事实来源：动作目录、默认键位与规范化纯函数，供 main 校验持久化载荷、renderer 渲染设置与录制。
-// 键位串 `Mod` 在 Windows/Linux 为 Ctrl、macOS 为 ⌘（Control 另记 Ctrl）；命名键沿用 KeyboardEvent.key，空格=Space，`+`→`=`。
+// 主进程与界面共用动作目录、默认键位和规范化规则。
+// Mod 在 Windows 为 Ctrl、macOS 为 ⌘。命名键沿用 KeyboardEvent.key，空格=Space，+ 记作 =。
 
 export type ShortcutActionId =
   | 'global-search'
@@ -9,6 +9,7 @@ export type ShortcutActionId =
   | 'zoom-reset'
   | 'toggle-word-wrap'
   | 'toggle-document-mode'
+  | 'focus-browser-address'
   | 'find-in-document'
   | 'replace-in-document'
   | 'split-right'
@@ -18,7 +19,7 @@ export type ShortcutActionId =
   | 'focus-group'
   | 'open-shortcuts';
 
-export type ShortcutScope = 'global' | 'workbench' | 'document';
+export type ShortcutScope = 'global' | 'workbench' | 'document' | 'browser';
 
 export interface ShortcutAction {
   id: ShortcutActionId;
@@ -51,10 +52,17 @@ export const shortcutActions: readonly ShortcutAction[] = [
     defaultKeys: 'Mod+E',
   },
   {
+    id: 'focus-browser-address',
+    scope: 'browser',
+    group: '工作台',
+    label: '聚焦浏览器地址栏',
+    defaultKeys: 'Mod+L',
+  },
+  {
     id: 'find-in-document',
     scope: 'document',
     group: '工作台',
-    label: '在文档中查找',
+    label: '在文档或网页中查找',
     defaultKeys: 'Mod+F',
   },
   {
@@ -231,6 +239,13 @@ export function digitFromEvent(event: KeyEventLike): number | null {
   return /^[1-9]$/.test(event.key) ? Number(event.key) : null;
 }
 
+const sharedBrowserActions: ShortcutActionId[] = [
+  'find-in-document',
+  'zoom-in',
+  'zoom-out',
+  'zoom-reset',
+];
+
 export function matchShortcut(
   bindings: KeybindingMap,
   event: KeyEventLike,
@@ -238,9 +253,21 @@ export function matchShortcut(
   platform: 'mac' | 'other' = 'other',
 ): ShortcutActionId | null {
   for (const action of shortcutActions) {
-    if (action.scope !== scope) continue;
+    if (
+      action.scope !== scope &&
+      !(scope === 'browser' && sharedBrowserActions.includes(action.id))
+    )
+      continue;
     if (matchesAccelerator(bindings[action.id], event, platform, action.family)) return action.id;
   }
+  // 主键盘上的 + 往往需要按住 Shift，兼容 Ctrl+= 和 Ctrl++。
+  if (
+    scope === 'browser' &&
+    bindings['zoom-in'] === 'Mod+=' &&
+    event.key === '+' &&
+    matchesAccelerator('Mod+Shift+=', event, platform)
+  )
+    return 'zoom-in';
   return null;
 }
 

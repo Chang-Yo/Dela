@@ -11,22 +11,12 @@ export function registerWorkspaceTools(): void {
     update_entry: { label: '移动或重命名', ...updateEntryTool },
     remove_entry: { label: '移除文件或项目', ...removeEntryTool },
     copy_file_to_project: { label: '复制资源到项目', ...copyFileToProjectTool },
-    read_resource: {
-      label: '读取资源',
-      get description() {
-        return readResourceTool.description;
-      },
-      schema: readResourceTool.schema,
-      execute: readResourceTool.execute,
-    },
+    read_resource: { label: '读取资源', ...readResourceTool },
   };
   for (const [name, definition] of Object.entries(definitions))
     registerBuiltinTool({
       name,
       ...definition,
-      get description() {
-        return definition.description;
-      },
       domain: 'workspace',
       domainLabel: '工作区',
     });

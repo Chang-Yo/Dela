@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkspaceEntry, WorkspaceState } from '../../../modules/workspace/contract';
-import { useWorkspaceStore } from '../../../modules/workspace/view';
-import { useNavigationStore } from './view';
+import { useWorkspaceStore, workspaceClient } from '../../../modules/workspace/view';
+import { createDefaultLayout } from '../workbench/layout-schema';
+import { useWorkbenchLayout } from '../workbench/layout-store';
+import { openFiles, useNavigationStore } from './view';
 
 const project: WorkspaceEntry = {
   id: 'p1',
@@ -112,5 +114,85 @@ describe('导航历史', () => {
     });
     useNavigationStore.getState().navigate({ page: 'todo' });
     expect(useNavigationStore.getState()).toMatchObject({ view: 'todo', settingsOpen: false });
+  });
+});
+
+describe('从系统打开文件和项目', () => {
+  beforeEach(() => {
+    seed('home', null);
+    vi.stubGlobal('dela', {});
+    const entries: WorkspaceEntry[] = [];
+    const empty = { entries: [], directory: workspace.directory };
+    useWorkspaceStore.setState({ workspace: empty, overview: empty });
+    useWorkbenchLayout.setState({
+      ...createDefaultLayout(),
+      projectId: null,
+      ready: false,
+      pendingReveal: null,
+    });
+    vi.spyOn(workspaceClient, 'inspectEntry').mockImplementation(
+      async (path) =>
+        entries.find((entry) => entry.path === path) ?? {
+          ...project,
+          id: path,
+          path,
+          name: path.split('/').at(-1)!,
+          kind: path.endsWith('.md') ? 'file' : 'folder',
+        },
+    );
+    vi.spyOn(workspaceClient, 'importProjectFolder').mockImplementation(async (path) => {
+      const entry = { ...project, id: `p${entries.length + 1}`, path };
+      entries.push(entry);
+      return entry;
+    });
+    vi.spyOn(workspaceClient, 'state').mockImplementation(async () => ({
+      entries: [...entries],
+      directory: workspace.directory,
+    }));
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('新文件夹登记为项目，同批文件在新项目下开标签', async () => {
+    await openFiles(['D:/code/proj', 'D:/code/proj/a.md']);
+
+    expect(workspaceClient.importProjectFolder).toHaveBeenCalledWith('D:/code/proj');
+    expect(useWorkspaceStore.getState().workspace.entries).toMatchObject([{ id: 'p1' }]);
+    expect(useNavigationStore.getState()).toMatchObject({ view: 'workbench', projectId: 'p1' });
+    expect(useWorkbenchLayout.getState().pendingReveal).toEqual({
+      tabs: ['document:D:/code/proj/a.md'],
+      projectId: 'p1',
+      keep: true,
+    });
+  });
+
+  it('再次打开已登记的文件夹时切回原项目，同批文件在该项目打开', async () => {
+    await openFiles(['D:/code/A']);
+    await openFiles(['D:/code/B']);
+    expect(useNavigationStore.getState().projectId).toBe('p2');
+
+    await openFiles(['D:/code/A', 'D:/code/A/note.md']);
+
+    expect(workspaceClient.importProjectFolder).toHaveBeenCalledTimes(2);
+    expect(useNavigationStore.getState().projectId).toBe('p1');
+    expect(useWorkbenchLayout.getState().pendingReveal).toMatchObject({
+      tabs: ['document:D:/code/A/note.md'],
+      projectId: 'p1',
+    });
+  });
+
+  it('只打开文件时保留文件标签，不登记项目', async () => {
+    await openFiles(['D:/code/a.md']);
+
+    expect(workspaceClient.importProjectFolder).not.toHaveBeenCalled();
+    expect(useNavigationStore.getState()).toMatchObject({ view: 'workbench', projectId: null });
+    expect(useWorkbenchLayout.getState().pendingReveal).toEqual({
+      tabs: ['document:D:/code/a.md'],
+      projectId: null,
+      keep: true,
+    });
   });
 });

@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { WorkspaceChat } from '../../../core/protocol/agent';
 
 // 契约客户端在模块加载时取 bridge，须先于导入装好；各用例按通道替换或监视 handler。
@@ -29,6 +29,7 @@ import { useNavigationStore } from '../navigation/view';
 import { useWorkbenchLayout } from './layout-store';
 import { walkGroups } from './layout-schema';
 import { TabBar } from './TabBar';
+import { BrowserCommentTargets } from './BrowserLayer';
 import { toasts } from '../../../ui/toast';
 import {
   ChatHome,
@@ -169,7 +170,7 @@ it('随聊发送首条消息后保持首页聊天，继续显示同一会话的�
   expect(noChatTab()).toBe(true);
 });
 
-it('标题晚于回答到达时，已打开的项目标签直接显示新标题', async ({ onTestFinished }) => {
+async function renderChatTabs() {
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -183,22 +184,166 @@ it('标题晚于回答到达时，已打开的项目标签直接显示新标题'
     Element.prototype.scrollIntoView = scrollIntoView;
   });
   const session = { id: 'first', title: '帮我制定复习计划', createdAt: '', updatedAt: '' };
-  useSessions.setState({ lists: { project: [session] } });
+  const other = { ...session, id: 'second', title: '课程笔记' };
+  useSessions.setState({ lists: { project: [session, other] } });
   await act(async () =>
     root.render(
       <QueryClientProvider client={queryClient}>
         <TabBar
-          group={{ type: 'group', id: 'g', tabs: ['chat:first'], active: 'chat:first' }}
+          group={{
+            type: 'group',
+            id: 'g',
+            tabs: ['chat:first', 'chat:second'],
+            active: 'chat:first',
+          }}
           unfocused={false}
         />
       </QueryClientProvider>,
     ),
   );
+  return { session, other };
+}
+
+it('网页评注只追加到选中的同名对话，保留原草稿且不发送', async () => {
+  const layout = useWorkbenchLayout.getState();
+  onTestFinished(() => useWorkbenchLayout.setState(layout));
+  const first = { id: 'first', title: '实验报告', createdAt: '', updatedAt: '' };
+  useSessions.setState({ lists: { general: [first, { ...first, id: 'second' }] } });
+  useWorkbenchLayout.setState({
+    root: {
+      type: 'group',
+      id: 'primary',
+      tabs: ['chat:first', 'chat:second', 'browser:general:page'],
+      active: 'browser:general:page',
+    },
+    focus: 'primary',
+  });
+  const earlier = { quote: '旧引用', comment: '待检查' };
+  const comment = { quote: '网页摘录 · https://example.com/', comment: '帮我分析这段' };
+  useChatDrafts.getState().update('second', { prompt: '原文', comments: [earlier] });
+  const ask = vi.spyOn(api, 'agent:ask');
+  const onDone = vi.fn();
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <BrowserCommentTargets comment={comment} onDone={onDone} />
+      </QueryClientProvider>,
+    ),
+  );
+  const choices = [...host.querySelectorAll('button')].filter((button) =>
+    button.textContent?.includes(first.title),
+  );
+  expect(choices).toHaveLength(2);
+  expect(choices[0]!.textContent).not.toEqual(choices[1]!.textContent);
+  await act(async () => choices[1]!.click());
+  expect(useChatDrafts.getState().drafts).toEqual({
+    second: { prompt: '原文', images: [], comments: [earlier, comment] },
+  });
+  expect(walkGroups(useWorkbenchLayout.getState().root)[0]?.active).toBe('chat:second');
+  expect(onDone).toHaveBeenCalledOnce();
+  expect(ask).not.toHaveBeenCalled();
+});
+
+it('网页评注选择新建对话时明确请求独立会话，不写入旧草稿', async () => {
+  const layout = useWorkbenchLayout.getState();
+  onTestFinished(() => useWorkbenchLayout.setState(layout));
+  useNavigationStore.setState({ view: 'workbench' });
+  useWorkbenchLayout.setState({ ready: true, projectId: null });
+  useChatDrafts.getState().update('first', { prompt: '未发送' });
+  const comment = { quote: '网页摘录', comment: '这里怎么改？' };
+  const create = vi.fn(async () => emptyChat('fresh'));
+  api['agent:create-session'] = create;
+  const onDone = vi.fn();
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <BrowserCommentTargets comment={comment} onDone={onDone} />
+      </QueryClientProvider>,
+    ),
+  );
+  await act(async () =>
+    [...host.querySelectorAll('button')]
+      .find((button) => button.textContent?.includes('新建对话'))!
+      .click(),
+  );
+  expect(create).toHaveBeenCalledExactlyOnceWith({ projectId: null, fresh: true });
+  expect(useChatDrafts.getState().drafts).toEqual({
+    first: { prompt: '未发送', images: [] },
+    fresh: { prompt: '', images: [], comments: [comment] },
+  });
+  expect(onDone).toHaveBeenCalledOnce();
+});
+
+it('标题晚于回答到达时，已打开的项目标签直接显示新标题', async () => {
+  const { session, other } = await renderChatTabs();
   expect(host.querySelector('[role="tab"]')?.textContent).toBe(session.title);
-  api['agent:list-sessions'] = vi.fn(async () => [{ ...session, title: '复习计划' }]);
+  api['agent:list-sessions'] = vi.fn(async () => [{ ...session, title: '复习计划' }, other]);
   await act(async () => listeners['agent:session-title-changed']!({ projectId: 'project' }));
   expect(api['agent:list-sessions']).toHaveBeenCalledExactlyOnceWith({ projectId: 'project' });
   expect(host.querySelector('[role="tab"]')?.textContent).toBe('复习计划');
+});
+
+it('恢复未选中的子会话时只查标签信息，打开后跟随子会话标题', async () => {
+  const { session, other } = await renderChatTabs();
+  const open = vi.spyOn(api, 'agent:open-session');
+  api['chat:tabInfo'] = vi.fn(async () => ({ second: { title: '整理讲义', subagent: true } }));
+  await act(async () => useSessions.setState({ lists: { project: [session] } }));
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  const target = host.querySelector('[data-tab="chat:second"]')!;
+  expect(api['chat:tabInfo']).toHaveBeenCalledExactlyOnceWith([other.id]);
+  expect(open).not.toHaveBeenCalled();
+  expect(target.textContent).toBe('整理讲义');
+  expect(target.querySelector('[aria-label="子会话"]')).toBeTruthy();
+  expect(host.querySelector('[data-tab="chat:first"] [aria-label="子会话"]')).toBeNull();
+  await act(async () =>
+    useSessions.getState().putChat(other.id, {
+      ...emptyChat(other.id),
+      subagent: { parentId: session.id, description: '整理第二章讲义' },
+    }),
+  );
+  expect(target.textContent).toBe('整理第二章讲义');
+});
+
+it('右键改名只更新点中的会话，保留当前标签和目标会话的草稿', async () => {
+  const { session, other } = await renderChatTabs();
+  useChatDrafts.getState().update(other.id, { prompt: '未发送的笔记' });
+  const run = vi.fn(async () => ({ ...emptyChat(other.id), projectId: 'project' }));
+  api['agent:run-command'] = run;
+  api['agent:list-sessions'] = async () => [session, { ...other, title: '操作系统' }];
+  const target = host.querySelector<HTMLElement>('[data-tab="chat:second"]')!;
+  await act(async () => {
+    target.dispatchEvent(
+      new MouseEvent('contextmenu', { button: 2, bubbles: true, cancelable: true }),
+    );
+  });
+  const rename = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+    (item) => item.textContent === '重命名会话',
+  );
+  await act(async () => rename!.click());
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  const input = document.querySelector<HTMLInputElement>('[role="dialog"] input')!;
+  expect(input.value).toBe(other.title);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+      input,
+      '  操作系统  ',
+    );
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => input.form!.requestSubmit());
+  expect(run).toHaveBeenCalledExactlyOnceWith({
+    sessionId: other.id,
+    name: 'name',
+    args: '操作系统',
+  });
+  expect(target.textContent).toBe('操作系统');
+  expect(host.querySelector('[aria-selected="true"]')?.textContent).toBe(session.title);
+  expect(useChatDrafts.getState().drafts[other.id]?.prompt).toBe('未发送的笔记');
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
 
 it('回到首页接着上次会话，清空运行内存（重启）后才是新对话', async () => {

@@ -50,6 +50,7 @@ it('登录项等待系统批准时保持关闭、说明原因，批准后可重�
     'settings:openAtLogin': () => false,
     'settings:setOpenAtLogin': setOpenAtLogin,
     'settings:usageStatistics': () => ({ enabled: true, available: false }),
+    'settings:openWithMenu': () => ({ enabled: false, available: false }),
     'settings:taskNotifications': () => ({ failed: true, completed: false }),
   };
   invoke.mockImplementation(async (channel: string, input: unknown) => routes[channel]?.(input));
@@ -83,6 +84,7 @@ it('通用设置可关闭使用统计，保存失败时保留原来的状态并�
   api['settings:openAtLogin'] = () => false;
   api['settings:usageStatistics'] = () => ({ enabled: true, available: true });
   api['settings:setUsageStatistics'] = save;
+  api['settings:openWithMenu'] = () => ({ enabled: false, available: false });
   await act(async () =>
     root.render(
       <QueryClientProvider client={new QueryClient()}>
@@ -107,6 +109,53 @@ it('通用设置可关闭使用统计，保存失败时保留原来的状态并�
   await settle();
   expect(save).toHaveBeenLastCalledWith(false);
   expect(toggle.getAttribute('aria-checked')).toBe('false');
+});
+
+it('右键菜单开关只在 Windows 安装版可用，不可用时禁用并说明原因', async () => {
+  window.dela = { bridge } as unknown as NonNullable<typeof window.dela>;
+  api['settings:openAtLogin'] = () => false;
+  api['settings:openWithMenu'] = () => ({ enabled: false, available: false });
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={new QueryClient()}>
+        <GeneralSection />
+      </QueryClientProvider>,
+    ),
+  );
+  await settle();
+  const toggle = container.querySelector<HTMLButtonElement>('[aria-label="在 Dela 中打开"]')!;
+  expect(toggle.disabled).toBe(true);
+  expect(toggle.getAttribute('aria-checked')).toBe('false');
+  expect(container.textContent).toContain('仅 Windows 安装版可用。');
+});
+
+it('Windows 安装版可以保存右键菜单开关，失败时保留原状态并提示', async () => {
+  window.dela = { bridge } as unknown as NonNullable<typeof window.dela>;
+  const save = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('写入右键菜单失败，请重试。'))
+    .mockResolvedValue({ enabled: true, available: true });
+  api['settings:openAtLogin'] = () => false;
+  api['settings:openWithMenu'] = () => ({ enabled: false, available: true });
+  api['settings:setOpenWithMenu'] = save;
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={new QueryClient()}>
+        <GeneralSection />
+      </QueryClientProvider>,
+    ),
+  );
+  await settle();
+  const toggle = container.querySelector<HTMLButtonElement>('[aria-label="在 Dela 中打开"]')!;
+  expect(toggle.disabled).toBe(false);
+  await act(async () => toggle.click());
+  await settle();
+  expect(toggle.getAttribute('aria-checked')).toBe('false');
+  expect(toasts()).toEqual([expect.objectContaining({ variant: 'error' })]);
+  await act(async () => toggle.click());
+  await settle();
+  expect(save).toHaveBeenLastCalledWith(true);
+  expect(toggle.getAttribute('aria-checked')).toBe('true');
 });
 
 it('功能演示列出全部历史视频，按需播放和查看说明，不改变更新概览的已读状态', async () => {

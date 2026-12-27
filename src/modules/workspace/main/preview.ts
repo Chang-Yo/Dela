@@ -56,13 +56,18 @@ function rangePlan(
 }
 
 export async function previewFileResponse(path: string, request: Request): Promise<Response> {
-  const size = (await fileStat(path)).size;
   const contentType =
     previewContentType()[extname(path).toLowerCase()] ?? 'application/octet-stream';
-  const plan = rangePlan(request, size, contentType);
+  return await localFileResponse(path, contentType, request);
+}
+
+async function localFileResponse(path: string, mime: string, request: Request): Promise<Response> {
+  const info = await fileStat(path);
+  if (!info.isFile()) throw new Error('文件不存在');
+  const plan = rangePlan(request, info.size, mime);
   if (plan instanceof Response) return plan;
   const body =
-    request.method === 'HEAD' || size === 0
+    request.method === 'HEAD' || info.size === 0
       ? null
       : (Readable.toWeb(createReadStream(path, { start: plan.start, end: plan.end })) as never);
   return new Response(body, { status: plan.status, headers: plan.headers });
@@ -166,22 +171,12 @@ export function registerPreviewProtocol(): void {
       if (url.hostname === 'note-asset') {
         const id = url.searchParams.get('id');
         const ref = decodeURIComponent(url.pathname.slice(1));
-        if (!id || !ref) throw new Error('无效的图片地址');
+        if (!id || !ref) throw new Error('无效的资源地址');
         const { path, mime, remoteId } = resolveWorkspaceAsset(id, ref);
         if (remoteId) return await remoteFileResponse(remoteId, path, request);
-        const info = await fileStat(path);
-        if (!info.isFile()) throw new Error('图片文件不存在');
-        const headers = new Headers({
-          'content-type': mime,
-          'content-length': String(info.size),
-          'cache-control': 'no-cache',
-          'x-content-type-options': 'nosniff',
-        });
-        const body =
-          request.method === 'HEAD' || info.size === 0
-            ? null
-            : (Readable.toWeb(createReadStream(path)) as never);
-        return new Response(body, { status: 200, headers });
+        const response = await localFileResponse(path, mime, request);
+        response.headers.set('cache-control', 'no-cache');
+        return response;
       }
       const id = decodeURIComponent(url.pathname.slice(1));
       if (url.hostname !== 'workspace' || !id) throw new Error('无效的文档地址');

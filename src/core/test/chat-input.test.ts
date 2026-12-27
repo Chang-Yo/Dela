@@ -17,7 +17,7 @@ it('旧版图文草稿保留正文、图片顺序和普通 Markdown 链接', () 
 });
 
 describe('chatFileKind', () => {
-  it('位图走图片附件，PDF/Office 与二进制交给文档 skill，其余文本按内容判定', () => {
+  it('识别图片、文本和文档，拒绝其他二进制附件', () => {
     const text = new TextEncoder().encode('hello');
     const binary = Uint8Array.from([0x50, 0x4b, 0x03, 0x04, 0]);
     expect(chatFileKind('照片.JPG', binary)).toBe('image');
@@ -28,6 +28,7 @@ describe('chatFileKind', () => {
     expect(chatFileKind('图标.svg', text)).toBe('text');
     expect(chatFileKind('课件.pdf', text)).toBe('document');
     expect(chatFileKind('汇报.pptx.pptx', binary)).toBe('document');
-    expect(chatFileKind('压缩包.zip', binary)).toBe('document');
+    expect(chatFileKind('预算.XLS', binary)).toBe('document');
+    expect(() => chatFileKind('压缩包.zip', binary)).toThrow();
   });
 });

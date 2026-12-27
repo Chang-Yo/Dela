@@ -8,7 +8,8 @@ import {
   walkGroups,
 } from '../layout-schema';
 import { useWorkbenchLayout } from '../layout-store';
-import { openTarget } from '../open-target';
+import { useBrowserStore } from '../../../../modules/browser/view';
+import { openBrowserTab, openTarget } from '../open-target';
 
 const project = '00000000-0000-4000-8000-000000000002';
 
@@ -187,6 +188,22 @@ describe('锁定标签组', () => {
 
 describe('aside：放到焦点组右侧', () => {
   beforeEach(() => setLayout(project));
+
+  it('聊天链接在同一项目右侧打开，保留两个对话并复用已有分栏', () => {
+    const navigate = vi.spyOn(useBrowserStore.getState(), 'navigate').mockImplementation(() => {});
+    openTarget('chat:s1');
+    openTarget('chat:s2', { aside: true });
+    state().focusGroup('primary');
+    const url = 'https://example.org/course?week=3#homework';
+    openBrowserTab(url, { aside: true });
+    const tab = groups()[1]!.active;
+    expect(tab).toMatch(new RegExp(`^browser:${project}:`));
+    expect(groups()).toMatchObject([
+      { active: 'chat:s1', tabs: ['chat:s1'] },
+      { active: tab, tabs: ['chat:s2', tab] },
+    ]);
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(tab, url);
+  });
 
   it('单组时向右分出空新组', () => {
     openTarget('chat:s1');

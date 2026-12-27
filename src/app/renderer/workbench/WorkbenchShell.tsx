@@ -35,7 +35,7 @@ import { ancestorChainOf, useTreeState } from '../navigation/store';
 import { useLocalReferences } from '../navigation/remote-references';
 import { documentTabId, useNavigationStore } from '../navigation/view';
 import { currentContainerOf, WorkbenchExplorer } from './WorkbenchExplorer';
-import { openTarget } from './open-target';
+import { draggedTabReference, openBrowserTab, openTarget } from './open-target';
 import { ErrorText } from '../../../ui/error-text';
 import { chatReplyActions, chatSuggestions, opensInApp, sources } from '../../views';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
@@ -146,6 +146,7 @@ const referenceSource: ReferenceSource = {
 
 export const workbenchChatSource: ChatTabSource = {
   referenceSource,
+  draggedTab: draggedTabReference,
   suggestions: chatSuggestions,
   replyActions: chatReplyActions,
   navigate: (target) => useNavigationStore.getState().navigate(target),
@@ -215,6 +216,16 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
 
   const chatSource: ChatTabSource = {
     ...workbenchChatSource,
+    openBrowser: window.dela
+      ? (url) => {
+          if (home) {
+            const sessionId = useSessions.getState().homeSessionId;
+            if (!sessionId || !useNavigationStore.getState().navigate('workbench')) return;
+            openTarget(`chat:${sessionId}`);
+          }
+          openBrowserTab(url, { aside: true });
+        }
+      : undefined,
     onSaveNote: (text) =>
       openDialog(
         'note',
@@ -268,7 +279,7 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
 
   if (!loaded && workspaceError === null && window.dela)
     // 工作区镜像载入前不渲染：布局种子与标题解析都依赖条目树。
-    return <div className="min-h-0 flex-1 bg-surface" />;
+    return <div className="min-h-0 flex-1" />;
 
   return (
     <ChatTabSourceProvider source={chatSource}>

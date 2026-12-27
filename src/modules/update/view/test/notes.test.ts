@@ -71,6 +71,7 @@ it('跨版本升级优先展示最新的三个演示，回退版本后不重复�
 it.each([
   ['3.4.7', '3.5.0', 3],
   ['3.5.0', '3.5.1', 2],
+  ['3.5.2', '3.6.0', 1],
 ] as const)('从 %s 升级到 %s 时每个新演示都有独立视频和封面', (previous, current, count) => {
   takePendingReleaseNotes(previous);
   const release = takePendingReleaseNotes(current);

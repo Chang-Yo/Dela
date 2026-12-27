@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { join, sep } from 'node:path';
-import type { ChatSessionSummary } from '../../protocol/agent';
+import { SESSION_TITLE_LIMIT, type ChatSessionSummary } from '../../protocol/agent';
 import { llmModelSettings } from '../../protocol/llm-models';
 import type { StoredLlmProvider } from '../llm-config';
 import { hostPorts } from '../../ports';
@@ -152,7 +152,7 @@ export function storeSessionFile(id: string, file: string) {
 }
 
 export function storeTitle(id: string, title: string) {
-  const saved = Array.from(title).slice(0, 60).join('');
+  const saved = Array.from(title).slice(0, SESSION_TITLE_LIMIT).join('');
   hostPorts().database().prepare('UPDATE sessions SET title=? WHERE id=?').run(saved, id);
   return saved;
 }
@@ -241,6 +241,8 @@ export function removeSession(id: string) {
 
 const summaryColumns =
   'id, title, pinned, project_id AS projectId, updated_at AS updatedAt, created_at AS createdAt';
+// 用户给空会话命名后，保留在列表中，点“新对话”时也不再复用它。
+const unnamedEmpty = "message_count = 0 AND title = '新对话'";
 type SummaryRow = Omit<ChatSessionSummary, 'pinned'> & { pinned: number };
 const toSummary = (row: SummaryRow): ChatSessionSummary => ({
   ...row,
@@ -252,11 +254,23 @@ export function listSessions(projectId: string | null, query: string): ChatSessi
   return hostPorts()
     .database()
     .prepare(
-      `SELECT ${summaryColumns} FROM sessions WHERE project_id IS ? AND archived = 0 AND message_count > 0 AND parent_id IS NULL
+      `SELECT ${summaryColumns} FROM sessions WHERE project_id IS ? AND archived = 0 AND NOT (${unnamedEmpty}) AND parent_id IS NULL
        ${query ? "AND title LIKE ? ESCAPE '\\'" : ''} ORDER BY pinned DESC, updated_at DESC LIMIT 100`,
     )
     .all(...(query ? [projectId, pattern] : [projectId]))
     .map((row) => toSummary(row as SummaryRow));
+}
+
+export function sessionTabInfo(ids: string[]) {
+  const rows = hostPorts()
+    .database()
+    .prepare(
+      'SELECT id, title, parent_id FROM sessions WHERE id IN (SELECT value FROM json_each(?))',
+    )
+    .all(JSON.stringify(ids)) as Pick<SessionRow, 'id' | 'title' | 'parent_id'>[];
+  return Object.fromEntries(
+    rows.map(({ id, title, parent_id }) => [id, { title, subagent: parent_id !== null }]),
+  );
 }
 
 export function archivedSessions(): ChatSessionSummary[] {
@@ -276,7 +290,7 @@ function emptyGeneralSessionId(): string | undefined {
   const row = hostPorts()
     .database()
     .prepare(
-      `SELECT id FROM sessions WHERE project_id IS NULL AND archived = 0 AND message_count = 0
+      `SELECT id FROM sessions WHERE project_id IS NULL AND archived = 0 AND ${unnamedEmpty}
        AND parent_id IS NULL AND substr(cwd, 1, ?) = ?
        ORDER BY updated_at DESC LIMIT 1`,
     )
@@ -290,7 +304,7 @@ export function emptySessionId(projectId: string | null): string | undefined {
     hostPorts()
       .database()
       .prepare(
-        'SELECT id FROM sessions WHERE project_id IS ? AND archived = 0 AND message_count = 0 AND parent_id IS NULL ORDER BY updated_at DESC LIMIT 1',
+        `SELECT id FROM sessions WHERE project_id IS ? AND archived = 0 AND ${unnamedEmpty} AND parent_id IS NULL ORDER BY updated_at DESC LIMIT 1`,
       )
       .get(projectId) as { id: string } | undefined
   )?.id;

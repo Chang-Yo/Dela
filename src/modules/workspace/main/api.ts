@@ -1,7 +1,6 @@
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import {
   constants,
-  copyFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -23,9 +22,6 @@ import { officeZipMime } from '../../document';
 import {
   workspaceEntryIdSchema,
   type WorkspaceEntryUpdate,
-  decodeAssetPath,
-  isRelativeAssetPath,
-  matchMarkdownImageRefs,
   type WorkspaceCreateInput,
   type WorkspaceEntry,
   type WorkspaceState,
@@ -42,6 +38,7 @@ import {
 import {
   formatByName,
   imageMimeOf,
+  mediaMimeOf,
   pastedImageExtension,
   textDisplayOptions,
 } from '../../../core/protocol/files';
@@ -187,7 +184,7 @@ export function resolveWorkspaceAsset(id: string, ref: string) {
   const local = remote ? undefined : entry(id);
   const source = remote?.path ?? (local?.kind === 'file' ? entryLocalPath(local) : undefined);
   if (!source || formatByName(source) !== 'markdown')
-    throw new Error('只有 Markdown 文件可以引用图片');
+    throw new Error('只有 Markdown 文件可以引用资源');
 
   const url = /^file:/i.test(ref) ? new URL(ref) : null;
   if (url?.host) throw new Error('不支持文件共享地址');
@@ -195,10 +192,9 @@ export function resolveWorkspaceAsset(id: string, ref: string) {
     ? fileURLToPath(url, { windows: !remote && process.platform === 'win32' })
     : decodeURIComponent(ref.split(/[?#]/, 1)[0]!).replaceAll('\\', '/');
   if (/^[\\/]{2}/.test(filename) || filename.includes('\0')) throw new Error('文件路径无效');
-  const mime = imageMimeOf(filename);
-  if (!mime) throw new Error('不支持的图片格式');
+  const mime = imageMimeOf(filename) ?? mediaMimeOf(filename);
+  if (!mime) throw new Error('不支持的文件格式');
 
-  // 图片相对于文档所在机器和目录解析，允许跨项目，但不能借远端文档读取本机图片。
   if (remote) {
     const project = remoteProjectOf(id);
     if (!project) throw new Error('找不到远程项目');
@@ -227,28 +223,6 @@ export function saveNoteImage(id: string, name: string, bytes: Uint8Array): stri
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
     }
-  }
-}
-
-function carryNoteAssets(fromFile: string, toFile: string, text: string): void {
-  const fromDir = dirname(fromFile);
-  const toDir = dirname(toFile);
-  if (fromDir === toDir) return;
-  const root = join(hostPorts().paths.storage(), 'workspace');
-  const inside = (path: string) => {
-    const within = relative(root, path);
-    return !within.startsWith('..') && !isAbsolute(within);
-  };
-  for (const ref of matchMarkdownImageRefs(text)) {
-    if (!isRelativeAssetPath(ref.path)) continue;
-    const relativePath = decodeAssetPath(ref.path);
-    const source = join(fromDir, ...relativePath.split('/'));
-    if (!existsSync(source) || !statSync(source).isFile()) continue;
-    if (!inside(source)) continue;
-    const target = join(toDir, ...relativePath.split('/'));
-    if (existsSync(target) || !inside(target)) continue;
-    mkdirSync(dirname(target), { recursive: true });
-    copyFileSync(source, target, constants.COPYFILE_EXCL);
   }
 }
 
@@ -758,11 +732,6 @@ export async function updateWorkspaceEntry(
       .prepare("INSERT OR REPLACE INTO workspace_settings VALUES ('workspace-pending-move', ?)")
       .run(JSON.stringify(move));
     try {
-      const noteText =
-        current.kind === 'file' && localFileFormat(from) === 'markdown'
-          ? readFileSync(from, 'utf8')
-          : null;
-      if (noteText !== null) carryNoteAssets(from, to, noteText);
       if (from !== to) await fs.move(from, to);
     } catch (error) {
       hostPorts()

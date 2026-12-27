@@ -16,6 +16,7 @@ import {
   CodeXml,
   Copy,
   FolderOpen,
+  Globe,
   Menu,
   MessageCirclePlus,
   Minus,
@@ -36,7 +37,7 @@ import {
 } from 'lucide-react';
 import { Resizable } from '../../../ui/resizable';
 import { useEditorSettings } from '../../../modules/document/view';
-import { FeedbackDialog, useFeedbackUpdates } from '../../../modules/settings/view';
+import { FeedbackDialog, useFeedbackUpdates, useWallpaper } from '../../../modules/settings/view';
 import { usePreferences } from './preferences';
 import { showToast, Toaster } from '../../../ui/toast';
 import { Lightbox } from '../../../ui/lightbox';
@@ -228,6 +229,7 @@ export function AppShell({
   onNavigateBusiness,
 }: AppShellProps) {
   const [sidebarWidth, setSidebarWidth] = useState(200);
+  const wallpaper = useWallpaper();
   const [quickPanel, setQuickPanel] = useState<'hover' | 'keyboard' | 'feedback' | null>(null);
   useFeedbackUpdates();
   const settingsButton = useRef<HTMLButtonElement>(null);
@@ -333,18 +335,23 @@ export function AppShell({
   return (
     <div
       className={cn(
-        'relative grid h-dvh grid-cols-[var(--sidebar-width)_0px_auto_minmax(0,1fr)] grid-rows-[env(titlebar-area-height,2.5rem)_minmax(0,1fr)] bg-page text-ink transition-[grid-template-columns] duration-slow ease-(--ease-out-strong)',
+        'app-shell relative grid h-dvh grid-cols-[var(--sidebar-width)_0px_auto_minmax(0,1fr)] grid-rows-[env(titlebar-area-height,2.25rem)_minmax(0,1fr)] bg-page text-ink transition-[grid-template-columns] duration-slow ease-(--ease-out-strong)',
         sidebarResizing && 'transition-none',
       )}
+      data-wallpaper={
+        wallpaper === 'plain' ? undefined : typeof wallpaper === 'string' ? wallpaper : 'custom'
+      }
       style={
         {
           '--sidebar-width': sidebarDocked ? `${effectiveSidebarWidth}px` : '0px',
+          '--wallpaper-image':
+            typeof wallpaper === 'string' ? undefined : `url("${wallpaper.src}")`,
         } as CSSProperties
       }
     >
       <header
         className={cn(
-          'col-span-full flex items-center justify-between bg-page',
+          'col-span-full flex items-center justify-between',
           'select-none [-webkit-app-region:drag]',
           'pl-[env(titlebar-area-x,0px)] [&_button]:max-h-[env(titlebar-area-height,none)] [&_div]:max-h-[env(titlebar-area-height,none)]',
         )}
@@ -537,11 +544,19 @@ export function AppShell({
                 variant="ghost"
                 size="icon-sm"
                 aria-label="新建终端"
-
                 onClick={() => projectId && useNavigationStore.getState().newTerminal(projectId)}
                 title="新建终端"
               >
                 <SquareTerminal strokeWidth={1.8} />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="新建浏览器标签"
+                onClick={() => useNavigationStore.getState().newBrowser(projectId)}
+                title="新建浏览器标签"
+              >
+                <Globe strokeWidth={1.8} />
               </Button>
             </div>
           )}
@@ -599,18 +614,18 @@ export function AppShell({
       {narrow && navDrawerOpen && (
         <div
           aria-hidden="true"
-          className={cn(overlayFade, 'absolute inset-x-0 bottom-0 top-10 z-scrim bg-scrim')}
+          className={cn(overlayFade, 'absolute inset-0 row-start-2 z-scrim bg-scrim')}
           onMouseDown={() => onMobileDrawerChange?.(null)}
         />
       )}
       <aside
         aria-label="主导航"
         className={cn(
-          'flex min-h-0 flex-col overflow-hidden bg-page pb-3 text-ink',
+          'flex min-h-0 flex-col overflow-hidden pb-3 text-ink',
           narrow
             ? cn(
                 drawerFromLeft,
-                'absolute bottom-0 left-0 top-10 z-overlay w-70 max-w-[85vw] px-2 shadow-overlay',
+                'absolute inset-y-0 left-0 row-start-2 z-overlay w-70 max-w-[85vw] bg-page px-2 shadow-overlay',
                 !navDrawerOpen && 'hidden',
               )
             : cn(
@@ -884,9 +899,9 @@ export function AppShell({
       />
       <main
         className={cn(
-          'relative col-start-3 col-end-5 row-start-2 mt-1 flex min-w-0 flex-col overflow-hidden rounded-tl-window border-l border-t border-line bg-surface',
+          'relative col-start-3 col-end-5 row-start-2 flex min-w-0 flex-col overflow-hidden rounded-tl-window border-l border-t border-line bg-surface',
           sidebarDocked && 'pl-1',
-          'max-md:mt-0 max-md:rounded-none max-md:border-0',
+          'max-md:rounded-none max-md:border-0',
         )}
         id="app-main"
       >

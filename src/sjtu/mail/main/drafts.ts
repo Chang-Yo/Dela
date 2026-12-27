@@ -15,7 +15,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { z } from 'zod';
 import type { MailComposeFile, PreparedEmail, MailDraftSummary } from '../contract';
-import { resourceAddressSchema, withResourceFile } from '../../../core/capabilities/resources';
+import { withResourceFile } from '../../../core/capabilities/resources';
 import { hostPorts } from '../../../core/ports';
 import {
   addComposeAttachment,
@@ -158,7 +158,7 @@ export async function openEmailDraft(id: unknown): Promise<PreparedEmail> {
   let total = 0;
   try {
     for (const ref of draft.attachments)
-      await withResourceFile(resourceAddressSchema.parse(ref), async (path) => {
+      await withResourceFile(ref, async (path) => {
         const info = await stat(path);
         total += info.size;
         if (total > 70 * 1024 * 1024) throw new Error('附件总大小超过 70 MB');

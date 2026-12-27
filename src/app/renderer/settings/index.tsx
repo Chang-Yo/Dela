@@ -6,6 +6,7 @@ import { useNavigationStore } from '../navigation/view';
 import { purgeRemovedEntries } from '../workbench/removed-cleanup';
 import { NewRemoteProjectDialog } from '../workspace/remote/NewRemoteProjectDialog';
 import { ArchivedSection } from '../../../modules/chat/view';
+import { BrowserSection } from './sections/BrowserSection';
 import { ShortcutsSection } from './sections/ShortcutsSection';
 import { WorkspaceSection } from './sections/WorkspaceSection';
 
@@ -29,6 +30,7 @@ export function SettingsPage(props: {
       onSectionChange={openSettings}
       section={section}
       shellSections={{
+        browser: <BrowserSection />,
         shortcuts: <ShortcutsSection />,
         workspace: <WorkspaceSection />,
         archived: <ArchivedSection navigate={navigate} />,

@@ -403,7 +403,7 @@ export function WorkbenchExplorer({
           inert={!visible}
           tabIndex={-1}
           className={cn(
-            '@container/explorer absolute inset-y-0 left-0 flex min-h-0 flex-col bg-surface transition-opacity duration-base motion-reduce:transition-none max-md:z-drawer max-md:shadow-overlay',
+            '@container/explorer absolute inset-y-0 left-0 flex min-h-0 flex-col transition-opacity duration-base motion-reduce:transition-none max-md:z-drawer max-md:bg-surface max-md:shadow-overlay',
             !visible && 'pointer-events-none opacity-0',
           )}
           style={{ width: narrow ? DRAWER_WIDTH : effectiveWidth }}

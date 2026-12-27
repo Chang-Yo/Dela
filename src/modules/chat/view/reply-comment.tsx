@@ -4,7 +4,7 @@ import { MomentActions } from '../../document/view';
 import { SelectionFloat, type SelectionTarget } from '../../../ui/agent/selection-float';
 import { CommentFloatAction } from '../../../ui/agent/comment-float';
 import { CommentInput } from '../../../ui/agent/comment-input';
-import { useChatDrafts } from './drafts';
+import { addDraftComment } from './drafts';
 
 const elementOf = (node: Node) => (node instanceof Element ? node : node.parentElement);
 
@@ -85,13 +85,7 @@ export function ReplyCommentLayer({
             <CommentInput
               onCancel={close}
               onSubmit={(comment) => {
-                const { drafts, update } = useChatDrafts.getState();
-                update(draftKey, {
-                  comments: [
-                    ...(drafts[draftKey]?.comments ?? []),
-                    { quote: target.quote, comment },
-                  ],
-                });
+                addDraftComment(draftKey, { quote: target.quote, comment });
                 close();
               }}
             />

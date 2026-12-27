@@ -13,9 +13,54 @@ export const providerIdSchema = z.string().regex(/^[\w.-]{1,64}$/);
 const sessionId = uuid;
 const projectId = uuid.nullable();
 
+export const browserReadSchema = z.strictObject({
+  tab: uuid.optional(),
+  element: uuid.optional(),
+  viewport: z.boolean().optional(),
+  offset: z.int().nonnegative().optional(),
+});
+export type BrowserReadInput = z.infer<typeof browserReadSchema>;
+
+const browserTabInfo = z.object({
+  tab: uuid,
+  visible: z.boolean(),
+  lastShownAt: z.iso.datetime().optional(),
+  title: z.string(),
+  url: z.string(),
+  loading: z.boolean(),
+});
+
+export const browserTextSchema = z.object({
+  text: z.string().max(12000),
+  nextOffset: z.int().positive().optional(),
+  scrollY: z.number(),
+});
+
+export const browserReadResultSchema = z.union([
+  z.object({ tabs: z.array(browserTabInfo) }),
+  browserTabInfo.extend({
+    ...browserTextSchema.shape,
+    element: uuid.optional(),
+    viewport: z.boolean(),
+    readAt: z.iso.datetime(),
+  }),
+]);
+export type BrowserReadResult = z.infer<typeof browserReadResultSchema>;
+
 export const chatCommentSchema = z.object({
   quote: z.string().trim().min(1).max(20000),
   comment: z.string().max(20000),
+  // 对话划词与旧评注不带网页来源。标签和元素的编号只用于定位，不按网址猜测。
+  source: z
+    .object({
+      type: z.enum(['web-element', 'web-page']),
+      url: z.url({ protocol: /^https?$/ }).max(2048),
+      title: z.string().max(300),
+      capturedAt: z.iso.datetime(),
+      tab: uuid,
+      element: uuid.optional(),
+    })
+    .optional(),
 });
 
 export const chatImageSchema = z.object({ id: uuid, name: z.string() });
@@ -101,6 +146,8 @@ export const backgroundTaskViewSchema = z.object({
   label: z.string(),
   startedAt: z.number(),
 });
+
+export const SESSION_TITLE_LIMIT = 60;
 
 export const chatSessionSummarySchema = z.object({
   id: z.string(),
@@ -335,7 +382,7 @@ export const agentContract = defineContract(
       output: z.array(chatSessionSummarySchema),
     },
     'create-session': {
-      input: z.object({ projectId }),
+      input: z.object({ projectId, fresh: z.boolean().optional() }),
       output: workspaceChatSchema,
     },
     'open-session': { input: z.object({ sessionId }), output: workspaceChatSchema },

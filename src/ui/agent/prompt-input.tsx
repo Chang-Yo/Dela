@@ -10,13 +10,7 @@ const compactRow = menuRow({ size: 'sm' });
 const scrollRowIntoView = (node: HTMLLIElement | null) =>
   node?.scrollIntoView({ block: 'nearest' });
 
-function PromptInput({
-  dragging = false,
-  dropHint,
-  className,
-  children,
-  ...props
-}: ComponentProps<'div'> & { dragging?: boolean; dropHint: string }) {
+function PromptInput({ className, ...props }: ComponentProps<'div'>) {
   return (
     <div
       className={cn(
@@ -25,14 +19,7 @@ function PromptInput({
       )}
       data-slot="prompt-input"
       {...props}
-    >
-      {dragging && (
-        <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-window border-2 border-dashed border-line-strong bg-page/80 text-sm text-ink-3">
-          {dropHint}
-        </div>
-      )}
-      {children}
-    </div>
+    />
   );
 }
 
@@ -166,7 +153,7 @@ function PromptInputMenu({
     <ul
       // 只保留 absolute：与 relative 同写时生成 CSS 谁生效不确定，实测会掉回文档流。
       className={cn(
-        'absolute bottom-full left-0 z-20 mb-2 max-h-64 w-full min-w-56 overflow-auto rounded-card bg-surface p-1 shadow-raised @max-[260px]:min-w-0',
+        'absolute bottom-full left-0 z-20 mb-2 max-h-64 w-full min-w-56 overflow-auto rounded-card bg-raised p-1 shadow-raised @max-[260px]:min-w-0',
         className,
       )}
       data-slot="prompt-input-menu"
@@ -236,7 +223,7 @@ function PromptInputNotice({
   return (
     <div
       className={cn(
-        'absolute inset-x-0 bottom-full z-10 mb-2 animate-pop-in rounded-card bg-surface shadow-hairline',
+        'absolute inset-x-0 bottom-full z-10 mb-2 animate-pop-in rounded-card bg-raised shadow-hairline',
         className,
       )}
       data-slot="prompt-input-notice"

@@ -1,4 +1,6 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { create } from 'zustand';
+import { useShallow } from 'zustand/react/shallow';
 import type {
   AgentToolOutput,
   ChatSessionSummary,
@@ -129,6 +131,45 @@ export function keepToolImages(previous: ChatMessage | undefined, next: ChatMess
         part.type === 'tools' ? { ...part, results: part.results.map(fill) } : part,
       ),
     }),
+  };
+}
+
+const tabInfoKey = ['chat', 'tab-info'] as const;
+
+export function useSessionTabs(ids: string[]) {
+  const lists = useSessions((state) => state.lists);
+  const childTitles = useSessions(
+    useShallow((state) => ids.map((id) => state.chats[id]?.subagent?.description)),
+  );
+  const summaries = Object.values(lists).flat();
+  const known: Awaited<ReturnType<typeof chatClient.tabInfo>> = {};
+  const missing: string[] = [];
+  for (const [index, id] of ids.entries()) {
+    const childTitle = childTitles[index];
+    const summary = summaries.find((session) => session.id === id);
+    if (childTitle !== undefined) known[id] = { title: childTitle, subagent: true };
+    else if (summary) known[id] = { title: summary.title || '新对话', subagent: false };
+    else missing.push(id);
+  }
+  // 恢复布局时，子会话和较早的会话可能不在侧栏中。按组补查标题和类型，不加载消息。
+  const { data } = useQuery({
+    queryKey: [...tabInfoKey, missing],
+    queryFn: () => chatClient.tabInfo(missing),
+    enabled: missing.length > 0 && Boolean(window.dela),
+    staleTime: Infinity,
+  });
+  return { ...data, ...known };
+}
+
+export function useRenameSession() {
+  const client = useQueryClient();
+  return async (sessionId: string, title: string) => {
+    const chat = await agentClient['run-command']({ sessionId, name: 'name', args: title });
+    useSessions.getState().putChat(sessionId, chat);
+    await Promise.all([
+      useSessions.getState().refresh(chat.projectId),
+      client.invalidateQueries({ queryKey: tabInfoKey }),
+    ]);
   };
 }
 

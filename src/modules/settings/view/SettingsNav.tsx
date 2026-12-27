@@ -6,6 +6,7 @@ import {
   BriefcaseBusiness,
   CirclePlay,
   Cloud,
+  Globe,
   HardDrive,
   Info,
   KeyRound,
@@ -27,6 +28,7 @@ export type { SettingsSectionId };
 
 const sections: Array<{ id: SettingsSectionId; group: string; icon: LucideIcon }> = [
   { id: 'general', group: '通用', icon: SlidersHorizontal },
+  { id: 'browser', group: '通用', icon: Globe },
   { id: 'appearance', group: '通用', icon: Palette },
   { id: 'shortcuts', group: '通用', icon: Keyboard },
   { id: 'notifications', group: '通用', icon: Bell },
@@ -90,7 +92,7 @@ export function SettingsNav({ value, onSectionChange }: SettingsNavProps) {
                 className={cn(
                   'flex h-8 shrink-0 items-center gap-2.5 rounded-control px-2.5 text-sm transition-colors duration-base focus-visible:-outline-offset-2 focus-visible:outline-accent',
                   active
-                    ? 'bg-surface font-medium text-ink shadow-hairline'
+                    ? 'bg-surface font-medium text-ink shadow-hairline dark:bg-selected dark:shadow-none'
                     : 'text-ink-2 hover:bg-hover hover:text-ink',
                 )}
                 key={id}

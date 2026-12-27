@@ -55,6 +55,7 @@ export default defineConfig({
         'imapflow',
         'nodemailer',
         'turndown',
+        'undici',
         ...builtinModules,
         /^node:/,
       ],

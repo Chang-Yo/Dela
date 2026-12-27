@@ -12,6 +12,7 @@ import type {
   McpServerView,
 } from '../protocol/capabilities';
 import { isJsonObject, readConfigFile, sectionOf, updateConfigFile } from '../config-files';
+import { agentProcessEnv, hostPorts } from '../ports';
 import {
   forgetMcpLogin,
   hasMcpLogin,
@@ -155,7 +156,7 @@ async function createTransport(
     // 自定义请求头也可能放密钥，和登录令牌一样只发往指定地址。
     const hasHeaders = Object.keys(headers).length > 0;
     const send: typeof fetch = (input, init) =>
-      fetch(
+      hostPorts().network.fetch(
         input,
         hasHeaders || new Headers(init?.headers).has('authorization')
           ? { ...init, redirect: 'error' }
@@ -173,12 +174,21 @@ async function createTransport(
         if (entry.client === client) entry.login = { url: url.href, challenge };
       },
     });
-    return new sdk.StreamableHttpTransport({ url, headers, authProvider, fetch: send });
+    return new sdk.StreamableHttpTransport({
+      url,
+      headers,
+      authProvider: {
+        ...authProvider,
+        token: () => hostPorts().network.withAgentFetch(() => authProvider.token()),
+      },
+      fetch: send,
+    });
   }
   return new sdk.StdioTransport({
     command: expandEnv(config.command),
     args: config.args.map(expandEnv),
-    env: expandValues(config.env),
+    inheritEnv: false,
+    env: { ...(await agentProcessEnv(process.env)), ...expandValues(config.env) },
   });
 }
 
@@ -221,6 +231,21 @@ function connectError(sdk: McpSdk, error: unknown): string {
   return errorMessage(error);
 }
 
+export function resetMcpConnections(): void {
+  for (const [id, entry] of servers) {
+    // 仅浏览过设置里的列表，不代表用户要启动其中的本地程序。
+    if (!entry.client && !entry.connecting && entry.status !== 'error') continue;
+    const next = disconnectedServer(entry.config);
+    servers.set(id, next);
+    void closeConnection(entry);
+    void connectServer(next);
+  }
+}
+
+function disconnectedServer(config: McpServerConfig): ManagedServer {
+  return { config, client: null, status: 'disconnected', error: null, tools: [], connecting: null };
+}
+
 function syncFromConfigs(): void {
   const configs = new Map(readMcpConfigs().map((config) => [config.id, config]));
   // magpie 也能改文件。地址、凭据或启用状态变了，旧工具不能继续使用原来的连接。
@@ -230,15 +255,7 @@ function syncFromConfigs(): void {
     void closeConnection(entry);
   }
   for (const [id, config] of configs) {
-    if (servers.has(id)) continue;
-    servers.set(id, {
-      config,
-      client: null,
-      status: 'disconnected',
-      error: null,
-      tools: [],
-      connecting: null,
-    });
+    if (!servers.has(id)) servers.set(id, disconnectedServer(config));
   }
 }
 

@@ -7,7 +7,6 @@ import { defineContract } from '../../core/protocol/contract';
 import { TEXT_FILE_MAX_BYTES, TEXT_FILE_MAX_MB } from '../../core/protocol/files';
 
 export * from './layout';
-export * from './note-files';
 export { parseRemoteNodeId } from '../remotes/contract';
 
 export const workspaceEntryIdSchema = z
@@ -34,6 +33,17 @@ export function relocateWorkspacePath(path: string, from: string, to: string): s
   if (path.startsWith(`${from}/`) || (windows && path.startsWith(`${from}\\`)))
     return `${to}${path.slice(from.length)}`;
   return path;
+}
+
+export function noteAssetUrl(entryId: string, ref: string): string | null {
+  if (/^(https?:\/\/|data:)/i.test(ref)) return ref;
+  if (
+    !ref ||
+    ref.startsWith('#') ||
+    (/^[a-z][a-z0-9+.-]*:/i.test(ref) && !/^(file:|[a-z]:(?:[\\/]|%5c))/i.test(ref))
+  )
+    return null;
+  return `dela-resource://note-asset/${encodeURIComponent(ref)}?id=${encodeURIComponent(entryId)}`;
 }
 
 export interface WorkspaceEntry {
@@ -166,7 +176,10 @@ export const workspaceContract = defineContract(
       input: z.object({ parentId: entryId.nullable(), paths: localPaths.min(1) }),
       output: z.void(),
     },
-    importProjectFolder: { input: z.undefined(), output: z.custom<WorkspaceEntry | null>() },
+    importProjectFolder: {
+      input: z.string().min(1).max(32_767).optional(),
+      output: z.custom<WorkspaceEntry | null>(),
+    },
     importRemoteProject: {
       input: z.object({ remoteId: z.string(), path: z.string(), name: z.string().optional() }),
       output: z.custom<WorkspaceEntry>(),

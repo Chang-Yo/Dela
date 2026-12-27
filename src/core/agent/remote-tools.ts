@@ -2,7 +2,8 @@
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { RemoteBackend } from '../remote/operations';
 import { remotePath } from '../remote/operations';
-import { loadPi, toolFilePath } from './pi';
+import { loadPi } from './pi';
+import { toolFilePath } from './session-path';
 
 const GREP_MAX_LINE_LENGTH = 500;
 

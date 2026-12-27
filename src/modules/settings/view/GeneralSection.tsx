@@ -37,6 +37,20 @@ export function GeneralSection() {
       showToast({ variant: 'error', title: '保存失败', description: errorMessage(cause) });
     },
   });
+  const openWithMenu = useQuery({
+    queryKey: ['settings', 'openWithMenu'],
+    queryFn: () => settingsClient.openWithMenu(),
+    enabled: Boolean(window.dela),
+  });
+  const updateOpenWithMenu = useMutation({
+    mutationFn: (enabled: boolean) => settingsClient.setOpenWithMenu(enabled),
+    onSuccess: (value) => {
+      queryClient.setQueryData(['settings', 'openWithMenu'], value);
+    },
+    onError: (cause) => {
+      showToast({ variant: 'error', title: '保存失败', description: errorMessage(cause) });
+    },
+  });
 
   // 浏览器预览没有 preload，只维护选择态；桌面端经主进程持久化并同步系统启动项。
   const toggleOpenAtLogin = async (next: boolean) => {
@@ -67,6 +81,24 @@ export function GeneralSection() {
               disabled={openAtLogin === undefined || busy}
               aria-label="开机自启动"
               onCheckedChange={(next) => void toggleOpenAtLogin(next)}
+            />
+          </SettingRow>
+        </SettingsGroup>
+        <SettingsGroup title="系统集成">
+          <SettingRow
+            settingId="open-with-menu"
+            title="在 Dela 中打开"
+            description={
+              openWithMenu.data?.available === false
+                ? '仅 Windows 安装版可用。'
+                : '在资源管理器中右键文件或文件夹时可选择 Dela。'
+            }
+          >
+            <Switch
+              aria-label="在 Dela 中打开"
+              checked={openWithMenu.data?.enabled ?? false}
+              disabled={!openWithMenu.data?.available || updateOpenWithMenu.isPending}
+              onCheckedChange={(next) => updateOpenWithMenu.mutate(next)}
             />
           </SettingRow>
         </SettingsGroup>

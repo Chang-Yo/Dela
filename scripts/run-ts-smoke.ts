@@ -57,6 +57,7 @@ await build({
         'better-sqlite3',
         '@napi-rs/keyring',
         'turndown',
+        'undici',
         'cheerio',
         /^@uni-watch\//,
         ...smoke.external,

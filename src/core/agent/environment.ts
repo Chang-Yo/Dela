@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { hostPorts } from '../ports';
+import { browserReadSchema } from '../protocol/agent';
 import { remoteBackend, remotePath } from '../remote/operations';
 import { helperSession } from '../remote/helper';
 import { contextDirectories } from './context-directories';
@@ -18,7 +19,7 @@ import { piAgentDir, type OpenSessionInput } from './pi';
 import { readDisabledTools, builtinToolDefinitions } from '../capabilities/tools';
 import { readWebSearchConfig, webSearch } from '../capabilities/web-search';
 import { fetchWebPage } from '../capabilities/web-fetch';
-import { readDocument } from '../capabilities/documents';
+import { createDocumentReader, documentInputSchema } from '../capabilities/documents';
 import { remoteTools } from './remote-tools';
 import { sessionTools } from './session-read';
 
@@ -64,8 +65,7 @@ export function agentEnvironment() {
             (name) => !BUILTIN_TOOL_NAMES.includes(name),
           ),
           customTools: [
-            // read_document 依赖本机文件，接通远端资源读取前不在远端会话注册。
-            ...webTools.filter((tool) => tool.name !== 'read_document'),
+            ...webTools,
             ...sessionTools(projectId),
             ...(await remoteTools(cwd, remoteBackend(target))),
           ],
@@ -97,7 +97,7 @@ export function agentEnvironment() {
         globalSkillDirs: [...globalSkillDirectories(), join(piAgentDir(), 'skills')],
         disabledSkills: readDisabledSkills(),
         disabledTools: [...readDisabledTools()],
-        customTools: [...moduleTools(), ...webTools, ...sessionTools(projectId)],
+        customTools: [...moduleTools(), ...webTools, documentTool(cwd), ...sessionTools(projectId)],
         disabledSkillPaths,
       };
     },
@@ -156,6 +156,24 @@ const webTools: ToolDefinition[] = [
       text(await webSearch(params.query, params.count, params.freshness)),
   },
   {
+    name: 'browser_read',
+    label: 'browser_read',
+    description:
+      'Read any open Dela browser tab, including background tabs. For questions about the current page prefer this over web_fetch and local files. Call with {} to list tabs most recently shown first. Pass the tab ID to read the rendered page. Add viewport=true for the current screen or an element ID to revisit a selection. Continue with nextOffset as offset.',
+    parameters: z.toJSONSchema(browserReadSchema, { io: 'input' }) as ToolDefinition['parameters'],
+    async execute(_id, params) {
+      const input = browserReadSchema.parse(params);
+      if (!input.tab && (input.element || input.viewport || input.offset !== undefined))
+        throw new Error('请指定要读取的网页标签。');
+      if (readDisabledTools().has('browser_read')) throw new Error('已关闭浏览器读取。');
+      const data = await hostPorts().desktop.readBrowser(input);
+      return {
+        ...text(data),
+        details: 'title' in data ? { title: data.title, url: data.url } : undefined,
+      };
+    },
+  },
+  {
     name: 'web_fetch',
     label: 'web_fetch',
     description: 'Read a web page as Markdown. Pass nextOffset as offset to continue.',
@@ -176,23 +194,19 @@ const webTools: ToolDefinition[] = [
       return text(await fetchWebPage(params.url, params.offset, deepseek));
     },
   },
-  {
+];
+
+function documentTool(cwd: string): ToolDefinition {
+  const readDocument = createDocumentReader();
+  return {
     name: 'read_document',
     label: 'read_document',
     description:
-      'Upload a local PDF, Word, PowerPoint, or Excel file to MinerU and return Markdown. Pass nextOffset as offset to continue from the local cache.',
-    parameters: {
-      type: 'object',
-      properties: {
-        ref: {
-          type: 'object',
-          description:
-            'Reference to a local file, attachment, or registered resource. Pass an existing ref unchanged.',
-        },
-        offset: { type: 'integer', minimum: 0 },
-      },
-      required: ['ref'],
-    } as unknown as ToolDefinition['parameters'],
-    execute: async (_id, params, signal) => text(await readDocument(params, signal)),
-  },
-];
+      'Upload a PDF, Word, PowerPoint, or Excel file to MinerU and return Markdown. Supply exactly one of path or ref. To continue, reuse the same source and pass nextOffset as offset.',
+    parameters: z.toJSONSchema(documentInputSchema, {
+      io: 'input',
+    }) as ToolDefinition['parameters'],
+    execute: async (_id, params, signal, _onUpdate, ctx) =>
+      text(await readDocument(params, ctx?.cwd || cwd, signal)),
+  };
+}

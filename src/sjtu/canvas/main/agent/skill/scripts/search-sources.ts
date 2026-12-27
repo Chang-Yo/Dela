@@ -13,7 +13,7 @@ import {
 import { requireCanvasConfigured } from './helpers';
 
 export const searchCanvasSourcesTool = tool(
-  'Search cached Canvas material titles. Use the read_resource tool with the returned ref. Check courses for missing or failed syncs.',
+  'Search cached Canvas titles. Pass the returned ref directly to read_resource for pages or read_document for PDF and Office files if available. Check courses for failed syncs.',
   z
     .object({
       query,

@@ -1,15 +1,16 @@
 import { z } from 'zod';
-import { workspaceEntryIdSchema } from '../contract';
+import { workspaceFileRefSchema } from '../runtime';
 import { workspaceFilePath } from './api';
 import { readWorkspaceResource, type ResourceContent } from './resources';
 import {
-  resourceAddressGuide,
   resourceAddressSchema,
   resourceResolver,
   type ResourceResolver,
 } from '../../../core/capabilities/resources';
 import type { ResourceAddress } from '../../../core/protocol/workbench';
 import { freshness, offset, toolError } from '../../../core/capabilities/domain-tools';
+import { readDisabledTools } from '../../../core/capabilities/tools';
+import { isDocumentName } from '../../../core/protocol/files';
 
 /** 保留业务层的中文提示，按资源读取工具的契约报告已识别的错误。 */
 function refineReadError(error: unknown): unknown {
@@ -27,7 +28,11 @@ export function documentHint(ref: ResourceAddress, title: string, format: string
     readable: false,
     totalCharacters: null,
     nextOffset: null,
-    hint: 'Pass ref unchanged to read_document.',
+    hint: !isDocumentName(title)
+      ? 'No text or image preview is available for this resource.'
+      : readDisabledTools().has('read_document')
+        ? 'Document parsing is disabled in Settings.'
+        : 'Pass ref unchanged to read_document to upload this document to MinerU.',
   };
 }
 
@@ -88,19 +93,16 @@ async function readResource(input: unknown) {
   }
 }
 
-export const workspaceResourceResolver: ResourceResolver<{ type: 'workspace'; id: string }> = {
-  schema: z.object({ type: z.literal('workspace'), id: workspaceEntryIdSchema }).strict(),
-  description:
-    '{"type":"workspace","id":"<entry ID or absolute path>"} — Local files and notes. Read remote files with remote file tools.',
+export const workspaceResourceResolver: ResourceResolver<z.infer<typeof workspaceFileRefSchema>> = {
+  schema: workspaceFileRefSchema,
+  description: 'Local files and notes.',
   read: async (ref, offset, limit) =>
     readDocument(ref, await readWorkspaceResource(ref.id), offset, limit),
   path: (ref) => workspaceFilePath(ref.id),
 };
 
 export const readResourceTool = {
-  get description() {
-    return `Read text or images by reference. Pass nextOffset as offset to continue. Use read_document for PDF and Office files. Supported references:\n${resourceAddressGuide()}`;
-  },
+  description: 'Read text, images or metadata by reference. Pass nextOffset as offset to continue.',
   schema: readResourceSchema,
   execute: readResource,
 };

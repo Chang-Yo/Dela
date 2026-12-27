@@ -76,8 +76,7 @@ export function groupCanvasCoursesByTerm(
     }));
 }
 
-/** 已下载到本地 courses 目录的课件文件（@ 引用候选）：
- *  path 为本地绝对路径（模型用 read 读取），title 为「课程名/相对课程目录的路径」。 */
+/** 下载后的课件可由 @ 引用，title 为「课程名/相对课程目录的路径」。 */
 export interface CachedCourseFile {
   path: string;
   title: string;
@@ -93,6 +92,11 @@ export interface CanvasExportResult {
 const state = z.custom<CanvasState>();
 const courseId = z.number().int().positive();
 const sourceId = z.string().max(512);
+
+export const canvasFileRefSchema = z.strictObject({
+  type: z.literal('canvas'),
+  id: sourceId.regex(/^canvas-file:\d+$/).describe('Canvas file ID, e.g. canvas-file:123.'),
+});
 
 export const canvasContract = defineContract(
   'canvas',
@@ -110,7 +114,7 @@ export const canvasContract = defineContract(
     archiveCourse: { input: z.object({ id: courseId, archived: z.boolean() }), output: state },
     download: { input: sourceId, output: z.void() },
     reveal: { input: sourceId, output: z.void() },
-    /** 已下载到本地、属于最新学期（未归档）的课件。 */
+    /** 最新学期未归档、已下载当前版本的课件。 */
     cachedFiles: { input: z.undefined(), output: z.custom<CachedCourseFile[]>() },
     /** 导出所选课程「文件」目录下的全部课件；取消选择目标文件夹时返回 null。 */
     exportCourseFiles: {
@@ -121,5 +125,6 @@ export const canvasContract = defineContract(
   {
     /** 后台目录同步与 Agent 刷新课程后推送。 */
     state,
+    cachedFiles: z.undefined(),
   },
 );

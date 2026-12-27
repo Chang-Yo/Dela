@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { hostPorts } from '../ports';
 import type { LlmModelSettings, LlmProviderView, LlmVerifyResult } from '../protocol/llm';
 import {
   LLM_MODEL_LIMIT,
@@ -266,7 +267,7 @@ export async function verifyLlm(input: {
   let unreachable = false;
   for (const { models: url, apiBase } of modelListEndpoints(baseUrl)) {
     try {
-      const response = await fetch(url, {
+      const response = await hostPorts().network.fetch(url, {
         redirect: 'error',
         signal: AbortSignal.timeout(VERIFY_TIMEOUT),
         headers: { Authorization: `Bearer ${key}` },

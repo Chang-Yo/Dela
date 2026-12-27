@@ -13,6 +13,7 @@ vi.mock('electron', () => ({
 vi.mock('node-pty', () => ({ spawn: vi.fn() }));
 
 import { testBash } from '../../test/bash';
+import { hostPorts } from '../../ports';
 import {
   backgroundTools,
   stopSessionTasks,
@@ -75,6 +76,21 @@ it('不带 background 时就是内置 bash；带上时立即返回，结束后�
     label: 'sleep 0.2; echo 后台完成',
   });
   expect(notice.text).toContain('后台完成');
+});
+
+it('同一会话的前台和后台命令按启动时的设置取代理', async () => {
+  const proxy = vi.spyOn(hostPorts().network, 'proxyEnv');
+  const command = 'echo "$HTTP_PROXY|$http_proxy"';
+  try {
+    proxy.mockResolvedValue({ HTTP_PROXY: 'http://one', http_proxy: 'http://one' });
+    expect(await call('bash', { command })).toContain('http://one|http://one');
+    proxy.mockResolvedValue({ HTTP_PROXY: 'http://two', http_proxy: 'http://two' });
+    expect((await noticeOf(await start(command))).notice.text).toContain('http://two|http://two');
+    proxy.mockResolvedValue({});
+    expect((await call('bash', { command })).trim()).toBe('|');
+  } finally {
+    proxy.mockRestore();
+  }
 });
 
 it('后台命令保留环境前缀和超过 Windows Git Bash 参数长度限制的脚本', async () => {

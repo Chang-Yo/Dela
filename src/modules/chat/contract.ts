@@ -8,6 +8,7 @@ import type {
 } from '../../core/protocol/agent';
 import type { UncommittedChanges } from '../../core/protocol/changes';
 import { defineContract } from '../../core/protocol/contract';
+import { maxTabsPerGroup } from '../workspace/contract';
 
 const selectionContextSchema = z
   .object({
@@ -39,6 +40,10 @@ const sessionFile = z.object({ sessionId, path: z.string().min(1).max(32_767) })
 export const chatContract = defineContract(
   'chat',
   {
+    tabInfo: {
+      input: z.array(sessionId).max(maxTabsPerGroup),
+      output: z.record(sessionId, z.object({ title: z.string(), subagent: z.boolean() })),
+    },
     archived: { input: z.undefined(), output: z.custom<ChatSessionSummary[]>() },
     update: {
       input: z.object({

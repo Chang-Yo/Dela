@@ -1,7 +1,8 @@
 import { readFile, stat } from 'node:fs/promises';
 import { z } from 'zod';
 import { workspaceEntryIdSchema } from '../contract';
-import { resourceAddressSchema, withResourceFile } from '../../../core/capabilities/resources';
+import { fileAddressSchema, withResourceFile } from '../../../core/capabilities/resources';
+import { normalizeWindowsShellPath } from '../../../core/agent/session-path';
 import { entry, importWorkspaceFiles, workspaceFilePath } from './api';
 import { localFileFormat, textRevision } from './files';
 import {
@@ -48,11 +49,17 @@ export async function readWorkspaceResource(id: string): Promise<ResourceContent
   return { title: item.name, format, text: content, revision: textRevision(content) };
 }
 
+export const copyResourceSchema = z.strictObject({
+  source: fileAddressSchema,
+  parentId: workspaceEntryIdSchema
+    .transform(normalizeWindowsShellPath)
+    .describe(
+      'Destination folder or project ID, absolute local path, or <projectId>:<absolute-remote-path>.',
+    ),
+});
+
 export async function copyResourceToProject(input: unknown) {
-  const { source, parentId } = z
-    .object({ source: resourceAddressSchema, parentId: workspaceEntryIdSchema })
-    .strict()
-    .parse(input);
+  const { source, parentId } = copyResourceSchema.parse(input);
   return withResourceFile(source, async (path) => {
     const [entry] = await importWorkspaceFiles(parentId, [path]);
     return { ref: { type: 'workspace' as const, id: entry!.id }, entry: entry! };

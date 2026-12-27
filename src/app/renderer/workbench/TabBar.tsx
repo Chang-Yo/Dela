@@ -8,6 +8,7 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import { Pin, X } from 'lucide-react';
+import { RenameSessionDialog } from '../../../modules/chat/view';
 import { parseRemoteNodeId } from '../../../modules/remotes/contract';
 import { useWorkspaceStore, workspaceClient } from '../../../modules/workspace/view';
 import { walkGroups } from './layout-schema';
@@ -19,10 +20,11 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '../../../ui/context-menu';
+import { useAfterMenuClose } from '../../../ui/dropdown-menu';
 import { cn } from '../../../ui/lib/cn';
 import { useHorizontalWheel } from '../../../ui/hooks/use-horizontal-wheel';
 import { useWorkbenchLayout } from './layout-store';
-import { iconOf, useTabTitles } from './registry';
+import { useTabInfo } from './registry';
 import {
   encodeTabDrag,
   getCurrentTabDrag,
@@ -40,7 +42,7 @@ import { errorMessage } from '../../../core/protocol/contract';
 import type { TabId } from '../../../core/protocol/workbench';
 
 export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: boolean }) {
-  const titleOf = useTabTitles();
+  const { titleOf, iconOf } = useTabInfo(group.tabs);
   const root = useWorkbenchLayout((s) => s.root);
   const explorerHidden = useExplorerHidden();
   const groups = walkGroups(root);
@@ -111,6 +113,8 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
   const keepTab = useWorkbenchLayout((s) => s.keepTab);
   const listRef = useHorizontalWheel<HTMLDivElement>();
   const tabRefs = useRef(new Map<TabId, HTMLDivElement>());
+  const afterMenuClose = useAfterMenuClose();
+  const [renameTab, setRenameTab] = useState<TabId | null>(null);
   const [preview, setPreview] = useState<{ tabId: TabId; index: number } | null>(null);
   const previewTabs = [...group.tabs];
   if (preview && previewTabs.includes(preview.tabId)) {
@@ -283,7 +287,7 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
     );
 
   return (
-    <div className="@container flex h-10 min-w-0 shrink-0 items-center border-b border-line bg-surface px-2">
+    <div className="@container flex h-10 min-w-0 shrink-0 items-center border-b border-line px-2">
       <div
         ref={listRef}
         role="tablist"
@@ -345,7 +349,7 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
                     'group/tab relative flex h-7 min-w-32 max-w-56 shrink-0 select-none items-center gap-1.5 px-2 focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent @max-xs:min-w-0 @max-xs:max-w-full',
                     preview?.tabId === tab && 'opacity-30',
                     active
-                      ? 'rounded-control bg-surface text-ink inset-ring-1 inset-ring-line'
+                      ? 'rounded-control bg-surface text-ink inset-ring-1 inset-ring-line dark:bg-selected dark:inset-ring-0'
                       : 'rounded-control text-ink-3 hover:bg-hover hover:text-ink',
                   )}
                   onClick={() => openTab(tab, group.id)}
@@ -353,7 +357,10 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
                   onKeyDown={(event) => onTabKeyDown(event, tab)}
                   onDragStart={(event) => {
                     setCurrentTabDrag({ tabId: tab, fromGroup: group.id });
-                    event.dataTransfer.effectAllowed = 'move';
+                    event.dataTransfer.effectAllowed =
+                      tab.startsWith('browser:') || tab.startsWith('document:')
+                        ? 'copyMove'
+                        : 'move';
                     event.dataTransfer.setData(
                       tabDragType,
                       encodeTabDrag({ tabId: tab, fromGroup: group.id }),
@@ -419,7 +426,7 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
                   )}
                 </div>
               </ContextMenuTrigger>
-              <ContextMenuContent>
+              <ContextMenuContent onCloseAutoFocus={afterMenuClose.onCloseAutoFocus}>
                 {isPreview && (
                   <ContextMenuItem onSelect={() => keepTab(tab, group.id)}>保留</ContextMenuItem>
                 )}
@@ -440,6 +447,14 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
                 >
                   关闭右侧
                 </ContextMenuItem>
+                {tab.startsWith('chat:') && (
+                  <>
+                    <ContextMenuSeparator />
+                    <ContextMenuItem onSelect={() => afterMenuClose.defer(() => setRenameTab(tab))}>
+                      重命名会话
+                    </ContextMenuItem>
+                  </>
+                )}
                 {file && (
                   <>
                     <ContextMenuSeparator />
@@ -467,6 +482,14 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
         })}
       </div>
       <GroupToolbar group={group} />
+      {renameTab && (
+        <RenameSessionDialog
+          sessionId={renameTab.slice('chat:'.length)}
+          title={titleOf(renameTab)}
+          onClose={() => setRenameTab(null)}
+          restoreFocus={() => tabRefs.current.get(renameTab)?.focus({ preventScroll: true })}
+        />
+      )}
     </div>
   );
 }

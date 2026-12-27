@@ -76,21 +76,23 @@ function PreviewCheckbox({ node, ...props }: ComponentProps<'input'> & ExtraProp
 
 const InsideLink = createContext(false);
 
-function useImageSources(srcSet?: string, alt = '') {
+const assetUrlPattern =
+  /^(https?:\/\/|dela-resource:\/\/|data:image\/(?:png|jpe?g|gif|webp|avif|bmp);base64,)/i;
+
+function useAssetUrl() {
   const { resolveImage } = useContext(PreviewContext);
-  const resolve = (input: string) => {
+  return (input: string, alt = '') => {
     const src = input.trim();
     // 应用内部的资源地址只能由调用方根据文档身份生成。
     if (!src || /^dela-resource:/i.test(src) || /[\t\r\n]/.test(src)) return;
     const url = resolveImage(src.startsWith('//') ? 'https:' + src : src, alt);
-    if (
-      url &&
-      /^(https?:\/\/|dela-resource:\/\/|data:image\/(?:png|jpe?g|gif|webp|avif|bmp);base64,)/i.test(
-        url,
-      )
-    )
-      return url;
+    if (url && assetUrlPattern.test(url)) return url;
   };
+}
+
+function useImageSources(srcSet?: string, alt = '') {
+  const resolveAsset = useAssetUrl();
+  const resolve = (input: string) => resolveAsset(input, alt);
   if (!srcSet) return { resolve };
   const candidates = parseSrcset(srcSet).flatMap((candidate) => {
     const url = resolve(candidate.url);
@@ -99,8 +101,17 @@ function useImageSources(srcSet?: string, alt = '') {
   return { resolve, srcSet: candidates.length ? stringifySrcset(candidates) : undefined };
 }
 
-function PreviewSource({ srcSet, node: _node, ...props }: ComponentProps<'source'> & ExtraProps) {
+function PreviewSource({
+  src,
+  srcSet,
+  node: _node,
+  ...props
+}: ComponentProps<'source'> & ExtraProps) {
   const images = useImageSources(srcSet);
+  if (typeof src === 'string') {
+    const resolved = images.resolve(src);
+    return resolved ? <source {...props} src={resolved} /> : null;
+  }
   return images.srcSet ? <source {...props} srcSet={images.srcSet} /> : null;
 }
 
@@ -173,6 +184,18 @@ function PreviewImage({
   );
 }
 
+function PreviewAudio({ src, node: _node, ...props }: ComponentProps<'audio'> & ExtraProps) {
+  const resolve = useAssetUrl();
+  const resolved = typeof src === 'string' ? resolve(src) : undefined;
+  return <audio {...props} src={resolved} />;
+}
+
+function PreviewVideo({ src, node: _node, ...props }: ComponentProps<'video'> & ExtraProps) {
+  const resolve = useAssetUrl();
+  const resolved = typeof src === 'string' ? resolve(src) : undefined;
+  return <video {...props} src={resolved} className={cn('max-w-full', props.className)} />;
+}
+
 function PreviewLink(props: ComponentProps<typeof defaultComponents.a>) {
   const { onAnchor, onOpenFile } = useContext(PreviewContext);
   const { href, children, title } = props;
@@ -235,6 +258,8 @@ function PreviewQuote(
 const components = {
   img: PreviewImage,
   source: PreviewSource,
+  audio: PreviewAudio,
+  video: PreviewVideo,
   a: PreviewLink,
   blockquote: PreviewQuote,
   li: PreviewListItem,
@@ -405,7 +430,6 @@ function rehypePreviewHtml() {
   };
 }
 
-// Markdown 和内嵌 HTML 先统一解析，再清洗。图片候选地址由图片组件逐一解析和校验。
 const previewPlugins = Object.entries(defaultRehypePlugins)
   .filter(([name]) => name !== 'harden')
   .flatMap(([name, plugin]): (typeof defaultRehypePlugins)[string][] => {
@@ -423,6 +447,7 @@ const previewPlugins = Object.entries(defaultRehypePlugins)
             'abbr',
             'article',
             'aside',
+            'audio',
             'bdi',
             'bdo',
             'caption',
@@ -440,16 +465,19 @@ const previewPlugins = Object.entries(defaultRehypePlugins)
             'small',
             'time',
             'u',
+            'video',
             'wbr',
           ],
           strip: [...schema.strip, 'style', 'iframe', 'object', 'template'],
-          ancestors: { ...schema.ancestors, source: ['picture'] },
+          ancestors: { ...schema.ancestors, source: ['picture', 'video', 'audio'] },
           attributes: {
             ...schema.attributes,
             '*': [...schema.attributes['*'], 'style'],
             blockquote: [...schema.attributes.blockquote, 'dataAlert'],
             img: [...schema.attributes.img, 'srcSet', 'sizes'],
-            source: ['srcSet', 'sizes', 'type'],
+            source: ['src', 'srcSet', 'sizes', 'type'],
+            audio: ['src', 'controls', 'loop', 'muted', 'autoPlay', 'preload'],
+            video: ['src', 'controls', 'loop', 'muted', 'autoPlay', 'preload', 'playsInline'],
           },
           protocols: {
             ...schema.protocols,

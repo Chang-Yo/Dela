@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { hostPorts } from '../../../core/ports';
 import { isAccelerator, isShortcutActionId, type KeybindingOverrides } from '../keybindings';
 import {
+  proxySchema,
   editorFontSizeDefault,
   editorFontSizeSchema,
   fontFamilySchema,
@@ -12,10 +13,13 @@ import {
   iconSchema,
   taskNotificationsSchema,
   themeSchema,
+  wallpaperSchema,
   zoomSchema,
+  type ProxySettings,
   type IconPreference,
   type TaskNotificationPrefs,
   type ThemePreference,
+  type Wallpaper,
   type ZoomPreference,
 } from '../contract';
 
@@ -41,6 +45,26 @@ export function writeSetting(key: string, value: string): void {
 
 export function savedTheme(): ThemePreference {
   return themeSchema.catch('system').parse(readSetting('theme'));
+}
+
+export function savedWallpaper(): Wallpaper {
+  const raw = readSetting('wallpaper');
+  if (!raw) return 'plain';
+  try {
+    return wallpaperSchema.parse(JSON.parse(raw));
+  } catch {
+    return 'plain';
+  }
+}
+
+export function savedAgentProxy(): ProxySettings {
+  const raw = readSetting('agent-proxy');
+  if (!raw) return { mode: 'off', url: '' };
+  try {
+    return proxySchema.parse(JSON.parse(raw));
+  } catch {
+    return { mode: 'off', url: '' };
+  }
 }
 
 export function savedIcon(): IconPreference {

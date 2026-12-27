@@ -5,6 +5,7 @@ import type { AgentCapabilityView } from '../../../../core/protocol/capabilities
 import { Button } from '../../../../ui/button';
 import { Input } from '../../../../ui/input';
 import { Switch } from '../../../../ui/switch';
+import { AgentProxySetting } from '../AgentProxySetting';
 import { SectionHeader } from '../SectionHeader';
 import { SettingsGroup } from '../SettingsGroup';
 import { showToast } from '../../../../ui/toast';
@@ -126,6 +127,7 @@ export function CapabilitiesSection() {
         <p className="text-sm text-ink-3">内置能力配置仅在桌面端可用。</p>
       ) : (
         <>
+          <AgentProxySetting />
           {capabilities === undefined && !list.error ? (
             <SettingsGroup>
               <p className="flex items-center gap-2 py-3.5 text-xs text-ink-3" role="status">

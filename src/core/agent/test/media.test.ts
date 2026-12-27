@@ -57,6 +57,26 @@ beforeEach(() => {
 });
 afterAll(() => rmSync(state.root, { recursive: true, force: true }));
 
+it('项目文档和附件都按会话路径读取，关闭文档工具后仍可引用项目文件', () => {
+  const cwd = join(state.root, '课程');
+  const path = join(cwd, '资料', '第一章.pdf');
+  const input = {
+    text: '总结',
+    attachments: [],
+    context: [path, join(cwd, '笔记.md')],
+    comments: [],
+  };
+  const attachment = { name: '第一章.pdf', kind: 'document' as const, path };
+  const { prompt } = splitMeta(composePrompt(input, 'project', cwd, 'turn', [attachment]).prompt);
+  expect(prompt).toContain('Files (read to load):\n- 笔记.md\n');
+  expect(prompt).toContain('Files (read_document to load):\n- 资料/第一章.pdf\n');
+  expect(prompt).toContain(JSON.stringify({ name: attachment.name, path: '资料/第一章.pdf' }));
+  state.disabled = true;
+  const disabled = splitMeta(composePrompt(input, 'project', cwd).prompt).prompt;
+  expect(disabled).toContain('资料/第一章.pdf');
+  expect(disabled).not.toContain('read_document');
+});
+
 it('stages documents as files, retains sent files referenced by sessions, and collects orphan files', () => {
   const bytes = Buffer.from([80, 75, 3, 4, 255, 0]);
   const view = stageChatMedia('PRP结项汇报_v3(1).pptx.pptx', bytes);

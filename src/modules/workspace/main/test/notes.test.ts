@@ -16,8 +16,13 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const state = vi.hoisted(() => ({ root: '', execFile: vi.fn() }));
+const state = vi.hoisted(() => ({
+  root: '',
+  execFile: vi.fn(),
+  handle: vi.fn<(scheme: string, callback: (request: Request) => Promise<Response>) => void>(),
+}));
 vi.mock('node:child_process', () => ({ execFile: state.execFile }));
+vi.mock('electron', () => ({ protocol: { handle: state.handle } }));
 
 import {
   createWorkspaceEntry,
@@ -39,6 +44,8 @@ import {
   TEXT_HIGHLIGHT_MAX_LENGTH,
   TEXT_LARGE_FILE_LINES,
 } from '../../../../core/protocol/files';
+import { noteAssetUrl } from '../../contract';
+import { registerPreviewProtocol } from '../preview';
 import { remotesModule } from '../../../remotes';
 import { workspaceSchema } from '../../data/schema';
 import { provideTestHostPorts } from '../../../../core/test/host-mock';
@@ -134,22 +141,26 @@ describe('磁盘工作区', () => {
     expect(readFileSync(other.path!, 'utf8')).toBe('target');
     expect(readFileSync(renamed.id, 'utf8')).toBe('source');
   });
-  it('笔记附件复制失败时，原笔记不先被移动', async () => {
+  it('移动笔记只移动选中的文件，保留正文和原目录中的图片', async () => {
     const source = await createWorkspaceEntry({ parentId: null, name: 'source', kind: 'folder' });
     const target = await createWorkspaceEntry({ parentId: null, name: 'target', kind: 'folder' });
+    const text = '![image](images/a.png)\n';
     const note = await createWorkspaceEntry({
       parentId: source.id,
       name: 'note.md',
       kind: 'file',
-      text: '![image](images/a.png)',
+      text,
     });
     mkdirSync(join(source.path!, 'images'));
-    writeFileSync(join(source.path!, 'images/a.png'), 'image');
-    writeFileSync(join(target.path!, 'images'), 'blocked');
-    await expect(updateWorkspaceEntry(note.id, { parentId: target.id })).rejects.toThrow();
-    expect(existsSync(note.path!)).toBe(true);
-    expect(existsSync(join(target.path!, 'note.md'))).toBe(false);
-    expect(() => getWorkspaceState()).not.toThrow();
+    const image = join(source.path!, 'images', 'a.png');
+    writeFileSync(image, PNG);
+
+    await updateWorkspaceEntry(note.id, { parentId: target.id });
+
+    expect(readdirSync(source.path!)).toEqual(['images']);
+    expect(readFileSync(image)).toEqual(Buffer.from(PNG));
+    expect(readdirSync(target.path!)).toEqual(['note.md']);
+    expect(readFileSync(join(target.path!, 'note.md'), 'utf8')).toBe(text);
   });
   it('导入文件和文件夹时保留目录结构，并为同名文件夹另建副本', async () => {
     const source = join(state.root, '资料');
@@ -632,7 +643,31 @@ describe('saveNoteImage / resolveWorkspaceAsset', () => {
     }
   });
 
-  it('拒绝文件共享地址、非图片扩展名与非 Markdown 文件', async () => {
+  it('媒体文件同样可被引用，按扩展名给出播放用的 MIME', async () => {
+    const note = await createWorkspaceEntry({
+      parentId: null,
+      name: '音频笔记.md',
+      kind: 'file',
+      text: '',
+    });
+    const dir = dirname(localPathOf(note.id));
+    for (const [ref, mime] of [
+      ['assets/a.m4a', 'audio/mp4'],
+      ['assets/a.mp3', 'audio/mpeg'],
+      ['assets/a.wav', 'audio/wav'],
+      ['assets/a.ogg', 'audio/ogg'],
+      ['assets/a.opus', 'audio/ogg'],
+      ['assets/a.mp4', 'video/mp4'],
+      ['assets/a.webm', 'video/webm'],
+    ] as const)
+      expect(resolveWorkspaceAsset(note.id, ref)).toEqual({
+        path: join(dir, ref),
+        mime,
+        remoteId: null,
+      });
+  });
+
+  it('拒绝文件共享地址、不支持的扩展名与非 Markdown 文件', async () => {
     const note = await createWorkspaceEntry({
       parentId: null,
       name: '笔记.md',
@@ -645,7 +680,7 @@ describe('saveNoteImage / resolveWorkspaceAsset', () => {
     expect(() => resolveWorkspaceAsset(note.id, '%5C%5Cserver/share/a.png')).toThrow(
       '文件路径无效',
     );
-    expect(() => resolveWorkspaceAsset(note.id, 'assets/notes.txt')).toThrow('不支持的图片格式');
+    expect(() => resolveWorkspaceAsset(note.id, 'assets/notes.txt')).toThrow('不支持的文件格式');
     expect(() => saveNoteImage(note.id, 'a.exe', PNG)).toThrow('不支持的图片格式');
 
     const sourceDir = join(state.root, '来源');
@@ -654,62 +689,38 @@ describe('saveNoteImage / resolveWorkspaceAsset', () => {
     const importedId = insertFileEntry(db, join(sourceDir, '外部.png'), 'file');
     expect(() => saveNoteImage(importedId, 'a.png', PNG)).toThrow('只有 Markdown 文件可以插入图片');
     expect(() => resolveWorkspaceAsset(importedId, '外部.png')).toThrow(
-      '只有 Markdown 文件可以引用图片',
+      '只有 Markdown 文件可以引用资源',
     );
   });
 });
 
-describe('笔记移动携带图片', () => {
-  it('移动到其他目录后图片按原相对路径可用，正文不改写', async () => {
-    const folderA = await createWorkspaceEntry({
-      parentId: null,
-      name: 'A',
-      kind: 'folder',
-    });
-    const folderB = await createWorkspaceEntry({
-      parentId: null,
-      name: 'B',
-      kind: 'folder',
-    });
+describe('本地资源协议', () => {
+  it('媒体按 Range 回传并带播放用的 MIME，笔记资源仍不走缓存', async () => {
     const note = await createWorkspaceEntry({
-      parentId: folderA.id,
-      name: '移动笔记.md',
-      kind: 'file',
-      text: '![图](assets/fig.png)\n',
-    });
-    mkdirSync(join(localPathOf(folderA.id), 'assets'));
-    writeFileSync(join(localPathOf(folderA.id), 'assets', 'fig.png'), PNG);
-
-    const move = await updateWorkspaceEntry(note.id, { parentId: folderB.id });
-    const moved = move.toPath!;
-    expect(dirname(moved)).toBe(localPathOf(folderB.id));
-    expect(readFileSync(moved, 'utf8')).toBe('![图](assets/fig.png)\n');
-    expect(existsSync(join(localPathOf(folderB.id), 'assets', 'fig.png'))).toBe(true);
-    expect(existsSync(join(localPathOf(folderA.id), 'assets', 'fig.png'))).toBe(true);
-    expect(resolveWorkspaceAsset(moved, 'assets/fig.png').mime).toBe('image/png');
-  });
-
-  it('URI 编码的引用（空格、括号、中文）按解码后的文件名携带', async () => {
-    const folderA = await createWorkspaceEntry({
       parentId: null,
-      name: 'A',
-      kind: 'folder',
-    });
-    const folderB = await createWorkspaceEntry({
-      parentId: null,
-      name: 'B',
-      kind: 'folder',
-    });
-    const note = await createWorkspaceEntry({
-      parentId: folderA.id,
-      name: '编码.md',
+      name: '媒体笔记.md',
       kind: 'file',
-      text: '![x](assets/%E6%88%AA%E5%9B%BE%20%281%29.png)\n',
+      text: '',
     });
-    mkdirSync(join(localPathOf(folderA.id), 'assets'));
-    writeFileSync(join(localPathOf(folderA.id), 'assets', '截图 (1).png'), PNG);
-    const moved = (await updateWorkspaceEntry(note.id, { parentId: folderB.id })).toPath!;
-    expect(existsSync(join(dirname(moved), 'assets', '截图 (1).png'))).toBe(true);
+    const media = Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8]);
+    writeFileSync(join(dirname(localPathOf(note.id)), '音频.m4a'), media);
+    state.handle.mockClear();
+    registerPreviewProtocol();
+    const handle = state.handle.mock.calls[0]![1];
+
+    const full = await handle(new Request(noteAssetUrl(note.id, '音频.m4a')!));
+    expect(full.status).toBe(200);
+    expect(full.headers.get('content-type')).toBe('audio/mp4');
+    expect(full.headers.get('accept-ranges')).toBe('bytes');
+    expect(full.headers.get('cache-control')).toBe('no-cache');
+    expect(new Uint8Array(await full.arrayBuffer())).toEqual(media);
+
+    const part = await handle(
+      new Request(noteAssetUrl(note.id, '音频.m4a')!, { headers: { range: 'bytes=2-3' } }),
+    );
+    expect(part.status).toBe(206);
+    expect(part.headers.get('content-range')).toBe('bytes 2-3/8');
+    expect(new Uint8Array(await part.arrayBuffer())).toEqual(Uint8Array.from([3, 4]));
   });
 });
 
