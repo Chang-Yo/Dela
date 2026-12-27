@@ -29,6 +29,7 @@ import { closeAllTerminals, locateBash, prependRuntimePath } from '../../modules
 import {
   attachBrowserPages,
   configureBrowserSession,
+  flushBrowserSession,
   hardwareAccelerationEnabled,
 } from '../../modules/browser';
 import { closeHelper } from '../../core/remote/helper';
@@ -475,16 +476,20 @@ initialized.then(createWindow).catch((error: unknown) => {
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
-// 退出前停掉后台任务并结束会话，最多等 2 秒。拦在 before-quit：
-// will-quit 被拦下后 Electron 不再响应之后的 app.quit()。
-let sessionsClosed = false;
+// 退出前结束会话并写入网站允许保留的数据，共用 2 秒上限。
+// 拦在 before-quit，will-quit 被拦下后 Electron 不再响应之后的 app.quit()。
+let preparingQuit = false;
 app.on('before-quit', (event) => {
   quitting = true;
-  if (!sessionsClosed && hasLiveSessions()) {
-    event.preventDefault();
-    sessionsClosed = true;
-    void shutdownSessions(2000).finally(() => app.quit());
-  }
+  if (preparingQuit || !hasSingleInstanceLock || !app.isReady()) return;
+  event.preventDefault();
+  preparingQuit = true;
+  const pending = [flushBrowserSession()];
+  if (hasLiveSessions()) pending.push(shutdownSessions(2000));
+  void Promise.race([
+    Promise.allSettled(pending),
+    new Promise((resolve) => setTimeout(resolve, 2000)),
+  ]).then(() => app.quit());
 });
 app.on('will-quit', () => {
   tray?.destroy();

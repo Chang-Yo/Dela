@@ -1,7 +1,8 @@
 // 网页标签的状态：地址与标题随布局跨重启保留，其余只在本次运行有效。
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { browserTabProject } from '../contract';
+import { browserPageId, browserTabProject } from '../contract';
+import { browserClient } from './client';
 
 /** 只声明用到的 webview 接口：引入 electron 类型会把 Node 全局带进界面代码。 */
 export interface PageView extends HTMLElement {
@@ -47,7 +48,7 @@ interface BrowserStore {
   setVisible(tabId: string, visible: boolean): void;
   updatePage(tabId: string, patch: Partial<BrowserPage>): void;
   updateLive(tabId: string, patch: Partial<LivePage>): void;
-  close(tabId: string): void;
+  close(tabId: string): Promise<void>;
   closeRemovedProjects(liveIds: Set<string>): void;
 }
 
@@ -101,19 +102,28 @@ export const useBrowserStore = create<BrowserStore>()(
           return page ? { live: { ...state.live, [tabId]: { ...page, ...patch } } } : state;
         }),
 
-      close: (tabId) =>
+      close: async (tabId) => {
+        const contentsId = get().live[tabId]?.contentsId;
+        if (contentsId) {
+          // 先从界面和 AI 的标签列表移除，再让网页报告登录后新写入的本地数据。
+          get().updateLive(tabId, { visible: false, contentsId: null });
+          await browserClient
+            .syncTab({ contentsId, tab: browserPageId(tabId), state: 'closed' })
+            .catch(() => {});
+        }
         set((state) => {
           const pages = { ...state.pages };
           const live = { ...state.live };
           delete pages[tabId];
           delete live[tabId];
           return { pages, live };
-        }),
+        });
+      },
 
       closeRemovedProjects: (liveIds) => {
         for (const tabId of Object.keys({ ...get().pages, ...get().live })) {
           const project = browserTabProject(tabId);
-          if (project !== null && !liveIds.has(project)) get().close(tabId);
+          if (project !== null && !liveIds.has(project)) void get().close(tabId);
         }
       },
     }),

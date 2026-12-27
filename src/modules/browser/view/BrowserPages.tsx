@@ -1,9 +1,11 @@
 // 网页常驻层：webview 一离开文档就会重新加载，而标签切换、移动都会重新挂载内容。
 // 所以网页统一挂在这里，用 CSS 锚点贴到当前标签留出的位置上。
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { TabId } from '../../../core/protocol/workbench';
 import { cn } from '../../../ui/lib/cn';
+import { browserPageId } from '../contract';
+import { browserClient } from './client';
 import { useBrowserStore, type PageView } from './store';
 
 export const pageAnchor = (tabId: string) => `--${tabId.replaceAll(':', '-')}`;
@@ -33,6 +35,16 @@ function BrowserPage({
 }) {
   const [initialUrl] = useState(() => useBrowserStore.getState().pages[tabId]!.url);
   const shown = useBrowserStore(({ live }) => live[tabId]?.visible && live[tabId].error === null);
+
+  const contentsId = useBrowserStore(({ live }) => live[tabId]?.contentsId);
+  useEffect(() => {
+    if (contentsId)
+      void browserClient.syncTab({
+        contentsId,
+        tab: browserPageId(tabId),
+        state: shown ? 'visible' : 'hidden',
+      });
+  }, [contentsId, tabId, shown]);
 
   const connect = (element: HTMLWebViewElement) => {
     const view = element as unknown as PageView;

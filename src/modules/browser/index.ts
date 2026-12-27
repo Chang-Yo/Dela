@@ -14,9 +14,17 @@ import {
   searchEngineDefault,
   searchEngineSchema,
 } from './contract';
-import { browserSession } from './main/pages';
+import { syncTab } from './main/pages';
+import {
+  browserSession,
+  clearBrowserData,
+  clearSite,
+  listSites,
+  watchBrowserCookies,
+} from './main/site-data';
 
 export { attachBrowserPages } from './main/pages';
+export { flushBrowserSession } from './main/site-data';
 
 const searchEngineKey = 'browser-search-engine';
 
@@ -58,6 +66,7 @@ function applyLanguage(language: BrowserLanguage) {
 }
 
 export async function configureBrowserSession() {
+  watchBrowserCookies();
   applyLanguage(savedLanguage());
   browserSession().setDownloadPath(downloads());
   await applyProxy(savedProxy());
@@ -66,6 +75,7 @@ export async function configureBrowserSession() {
 export const browserModule = defineModule({
   id: 'browser',
   ipc: implement(browserContract, {
+    syncTab,
     searchEngine: () =>
       searchEngineSchema.catch(searchEngineDefault).parse(readSetting(searchEngineKey)),
     setSearchEngine: (engine) => {
@@ -111,6 +121,8 @@ export const browserModule = defineModule({
     },
     cacheSize: () => browserSession().getCacheSize(),
     clearCache: () => browserSession().clearCache(),
-    clearData: () => browserSession().clearData(),
+    sites: listSites,
+    clearSite,
+    clearData: clearBrowserData,
   }),
 });

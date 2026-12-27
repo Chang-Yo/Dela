@@ -24,6 +24,10 @@ export const searchEngineSchema = z.enum(['bing', 'baidu', 'google']);
 export type SearchEngine = z.infer<typeof searchEngineSchema>;
 export const searchEngineDefault: SearchEngine = 'bing';
 
+export function browserPageId(tabId: string) {
+  return tabId.split(':')[2]!;
+}
+
 export const browserLanguages = {
   system: '跟随系统',
   'zh-CN': '简体中文',
@@ -47,9 +51,27 @@ const browserPreferences = z.object({
   activeAcceleration: z.boolean(),
 });
 
+const browserSite = z.object({
+  domain: z.string(),
+  hosts: z.array(z.string()),
+  persistentCookies: z.int().nonnegative(),
+  sessionCookies: z.int().nonnegative(),
+  hasStorage: z.boolean(),
+  openTabs: z.int().nonnegative(),
+});
+export type BrowserSite = z.infer<typeof browserSite>;
+
 export const browserContract = defineContract(
   'browser',
   {
+    syncTab: {
+      input: z.object({
+        contentsId: z.int().positive(),
+        tab: z.uuid(),
+        state: z.enum(['visible', 'hidden', 'closed']),
+      }),
+      output: z.void(),
+    },
     searchEngine: { input: z.undefined(), output: searchEngineSchema },
     setSearchEngine: { input: searchEngineSchema, output: searchEngineSchema },
     preferences: { input: z.undefined(), output: browserPreferences },
@@ -60,6 +82,8 @@ export const browserContract = defineContract(
     setProxy: { input: proxySchema, output: proxySchema },
     cacheSize: { input: z.undefined(), output: z.number() },
     clearCache: { input: z.undefined(), output: z.void() },
+    sites: { input: z.undefined(), output: z.array(browserSite) },
+    clearSite: { input: z.string().min(1).max(255), output: z.void() },
     clearData: { input: z.undefined(), output: z.void() },
   },
   {

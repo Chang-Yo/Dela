@@ -1,15 +1,49 @@
-import { session, type Session, type WebContents } from 'electron';
-import { emit } from '../../../core/ports';
+import { webContents, type WebContents } from 'electron';
+import { emit, hostPorts } from '../../../core/ports';
+import type { Handlers } from '../../../core/protocol/contract';
 import { getKeybindingOverrides } from '../../settings';
 import { matchShortcut, mergeKeybindings } from '../../settings/contract';
 import { attachContextMenu, registerPreviewHost } from '../../workspace';
 import { browserContract } from '../contract';
+import { BROWSER_PARTITION, browserSession, observeSiteStorage } from './site-data';
 
-const BROWSER_PARTITION = 'persist:dela-browser';
+const tabState = Symbol('browserTab');
+type BrowserPage = WebContents & {
+  [tabState]?: { tab: string; visible: boolean; lastShownAt?: string };
+};
 
-export function browserSession(): Session {
-  return session.fromPartition(BROWSER_PARTITION);
+function browserPage(contentsId: number): BrowserPage | null {
+  const page = webContents.fromId(contentsId);
+  if (
+    !page ||
+    page.getType() !== 'webview' ||
+    page.session !== browserSession() ||
+    !page.hostWebContents ||
+    page.hostWebContents !== hostPorts().workspaceClient()
+  )
+    return null;
+  return page;
 }
+
+// 状态跟随真实的网页实例销毁，无需另存一份标签列表。
+export const syncTab: Handlers<typeof browserContract>['syncTab'] = ({
+  contentsId,
+  tab,
+  state,
+}) => {
+  const page = browserPage(contentsId);
+  if (!page) return;
+  if (state === 'closed') {
+    delete page[tabState];
+    return observeSiteStorage(page);
+  }
+  const visible = state === 'visible';
+  page[tabState] = {
+    tab,
+    visible,
+    lastShownAt: visible ? new Date().toISOString() : page[tabState]?.lastShownAt,
+  };
+};
 
 /** 与 Chromium 判定“用户刚操作过”的时限一致。 */
 const USER_ACTIVATION_MS = 5000;
@@ -76,6 +110,7 @@ export function attachBrowserPages(host: WebContents): void {
   host.on('did-attach-webview', (_event, page) => {
     attachContextMenu(page);
     const id = page.id;
+    page.on('did-stop-loading', () => void observeSiteStorage(page));
     page.on('page-favicon-updated', (_event, urls) => icons.set(id, urls));
     page.on('did-navigate', () => icons.delete(id));
     page.once('destroyed', () => icons.delete(id));

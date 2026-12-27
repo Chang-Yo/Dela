@@ -8,7 +8,7 @@ import {
   searchEngines,
   type SearchEngine,
 } from '../../../../modules/browser/contract';
-import { browserClient, searchEngineQuery } from '../../../../modules/browser/view';
+import { browserClient, searchEngineQuery, SiteDataDialog } from '../../../../modules/browser/view';
 import {
   ProxySetting,
   SectionHeader,
@@ -34,6 +34,7 @@ export function BrowserSection() {
   const queryClient = useQueryClient();
   const engine = useQuery(searchEngineQuery).data;
   const [confirming, setConfirming] = useState(false);
+  const [managingSites, setManagingSites] = useState(false);
   const {
     data: prefs,
     error,
@@ -206,6 +207,17 @@ export function BrowserSection() {
         />
       )}
       <SettingsGroup title="隐私与数据">
+        <SettingRow settingId="browser-sites" title="网站数据">
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={!window.dela || clearing}
+            aria-label="管理网站数据"
+            onClick={() => setManagingSites(true)}
+          >
+            管理
+          </Button>
+        </SettingRow>
         <SettingRow
           settingId="browser-cache"
           title={
@@ -246,6 +258,12 @@ export function BrowserSection() {
           </Button>
         </SettingRow>
       </SettingsGroup>
+      {managingSites && (
+        <SiteDataDialog
+          onClose={() => setManagingSites(false)}
+          onCleared={() => void cache.refetch()}
+        />
+      )}
       <ConfirmDialog
         open={confirming}
         onOpenChange={(open) => {

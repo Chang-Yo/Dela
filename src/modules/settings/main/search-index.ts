@@ -77,6 +77,21 @@ const settingsSearchItems: SettingsSearchItem[] = [
     keywords: ['浏览器', '清除', '清理缓存', 'cache'],
   },
   {
+    id: 'browser-sites',
+    section: 'browser',
+    title: '网站数据',
+    keywords: [
+      '登录状态',
+      '保持登录',
+      '重启',
+      '按站点清理',
+      '清除网站数据',
+      '域名',
+      'Cookie',
+      '本地存储',
+    ],
+  },
+  {
     id: 'browser-data',
     section: 'browser',
     title: '全部浏览数据',

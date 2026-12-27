@@ -331,7 +331,7 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
           console.error(cause);
           showToast({ variant: 'error', title: '关闭终端失败', description: errorMessage(cause) });
         });
-    if (tabId.startsWith('browser:')) useBrowserStore.getState().close(tabId);
+    if (tabId.startsWith('browser:')) void useBrowserStore.getState().close(tabId);
   },
 
   closeTabs: (groupId, mode, anchor) => {

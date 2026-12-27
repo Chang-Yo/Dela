@@ -3,9 +3,17 @@ import type { WebContents, WebPreferences } from 'electron';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const electron = vi.hoisted(() => ({
+  workspace: {},
+  contents: new Map<number, WebContents>(),
   registerPreviewHost: vi.fn(),
   settings: new Map<string, string>(),
   pages: {
+    cookies: {
+      get: vi.fn(),
+      on: vi.fn(),
+      flushStore: vi.fn(),
+    },
+    flushStorageData: vi.fn(),
     setProxy: vi.fn(),
     closeAllConnections: vi.fn(),
     clearCache: vi.fn(),
@@ -18,9 +26,14 @@ const electron = vi.hoisted(() => ({
 }));
 vi.mock('electron', () => ({
   session: { fromPartition: () => electron.pages },
+  webContents: {
+    fromId: (id: number) => electron.contents.get(id),
+    getAllWebContents: () => [...electron.contents.values()],
+  },
 }));
 vi.mock('../../../../core/ports', () => ({
   emit: electron.emit,
+  hostPorts: () => ({ workspaceClient: () => electron.workspace }),
 }));
 vi.mock('../../../settings', () => ({
   getKeybindingOverrides: () => ({}),
@@ -32,6 +45,7 @@ vi.mock('../../../workspace', () => ({
   registerPreviewHost: electron.registerPreviewHost,
 }));
 import { attachBrowserPages, browserModule } from '../../index';
+import { watchBrowserCookies } from '../site-data';
 
 function attachPage() {
   const host = new EventEmitter();
@@ -44,8 +58,11 @@ function attachPage() {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  electron.contents.clear();
   electron.emit.mockClear();
   electron.settings.clear();
+  electron.pages.cookies.get.mockResolvedValue([]);
+  electron.pages.cookies.flushStore.mockClear();
   electron.pages.clearData.mockClear();
 });
 afterEach(() => vi.useRealTimers());
@@ -74,6 +91,95 @@ it('单独清除网页缓存保留浏览器登录数据', async () => {
   await browserModule.ipc!.call('clearCache', undefined);
   expect(electron.pages.clearCache).toHaveBeenCalledOnce();
   expect(electron.pages.clearData).not.toHaveBeenCalled();
+});
+
+it('持久 Cookie 的新增和退出登录都及时写入，不延长会话 Cookie', async () => {
+  watchBrowserCookies();
+  const { cookies } = electron.pages;
+  const changed = cookies.on.mock.lastCall![1];
+  changed({}, { session: true }, 'explicit', false);
+  await vi.runOnlyPendingTimersAsync();
+  expect(cookies.flushStore).not.toHaveBeenCalled();
+  changed({}, { session: false }, 'explicit', false);
+  changed({}, { session: false }, 'explicit', false);
+  await vi.runOnlyPendingTimersAsync();
+  expect(cookies.flushStore).toHaveBeenCalledOnce();
+  changed({}, { session: false }, 'expired', true);
+  await vi.runOnlyPendingTimersAsync();
+  expect(cookies.flushStore).toHaveBeenCalledTimes(2);
+});
+
+it('按可注册域归组，只向设置返回网站与数量，清理不会越过独立站点', async () => {
+  const ipc = browserModule.ipc!;
+  electron.pages.cookies.get.mockResolvedValue([
+    { domain: '.example.co.uk', name: 'sid', value: 'private', session: false },
+    { domain: 'mail.example.co.uk', session: true },
+    { domain: 'me.github.io', session: true },
+    { domain: 'you.github.io', session: true },
+  ]);
+  const list = await ipc.call('sites', undefined);
+  expect(list).toEqual([
+    {
+      domain: 'example.co.uk',
+      hosts: ['example.co.uk', 'mail.example.co.uk'],
+      persistentCookies: 1,
+      sessionCookies: 1,
+      hasStorage: false,
+      openTabs: 0,
+    },
+    expect.objectContaining({ domain: 'me.github.io' }),
+    expect.objectContaining({ domain: 'you.github.io' }),
+  ]);
+  await expect(ipc.call('clearSite', 'github.io')).rejects.toThrow();
+  await expect(ipc.call('clearSite', 'missing.example')).rejects.toThrow();
+  expect(electron.pages.clearData).not.toHaveBeenCalled();
+  await ipc.call('clearSite', 'example.co.uk');
+  const [filter] = electron.pages.clearData.mock.lastCall!;
+  expect(new Set(filter.origins)).toEqual(
+    new Set([
+      'https://example.co.uk',
+      'http://example.co.uk',
+      'https://mail.example.co.uk',
+      'http://mail.example.co.uk',
+    ]),
+  );
+  expect(filter.dataTypes).toContain('cookies');
+});
+
+it('只有本地数据的网站在关标签后仍可清理，记录仅保留来源且不混入校园分区', async () => {
+  const ipc = browserModule.ipc!;
+  const page = {
+    session: electron.pages,
+    hostWebContents: electron.workspace,
+    getType: () => 'webview',
+    getURL: () => 'http://account.example.test:8080/document?code=private#section',
+    isLoadingMainFrame: () => false,
+    isDestroyed: () => false,
+    executeJavaScriptInIsolatedWorld: vi.fn(async () => true).mockResolvedValueOnce(false),
+  };
+  const campus = { ...page, session: {}, executeJavaScriptInIsolatedWorld: vi.fn() };
+  electron.contents.set(1, page as unknown as WebContents);
+  electron.contents.set(2, campus as unknown as WebContents);
+  expect(await ipc.call('sites', undefined)).toEqual([]);
+  await ipc.call('syncTab', {
+    contentsId: 1,
+    tab: '889012b3-fc20-43d5-8ea9-c738c0c3384e',
+    state: 'closed',
+  });
+  expect(campus.executeJavaScriptInIsolatedWorld).not.toHaveBeenCalled();
+  expect([...electron.settings.values()]).toEqual(['http://account.example.test:8080']);
+  electron.contents.clear();
+  expect(await ipc.call('sites', undefined)).toMatchObject([
+    { domain: 'example.test', openTabs: 0, hasStorage: true, persistentCookies: 0 },
+  ]);
+  await ipc.call('clearSite', 'example.test');
+  expect(electron.pages.clearData).toHaveBeenCalledWith(
+    expect.objectContaining({
+      origins: ['http://account.example.test:8080'],
+      dataTypes: expect.arrayContaining(['localStorage', 'indexedDB']),
+    }),
+  );
+  expect(await ipc.call('sites', undefined)).toEqual([]);
 });
 
 it('webview 上的属性不能放宽网页的隔离', () => {
