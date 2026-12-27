@@ -110,12 +110,10 @@ export function composePrompt(
     ),
     comments.some((item) => !item.source) ? 'Comments quote earlier conversation replies.\n' : '',
     hasWeb
-      ? 'Dela internal browser. A web-element is a saved selection and a web-page identifies a tab. Answer the user-comment and question below. Local files and web_fetch cannot show live tab state.\n'
+      ? 'Dela internal browser. A web-element is a saved selection and a web-page identifies a tab. Answer the user-comment and question below.\n'
       : '',
-    hasWeb
-      ? readDisabledTools().has('browser_read')
-        ? 'Live reading is disabled. Use only the supplied snapshot for page state.\n'
-        : 'Use the excerpt when sufficient. For current state or missing context call browser_read with the supplied tab and optionally element. Distinguish saved excerpts from live results.\n'
+    hasWeb && readDisabledTools().has('browser_read')
+      ? 'Live reading is disabled. Use only the supplied snapshot for page state.\n'
       : '',
     ...comments.map(({ quote, comment, source }) => {
       if (!source)
