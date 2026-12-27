@@ -10,13 +10,7 @@ const compactRow = menuRow({ size: 'sm' });
 const scrollRowIntoView = (node: HTMLLIElement | null) =>
   node?.scrollIntoView({ block: 'nearest' });
 
-function PromptInput({
-  dragging = false,
-  dropHint,
-  className,
-  children,
-  ...props
-}: ComponentProps<'div'> & { dragging?: boolean; dropHint: string }) {
+function PromptInput({ className, ...props }: ComponentProps<'div'>) {
   return (
     <div
       className={cn(
@@ -25,14 +19,7 @@ function PromptInput({
       )}
       data-slot="prompt-input"
       {...props}
-    >
-      {dragging && (
-        <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-window border-2 border-dashed border-line-strong bg-page/80 text-sm text-ink-3">
-          {dropHint}
-        </div>
-      )}
-      {children}
-    </div>
+    />
   );
 }
 

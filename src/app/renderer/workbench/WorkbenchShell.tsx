@@ -35,7 +35,7 @@ import { ancestorChainOf, useTreeState } from '../navigation/store';
 import { useLocalReferences } from '../navigation/remote-references';
 import { documentTabId, useNavigationStore } from '../navigation/view';
 import { currentContainerOf, WorkbenchExplorer } from './WorkbenchExplorer';
-import { openBrowserTab, openTarget } from './open-target';
+import { draggedTabReference, openBrowserTab, openTarget } from './open-target';
 import { ErrorText } from '../../../ui/error-text';
 import { chatReplyActions, chatSuggestions, opensInApp, sources } from '../../views';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
@@ -146,6 +146,7 @@ const referenceSource: ReferenceSource = {
 
 export const workbenchChatSource: ChatTabSource = {
   referenceSource,
+  draggedTab: draggedTabReference,
   suggestions: chatSuggestions,
   replyActions: chatReplyActions,
   navigate: (target) => useNavigationStore.getState().navigate(target),

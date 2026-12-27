@@ -1,4 +1,5 @@
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
+import type { ChatComment } from '../../../core/protocol/agent';
 import type { LucideIcon } from 'lucide-react';
 import type { ChatReplyActions, Navigate, Workbench } from '../../../app/module';
 
@@ -30,6 +31,7 @@ export interface ChatTabSource {
   /** 应用内会打开的链接，点击时免去外链确认。 */
   opensLink(url: string): boolean;
   openBrowser?(url: string): void;
+  draggedTab?(data: DataTransfer): { entryId: string } | { web: ChatComment } | null;
   suggestions?: { icon: LucideIcon; prompt: string }[];
   /** 各模块登记的回复操作，渲染在每条助手回复的正文之后。 */
   replyActions: ChatReplyActions[];

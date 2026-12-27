@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { WorkspaceEntry } from '../../../workspace/contract';
 import type { ChatReference } from '../drafts';
 import {
+  droppedFileReferences,
   matchReferenceTokens,
   referenceCandidates,
   referenceContext,
@@ -114,6 +115,28 @@ describe('referenceCandidates（@ 候选范围）', () => {
     entry('s2', 'E:/repo/ChangYo/main.py'),
     entry('far', 'E:/other/outside.md'),
   ];
+
+  it('拖入文件按本会话的候选解析，支持文件树 ID 和标签路径，不混入其他项目', () => {
+    const candidates = referenceCandidates(tree, 'E:/repo/Test', 'p1');
+    expect(droppedFileReferences(['s1', 's1', 's2'], 'p1', tree, candidates)).toEqual(candidates);
+    expect(droppedFileReferences(['E:/repo/Test/authAPI.js'], 'p1', tree, candidates)).toEqual([
+      ref('E:/repo/Test/authAPI.js', 'authAPI.js'),
+    ]);
+  });
+
+  it('拖入远端文件只接受本项目根目录内的路径，引用保留相对路径', () => {
+    const id = '00000000-0000-4000-8000-000000000002';
+    const project = { ...entry(id, '/src', 'project'), remoteId: 'ssh' };
+    const files = [
+      id + ':/src/docs/实验 2.md',
+      id + ':/src-other/test.md',
+      id + ':/src/../secret',
+      '00000000-0000-4000-8000-000000000003:/src/test.md',
+    ];
+    expect(droppedFileReferences(files, id, [project], [])).toEqual([
+      ref('/src/docs/实验 2.md', 'docs/实验 2.md'),
+    ]);
+  });
 
   it('通用池只列工作区根下的自有文件，不列别的项目目录里的文件', () => {
     expect(referenceCandidates(tree, 'E:/repo', null)).toEqual([ref('E:/repo/笔记.md', '笔记.md')]);
