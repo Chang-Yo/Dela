@@ -11,6 +11,7 @@ import { showToast } from '../../../ui/toast';
 import { useChatTabSource } from './chat-source';
 import { useSessions } from './sessions';
 import { ChatComposer } from './ChatComposer';
+import { ChatDropArea } from './ChatDropArea';
 import { ChatThread } from './ChatThread';
 import type { ReferenceEntry, ReferenceSource } from './chat-source';
 import { emptyDraft, useChatDrafts, type ChatReference } from './drafts';
@@ -165,51 +166,55 @@ export function SidechatPanel({
       entered={entered}
       onEntered={() => useSidechats.getState().markEntered(parentId)}
     >
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {view.messages.length > 0 ? (
-          <ChatThread chat={thread} draftKey={key} onOpenSource={onOpenSource} />
-        ) : (
-          <EmptyState className="flex-1" icon={MessageCircleDashed} title="随口一问，不扰主线" />
-        )}
-      </div>
-      <div className="shrink-0 p-2">
-        <ChatComposer
-          attachments={attachments}
-          busy={busy}
-          comments={draft.comments ?? []}
-          configured={parent.configured}
-          effort={parent.effort}
-          effortLevels={parent.effortLevels}
-          model={parent.model}
-          modelUnavailable={parent.modelUnavailable}
-          notice={error}
-          draftKey={key}
-          images={draft.images ?? []}
-          onAddAttachmentView={(staged) =>
-            setAttachments((current) =>
-              current.some((item) => item.id === staged.id) ? current : [...current, staged],
-            )
-          }
-          onChange={(prompt, references) =>
-            useChatDrafts.getState().update(key, { prompt, ...(references ? { references } : {}) })
-          }
-          onCommentsChange={(comments) => useChatDrafts.getState().update(key, { comments })}
-          onDismissNotice={() => setError(null)}
-          onEffortSelect={() => {}}
-          onModelSelect={() => {}}
-          onRemoveAttachment={(id) => {
-            setAttachments((current) => current.filter((item) => item.id !== id));
-            releaseChatMedia([id]);
-          }}
-          onSend={(references) => void send(references)}
-          onStop={() => void agentClient['cancel-sidechat']({ parentId }).catch(() => {})}
-          providerId={parent.providerId}
-          referenceOptions={referenceOptions}
-          searchReferences={searchReferences}
-          sidechat
-          value={draft.prompt}
-        />
-      </div>
+      <ChatDropArea projectId={parent.projectId}>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {view.messages.length > 0 ? (
+            <ChatThread chat={thread} draftKey={key} onOpenSource={onOpenSource} />
+          ) : (
+            <EmptyState className="flex-1" icon={MessageCircleDashed} title="随口一问，不扰主线" />
+          )}
+        </div>
+        <div className="shrink-0 p-2">
+          <ChatComposer
+            attachments={attachments}
+            busy={busy}
+            comments={draft.comments ?? []}
+            configured={parent.configured}
+            effort={parent.effort}
+            effortLevels={parent.effortLevels}
+            model={parent.model}
+            modelUnavailable={parent.modelUnavailable}
+            notice={error}
+            draftKey={key}
+            images={draft.images ?? []}
+            onAddAttachmentView={(staged) =>
+              setAttachments((current) =>
+                current.some((item) => item.id === staged.id) ? current : [...current, staged],
+              )
+            }
+            onChange={(prompt, references) =>
+              useChatDrafts
+                .getState()
+                .update(key, { prompt, ...(references ? { references } : {}) })
+            }
+            onCommentsChange={(comments) => useChatDrafts.getState().update(key, { comments })}
+            onDismissNotice={() => setError(null)}
+            onEffortSelect={() => {}}
+            onModelSelect={() => {}}
+            onRemoveAttachment={(id) => {
+              setAttachments((current) => current.filter((item) => item.id !== id));
+              releaseChatMedia([id]);
+            }}
+            onSend={(references) => void send(references)}
+            onStop={() => void agentClient['cancel-sidechat']({ parentId }).catch(() => {})}
+            providerId={parent.providerId}
+            referenceOptions={referenceOptions}
+            searchReferences={searchReferences}
+            sidechat
+            value={draft.prompt}
+          />
+        </div>
+      </ChatDropArea>
     </FloatWindow>
   );
 }

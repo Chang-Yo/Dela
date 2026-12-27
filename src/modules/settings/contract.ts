@@ -99,7 +99,7 @@ export type Wallpaper = z.infer<typeof wallpaperSchema>;
 export const iconSchema = z.enum(['white', 'black']);
 export const zoomSchema = z.literal(zoomLevels);
 export const taskNotificationsSchema = z.object({ completed: z.boolean(), failed: z.boolean() });
-export const agentProxySchema = z
+export const proxySchema = z
   .object({
     mode: z.enum(['off', 'auto', 'manual']),
     url: z.string().trim().max(2000),
@@ -124,7 +124,7 @@ export const agentProxySchema = z
     }
     return { mode, url: parsed.origin };
   });
-export type AgentProxy = z.infer<typeof agentProxySchema>;
+export type ProxySettings = z.infer<typeof proxySchema>;
 const featureStateSchema = z.object({ enabled: z.boolean(), available: z.boolean() });
 export const feedbackTypes = ['bug', 'suggestion', 'other'] as const;
 export const screenshotPrefix = 'data:image/jpeg;base64,';
@@ -207,8 +207,8 @@ export const settingsContract = defineContract('settings', {
   resetKeybindings: { input: z.undefined(), output: z.custom<KeybindingOverrides>() },
   instruction: { input: z.undefined(), output: z.string() },
   setInstruction: { input: z.string(), output: z.string() },
-  agentProxy: { input: z.undefined(), output: agentProxySchema },
-  setAgentProxy: { input: agentProxySchema, output: agentProxySchema },
+  agentProxy: { input: z.undefined(), output: proxySchema },
+  setAgentProxy: { input: proxySchema, output: proxySchema },
   /** 条款接受记录只追加；revision 是正文顶部的「最后更新」日期。 */
   recordConsent: {
     input: z.undefined(),

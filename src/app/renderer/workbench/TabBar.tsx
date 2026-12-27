@@ -357,7 +357,10 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
                   onKeyDown={(event) => onTabKeyDown(event, tab)}
                   onDragStart={(event) => {
                     setCurrentTabDrag({ tabId: tab, fromGroup: group.id });
-                    event.dataTransfer.effectAllowed = 'move';
+                    event.dataTransfer.effectAllowed =
+                      tab.startsWith('browser:') || tab.startsWith('document:')
+                        ? 'copyMove'
+                        : 'move';
                     event.dataTransfer.setData(
                       tabDragType,
                       encodeTabDrag({ tabId: tab, fromGroup: group.id }),

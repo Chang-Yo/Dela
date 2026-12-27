@@ -24,9 +24,9 @@ import {
   storeVisibility,
 } from './store';
 
-export function newSession(projectId: string | null): WorkspaceChat {
+export function newSession(projectId: string | null, fresh = false): WorkspaceChat {
   if (projectId !== null) sessionCwd(projectId, null);
-  const empty = emptySessionId(projectId);
+  const empty = fresh ? undefined : emptySessionId(projectId);
   if (empty && !live.get(empty)?.run) return snapshot(empty);
   return snapshot(insertSession(projectId));
 }

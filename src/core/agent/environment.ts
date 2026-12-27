@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { hostPorts } from '../ports';
+import { browserReadSchema } from '../protocol/agent';
 import { remoteBackend, remotePath } from '../remote/operations';
 import { helperSession } from '../remote/helper';
 import { contextDirectories } from './context-directories';
@@ -153,6 +154,24 @@ const webTools: ToolDefinition[] = [
     } as unknown as ToolDefinition['parameters'],
     execute: async (_id, params: { query: string; count?: number; freshness?: string }) =>
       text(await webSearch(params.query, params.count, params.freshness)),
+  },
+  {
+    name: 'browser_read',
+    label: 'browser_read',
+    description:
+      'Read any open Dela browser tab, including background tabs. For questions about the current page prefer this over web_fetch and local files. Call with {} to list tabs most recently shown first. Pass the tab ID to read the rendered page. Add viewport=true for the current screen or an element ID to revisit a selection. Continue with nextOffset as offset.',
+    parameters: z.toJSONSchema(browserReadSchema, { io: 'input' }) as ToolDefinition['parameters'],
+    async execute(_id, params) {
+      const input = browserReadSchema.parse(params);
+      if (!input.tab && (input.element || input.viewport || input.offset !== undefined))
+        throw new Error('请指定要读取的网页标签。');
+      if (readDisabledTools().has('browser_read')) throw new Error('已关闭浏览器读取。');
+      const data = await hostPorts().desktop.readBrowser(input);
+      return {
+        ...text(data),
+        details: 'title' in data ? { title: data.title, url: data.url } : undefined,
+      };
+    },
   },
   {
     name: 'web_fetch',

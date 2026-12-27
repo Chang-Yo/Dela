@@ -1,6 +1,7 @@
 // 视图路由 store：视图、back/forward 栈、当前工作台项目与一次性请求脉冲；
 // projectId 为 null 表示通用（无项目）工作台。
 import { create } from 'zustand';
+import { browserTabId } from '../../../modules/browser/contract';
 import { agentClient, type HomeChatRequest, useSessions } from '../../../modules/chat/view';
 import { useWorkbenchLayout } from '../workbench/layout-store';
 import { useEntryDialog } from '../workspace/entry-dialog-store';
@@ -38,9 +39,13 @@ interface NavigationState {
   goForward(): boolean;
   openProject(id: string): boolean;
   openGeneralChat(create: boolean): boolean;
-  newChat(projectId: string | null, groupId?: string): Promise<string | null>;
+  newChat(
+    projectId: string | null,
+    options?: { groupId?: string; fresh?: boolean },
+  ): Promise<string | null>;
   openChat(sessionId: string, projectId: string | null): boolean;
   openDocument(key: string, options?: { keep?: boolean }): boolean;
+  newBrowser(projectId: string): boolean;
   newTerminal(projectId: string, groupId?: string): boolean;
   openSettings(section?: SettingsSectionId): boolean;
   closeSettings(): void;
@@ -265,12 +270,12 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
       return true;
     },
 
-    newChat: async (projectId, groupId) => {
-      // 首页发起的随聊留在首页，工作台发起的由标签组决定打开位置。主进程会复用同一池未发送的空会话。
+    newChat: async (projectId, { groupId, ...options } = {}) => {
+      // 首页发起的随聊留在首页，工作台发起的由标签组决定打开位置。
       const onHome = projectId === null && get().view !== 'workbench';
       if (!window.dela || !get().navigate(onHome ? 'home' : 'workbench')) return null;
       try {
-        const chat = await agentClient['create-session']({ projectId });
+        const chat = await agentClient['create-session']({ projectId, ...options });
         if (!chat.sessionId) throw new Error('会话创建失败');
         useSessions.getState().putChat(chat.sessionId, chat);
         void useSessions
@@ -302,6 +307,8 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
 
     openDocument: (key, options) =>
       revealInProject(documentTabId(key), get().projectId, options?.keep),
+    newBrowser: (projectId) =>
+      revealInProject(browserTabId(projectId, crypto.randomUUID()), projectId),
     newTerminal: (projectId, groupId) => {
       const tab = terminalTabId(projectId, crypto.randomUUID());
       // 顶栏按钮只要开在当前焦点组；布局尚未载入时交给 reveal 等初始化完成。

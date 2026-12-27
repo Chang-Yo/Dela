@@ -13,6 +13,7 @@ const focusAtEnd = (field: HTMLTextAreaElement | null) => {
 function CommentInput({
   initial = '',
   placeholder = '添加评注…',
+  submitLabel = '确认',
   onSubmit,
   onCancel,
   disabled = false,
@@ -21,6 +22,7 @@ function CommentInput({
 }: Omit<ComponentProps<'div'>, 'onSubmit'> & {
   initial?: string;
   placeholder?: string;
+  submitLabel?: string;
   onSubmit: (comment: string) => void;
   onCancel: () => void;
   disabled?: boolean;
@@ -54,10 +56,10 @@ function CommentInput({
       <Button
         className="absolute right-0 bottom-0"
         disabled={disabled}
-        aria-label="确认"
+        aria-label={submitLabel}
         onClick={submit}
         size="icon-sm"
-        title="确认"
+        title={submitLabel}
       >
         <Check strokeWidth={2.4} />
       </Button>

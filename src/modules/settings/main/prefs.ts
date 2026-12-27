@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { hostPorts } from '../../../core/ports';
 import { isAccelerator, isShortcutActionId, type KeybindingOverrides } from '../keybindings';
 import {
-  agentProxySchema,
+  proxySchema,
   editorFontSizeDefault,
   editorFontSizeSchema,
   fontFamilySchema,
@@ -15,7 +15,7 @@ import {
   themeSchema,
   wallpaperSchema,
   zoomSchema,
-  type AgentProxy,
+  type ProxySettings,
   type IconPreference,
   type TaskNotificationPrefs,
   type ThemePreference,
@@ -57,11 +57,11 @@ export function savedWallpaper(): Wallpaper {
   }
 }
 
-export function savedAgentProxy(): AgentProxy {
+export function savedAgentProxy(): ProxySettings {
   const raw = readSetting('agent-proxy');
   if (!raw) return { mode: 'off', url: '' };
   try {
-    return agentProxySchema.parse(JSON.parse(raw));
+    return proxySchema.parse(JSON.parse(raw));
   } catch {
     return { mode: 'off', url: '' };
   }

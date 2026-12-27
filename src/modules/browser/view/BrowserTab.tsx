@@ -1,26 +1,122 @@
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ComponentType } from 'react';
+import { flushSync } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, Globe, RotateCw, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Ellipsis,
+  ExternalLink,
+  Globe,
+  Minus,
+  MousePointerSquareDashed,
+  Plus,
+  RotateCw,
+  Search,
+  X,
+} from 'lucide-react';
+import { CopyAction } from '../../../ui/agent/copy-action';
 import { Alert } from '../../../ui/alert';
 import { Button } from '../../../ui/button';
 import { DesktopOnlyNotice } from '../../../ui/desktop-only-notice';
 import { EmptyState } from '../../../ui/empty-state';
 import { Input } from '../../../ui/input';
 import { PanelHeader } from '../../../ui/panel-header';
+import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '../../../ui/popover';
+import { matchShortcut, type KeybindingMap } from '../../settings/contract';
 import { searchEngineDefault, searchEngines } from '../contract';
 import { addressToUrl } from './address';
+import { BrowserFind } from './BrowserFind';
+import { BrowserPicker, type CommentTargetsProps } from './BrowserPicker';
 import { pageAnchor } from './BrowserPages';
 import { searchEngineQuery } from './client';
 import { useBrowserStore } from './store';
 
-export function BrowserTab({ tabId }: { tabId: string }) {
+const zoomSteps = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500];
+
+export function BrowserTab({
+  tabId,
+  bindings,
+  focused,
+  CommentTargets,
+}: {
+  tabId: string;
+  bindings: KeybindingMap;
+  focused: boolean;
+  CommentTargets: ComponentType<CommentTargetsProps>;
+}) {
   const url = useBrowserStore((state) => state.pages[tabId]?.url ?? '');
   const live = useBrowserStore((state) => state.live[tabId]);
   const navigate = useBrowserStore((state) => state.navigate);
   const setVisible = useBrowserStore((state) => state.setVisible);
   const engine = useQuery(searchEngineQuery).data ?? searchEngineDefault;
+  const address = useRef<HTMLInputElement>(null);
+  const search = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<string | null>(null);
+  const [finding, setFinding] = useState(false);
+  const [picking, setPicking] = useState(false);
   const view = live?.view;
+  const ready = !!view && !live.error && live.zoom !== null;
+  const searching = finding && ready;
+  const zoom = live?.zoom ?? 100;
+  const smaller = zoomSteps.findLast((value) => value < zoom);
+  const larger = zoomSteps.find((value) => value > zoom);
+  const setZoom = (percent: number | undefined) => {
+    if (!ready || !percent) return;
+    view.setZoomFactor(percent / 100);
+    useBrowserStore.getState().updateLive(tabId, { zoom: percent });
+  };
+  const showFind = () => {
+    if (!ready) return;
+    setPicking(false);
+    setFinding(true);
+    search.current?.focus();
+    search.current?.select();
+  };
+  const handleKey = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.isComposing) return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const panel = target.closest('[role="tabpanel"]');
+    if (
+      panel
+        ? !panel.contains(address.current)
+        : !focused || (target !== document.body && !target.closest('[role="tab"]'))
+    )
+      return;
+    const platform = window.dela?.platform === 'darwin' ? 'mac' : 'other';
+    const action = matchShortcut(bindings, event, 'browser', platform);
+    if (!action) return;
+    event.preventDefault();
+    event.stopPropagation();
+    switch (action) {
+      case 'focus-browser-address':
+        // 窄分栏下查找框与地址栏共用一行，先恢复地址栏才能聚焦。
+        flushSync(() => {
+          setPicking(false);
+          setFinding(false);
+        });
+        address.current?.focus();
+        address.current?.select();
+        break;
+      case 'find-in-document':
+        showFind();
+        break;
+      case 'zoom-in':
+        setZoom(larger);
+        break;
+      case 'zoom-out':
+        setZoom(smaller);
+        break;
+      case 'zoom-reset':
+        setZoom(100);
+        break;
+    }
+  });
+  useEffect(() => {
+    const keydown = (event: KeyboardEvent) => handleKey(event);
+    document.addEventListener('keydown', keydown);
+    return () => document.removeEventListener('keydown', keydown);
+  }, []);
 
   if (!window.dela)
     return <DesktopOnlyNotice title="浏览器" description="网页标签仅在 Dela 桌面应用中可用。" />;
@@ -30,90 +126,250 @@ export function BrowserTab({ tabId }: { tabId: string }) {
     return () => setVisible(tabId, false);
   };
 
+  const navigation = (
+    <div role="toolbar" aria-label="网页导航" className="flex shrink-0 items-center @xs:gap-1">
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        aria-label="上一页"
+        title="上一页"
+        disabled={!live?.canGoBack}
+        onClick={() => view?.goBack()}
+      >
+        <ArrowLeft />
+      </Button>
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        aria-label="下一页"
+        title="下一页"
+        disabled={!live?.canGoForward}
+        onClick={() => view?.goForward()}
+      >
+        <ArrowRight />
+      </Button>
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        aria-label={live?.loading ? '停止加载' : '刷新'}
+        title={live?.loading ? '停止加载' : '刷新'}
+        disabled={!view}
+        onClick={() => (live?.loading ? view?.stop() : view?.reload())}
+      >
+        {live?.loading ? <X /> : <RotateCw />}
+      </Button>
+    </div>
+  );
+  const copy = url && <CopyAction text={url} label="复制网址" size="icon-xs" />;
+  const pick = (
+    <Button
+      size="icon-xs"
+      variant="ghost"
+      aria-label="选取网页元素"
+      title={picking ? '退出选取（Esc）' : '选取网页元素并添加评注'}
+      aria-pressed={picking}
+      className="aria-pressed:bg-accent-tint aria-pressed:text-accent-ink"
+      disabled={!ready || !/^https?:\/\//i.test(url)}
+      onClick={() => {
+        setFinding(false);
+        setPicking(!picking);
+      }}
+    >
+      <MousePointerSquareDashed />
+    </Button>
+  );
+  const find = (
+    <Button
+      size="icon-xs"
+      variant="ghost"
+      aria-label="在网页中查找"
+      title="在网页中查找"
+      disabled={!ready}
+      onClick={showFind}
+    >
+      <Search />
+    </Button>
+  );
+  const zoomControls = (
+    <div className="flex items-center justify-between gap-1">
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        aria-label="缩小网页"
+        title="缩小网页"
+        disabled={!smaller}
+        onClick={() => setZoom(smaller)}
+      >
+        <Minus />
+      </Button>
+      <Button
+        size="sm"
+        variant="ghost"
+        aria-label="重置网页缩放"
+        title="重置网页缩放"
+        className="tabular-nums"
+        onClick={() => setZoom(100)}
+      >
+        {zoom}%
+      </Button>
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        aria-label="放大网页"
+        title="放大网页"
+        disabled={!larger}
+        onClick={() => setZoom(larger)}
+      >
+        <Plus />
+      </Button>
+    </div>
+  );
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-surface">
-      <PanelHeader size="sm" className="gap-1">
-        <div role="toolbar" aria-label="网页导航" className="flex shrink-0 items-center gap-1">
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label="上一页"
-            title="上一页"
-            disabled={!live?.canGoBack}
-            onClick={() => view?.goBack()}
-          >
-            <ArrowLeft />
-          </Button>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label="下一页"
-            title="下一页"
-            disabled={!live?.canGoForward}
-            onClick={() => view?.goForward()}
-          >
-            <ArrowRight />
-          </Button>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label={live?.loading ? '停止加载' : '刷新'}
-            title={live?.loading ? '停止加载' : '刷新'}
-            disabled={!view}
-            onClick={() => (live?.loading ? view?.stop() : view?.reload())}
-          >
-            {live?.loading ? <X /> : <RotateCw />}
-          </Button>
-        </div>
-        <form
-          className="min-w-0 flex-1"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!draft?.trim()) return;
-            navigate(tabId, addressToUrl(draft, engine));
-            setDraft(null);
-            view?.focus();
-          }}
-        >
-          <Input
-            aria-label="网址或搜索内容"
-            autoFocus={!url}
-            className="h-7"
-            placeholder={`输入网址，或用${searchEngines[engine].label}搜索`}
-            spellCheck={false}
-            value={draft ?? url}
-            onBlur={() => setDraft(null)}
-            onChange={(event) => setDraft(event.target.value)}
-            onFocus={(event) => event.target.select()}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') setDraft(null);
+    <div className="flex min-h-0 flex-1 flex-col">
+      <PanelHeader size="sm" className="gap-0.5 @xs:gap-1">
+        <div className={searching ? 'hidden @xl:contents' : 'contents'}>
+          <div className="hidden @2xs:contents">{navigation}</div>
+          <form
+            className="min-w-0 flex-1"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!draft?.trim()) return;
+              navigate(tabId, addressToUrl(draft, engine));
+              setDraft(null);
+              view?.focus();
             }}
-          />
-        </form>
+          >
+            <Input
+              ref={address}
+              aria-label="网址或搜索内容"
+              autoFocus={!url}
+              className="h-7 bg-ink/5 focus-visible:bg-surface/80 dark:bg-field"
+              placeholder={`输入网址，或用${searchEngines[engine].label}搜索`}
+              spellCheck={false}
+              value={draft ?? url}
+              onBlur={() => setDraft(null)}
+              onChange={(event) => setDraft(event.target.value)}
+              onFocus={(event) => event.target.select()}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') setDraft(null);
+              }}
+            />
+          </form>
+        </div>
+        {searching ? (
+          <BrowserFind view={view} input={search} onClose={() => setFinding(false)} />
+        ) : (
+          <>
+            <div className="hidden @2xs:contents">
+              {pick}
+              {copy}
+              {find}
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="px-1 tabular-nums"
+                    aria-label="网页缩放"
+                    title="网页缩放"
+                    disabled={!ready}
+                  >
+                    {zoom}%
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="end">{zoomControls}</PopoverContent>
+              </Popover>
+            </div>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  className="@2xs:hidden"
+                  aria-label="网页工具"
+                  title="网页工具"
+                >
+                  <Ellipsis />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" onCloseAutoFocus={(event) => event.preventDefault()}>
+                <div className="flex items-center gap-1">
+                  {navigation}
+                  <PopoverClose asChild>{pick}</PopoverClose>
+                  {copy}
+                  <PopoverClose asChild>{find}</PopoverClose>
+                </div>
+                {ready && zoomControls}
+              </PopoverContent>
+            </Popover>
+          </>
+        )}
       </PanelHeader>
+      {picking && ready && (
+        <BrowserPicker
+          tabId={tabId}
+          view={view}
+          onClose={() => setPicking(false)}
+          CommentTargets={CommentTargets}
+        />
+      )}
       <div
         ref={occupy}
-        className="flex min-h-0 flex-1 flex-col"
+        className="relative flex min-h-0 flex-1 flex-col"
         style={{ anchorName: pageAnchor(tabId) }}
       >
-        {!url && (
-          <EmptyState
-            className="flex-1"
-            icon={Globe}
-            title="新标签页"
-            description="在地址栏输入网址或关键词"
-          />
-        )}
+        {!url && <EmptyState className="flex-1" icon={Globe} title="新标签页" />}
+        {ready &&
+          !picking &&
+          (live.responseCode === 429 || live.responseCode === 403) &&
+          /^https?:\/\//i.test(url) && (
+            <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex justify-center">
+              <Alert
+                role="status"
+                tone="neutral"
+                className="pointer-events-auto max-w-full gap-0.5 bg-surface py-1 pr-1 pl-2 shadow-raised @3xs:gap-1 @3xs:pl-3"
+                action={
+                  <>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label="在系统浏览器中打开"
+                      title="在系统浏览器中打开"
+                      onClick={() => window.open(url, '_blank', 'noopener,noreferrer')}
+                    >
+                      <ExternalLink />
+                      <span className="hidden @xs:inline">用系统浏览器打开</span>
+                    </Button>
+                    <Button
+                      size="icon-xs"
+                      variant="ghost"
+                      aria-label="关闭访问提示"
+                      title="关闭访问提示"
+                      onClick={() =>
+                        useBrowserStore.getState().updateLive(tabId, { responseCode: null })
+                      }
+                    >
+                      <X />
+                    </Button>
+                  </>
+                }
+              >
+                {live.responseCode === 429 ? '访问太频繁（429）' : '访问被拒绝（403）'}
+              </Alert>
+            </div>
+          )}
         {live?.error && (
           <Alert
-            className="m-3"
+            role="alert"
+            className="absolute inset-x-2 top-2 mx-auto w-fit max-w-full"
             action={
               <Button size="sm" variant="ghost" onClick={() => view?.reload()}>
                 重试
               </Button>
             }
           >
-            无法打开 {url}：{live.error}
+            无法打开网页（{live.error}）
           </Alert>
         )}
       </div>

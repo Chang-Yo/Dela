@@ -1,6 +1,6 @@
 import { ReferenceIcon } from './ReferenceIcon';
 import { ModelOptions } from './ModelOptions';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useImperativeHandle, useRef, useState } from 'react';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDebounce } from 'use-debounce';
 import {
@@ -16,7 +16,7 @@ import {
 import { cn } from '../../../ui/lib/cn';
 import type { ComposerContext } from './composer-context';
 import { ComposerContextBar } from './composer-context-bar';
-import { MessageComments } from '../../../ui/agent/message-comments';
+import { ChatComments } from './ChatComments';
 import { formatDuration } from './format-duration';
 import { openSubagent } from './tool-views';
 import { BackgroundTasks } from '../../../ui/agent/background-tasks';
@@ -40,6 +40,8 @@ import { QueuedMessages } from '../../../ui/agent/queued-messages';
 import { Button } from '../../../ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
 import { useChatTabSource } from './chat-source';
+import { ChatDropContext } from './ChatDropArea';
+import { useWorkspaceStore } from '../../workspace/view';
 import type {
   BackgroundTaskView,
   ChatComment,
@@ -55,7 +57,7 @@ import { ComposerEditor, type ComposerEditorHandle } from './ComposerEditor';
 import { releaseChatMedia, stageAttachmentFile } from './media';
 import { MessageImage } from './MessageImage';
 import { useChatDrafts } from './drafts';
-import { referenceContext, referenceText } from './reference-tokens';
+import { droppedFileReferences, referenceContext, referenceText } from './reference-tokens';
 import {
   agentClient,
   capabilitiesClient,
@@ -177,7 +179,7 @@ export function ChatComposer({
   // 菜单 id 逐实例唯一：同页可同时挂多个会话的 composer。
   const menuListId = `${useId()}-list`;
   const menuOptionId = (position: number) => `${menuListId}-option-${position}`;
-  const [dragging, setDragging] = useState(false);
+  const dropRef = useContext(ChatDropContext);
   const [fileError, setFileError] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const query = searchReferences && menu?.kind === 'mention' ? menu.query : null;
@@ -325,6 +327,37 @@ export function ChatComposer({
     addViews(staged);
   };
 
+  useImperativeHandle(dropRef, () => (drop) => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    editor.focus();
+    if ('files' in drop) {
+      void addFiles(drop.files);
+      return;
+    }
+    if ('web' in drop) {
+      onCommentsChange([...comments, drop.web]);
+      return;
+    }
+    const caret = editor.selectionStart();
+    const space = /\S$/.test(value.slice(0, caret)) ? ' ' : '';
+    const refs = droppedFileReferences(
+      drop.entryIds,
+      drop.projectId,
+      useWorkspaceStore.getState().workspace.entries,
+      referenceOptions,
+    );
+    if (refs.length) {
+      editor.insertAt(caret, space + refs.map(referenceText).join(' ') + ' ');
+      if (searchReferences) {
+        const references = new Map([...savedReferences, ...refs].map((ref) => [ref.key, ref]));
+        useChatDrafts.getState().update(draftKey, { references: [...references.values()] });
+      }
+    }
+    if (refs.length < new Set(drop.entryIds).size)
+      setFileError('部分文件不在当前对话可引用的范围内');
+  });
+
   const pickFiles = async () => {
     setFileError(null);
     try {
@@ -402,27 +435,7 @@ export function ChatComposer({
           onDismiss={fileError ? () => setFileError(null) : onDismissNotice}
         />
       )}
-      <PromptInput
-        dragging={dragging}
-        dropHint="松开以添加图片或附件"
-        onDragOver={(event) => {
-          if (event.dataTransfer.types.includes('Files')) {
-            event.preventDefault();
-            setDragging(true);
-          }
-        }}
-        onDragLeave={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
-        }}
-        onDropCapture={(event) => {
-          setDragging(false);
-          const files = [...(event.dataTransfer?.files ?? [])];
-          if (!files.length) return;
-          event.preventDefault();
-          event.stopPropagation();
-          void addFiles(files);
-        }}
-      >
+      <PromptInput>
         {(comments.length > 0 || attachments.length > 0 || images.length > 0) && (
           <PromptInputAttachments className="flex flex-wrap items-end">
             {images.map((image, index) => (
@@ -449,7 +462,7 @@ export function ChatComposer({
               />
             ))}
             {comments.length > 0 && (
-              <MessageComments className="mb-0" comments={comments} onChange={onCommentsChange} />
+              <ChatComments comments={comments} onChange={onCommentsChange} />
             )}
           </PromptInputAttachments>
         )}

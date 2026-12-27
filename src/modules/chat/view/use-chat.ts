@@ -272,7 +272,7 @@ export function useChat(
     );
   };
 
-  // 编辑重发说明原提问不合适，不带回原评论；重试按原消息重发，带上原评论。
+  // 编辑重发使用编辑后的引用，直接重试沿用原消息。
   const editLast = async (text: string, comments: ChatComment[] = []) => {
     if (!window.dela || busy) return;
     const requested = sessionId;

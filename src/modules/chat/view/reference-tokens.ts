@@ -1,6 +1,7 @@
 // 输入、发送和历史消息用同一套引用边界。只认候选中存在的路径或会话标题。
 import type { ChatSessionSummary, WorkspaceChat } from '../../../core/protocol/agent';
 import type { WorkspaceEntry } from '../../workspace/contract';
+import { parseRemoteNodeId } from '../../remotes/contract';
 import type { ChatReference } from './drafts';
 
 export interface ReferenceToken {
@@ -197,6 +198,30 @@ export function referenceEntryCandidates(
   const local = referenceCandidates(entries, cwd, projectId, workspaceRoot);
   if (projectId !== null) return local;
   return withCourseReferences(local, courseFiles);
+}
+
+/** 本地只接受当前会话 @ 列表中的文件。远端列表按需搜索，改为核对项目和相对路径。 */
+export function droppedFileReferences(
+  entryIds: string[],
+  projectId: string | null,
+  entries: WorkspaceEntry[],
+  options: ChatReference[],
+): ChatReference[] {
+  const project = entries.find((entry) => entry.id === projectId);
+  const refs: ChatReference[] = [];
+  for (const id of new Set(entryIds)) {
+    if (project?.remoteId) {
+      const node = parseRemoteNodeId(id);
+      if (!node || node.projectId !== projectId || !project.path) continue;
+      const title = relativeTo(node.path, project.path);
+      if (title && !title.split('/').includes('..')) refs.push({ key: node.path, title });
+    } else {
+      const path = entries.find((entry) => entry.id === id)?.path ?? id;
+      const ref = options.find((item) => !item.session && item.key === path);
+      if (ref) refs.push(ref);
+    }
+  }
+  return refs;
 }
 
 export function savedReferenceOptions(

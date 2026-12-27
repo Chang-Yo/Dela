@@ -16,6 +16,8 @@ vi.hoisted(() => {
   } as unknown as NonNullable<typeof window.dela>;
 });
 import { ChatComposer, cacheHitRateText } from '../ChatComposer';
+import { ChatDropArea } from '../ChatDropArea';
+import { explorerFileDragType } from '../../../workspace/view';
 import { useChatDrafts } from '../drafts';
 import type { ComposerEditor } from '../ComposerEditor';
 
@@ -64,12 +66,14 @@ function Harness({
   busy = false,
   sidechat = false,
   searchReferences,
+  referenceOptions = [],
   onSend = () => {},
 }: {
   busy?: boolean;
   sidechat?: boolean;
   contextUsage: ContextUsageView;
   searchReferences?: ComponentProps<typeof ChatComposer>['searchReferences'];
+  referenceOptions?: ComponentProps<typeof ChatComposer>['referenceOptions'];
   onSend?: ComponentProps<typeof ChatComposer>['onSend'];
 }) {
   const value = useChatDrafts((state) => state.drafts.test?.prompt ?? '');
@@ -98,7 +102,7 @@ function Harness({
         onRemoveAttachment={() => {}}
         onSend={onSend}
         onStop={() => {}}
-        referenceOptions={[]}
+        referenceOptions={referenceOptions}
         searchReferences={searchReferences}
         value={value}
       />
@@ -157,6 +161,40 @@ async function settleSearch() {
   });
   await act(async () => {});
 }
+
+it('在对话正文放下多个文件会保留草稿，只在点击发送时提交引用', async () => {
+  const files = [
+    { key: '/course/实验 1.md', title: '实验 1.md' },
+    { key: '/course/实验 2.md', title: '实验 2.md' },
+  ];
+  const sent = vi.fn();
+  await act(async () =>
+    root.render(
+      <ChatDropArea projectId={null}>
+        <article>对话正文</article>
+        <Harness contextUsage={usage()} referenceOptions={files} onSend={sent} />
+      </ChatDropArea>,
+    ),
+  );
+  typeText('对比');
+  const body = host.querySelector('article')!;
+  const drop = Object.assign(new Event('drop', { bubbles: true, cancelable: true }), {
+    dataTransfer: {
+      types: [explorerFileDragType],
+      getData: () => files.map(({ key }) => key).join('\n'),
+    },
+  });
+  act(() => {
+    body.dispatchEvent(drop);
+  });
+  expect(drop.defaultPrevented).toBe(true);
+  expect(host.querySelector('textarea')!.value.trim()).toEqual('对比 “@实验 1.md” “@实验 2.md”');
+  expect(sent).not.toHaveBeenCalled();
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('button[aria-label="发送"]')!.click(),
+  );
+  expect(sent).toHaveBeenCalledExactlyOnceWith(files);
+});
 
 it('命令候选显示终端图标和一个斜杠，点选后保留命令前缀和参数空格', async () => {
   await act(async () => root.render(<Harness contextUsage={usage()} />));

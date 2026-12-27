@@ -1,6 +1,11 @@
 import { create } from 'zustand';
 import { z } from 'zod';
-import { chatImageSchema, type ChatImage, type ChatComment } from '../../../core/protocol/agent';
+import {
+  chatCommentSchema,
+  chatImageSchema,
+  type ChatImage,
+  type ChatComment,
+} from '../../../core/protocol/agent';
 import { readLegacyChatImages } from '../../../core/protocol/chat-input';
 
 /** session：# 引用的同项目会话，key 是 sessionId；其余是 @ 引用的文件，key 是绝对路径。 */
@@ -42,12 +47,6 @@ export function saveChatDrafts(): void {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(drafts));
 }
 
-const isComment = (value: unknown): value is ChatComment =>
-  Boolean(value) &&
-  typeof value === 'object' &&
-  typeof (value as ChatComment).quote === 'string' &&
-  typeof (value as ChatComment).comment === 'string';
-
 function loadStored(): Record<string, ChatDraft> {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
@@ -62,8 +61,8 @@ function loadStored(): Record<string, ChatDraft> {
         typeof value.prompt === 'string'
       ) {
         const comments =
-          'comments' in value && Array.isArray(value.comments) && value.comments.every(isComment)
-            ? value.comments
+          'comments' in value
+            ? (chatCommentSchema.array().safeParse(value.comments).data ?? [])
             : [];
         const saved = 'images' in value ? chatImageSchema.array().safeParse(value.images) : null;
         const references =
@@ -128,3 +127,8 @@ export const useChatDrafts = create<{
       return { drafts };
     }),
 }));
+
+export function addDraftComment(key: string, comment: ChatComment) {
+  const { drafts, update } = useChatDrafts.getState();
+  update(key, { comments: [...(drafts[key]?.comments ?? []), comment] });
+}

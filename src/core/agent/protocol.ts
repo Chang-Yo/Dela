@@ -31,7 +31,7 @@ export const agentProtocol = implement(agentContract, {
     return { protocolVersion: AGENT_PROTOCOL_VERSION };
   },
   'list-sessions': ({ projectId, query }) => listSessions(projectId, query),
-  'create-session': ({ projectId }) => newSession(projectId),
+  'create-session': ({ projectId, fresh }) => newSession(projectId, fresh),
   'open-session': ({ sessionId }) => openSession(sessionId),
   ask: ({ sessionId, ...input }) => askSession(sessionId, input),
   // 后台子 Agent 的会话页停止与任务面板一样，记为用户停止。

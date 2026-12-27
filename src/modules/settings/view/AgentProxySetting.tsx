@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage } from '../../../core/protocol/contract';
 import { Button } from '../../../ui/button';
@@ -8,23 +8,69 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { ErrorText } from '../../../ui/error-text';
 import { Spinner } from '../../../ui/spinner';
 import { showToast } from '../../../ui/toast';
-import { agentProxySchema, type AgentProxy } from '../contract';
+import { proxySchema, type ProxySettings } from '../contract';
 import { settingsClient } from './client';
 import { SettingRow } from './SettingRow';
 import { SettingsGroup } from './SettingsGroup';
 
-const proxyModes = { off: '关闭', auto: '自动检测', manual: '手动设置' };
+const proxyModes = { auto: '跟随系统', off: '直连', manual: '手动设置' };
 
 export function AgentProxySetting() {
   const queryClient = useQueryClient();
-  const queryKey = ['settings', 'agentProxy'];
-  const saved = useQuery({ queryKey, queryFn: () => settingsClient.agentProxy() });
-  const [draft, setDraft] = useState<AgentProxy | null>(null);
+  return (
+    <ProxySetting
+      title="Agent 代理"
+      settingId="agent-proxy"
+      read={() => settingsClient.agentProxy()}
+      write={async (proxy) => {
+        const saved = await settingsClient.setAgentProxy(proxy);
+        void queryClient.invalidateQueries({ queryKey: ['capabilities', 'listMcpServers'] });
+        return saved;
+      }}
+      autoDescription="跟随系统代理，无代理时直连。"
+      notice="保存后将重连 MCP"
+      help={(mode) => (
+        <div className="grid gap-2">
+          <p>
+            开启后，模型请求、联网搜索、网页读取、文档解析、MCP 和 Agent 启动的本地命令使用代理。
+          </p>
+          <p>本机服务直连。内置校园和邮件脚本、手动打开的终端、SSH 远端命令沿用原设置。</p>
+          {mode === 'auto' && (
+            <p>跟随系统时支持 HTTP 和 HTTPS。本地命令和本地 MCP 按协议使用代理，无法按网址分流。</p>
+          )}
+          {mode === 'manual' && <p>代理连接失败时，请求会停止，不会改为直连。</p>}
+          <p>保存后对新请求和新命令生效。</p>
+        </div>
+      )}
+    />
+  );
+}
+
+export function ProxySetting({
+  title,
+  settingId,
+  read,
+  write,
+  autoDescription,
+  notice,
+  help,
+}: {
+  title: string;
+  settingId: string;
+  read: () => Promise<ProxySettings>;
+  write: (next: ProxySettings) => Promise<ProxySettings>;
+  autoDescription?: string;
+  notice: string;
+  help: (mode: ProxySettings['mode']) => ReactNode;
+}) {
+  const queryClient = useQueryClient();
+  const queryKey = ['settings', settingId];
+  const saved = useQuery({ queryKey, queryFn: read });
+  const [draft, setDraft] = useState<ProxySettings | null>(null);
   const save = useMutation({
-    mutationFn: (proxy: AgentProxy) => settingsClient.setAgentProxy(proxy),
+    mutationFn: write,
     onSuccess: (proxy) => {
       queryClient.setQueryData(queryKey, proxy);
-      void queryClient.invalidateQueries({ queryKey: ['capabilities', 'listMcpServers'] });
       setDraft(null);
     },
     onError: (cause) => {
@@ -35,39 +81,26 @@ export function AgentProxySetting() {
   if (!saved.data) return <Spinner />;
   const current = saved.data;
   const { mode, url } = draft ?? current;
-  const parsed = agentProxySchema.safeParse({ mode, url });
+  const parsed = proxySchema.safeParse({ mode, url });
   const changed = mode !== current.mode || url !== current.url;
   return (
-    <SettingsGroup title="Agent 代理" settingId="agent-proxy">
+    <SettingsGroup title={title} settingId={settingId}>
       <SettingRow
-        settingId="agent-proxy-mode"
+        settingId={settingId + '-mode'}
         title={
           <span className="inline-flex items-center gap-1">
             代理模式
-            <InfoTip label="Agent 代理说明" align="start" side="bottom">
-              <div className="grid gap-2">
-                <p>
-                  开启后，模型请求、联网搜索、网页读取、文档解析、MCP 和 Agent
-                  启动的本地命令使用代理。
-                </p>
-                <p>本机服务直连。内置校园和邮件脚本、手动打开的终端、SSH 远端命令沿用原设置。</p>
-                {mode === 'auto' && (
-                  <p>
-                    自动检测支持 HTTP 和 HTTPS。本地命令和本地 MCP 按协议使用代理，无法按网址分流。
-                  </p>
-                )}
-                {mode === 'manual' && <p>代理连接失败时，请求会停止，不会改为直连。</p>}
-                <p>保存后对新请求和新命令生效。</p>
-              </div>
+            <InfoTip label={title + '说明'} align="start" side="bottom">
+              {help(mode)}
             </InfoTip>
           </span>
         }
-        description={mode === 'auto' && '跟随系统代理，无代理时直连。'}
+        description={mode === 'auto' && autoDescription}
       >
         <Select
           disabled={save.isPending}
           value={mode}
-          onValueChange={(value) => setDraft({ ...current, mode: value as AgentProxy['mode'] })}
+          onValueChange={(value) => setDraft({ ...current, mode: value as ProxySettings['mode'] })}
         >
           <SelectTrigger aria-label="代理模式" className="w-32">
             <SelectValue />
@@ -107,7 +140,7 @@ export function AgentProxySetting() {
       )}
       {changed && (
         <div className="flex flex-wrap items-center justify-end gap-2 py-3">
-          <span className="mr-auto text-xs text-ink-3">保存后将重连 MCP</span>
+          <span className="mr-auto text-xs text-ink-3">{notice}</span>
           <Button
             size="sm"
             variant="ghost"
