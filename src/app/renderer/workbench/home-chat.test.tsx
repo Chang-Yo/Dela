@@ -371,6 +371,20 @@ it('点击新对话进入独立的空会话，原会话的草稿仍可继续编�
   expect(input().value).toBe('待补充');
 });
 
+it('从首页进入设置再返回时保留同一个输入框和会话', async () => {
+  const open = vi.fn(async () => emptyChat('history'));
+  api['agent:open-session'] = open;
+  const nav = useNavigationStore.getState();
+  nav.openChat('history', null);
+  await act(async () => root.render(<Home />));
+  const input = host.querySelector('[aria-label="消息输入"]');
+  expect(input).toBeInstanceOf(HTMLInputElement);
+  await act(async () => nav.navigate('settings'));
+  await act(async () => nav.goBack());
+  expect(host.querySelector('[aria-label="消息输入"]')).toBe(input);
+  expect(open).toHaveBeenCalledExactlyOnceWith({ sessionId: 'history' });
+});
+
 it('历史快速切换时延迟返回不能覆盖最新会话，项目历史仍进入项目工作台', async () => {
   await act(async () => root.render(<Home />));
   let resolveOld!: (chat: WorkspaceChat) => void;

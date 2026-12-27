@@ -14,12 +14,10 @@ import { SkillsSection } from './agent/SkillsSection';
 import { StorageSection } from './StorageSection';
 import { TermsSection } from './TermsSection';
 import { ConnectionsSection } from './ConnectionsSection';
-import { SettingsNav, type SettingsSectionId } from './SettingsNav';
-import type { ThemePreference, ZoomPreference } from '../contract';
+import type { SettingsSectionId, ThemePreference, ZoomPreference } from '../contract';
 
 type SettingsViewProps = {
   section: SettingsSectionId;
-  onSectionChange: (section: SettingsSectionId) => void;
   views: ViewDefinition[];
   navigate: Navigate;
   shellSections: Partial<Record<SettingsSectionId, ReactNode>>;
@@ -33,7 +31,6 @@ type SettingsViewProps = {
 
 export function SettingsView({
   section,
-  onSectionChange,
   views,
   navigate,
   shellSections,
@@ -45,35 +42,32 @@ export function SettingsView({
   zoom,
 }: SettingsViewProps) {
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface md:flex-row">
-      <SettingsNav onSectionChange={onSectionChange} value={section} />
-      <div key={section} className="min-h-0 min-w-0 flex-1 overflow-y-auto [scrollbar-width:none]">
-        <div className="mx-auto w-full max-w-228 px-4 pb-8 pt-5 md:px-10 md:pt-8">
-          {section === 'general' && <GeneralSection />}
-          {section === 'appearance' && (
-            <AppearanceSection
-              fontSize={fontSize}
-              onFontSizeChange={onFontSizeChange}
-              onThemeChange={onThemeChange}
-              onZoomChange={onZoomChange}
-              theme={theme}
-              zoom={zoom}
-            />
-          )}
-          {section === 'notifications' && <NotificationsSection />}
-          {section === 'storage' && <StorageSection views={views} />}
-          {shellSections[section]}
-          {section === 'connections' && <ConnectionsSection navigate={navigate} views={views} />}
-          {section === 'providers' && <LlmSection />}
-          {section === 'capabilities' && <CapabilitiesSection />}
-          {section === 'commands' && <CommandsSection />}
-          {section === 'skills' && <SkillsSection />}
-          {section === 'mcp' && <McpSection />}
-          {section === 'about' && <AboutSection />}
-          {section === 'demos' && <DemosSection />}
-          {section === 'privacy' && <PrivacySection />}
-          {section === 'terms' && <TermsSection />}
-        </div>
+    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto scrollbar-gutter-stable">
+      <div className="mx-auto w-full max-w-228 px-4 pb-8 pt-5 md:px-8 lg:px-10 lg:pt-8">
+        {section === 'general' && <GeneralSection />}
+        {section === 'appearance' && (
+          <AppearanceSection
+            fontSize={fontSize}
+            onFontSizeChange={onFontSizeChange}
+            onThemeChange={onThemeChange}
+            onZoomChange={onZoomChange}
+            theme={theme}
+            zoom={zoom}
+          />
+        )}
+        {section === 'notifications' && <NotificationsSection />}
+        {section === 'storage' && <StorageSection views={views} />}
+        {shellSections[section]}
+        {section === 'connections' && <ConnectionsSection navigate={navigate} views={views} />}
+        {section === 'providers' && <LlmSection />}
+        {section === 'capabilities' && <CapabilitiesSection />}
+        {section === 'commands' && <CommandsSection />}
+        {section === 'skills' && <SkillsSection />}
+        {section === 'mcp' && <McpSection />}
+        {section === 'about' && <AboutSection />}
+        {section === 'demos' && <DemosSection />}
+        {section === 'privacy' && <PrivacySection />}
+        {section === 'terms' && <TermsSection />}
       </div>
     </div>
   );

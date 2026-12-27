@@ -1,6 +1,10 @@
 import { views } from '../../views';
 import { RemoteSection } from '../../../modules/remotes/view';
-import type { ThemePreference, ZoomPreference } from '../../../modules/settings/contract';
+import type {
+  SettingsSectionId,
+  ThemePreference,
+  ZoomPreference,
+} from '../../../modules/settings/contract';
 import { SettingsView } from '../../../modules/settings/view';
 import { useNavigationStore } from '../navigation/view';
 import { purgeRemovedEntries } from '../workbench/removed-cleanup';
@@ -11,6 +15,7 @@ import { ShortcutsSection } from './sections/ShortcutsSection';
 import { WorkspaceSection } from './sections/WorkspaceSection';
 
 export function SettingsPage(props: {
+  section: SettingsSectionId;
   fontSize: number;
   onFontSizeChange: (size: number) => Promise<void>;
   onThemeChange: (theme: ThemePreference) => Promise<void>;
@@ -18,17 +23,13 @@ export function SettingsPage(props: {
   theme: ThemePreference;
   zoom: ZoomPreference;
 }) {
-  const section = useNavigationStore((state) => state.settingsSection);
   const navigate = useNavigationStore((state) => state.navigate);
   const openProject = useNavigationStore((state) => state.openProject);
-  const openSettings = useNavigationStore((state) => state.openSettings);
 
   return (
     <SettingsView
       {...props}
       navigate={navigate}
-      onSectionChange={openSettings}
-      section={section}
       shellSections={{
         browser: <BrowserSection />,
         shortcuts: <ShortcutsSection />,
