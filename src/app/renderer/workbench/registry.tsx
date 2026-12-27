@@ -16,6 +16,7 @@ import { TerminalTab } from '../../../modules/terminal/view';
 import { BrowserTab, browserTabTitle, useBrowserStore } from '../../../modules/browser/view';
 import { useShortcuts } from '../shell/shortcuts';
 import { useWorkbenchLayout } from './layout-store';
+import { BrowserCommentTargets } from './BrowserLayer';
 import { cn } from '../../../ui/lib/cn';
 import { fileIconUrl } from '../../../modules/workspace/view';
 import type { TabId, TabKind } from '../../../core/protocol/workbench';
@@ -67,7 +68,14 @@ function BrowserTabIcon({ className, tabId }: TabIconProps) {
 function BrowserTabContent({ tabId, groupId }: TabComponentProps) {
   const focused = useWorkbenchLayout((state) => state.focus === groupId);
   const bindings = useShortcuts((state) => state.bindings);
-  return <BrowserTab tabId={tabId} bindings={bindings} focused={focused} />;
+  return (
+    <BrowserTab
+      tabId={tabId}
+      bindings={bindings}
+      focused={focused}
+      CommentTargets={BrowserCommentTargets}
+    />
+  );
 }
 function DocumentTabIcon({ className, tabId }: TabIconProps) {
   const client = useQueryClient();

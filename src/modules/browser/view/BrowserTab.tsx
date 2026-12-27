@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ComponentType } from 'react';
 import { flushSync } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -8,6 +8,7 @@ import {
   ExternalLink,
   Globe,
   Minus,
+  MousePointerSquareDashed,
   Plus,
   RotateCw,
   Search,
@@ -25,6 +26,7 @@ import { matchShortcut, type KeybindingMap } from '../../settings/contract';
 import { searchEngineDefault, searchEngines } from '../contract';
 import { addressToUrl } from './address';
 import { BrowserFind } from './BrowserFind';
+import { BrowserPicker, type CommentTargetsProps } from './BrowserPicker';
 import { pageAnchor } from './BrowserPages';
 import { searchEngineQuery } from './client';
 import { useBrowserStore } from './store';
@@ -35,10 +37,12 @@ export function BrowserTab({
   tabId,
   bindings,
   focused,
+  CommentTargets,
 }: {
   tabId: string;
   bindings: KeybindingMap;
   focused: boolean;
+  CommentTargets: ComponentType<CommentTargetsProps>;
 }) {
   const url = useBrowserStore((state) => state.pages[tabId]?.url ?? '');
   const live = useBrowserStore((state) => state.live[tabId]);
@@ -49,6 +53,7 @@ export function BrowserTab({
   const search = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<string | null>(null);
   const [finding, setFinding] = useState(false);
+  const [picking, setPicking] = useState(false);
   const view = live?.view;
   const ready = !!view && !live.error && live.zoom !== null;
   const searching = finding && ready;
@@ -62,6 +67,7 @@ export function BrowserTab({
   };
   const showFind = () => {
     if (!ready) return;
+    setPicking(false);
     setFinding(true);
     search.current?.focus();
     search.current?.select();
@@ -85,7 +91,10 @@ export function BrowserTab({
     switch (action) {
       case 'focus-browser-address':
         // 窄分栏下查找框与地址栏共用一行，先恢复地址栏才能聚焦。
-        flushSync(() => setFinding(false));
+        flushSync(() => {
+          setPicking(false);
+          setFinding(false);
+        });
         address.current?.focus();
         address.current?.select();
         break;
@@ -152,6 +161,23 @@ export function BrowserTab({
     </div>
   );
   const copy = url && <CopyAction text={url} label="复制网址" size="icon-xs" />;
+  const pick = (
+    <Button
+      size="icon-xs"
+      variant="ghost"
+      aria-label="选取网页元素"
+      title={picking ? '退出选取（Esc）' : '选取网页元素并添加评注'}
+      aria-pressed={picking}
+      className="aria-pressed:bg-accent-tint aria-pressed:text-accent-ink"
+      disabled={!ready || !/^https?:\/\//i.test(url)}
+      onClick={() => {
+        setFinding(false);
+        setPicking(!picking);
+      }}
+    >
+      <MousePointerSquareDashed />
+    </Button>
+  );
   const find = (
     <Button
       size="icon-xs"
@@ -236,6 +262,7 @@ export function BrowserTab({
         ) : (
           <>
             <div className="hidden @2xs:contents">
+              {pick}
               {copy}
               {find}
               <Popover>
@@ -269,6 +296,7 @@ export function BrowserTab({
               <PopoverContent align="end" onCloseAutoFocus={(event) => event.preventDefault()}>
                 <div className="flex items-center gap-1">
                   {navigation}
+                  <PopoverClose asChild>{pick}</PopoverClose>
                   {copy}
                   <PopoverClose asChild>{find}</PopoverClose>
                 </div>
@@ -278,6 +306,14 @@ export function BrowserTab({
           </>
         )}
       </PanelHeader>
+      {picking && ready && (
+        <BrowserPicker
+          tabId={tabId}
+          view={view}
+          onClose={() => setPicking(false)}
+          CommentTargets={CommentTargets}
+        />
+      )}
       <div
         ref={occupy}
         className="relative flex min-h-0 flex-1 flex-col"
@@ -285,6 +321,7 @@ export function BrowserTab({
       >
         {!url && <EmptyState className="flex-1" icon={Globe} title="新标签页" />}
         {ready &&
+          !picking &&
           (live.responseCode === 429 || live.responseCode === 403) &&
           /^https?:\/\//i.test(url) && (
             <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex justify-center">

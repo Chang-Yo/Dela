@@ -1,6 +1,6 @@
 // 浏览器契约：网页由界面承载，搜索引擎偏好、浏览数据与网页权限归主进程。
 import { z } from 'zod';
-import type { ChatComment } from '../../core/protocol/agent';
+import { chatCommentSchema, type ChatComment } from '../../core/protocol/agent';
 import { defineContract } from '../../core/protocol/contract';
 import type { TabId } from '../../core/protocol/workbench';
 import { proxySchema, type KeyEventLike } from '../settings/contract';
@@ -47,6 +47,15 @@ export function webSource(
   } satisfies NonNullable<ChatComment['source']>;
 }
 
+const fraction = z.number().min(0).max(1);
+export const pageElement = z.object({
+  left: fraction,
+  top: fraction,
+  width: fraction,
+  height: fraction,
+  text: z.string().max(4001),
+});
+
 export const browserLanguages = {
   system: '跟随系统',
   'zh-CN': '简体中文',
@@ -90,6 +99,15 @@ export const browserContract = defineContract(
         state: z.enum(['visible', 'hidden', 'closed']),
       }),
       output: z.void(),
+    },
+    inspectElement: {
+      input: z.object({
+        contentsId: z.int().positive(),
+        x: fraction,
+        y: fraction,
+        select: z.boolean(),
+      }),
+      output: pageElement.extend({ source: chatCommentSchema.shape.source }).nullable(),
     },
     searchEngine: { input: z.undefined(), output: searchEngineSchema },
     setSearchEngine: { input: searchEngineSchema, output: searchEngineSchema },

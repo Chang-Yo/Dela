@@ -29,6 +29,7 @@ import { useNavigationStore } from '../navigation/view';
 import { useWorkbenchLayout } from './layout-store';
 import { walkGroups } from './layout-schema';
 import { TabBar } from './TabBar';
+import { BrowserCommentTargets } from './BrowserLayer';
 import { toasts } from '../../../ui/toast';
 import {
   ChatHome,
@@ -202,6 +203,76 @@ async function renderChatTabs() {
   );
   return { session, other };
 }
+
+it('网页评注只追加到选中的同名对话，保留原草稿且不发送', async () => {
+  const layout = useWorkbenchLayout.getState();
+  onTestFinished(() => useWorkbenchLayout.setState(layout));
+  const first = { id: 'first', title: '实验报告', createdAt: '', updatedAt: '' };
+  useSessions.setState({ lists: { general: [first, { ...first, id: 'second' }] } });
+  useWorkbenchLayout.setState({
+    root: {
+      type: 'group',
+      id: 'primary',
+      tabs: ['chat:first', 'chat:second', 'browser:general:page'],
+      active: 'browser:general:page',
+    },
+    focus: 'primary',
+  });
+  const earlier = { quote: '旧引用', comment: '待检查' };
+  const comment = { quote: '网页摘录 · https://example.com/', comment: '帮我分析这段' };
+  useChatDrafts.getState().update('second', { prompt: '原文', comments: [earlier] });
+  const ask = vi.spyOn(api, 'agent:ask');
+  const onDone = vi.fn();
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <BrowserCommentTargets comment={comment} onDone={onDone} />
+      </QueryClientProvider>,
+    ),
+  );
+  const choices = [...host.querySelectorAll('button')].filter((button) =>
+    button.textContent?.includes(first.title),
+  );
+  expect(choices).toHaveLength(2);
+  expect(choices[0]!.textContent).not.toEqual(choices[1]!.textContent);
+  await act(async () => choices[1]!.click());
+  expect(useChatDrafts.getState().drafts).toEqual({
+    second: { prompt: '原文', images: [], comments: [earlier, comment] },
+  });
+  expect(walkGroups(useWorkbenchLayout.getState().root)[0]?.active).toBe('chat:second');
+  expect(onDone).toHaveBeenCalledOnce();
+  expect(ask).not.toHaveBeenCalled();
+});
+
+it('网页评注选择新建对话时明确请求独立会话，不写入旧草稿', async () => {
+  const layout = useWorkbenchLayout.getState();
+  onTestFinished(() => useWorkbenchLayout.setState(layout));
+  useNavigationStore.setState({ view: 'workbench' });
+  useWorkbenchLayout.setState({ ready: true, projectId: null });
+  useChatDrafts.getState().update('first', { prompt: '未发送' });
+  const comment = { quote: '网页摘录', comment: '这里怎么改？' };
+  const create = vi.fn(async () => emptyChat('fresh'));
+  api['agent:create-session'] = create;
+  const onDone = vi.fn();
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <BrowserCommentTargets comment={comment} onDone={onDone} />
+      </QueryClientProvider>,
+    ),
+  );
+  await act(async () =>
+    [...host.querySelectorAll('button')]
+      .find((button) => button.textContent?.includes('新建对话'))!
+      .click(),
+  );
+  expect(create).toHaveBeenCalledExactlyOnceWith({ projectId: null, fresh: true });
+  expect(useChatDrafts.getState().drafts).toEqual({
+    first: { prompt: '未发送', images: [] },
+    fresh: { prompt: '', images: [], comments: [comment] },
+  });
+  expect(onDone).toHaveBeenCalledOnce();
+});
 
 it('标题晚于回答到达时，已打开的项目标签直接显示新标题', async () => {
   const { session, other } = await renderChatTabs();

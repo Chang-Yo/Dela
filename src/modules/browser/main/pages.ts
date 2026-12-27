@@ -1,12 +1,16 @@
+import { randomUUID } from 'node:crypto';
 import { webContents, type WebContents } from 'electron';
 import { emit, hostPorts } from '../../../core/ports';
 import type { Handlers } from '../../../core/protocol/contract';
 import { getKeybindingOverrides } from '../../settings';
 import { matchShortcut, mergeKeybindings } from '../../settings/contract';
 import { attachContextMenu, registerPreviewHost } from '../../workspace';
-import { browserContract } from '../contract';
+import { browserContract, pageElement, webSource } from '../contract';
+import elementScript from '../page-element.js?raw';
 import { BROWSER_PARTITION, browserSession, observeSiteStorage } from './site-data';
 
+// 0 属于网站脚本，999 属于 Electron。独立环境中的节点引用随原文档销毁。
+const ELEMENT_WORLD = 1001;
 const tabState = Symbol('browserTab');
 type BrowserPage = WebContents & {
   [tabState]?: { tab: string; visible: boolean; lastShownAt?: string };
@@ -43,6 +47,30 @@ export const syncTab: Handlers<typeof browserContract>['syncTab'] = ({
     visible,
     lastShownAt: visible ? new Date().toISOString() : page[tabState]?.lastShownAt,
   };
+};
+
+async function inspect(page: WebContents, action: { x: number; y: number; token?: string }) {
+  const code = `{ const inspect = globalThis[Symbol.for("dela.inspectPage")] ??= ${elementScript}\n inspect(${JSON.stringify(action)}) }`;
+  const result: unknown = await page.executeJavaScriptInIsolatedWorld(ELEMENT_WORLD, [{ code }]);
+  return result;
+}
+
+export const inspectElement: Handlers<typeof browserContract>['inspectElement'] = async ({
+  contentsId,
+  x,
+  y,
+  select,
+}) => {
+  const page = browserPage(contentsId);
+  const tab = page?.[tabState]?.tab;
+  if (!page || !tab) return null;
+  const url = page.getURL();
+  const token = select ? randomUUID() : undefined;
+  const box = pageElement.safeParse(await inspect(page, { x, y, token })).data;
+  if (!box || page.isDestroyed() || page.getURL() !== url) return null;
+  if (!token) return box;
+  const source = webSource('web-element', tab, url, page.getTitle());
+  return source && { ...box, source: { ...source, element: token } };
 };
 
 /** 与 Chromium 判定“用户刚操作过”的时限一致。 */

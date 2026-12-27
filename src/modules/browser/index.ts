@@ -14,7 +14,7 @@ import {
   searchEngineDefault,
   searchEngineSchema,
 } from './contract';
-import { syncTab } from './main/pages';
+import { inspectElement, syncTab } from './main/pages';
 import {
   browserSession,
   clearBrowserData,
@@ -76,6 +76,7 @@ export const browserModule = defineModule({
   id: 'browser',
   ipc: implement(browserContract, {
     syncTab,
+    inspectElement,
     searchEngine: () =>
       searchEngineSchema.catch(searchEngineDefault).parse(readSetting(searchEngineKey)),
     setSearchEngine: (engine) => {

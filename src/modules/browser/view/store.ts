@@ -15,6 +15,13 @@ export interface PageView extends HTMLElement {
   canGoForward(): boolean;
   getTitle(): string;
   getWebContentsId(): number;
+  sendInputEvent(event: {
+    type: 'mouseWheel';
+    x: number;
+    y: number;
+    deltaX: number;
+    deltaY: number;
+  }): Promise<void>;
   getZoomFactor(): number;
   setZoomFactor(factor: number): void;
   findInPage(text: string, options: { forward: boolean; findNext: boolean }): number;
