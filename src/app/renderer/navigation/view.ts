@@ -1,6 +1,7 @@
 // 视图路由 store：视图、back/forward 栈、当前工作台项目与一次性请求脉冲；
 // projectId 为 null 表示通用（无项目）工作台。
 import { create } from 'zustand';
+import { browserTabId } from '../../../modules/browser/contract';
 import { agentClient, type HomeChatRequest, useSessions } from '../../../modules/chat/view';
 import { useWorkbenchLayout } from '../workbench/layout-store';
 import { useEntryDialog } from '../workspace/entry-dialog-store';
@@ -41,6 +42,7 @@ interface NavigationState {
   newChat(projectId: string | null, groupId?: string): Promise<string | null>;
   openChat(sessionId: string, projectId: string | null): boolean;
   openDocument(key: string, options?: { keep?: boolean }): boolean;
+  newBrowser(projectId: string): boolean;
   newTerminal(projectId: string, groupId?: string): boolean;
   openSettings(section?: SettingsSectionId): boolean;
   closeSettings(): void;
@@ -302,6 +304,8 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
 
     openDocument: (key, options) =>
       revealInProject(documentTabId(key), get().projectId, options?.keep),
+    newBrowser: (projectId) =>
+      revealInProject(browserTabId(projectId, crypto.randomUUID()), projectId),
     newTerminal: (projectId, groupId) => {
       const tab = terminalTabId(projectId, crypto.randomUUID());
       // 顶栏按钮只要开在当前焦点组；布局尚未载入时交给 reveal 等初始化完成。

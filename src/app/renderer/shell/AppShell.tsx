@@ -16,6 +16,7 @@ import {
   CodeXml,
   Copy,
   FolderOpen,
+  Globe,
   Menu,
   MessageCirclePlus,
   Minus,
@@ -543,11 +544,19 @@ export function AppShell({
                 variant="ghost"
                 size="icon-sm"
                 aria-label="新建终端"
-
                 onClick={() => projectId && useNavigationStore.getState().newTerminal(projectId)}
                 title="新建终端"
               >
                 <SquareTerminal strokeWidth={1.8} />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="新建浏览器标签"
+                onClick={() => useNavigationStore.getState().newBrowser(projectId)}
+                title="新建浏览器标签"
+              >
+                <Globe strokeWidth={1.8} />
               </Button>
             </div>
           )}

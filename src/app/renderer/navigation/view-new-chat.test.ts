@@ -111,6 +111,21 @@ it('指定标签组时新对话开在该组，而不是当前焦点组', async (
   expect(groups()[1]!.active).toBe('chat:new');
 });
 
+it('项目顶栏的浏览器按钮在当前分栏打开独立的网页标签', () => {
+  useNavigationStore.setState({ view: 'workbench', projectId: 'p1' });
+  useWorkbenchLayout.setState({ ...twoGroups(), projectId: 'p1', focus: 'secondary' });
+
+  useNavigationStore.getState().newBrowser('p1');
+  useNavigationStore.getState().newBrowser('p1');
+
+  expect(groups()[0]!.tabs).toEqual([]);
+  const { tabs, active } = groups()[1]!;
+  expect(tabs).toHaveLength(2);
+  expect(new Set(tabs).size).toBe(2);
+  expect(tabs.every((tab) => /^browser:p1:[0-9a-f-]{36}$/.test(tab))).toBe(true);
+  expect(active).toBe(tabs[1]);
+});
+
 it('每次新建终端都在目标标签组开一个独立标签', () => {
   useNavigationStore.setState({ view: 'workbench', projectId: 'p1' });
   useWorkbenchLayout.setState({ ...twoGroups(), projectId: 'p1' });

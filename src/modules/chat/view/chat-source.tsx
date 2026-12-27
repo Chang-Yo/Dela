@@ -29,6 +29,7 @@ export interface ChatTabSource {
   workbench: Workbench;
   /** 应用内会打开的链接，点击时免去外链确认。 */
   opensLink(url: string): boolean;
+  openBrowser?(url: string): void;
   suggestions?: { icon: LucideIcon; prompt: string }[];
   /** 各模块登记的回复操作，渲染在每条助手回复的正文之后。 */
   replyActions: ChatReplyActions[];
