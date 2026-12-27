@@ -3,7 +3,7 @@ import { cn } from './lib/cn';
 
 const inputVariants = {
   default:
-    'bg-field shadow-hairline hover:shadow-hairline-strong focus-visible:bg-surface focus-visible:shadow-focus',
+    'bg-field shadow-hairline hover:shadow-hairline-strong focus-visible:bg-surface focus-visible:shadow-focus dark:focus-visible:bg-field',
   ghost: '',
 } as const;
 

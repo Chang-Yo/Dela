@@ -31,7 +31,7 @@ function SegmentedControl<T extends string>({
     >
       <span
         aria-hidden
-        className={`absolute inset-y-0.5 rounded-control bg-surface shadow-hairline
+        className={`absolute inset-y-0.5 rounded-control bg-surface shadow-hairline dark:bg-selected
           transition-transform duration-slow ${index === -1 ? 'hidden' : ''}`}
         style={{
           width: `calc((100% - 0.25rem) / ${options.length})`,

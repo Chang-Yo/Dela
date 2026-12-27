@@ -7,6 +7,7 @@
   /* surfaces — cool, blue-tinted neutrals */
   --page: oklch(0.985 0.001 286.376);
   --surface: oklch(1 0 0);
+  --raised: var(--surface);
   --inset: oklch(0.979 0.002 247.839);
   --hover: oklch(0.97 0.002 247.839);
   --hover-strong: oklch(0.933 0.003 247.86);
@@ -114,19 +115,21 @@
 /* theme.ts 把手动选择与跟随系统统一解析成根元素的 .dark；外观设置的预览卡片也用它。 */
 .dark {
   color-scheme: dark;
-  --page: oklch(0.185 0.004 264.477);
-  --surface: oklch(0.248 0.005 266);
-  --inset: oklch(0.222 0.005 264.492);
-  --hover: oklch(0.285 0.006 266);
-  --hover-strong: oklch(0.322 0.007 268);
+  --page: #1b1d1d;
+  --surface: #171818;
+  --raised: #242525;
+  --inset: #202121;
+  /* 悬停和选中在当前底色上提亮，嵌在输入框内的按钮也有反馈。 */
+  --hover: rgb(255 255 255 / 5%);
+  --hover-strong: rgb(255 255 255 / 8%);
 
-  --ink: oklch(0.964 0.002 247.839);
-  --ink-2: oklch(0.731 0.008 260.731);
-  --ink-3: oklch(0.655 0.009 264.484);
+  --ink: #f3f4f4;
+  --ink-2: #c7c9c9;
+  --ink-3: #a7a9a9;
 
-  --line: oklch(0.325 0.006 264);
-  --line-strong: oklch(0.39 0.007 264);
-  --field: oklch(0.292 0.006 266);
+  --line: #2d3030;
+  --line-strong: #444747;
+  --field: #242525;
 
   --accent: oklch(0.68 0.173 253.301);
   --accent-ink: oklch(0.788 0.113 248.33);
@@ -140,9 +143,9 @@
   --danger: oklch(0.666 0.18 21.433);
   --danger-tint: oklch(0.666 0.18 21.433 / 0.14);
 
-  --tooltip-bg: oklch(0.31 0.006 264);
-  --tooltip-fg: oklch(0.964 0.002 247.839);
-  --tooltip-border: oklch(0.308 0.006 258.354);
+  --tooltip-bg: #303232;
+  --tooltip-fg: #f7f8f8;
+  --tooltip-border: #414343;
   --scrim: oklch(0 0 0 / 0.58);
 
   /* 深色下浮起层级的描边改为低透明度的白线，与阴影连成一体，浮得越高越亮。 */
@@ -169,7 +172,7 @@
   --cal-slate-bg: oklch(0.29 0.008 255);
   --cal-slate-text: oklch(0.85 0.008 255);
 
-  --syntax-bg: #17191d;
+  --syntax-bg: #1f2020;
   --syntax-fg: #e1e4e8;
   --syntax-keyword: #f97583;
   --syntax-string: #9ecbff;
@@ -181,7 +184,7 @@
   --syntax-markup: #79b8ff;
   --syntax-operator: #f97583;
   --syntax-special: #ffab70;
-  --syntax-comment: #6a737d;
+  --syntax-comment: #88919c;
   --syntax-added: #85e89d;
   --syntax-modified: #ffab70;
   --syntax-removed: #fdaeb7;
@@ -192,6 +195,7 @@
 @theme inline {
   --color-page: var(--page);
   --color-surface: var(--surface);
+  --color-raised: var(--raised);
   --color-inset: var(--inset);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);

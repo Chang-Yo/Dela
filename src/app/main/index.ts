@@ -262,7 +262,7 @@ async function createWindow(): Promise<void> {
     return;
   }
   // Windows 恢复窗口时可能先显示原生底色，需与 tokens.css 的 --surface 一致。
-  const windowBackground = () => (nativeTheme.shouldUseDarkColors ? '#202124' : '#ffffff');
+  const windowBackground = () => (nativeTheme.shouldUseDarkColors ? '#171818' : '#ffffff');
   const window = new BrowserWindow({
     width: 1100,
     height: 760,
