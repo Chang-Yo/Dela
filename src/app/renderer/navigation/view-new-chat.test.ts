@@ -143,10 +143,7 @@ it('首页新建对话仍落在首页聊天', async () => {
   await useNavigationStore.getState().newChat(null);
 
   expect(useNavigationStore.getState().view).toBe('home');
-  expect(useNavigationStore.getState().generalChat).toMatchObject({
-    create: false,
-    sessionId: 'new',
-  });
+  expect(useNavigationStore.getState().generalChat?.sessionId).toBe('new');
   expect(useWorkbenchLayout.getState().pendingReveal).toBeNull();
   expect(groups().some((group) => group.tabs.some((tab) => tab.startsWith('chat:')))).toBe(false);
 });

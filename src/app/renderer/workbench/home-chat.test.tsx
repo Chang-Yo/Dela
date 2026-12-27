@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -64,8 +64,11 @@ vi.mock('../../../modules/chat/view/ChatComposer', () => ({
   ),
 }));
 vi.mock('../../../modules/chat/view/ChatThread', () => ({
-  ChatThread: ({ chat }: { chat: WorkspaceChat }) => (
-    <div aria-label="对话消息">{chat.messages.map((message) => message.content).join('\n')}</div>
+  ChatThread: ({ chat, footer }: { chat: WorkspaceChat; footer?: ReactNode }) => (
+    <>
+      <div aria-label="对话消息">{chat.messages.map((message) => message.content).join('\n')}</div>
+      {footer}
+    </>
   ),
 }));
 
@@ -346,25 +349,26 @@ it('右键改名只更新点中的会话，保留当前标签和目标会话的�
   expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
 
-it('回到首页接着上次会话，清空运行内存（重启）后才是新对话', async () => {
+it('点击新对话进入独立的空会话，原会话的草稿仍可继续编辑', async () => {
   await act(async () => root.render(<Home />));
-  await act(async () =>
+  await act(async () => {
     useSessions.getState().putChat('first', {
       ...emptyChat('first'),
       messages: [{ role: 'assistant' as const, content: '上次的回复' }],
-    }),
-  );
-  const create = vi.spyOn(api, 'agent:create-session');
-  // 切走再回首页（侧栏「首页」就是 openGeneralChat(false)）：接着上次的会话，不新建。
-  await act(async () => useNavigationStore.getState().openGeneralChat(false));
+    });
+    useChatDrafts.getState().update('first', { prompt: '待补充' });
+  });
+  const create = vi.fn(async () => emptyChat('fresh'));
+  api['agent:create-session'] = create;
+  await act(async () => useNavigationStore.getState().openGeneralChat());
+  expect(create).toHaveBeenCalledExactlyOnceWith({ projectId: null, fresh: true });
+  expect(useSessions.getState().homeSessionId).toBe('fresh');
+  const input = () => host.querySelector<HTMLInputElement>('[aria-label="消息输入"]')!;
+  expect(input().value).toBe('');
+
+  await act(async () => useNavigationStore.getState().openChat('first', null));
   expect(host.querySelector('[aria-label="对话消息"]')?.textContent).toBe('上次的回复');
-  expect(create).not.toHaveBeenCalled();
-  // 重启等于这块内存没了：首页回到新对话。
-  await act(async () => useSessions.setState({ homeSessionId: null }));
-  await act(async () => useNavigationStore.getState().openGeneralChat(false));
-  expect(create).toHaveBeenCalledTimes(1);
-  // 首页发起的通用会话落在随聊私有目录，不认资料页那一档。
-  expect(create).toHaveBeenCalledWith({ projectId: null });
+  expect(input().value).toBe('待补充');
 });
 
 it('历史快速切换时延迟返回不能覆盖最新会话，项目历史仍进入项目工作台', async () => {

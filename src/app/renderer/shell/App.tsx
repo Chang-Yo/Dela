@@ -157,7 +157,7 @@ export default function App() {
   useEffect(() => {
     return window.dela?.window.onTrayAction((action) => {
       const navigation = useNavigationStore.getState();
-      if (action === 'new-chat') navigation.openGeneralChat(true);
+      if (action === 'new-chat') navigation.openGeneralChat();
       else if (action === 'new-project') navigation.newProject();
       else if (action === 'open-settings') navigation.navigate('settings');
     });
@@ -250,7 +250,7 @@ export default function App() {
             }
             void useNavigationStore.getState().openChat(sessionId, owner);
           }}
-          onOpenGeneralChat={() => void useNavigationStore.getState().openGeneralChat(false)}
+          onOpenGeneralChat={() => void useNavigationStore.getState().openGeneralChat()}
           onNavigateBusiness={(id) =>
             void useNavigationStore.getState().navigate({ page: id } as NavTarget)
           }

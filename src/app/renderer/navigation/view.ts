@@ -38,7 +38,7 @@ interface NavigationState {
   goBack(): boolean;
   goForward(): boolean;
   openProject(id: string): boolean;
-  openGeneralChat(create: boolean): boolean;
+  openGeneralChat(): boolean;
   newChat(
     projectId: string | null,
     options?: { groupId?: string; fresh?: boolean },
@@ -173,7 +173,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
         if (next.page === 'projects') return get().openProject(next.entryId);
         if (next.page === 'chat') {
           if (next.sessionId) return get().openChat(next.sessionId, next.projectId);
-          if (next.projectId === null && get().view === 'home') return get().openGeneralChat(true);
+          if (next.projectId === null && get().view === 'home') return get().openGeneralChat();
           void get().newChat(next.projectId);
           return true;
         }
@@ -263,10 +263,10 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
       return true;
     },
 
-    openGeneralChat: (create) => {
+    openGeneralChat: () => {
       if (!get().navigate('home')) return false;
       const seq = get().homeSeq + 1;
-      set({ projectId: null, homeSeq: seq, generalChat: { create, seq } });
+      set({ projectId: null, homeSeq: seq, generalChat: { seq } });
       return true;
     },
 
@@ -301,7 +301,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
       if (projectId !== null) return revealInProject(`chat:${sessionId}`, projectId);
       if (!get().navigate('home')) return false;
       const seq = get().homeSeq + 1;
-      set({ projectId: null, homeSeq: seq, generalChat: { create: false, sessionId, seq } });
+      set({ projectId: null, homeSeq: seq, generalChat: { sessionId, seq } });
       return true;
     },
 
