@@ -32,7 +32,7 @@ export function GroupToolbar({ group }: { group: GroupNode }) {
   const afterMenuClose = useAfterMenuClose();
   const toggleLock = () => toggleGroupLock(group.id);
   const newSession = () => {
-    void useNavigationStore.getState().newChat(projectId, group.id);
+    void useNavigationStore.getState().newChat(projectId, { groupId: group.id });
   };
   const newTerminal = () => {
     if (projectId) useNavigationStore.getState().newTerminal(projectId, group.id);

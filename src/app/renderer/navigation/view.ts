@@ -39,7 +39,10 @@ interface NavigationState {
   goForward(): boolean;
   openProject(id: string): boolean;
   openGeneralChat(create: boolean): boolean;
-  newChat(projectId: string | null, groupId?: string): Promise<string | null>;
+  newChat(
+    projectId: string | null,
+    options?: { groupId?: string; fresh?: boolean },
+  ): Promise<string | null>;
   openChat(sessionId: string, projectId: string | null): boolean;
   openDocument(key: string, options?: { keep?: boolean }): boolean;
   newBrowser(projectId: string): boolean;
@@ -267,12 +270,12 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
       return true;
     },
 
-    newChat: async (projectId, groupId) => {
-      // 首页发起的随聊留在首页，工作台发起的由标签组决定打开位置。主进程会复用同一池未发送的空会话。
+    newChat: async (projectId, { groupId, ...options } = {}) => {
+      // 首页发起的随聊留在首页，工作台发起的由标签组决定打开位置。
       const onHome = projectId === null && get().view !== 'workbench';
       if (!window.dela || !get().navigate(onHome ? 'home' : 'workbench')) return null;
       try {
-        const chat = await agentClient['create-session']({ projectId });
+        const chat = await agentClient['create-session']({ projectId, ...options });
         if (!chat.sessionId) throw new Error('会话创建失败');
         useSessions.getState().putChat(chat.sessionId, chat);
         void useSessions

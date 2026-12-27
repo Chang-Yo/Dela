@@ -1,5 +1,6 @@
 // 浏览器契约：网页由界面承载，搜索引擎偏好、浏览数据与网页权限归主进程。
 import { z } from 'zod';
+import type { ChatComment } from '../../core/protocol/agent';
 import { defineContract } from '../../core/protocol/contract';
 import type { TabId } from '../../core/protocol/workbench';
 import { proxySchema, type KeyEventLike } from '../settings/contract';
@@ -26,6 +27,24 @@ export const searchEngineDefault: SearchEngine = 'bing';
 
 export function browserPageId(tabId: string) {
   return tabId.split(':')[2]!;
+}
+
+export function webSource(
+  type: 'web-element' | 'web-page',
+  tab: string,
+  address: string,
+  title: string,
+) {
+  const page = URL.parse(address);
+  if (!page || !/^https?:$/.test(page.protocol)) return null;
+  const url = page.origin + page.pathname.slice(0, 1024);
+  return {
+    type,
+    tab,
+    url,
+    title: (!title || title === address ? page.host : title).slice(0, 300),
+    capturedAt: new Date().toISOString(),
+  } satisfies NonNullable<ChatComment['source']>;
 }
 
 export const browserLanguages = {

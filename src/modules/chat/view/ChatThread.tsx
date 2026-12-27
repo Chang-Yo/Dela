@@ -11,7 +11,7 @@ import { CopyAction } from '../../../ui/agent/copy-action';
 import { ErrorCard } from '../../../ui/agent/error-card';
 import { MessageActions } from '../../../ui/agent/message-actions';
 import { MessageChip, MessageChips } from '../../../ui/agent/message-chip';
-import { MessageComments } from '../../../ui/agent/message-comments';
+import { ChatComments } from './ChatComments';
 import { SystemMessage } from '../../../ui/agent/system-message';
 import { UserMessage as UserMessageFrame, UserMessageBubble } from '../../../ui/agent/user-message';
 import { UserMessageEditor } from '../../../ui/agent/user-message-editor';
@@ -43,14 +43,15 @@ function UserMessage({
 }: {
   message: WorkspaceChat['messages'][number];
   onOpenSource: ((key: string) => void) | undefined;
-  onEdit: ((text: string) => void) | undefined;
+  onEdit: ((text: string, comments?: ChatComment[]) => void) | undefined;
   editable: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(message.content);
+  const [comments, setComments] = useState<ChatComment[]>([]);
   const confirmEdit = () => {
     setEditing(false);
-    onEdit?.(text.trim());
+    onEdit?.(text.trim(), comments);
   };
   const tokens = matchReferenceTokens(message.content, savedReferenceOptions(message));
   const matched = new Set(tokens.map(({ ref }) => ref.key));
@@ -88,12 +89,16 @@ function UserMessage({
         onChange={setText}
         onSubmit={confirmEdit}
         submitDisabled={
-          !text.trim() && !message.images?.length && !message.attachments?.some((file) => file.path)
+          !text.trim() &&
+          !comments.length &&
+          !message.images?.length &&
+          !message.attachments?.some((file) => file.path)
         }
         value={text}
       >
         {attachments}
         {images}
+        {comments.length > 0 && <ChatComments comments={comments} onChange={setComments} />}
       </UserMessageEditor>
     );
   }
@@ -101,7 +106,7 @@ function UserMessage({
     <UserMessageFrame>
       {images}
       {attachments}
-      {message.comments?.length ? <MessageComments comments={message.comments} /> : null}
+      {message.comments?.length ? <ChatComments comments={message.comments} /> : null}
       {message.content || extra.length ? (
         <UserMessageBubble>
           <ChatMarkdown
@@ -153,6 +158,7 @@ function UserMessage({
             aria-label="编辑消息"
             onClick={() => {
               setText(message.content);
+              setComments(message.comments ?? []);
               setEditing(true);
             }}
             title="编辑并重新发送"

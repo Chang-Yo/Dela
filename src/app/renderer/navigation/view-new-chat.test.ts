@@ -104,7 +104,7 @@ it('指定标签组时新对话开在该组，而不是当前焦点组', async (
   useNavigationStore.setState({ view: 'workbench', projectId: 'p1' });
   useWorkbenchLayout.setState({ ...twoGroups(), projectId: 'p1' });
 
-  await useNavigationStore.getState().newChat('p1', 'secondary');
+  await useNavigationStore.getState().newChat('p1', { groupId: 'secondary' });
 
   expect(groups()[0]!.tabs).toEqual([]);
   expect(groups()[1]!.tabs).toEqual(['chat:new']);

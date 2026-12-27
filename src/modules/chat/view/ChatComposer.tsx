@@ -16,7 +16,7 @@ import {
 import { cn } from '../../../ui/lib/cn';
 import type { ComposerContext } from './composer-context';
 import { ComposerContextBar } from './composer-context-bar';
-import { MessageComments } from '../../../ui/agent/message-comments';
+import { ChatComments } from './ChatComments';
 import { formatDuration } from './format-duration';
 import { openSubagent } from './tool-views';
 import { BackgroundTasks } from '../../../ui/agent/background-tasks';
@@ -449,7 +449,7 @@ export function ChatComposer({
               />
             ))}
             {comments.length > 0 && (
-              <MessageComments className="mb-0" comments={comments} onChange={onCommentsChange} />
+              <ChatComments comments={comments} onChange={onCommentsChange} />
             )}
           </PromptInputAttachments>
         )}

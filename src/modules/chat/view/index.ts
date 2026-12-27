@@ -19,7 +19,12 @@ export {
   type ReferenceEntry,
   type ReferenceSource,
 } from './chat-source';
-export { registerChatAttachmentCheck, saveChatDrafts, useChatDrafts } from './drafts';
+export {
+  addDraftComment,
+  registerChatAttachmentCheck,
+  saveChatDrafts,
+  useChatDrafts,
+} from './drafts';
 export { referenceEntryCandidates } from './reference-tokens';
 export { reviewTabTitle } from './review/tab-id';
 export { runBadge, useRuns, useSessionRunStatus } from './runs';

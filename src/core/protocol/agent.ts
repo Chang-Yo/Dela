@@ -16,6 +16,17 @@ const projectId = uuid.nullable();
 export const chatCommentSchema = z.object({
   quote: z.string().trim().min(1).max(20000),
   comment: z.string().max(20000),
+  // 对话划词与旧评注不带网页来源。标签和元素的编号只用于定位，不按网址猜测。
+  source: z
+    .object({
+      type: z.enum(['web-element', 'web-page']),
+      url: z.url({ protocol: /^https?$/ }).max(2048),
+      title: z.string().max(300),
+      capturedAt: z.iso.datetime(),
+      tab: uuid,
+      element: uuid.optional(),
+    })
+    .optional(),
 });
 
 export const chatImageSchema = z.object({ id: uuid, name: z.string() });
@@ -337,7 +348,7 @@ export const agentContract = defineContract(
       output: z.array(chatSessionSummarySchema),
     },
     'create-session': {
-      input: z.object({ projectId }),
+      input: z.object({ projectId, fresh: z.boolean().optional() }),
       output: workspaceChatSchema,
     },
     'open-session': { input: z.object({ sessionId }), output: workspaceChatSchema },

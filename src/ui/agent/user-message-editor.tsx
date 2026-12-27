@@ -35,7 +35,7 @@ function UserMessageEditor({
           if (event.nativeEvent.isComposing) return;
           if (event.key === 'Enter' && !event.shiftKey) {
             event.preventDefault();
-            onSubmit();
+            if (!submitDisabled) onSubmit();
           }
           if (event.key === 'Escape') onCancel();
         }}
