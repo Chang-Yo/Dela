@@ -13,23 +13,24 @@ import { useSessions } from './sessions';
 import { ChatComposer } from './ChatComposer';
 import { ChatDropArea } from './ChatDropArea';
 import { ChatThread } from './ChatThread';
-import type { ReferenceEntry, ReferenceSource } from './chat-source';
+import type { ReferenceSearch, ReferenceSource } from './chat-source';
 import { emptyDraft, useChatDrafts, type ChatReference } from './drafts';
 import { releaseChatMedia } from './media';
 import { sidechatDraftKey, useSidechats } from './sidechat-store';
 import { canSendInput, shouldRestoreDraft } from './use-chat';
+import { referencePayload } from './reference-tokens';
 import { errorMessage } from '../../../core/protocol/contract';
 
 export function SidechatPanel({
   parentId,
-  files,
+  referenceOptions,
   searchReferences,
   flushReference,
   onOpenSource,
 }: {
   parentId: string;
-  files: ReferenceEntry[];
-  searchReferences?: (query: string) => Promise<ReferenceEntry[]>;
+  referenceOptions: ChatReference[];
+  searchReferences?: ReferenceSearch;
   flushReference?: ReferenceSource['flushReference'];
   onOpenSource?: (key: string) => void;
 }) {
@@ -43,7 +44,6 @@ export function SidechatPanel({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const entered = useSidechats((state) => state.entered[parentId] ?? false);
-  const referenceOptions = parent ? files : [];
 
   const releaseAttachments = useEffectEvent(() =>
     releaseChatMedia(attachments.map((item) => item.id)),
@@ -66,23 +66,18 @@ export function SidechatPanel({
   const busy = pending || view.running;
 
   const send = async (references: ChatReference[]) => {
-    const {
-      prompt,
-      images = [],
-      comments = [],
-    } = useChatDrafts.getState().drafts[key] ?? emptyDraft;
+    const sentDraft = useChatDrafts.getState().drafts[key] ?? emptyDraft;
+    const { prompt, images = [], comments = [] } = sentDraft;
     if (
       !window.dela ||
       busy ||
       !canSendInput(prompt, false, attachments.length + images.length, comments.length)
     )
       return;
-    const flushDrafts = async () => {
-      for (const ref of references)
-        if (!ref.key.startsWith('source:')) await flushReference?.(ref.key);
-    };
+    const payload = referencePayload(references);
     try {
-      await flushDrafts();
+      for (const path of payload.context)
+        if (!path.startsWith('source:')) await flushReference?.(path);
     } catch (e) {
       setError(errorMessage(e));
       return;
@@ -99,8 +94,7 @@ export function SidechatPanel({
           text: prompt,
           images,
           attachments: sent.map((item) => item.id),
-          context: references.map((ref) => ref.key),
-          contextTitles: references.map((ref) => ref.title),
+          ...payload,
           comments,
         }),
       );
@@ -109,7 +103,7 @@ export function SidechatPanel({
       // 旁问还没上屏就失败（附件读取、模型不可用）：恢复输入，免得重打。
       const fresh = useSidechats.getState().views[parentId];
       if (shouldRestoreDraft(fresh ?? null, prompt, images)) {
-        useChatDrafts.getState().update(key, { prompt, comments, images, references });
+        useChatDrafts.getState().update(key, sentDraft);
         setAttachments(sent);
       }
     }
@@ -186,6 +180,7 @@ export function SidechatPanel({
             modelUnavailable={parent.modelUnavailable}
             notice={error}
             draftKey={key}
+            sessionId={parentId}
             images={draft.images ?? []}
             onAddAttachmentView={(staged) =>
               setAttachments((current) =>

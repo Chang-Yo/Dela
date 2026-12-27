@@ -17,6 +17,7 @@ export {
   ChatTabSourceProvider,
   type ChatTabSource,
   type ReferenceEntry,
+  type ReferenceSearch,
   type ReferenceSource,
 } from './chat-source';
 export {

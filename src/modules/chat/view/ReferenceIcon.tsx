@@ -1,17 +1,19 @@
-import { FileText, MessageSquare } from 'lucide-react';
+import { FileText, Globe, MessageSquare, Plug, Sparkles } from 'lucide-react';
 import { fileIconUrl } from '../../workspace/view';
+
+const icons = { file: FileText, session: MessageSquare, web: Globe, skill: Sparkles, mcp: Plug };
 
 export function ReferenceIcon({
   title,
-  session,
+  kind,
   className,
 }: {
   title: string;
-  session: boolean;
+  kind: keyof typeof icons;
   className: string;
 }) {
-  const url = session ? null : fileIconUrl(title);
-  const Icon = session ? MessageSquare : FileText;
+  const url = kind === 'file' ? fileIconUrl(title) : null;
+  const Icon = icons[kind];
   return url ? (
     <img alt="" draggable={false} src={url} className={className} />
   ) : (

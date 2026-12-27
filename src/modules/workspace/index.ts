@@ -192,7 +192,8 @@ export const workspaceModule = defineModule({
     closeRemotePort: ({ projectId, port }) =>
       closeRemotePort(remoteTargetOf(projectId).target, port),
     watchRemoteDirectories: ({ projectId, paths }) => watchRemote(projectId, paths),
-    remoteReferences: ({ projectId, query }) => remoteReferences(projectId, query),
+    remoteReferences: ({ projectId, query, expanded }) =>
+      remoteReferences(projectId, query, expanded),
     searchRemote: ({ projectId, query }) => searchRemote(projectId, query),
     openLocal,
     openFile,

@@ -1,5 +1,5 @@
 // 真实 Pi 会话加本地 mock 模型。
-import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
@@ -87,6 +87,47 @@ afterAll(async () => {
   await shutdownSessions(1000);
   await stopMockModel({ server, db: state.db }, root);
 });
+
+it('主对话与旁问显式使用选中的技能和 MCP，历史只显示用户原文', async () => {
+  const chat = newSession(null, true);
+  const id = chat.sessionId!;
+  const dir = join(chat.cwd!, '.agents', 'skills', 'review');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(dir, 'SKILL.md'),
+    '---\nname: review\ndescription: Test skill\ndisable-model-invocation: true\n---\nSKILL_BODY_ONLY',
+  );
+  const ask = {
+    ...input('请用 “skill:review” 和 “mcp:notes” 整理'),
+    capabilities: [
+      { kind: 'skill' as const, name: 'review' },
+      { kind: 'mcp' as const, name: 'notes' },
+    ],
+  };
+  server.enqueue(reply('完成'));
+  const main = await capture(() => askSession(id, ask));
+  expect(main.result.messages[0]).toMatchObject({
+    content: ask.text,
+    capabilities: ask.capabilities,
+  });
+  expect(sent(main.requests[0]!).at(-1)).toContain('SKILL_BODY_ONLY');
+  expect(sent(main.requests[0]!).at(-1)).toContain('[MCP notes]');
+  await openSidechat(id);
+  server.enqueue(reply('旁问完成'));
+  const side = await capture(() => askSidechat(id, ask));
+  expect(side.result.messages[0]).toMatchObject({
+    content: ask.text,
+    capabilities: ask.capabilities,
+  });
+  expect(sent(side.requests[0]!).at(-1)).toContain('SKILL_BODY_ONLY');
+  await closeSidechat(id);
+  server.enqueue(reply('已重新生成'));
+  const edited = await capture(() =>
+    askSession(id, { ...input('只整理文字'), replaceLastUser: true }),
+  );
+  expect(sent(edited.requests[0]!).at(-1)).toContain('只整理文字');
+  expect(edited.result.messages[0]?.capabilities).toBeUndefined();
+}, 30_000);
 
 it('旁问沿用主会话的系统提示与历史，不写文件、不进数据库，关闭即丢弃', async () => {
   const parent = newSession(null).sessionId!;

@@ -103,13 +103,27 @@ it('停止时还没送达的插队消息连同附件、评论交回输入框，�
   const { id: imageId, name } = stageChatMedia('图.png', Buffer.from('image'));
   const images = [{ id: imageId, name }];
   const comments = [{ quote: '原文', comment: '改一下' }];
+  const capabilities = [{ kind: 'mcp' as const, name: 'notes' }];
+  const sessions = [{ id: newSession(null, true).sessionId!, title: '上节课' }];
+  const text = '顺便做 B “mcp:notes” “#上节课” “@笔记.md”';
   const { turn: first } = await startSlowTurn(id);
-  await askSession(id, { ...input('顺便做 B', [note.id]), comments, images });
+  await askSession(id, {
+    ...input(text, [note.id]),
+    comments,
+    images,
+    capabilities,
+    sessions,
+    context: ['/course/笔记.md'],
+    contextTitles: ['笔记.md'],
+  });
 
   expect(cancelRun(id)).toEqual({
-    text: '顺便做 B',
+    text,
+    sources: [{ key: '/course/笔记.md', title: '笔记.md' }],
+    sessions,
     images,
     comments,
+    capabilities,
     attachments: [
       {
         id: note.id,

@@ -27,7 +27,7 @@ afterEach(async () => {
 it('原位置替换引用后更新显示，不沿用上一条标题', async () => {
   for (const title of ['阅读 <iostream>', '使用 `vector`']) {
     const question = `参考“#${title}”`;
-    const tokens = matchReferenceTokens(question, [{ key: title, title, session: true }]);
+    const tokens = matchReferenceTokens(question, [{ key: title, title, kind: 'session' }]);
     await act(async () => root.render(<ChatMarkdown {...messageMarkdown(question, tokens)} />));
     expect(host.querySelector('span[title]')?.textContent).toBe(title);
   }

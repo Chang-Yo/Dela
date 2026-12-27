@@ -46,7 +46,7 @@ function ChatToolStep({ result, live }: { result: AgentToolResult; live: boolean
         icon: target.key === 'path' && target.title && result.name !== 'ls' && (
           <ReferenceIcon
             title={target.title}
-            session={false}
+            kind="file"
             className="me-1 inline size-3.5 align-text-bottom"
           />
         ),

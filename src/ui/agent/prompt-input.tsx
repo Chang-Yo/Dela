@@ -5,7 +5,6 @@ import { cn } from '../lib/cn';
 import { menuRow } from '../lib/menu-styles';
 import { Chip } from './chip';
 
-// 底色与候选行共用高度，移动一项就是自身高度的 100%。
 const compactRow = menuRow({ size: 'sm' });
 const scrollRowIntoView = (node: HTMLLIElement | null) =>
   node?.scrollIntoView({ block: 'nearest' });
@@ -143,36 +142,30 @@ function PromptInputSubmit({
 }
 
 function PromptInputMenu({
-  activeIndex,
-  itemCount,
+  header,
+  footer,
   className,
   children,
   ...props
-}: ComponentProps<'ul'> & { activeIndex: number; itemCount: number }) {
+}: ComponentProps<'ul'> & { header?: ReactNode; footer?: ReactNode }) {
   return (
-    <ul
-      // 只保留 absolute：与 relative 同写时生成 CSS 谁生效不确定，实测会掉回文档流。
+    <div
       className={cn(
-        'absolute bottom-full left-0 z-20 mb-2 max-h-64 w-full min-w-56 overflow-auto rounded-card bg-raised p-1 shadow-raised @max-[260px]:min-w-0',
+        'fixed z-overlay my-2 flex w-full min-w-0 flex-col rounded-card bg-raised p-1 shadow-raised',
         className,
       )}
       data-slot="prompt-input-menu"
-      role="listbox"
-      {...props}
     >
-      <span
-        aria-hidden
-        className={cn(
-          compactRow,
-          'pointer-events-none absolute inset-x-1 top-1 bg-hover transition duration-slow ease-(--ease-out-strong) motion-reduce:transition-none',
-        )}
-        style={{
-          transform: `translateY(${activeIndex * 100}%)`,
-          opacity: activeIndex < itemCount ? 1 : 0,
-        }}
-      />
-      {children}
-    </ul>
+      {header}
+      <ul
+        className="grid min-h-0 grid-cols-1 overflow-y-auto overscroll-contain"
+        role="listbox"
+        {...props}
+      >
+        {children}
+      </ul>
+      {footer}
+    </div>
   );
 }
 
@@ -195,12 +188,16 @@ function PromptInputMenuItem({
   return (
     <li
       aria-selected={selected}
-      className={cn(compactRow, 'relative z-10 w-full text-left', className)}
+      className={cn(
+        compactRow,
+        'w-full cursor-default text-left aria-selected:bg-hover',
+        className,
+      )}
       data-slot="prompt-input-menu-item"
       id={id}
       onClick={onSelect}
       onMouseDown={(event) => event.preventDefault()}
-      onMouseEnter={onHover}
+      onMouseMove={onHover}
       ref={selected ? scrollRowIntoView : undefined}
       role="option"
       {...props}

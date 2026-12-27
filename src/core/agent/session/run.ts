@@ -13,10 +13,10 @@ import {
 import { emit, hostPorts } from '../../ports';
 import { remoteBackend } from '../../remote/operations';
 import * as changes from '../changes';
-import { agentEnvironment } from '../environment';
+import { agentEnvironment, sessionSkillOptions } from '../environment';
 import { readLegacyChatImages } from '../../protocol/chat-input';
 import { chatAttachmentView, releaseChatAttachments } from '../media';
-import { openPiSession, rewindLastUser } from '../pi';
+import { loadSessionContext, openPiSession, rewindLastUser } from '../pi';
 import titlePrompt from '../prompts/title.md?raw';
 import { taskTool, type SubagentResult } from '../subagent';
 import { backgroundTools, stopAllTasks, type TaskNotice, type TaskParent } from '../tasks';
@@ -29,7 +29,7 @@ import {
   snapshot,
   TASK_NOTICE,
 } from './projection';
-import { composePrompt } from './prompt';
+import { composePrompt, promptSources } from './prompt';
 import { messageMetadata, readUserMessage } from './message-meta';
 import {
   isRemoteSession,
@@ -42,6 +42,14 @@ import {
   storeSessionFile,
   storeTitle,
 } from './store';
+
+export async function sessionSkills(id: string) {
+  const meta = row(id);
+  const cwd = sessionCwd(meta.project_id, meta.cwd);
+  const remote = meta.project_id ? hostPorts().projects.remoteOf(meta.project_id) : null;
+  const { skills } = await loadSessionContext({ cwd, ...sessionSkillOptions(remote?.target) });
+  return skills.map(({ name, description }) => ({ name, description }));
+}
 
 export async function ensureLive(id: string): Promise<Live> {
   const existing = live.get(id);
@@ -355,8 +363,14 @@ function queuedDraft(inputs: ChatAskInput[]): ChatQueuedDraft | null {
     input.images ? { text: input.text, images: input.images } : readLegacyChatImages(input.text),
   );
   const images = messages.flatMap((item) => item.images);
+  const sources = inputs.flatMap(promptSources);
+  const sessions = inputs.flatMap((input) => input.sessions ?? []);
+  const capabilities = inputs.flatMap((input) => input.capabilities ?? []);
   return {
     ...(images.length ? { images } : {}),
+    ...(sources.length ? { sources } : {}),
+    ...(sessions.length ? { sessions } : {}),
+    ...(capabilities.length ? { capabilities } : {}),
     text: messages
       .map(({ text }) => text)
       .filter((text) => text.trim())
