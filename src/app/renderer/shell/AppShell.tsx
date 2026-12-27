@@ -36,7 +36,7 @@ import {
 } from 'lucide-react';
 import { Resizable } from '../../../ui/resizable';
 import { useEditorSettings } from '../../../modules/document/view';
-import { FeedbackDialog, useFeedbackUpdates } from '../../../modules/settings/view';
+import { FeedbackDialog, useFeedbackUpdates, useWallpaper } from '../../../modules/settings/view';
 import { usePreferences } from './preferences';
 import { showToast, Toaster } from '../../../ui/toast';
 import { Lightbox } from '../../../ui/lightbox';
@@ -228,6 +228,7 @@ export function AppShell({
   onNavigateBusiness,
 }: AppShellProps) {
   const [sidebarWidth, setSidebarWidth] = useState(200);
+  const wallpaper = useWallpaper();
   const [quickPanel, setQuickPanel] = useState<'hover' | 'keyboard' | 'feedback' | null>(null);
   useFeedbackUpdates();
   const settingsButton = useRef<HTMLButtonElement>(null);
@@ -333,18 +334,23 @@ export function AppShell({
   return (
     <div
       className={cn(
-        'relative grid h-dvh grid-cols-[var(--sidebar-width)_0px_auto_minmax(0,1fr)] grid-rows-[env(titlebar-area-height,2.5rem)_minmax(0,1fr)] bg-page text-ink transition-[grid-template-columns] duration-slow ease-(--ease-out-strong)',
+        'app-shell relative grid h-dvh grid-cols-[var(--sidebar-width)_0px_auto_minmax(0,1fr)] grid-rows-[env(titlebar-area-height,2.5rem)_minmax(0,1fr)] bg-page text-ink transition-[grid-template-columns] duration-slow ease-(--ease-out-strong)',
         sidebarResizing && 'transition-none',
       )}
+      data-wallpaper={
+        wallpaper === 'plain' ? undefined : typeof wallpaper === 'string' ? wallpaper : 'custom'
+      }
       style={
         {
           '--sidebar-width': sidebarDocked ? `${effectiveSidebarWidth}px` : '0px',
+          '--wallpaper-image':
+            typeof wallpaper === 'string' ? undefined : `url("${wallpaper.src}")`,
         } as CSSProperties
       }
     >
       <header
         className={cn(
-          'col-span-full flex items-center justify-between bg-page',
+          'col-span-full flex items-center justify-between',
           'select-none [-webkit-app-region:drag]',
           'pl-[env(titlebar-area-x,0px)] [&_button]:max-h-[env(titlebar-area-height,none)] [&_div]:max-h-[env(titlebar-area-height,none)]',
         )}
@@ -606,11 +612,11 @@ export function AppShell({
       <aside
         aria-label="主导航"
         className={cn(
-          'flex min-h-0 flex-col overflow-hidden bg-page pb-3 text-ink',
+          'flex min-h-0 flex-col overflow-hidden pb-3 text-ink',
           narrow
             ? cn(
                 drawerFromLeft,
-                'absolute bottom-0 left-0 top-10 z-overlay w-70 max-w-[85vw] px-2 shadow-overlay',
+                'absolute bottom-0 left-0 top-10 z-overlay w-70 max-w-[85vw] bg-page px-2 shadow-overlay',
                 !navDrawerOpen && 'hidden',
               )
             : cn(

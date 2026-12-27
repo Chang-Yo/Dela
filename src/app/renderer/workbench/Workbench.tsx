@@ -62,13 +62,13 @@ export function Workbench({
     }
   };
 
-  if (!ready) return <div className="flex min-h-0 flex-1 overflow-hidden bg-surface" />;
+  if (!ready) return <div className="flex min-h-0 flex-1 overflow-hidden" />;
 
   return (
     <div
       tabIndex={-1}
       onKeyDown={onKeyDown}
-      className="relative flex min-h-0 flex-1 overflow-hidden bg-surface outline-none"
+      className="relative flex min-h-0 flex-1 overflow-hidden outline-none"
     >
       <SplitNodeView node={root} path={[]} onNewChat={onNewChat} />
     </div>

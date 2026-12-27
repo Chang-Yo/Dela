@@ -121,7 +121,12 @@ function SectionHeader({
 }) {
   const toggleSection = useTreeState((state) => state.toggleSection);
   return (
-    <div className={cn(navSectionTitle, 'sticky top-0 z-10 flex items-center gap-1 bg-page pr-1')}>
+    <div
+      className={cn(
+        navSectionTitle,
+        'nav-section sticky top-0 z-10 flex items-center gap-1 bg-page pr-1',
+      )}
+    >
       <button
         aria-expanded={open}
         className={cn(
@@ -278,9 +283,7 @@ export function ProjectSessionNav({
             </button>
           </ProjectHoverCard>
           {!collapsed && (
-            <div
-              className={cn(rowActions, rowActive ? 'bg-selected' : 'bg-page group-hover:bg-hover')}
-            >
+            <div className={rowActions}>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button

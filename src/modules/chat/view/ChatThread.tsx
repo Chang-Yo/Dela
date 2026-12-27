@@ -559,7 +559,7 @@ export function ChatThread({
         <Button
           aria-label="回到底部"
           className={cn(
-            'absolute left-1/2 z-10 -translate-x-1/2 rounded-full text-ink-2 shadow-raised',
+            'absolute left-1/2 z-10 -translate-x-1/2 rounded-full text-ink-2 shadow-raised dark:bg-raised dark:hover:bg-raised dark:hover:brightness-125',
             footer ? 'bottom-24' : 'bottom-3',
           )}
           onClick={scrollToBottom}

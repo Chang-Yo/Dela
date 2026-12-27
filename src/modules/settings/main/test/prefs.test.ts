@@ -15,6 +15,8 @@ import {
   savedEditorFontSize,
   savedFontFamily,
   savedFontSize,
+  savedWallpaper,
+  writeSetting,
 } from '../prefs';
 
 provideTestHostPorts({ database: () => database });
@@ -29,6 +31,22 @@ beforeEach(() => {
 });
 
 afterEach(() => database.close());
+
+it('壁纸只接受内置选项或本地图片，缺失和损坏的设置回退到纯色', () => {
+  const input = settingsContract.procedures.setWallpaper.input;
+  expect(savedWallpaper()).toBe('plain');
+  for (const choice of ['tide', { src: 'data:image/webp;base64,UklGRg==' }]) {
+    writeSetting('wallpaper', JSON.stringify(input.parse(choice)));
+    expect(savedWallpaper()).toEqual(choice);
+  }
+  for (const invalid of ['other', { src: 'https://example.org/image.webp' }]) {
+    expect(input.safeParse(invalid).success).toBe(false);
+    writeSetting('wallpaper', JSON.stringify(invalid));
+    expect(savedWallpaper()).toBe('plain');
+  }
+  writeSetting('wallpaper', '{');
+  expect(savedWallpaper()).toBe('plain');
+});
 
 describe('font size', () => {
   it('回复字体、代码字体与编辑器字号独立保存，非法配置回退', () => {

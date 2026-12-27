@@ -101,6 +101,12 @@ const settingsSearchItems: SettingsSearchItem[] = [
     keywords: ['外观', '深色', '浅色', '暗色', '夜间', 'dark', 'light'],
   },
   {
+    id: 'wallpaper',
+    section: 'appearance',
+    title: '壁纸',
+    keywords: ['外观', '背景', '渐变', '自定义图片', 'wallpaper', 'background'],
+  },
+  {
     id: 'zoom',
     section: 'appearance',
     title: '页面缩放',

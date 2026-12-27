@@ -287,7 +287,7 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
     );
 
   return (
-    <div className="@container flex h-10 min-w-0 shrink-0 items-center border-b border-line bg-surface px-2">
+    <div className="@container flex h-10 min-w-0 shrink-0 items-center border-b border-line px-2">
       <div
         ref={listRef}
         role="tablist"
@@ -349,7 +349,7 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
                     'group/tab relative flex h-7 min-w-32 max-w-56 shrink-0 select-none items-center gap-1.5 px-2 focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent @max-xs:min-w-0 @max-xs:max-w-full',
                     preview?.tabId === tab && 'opacity-30',
                     active
-                      ? 'rounded-control bg-surface text-ink inset-ring-1 inset-ring-line'
+                      ? 'rounded-control bg-surface text-ink inset-ring-1 inset-ring-line dark:bg-selected dark:inset-ring-0'
                       : 'rounded-control text-ink-3 hover:bg-hover hover:text-ink',
                   )}
                   onClick={() => openTab(tab, group.id)}

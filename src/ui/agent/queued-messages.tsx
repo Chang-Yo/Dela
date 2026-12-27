@@ -15,7 +15,7 @@ function QueuedMessages({
     <div
       aria-label="待送达的消息"
       className={cn(
-        'mb-2 flex animate-pop-in items-start gap-2 rounded-card bg-surface px-3 py-1.5 text-sm leading-6 shadow-hairline',
+        'mb-2 flex animate-pop-in items-start gap-2 rounded-card bg-surface px-3 py-1.5 text-sm leading-6 shadow-hairline dark:bg-field',
         className,
       )}
       data-slot="queued-messages"
