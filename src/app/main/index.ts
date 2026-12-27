@@ -26,7 +26,11 @@ import {
   registerPreviewScheme,
 } from '../../modules/workspace';
 import { closeAllTerminals, locateBash, prependRuntimePath } from '../../modules/terminal';
-import { attachBrowserPages } from '../../modules/browser';
+import {
+  attachBrowserPages,
+  configureBrowserSession,
+  hardwareAccelerationEnabled,
+} from '../../modules/browser';
 import { closeHelper } from '../../core/remote/helper';
 import { closeAllPortTunnels, closeRemoteOpens } from '../../modules/remotes';
 import { closeRemoteWatch } from '../../core/remote/watch';
@@ -68,6 +72,7 @@ if (smokeTest && !terminalSmokeTest) {
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) app.quit();
 
+if (!hardwareAccelerationEnabled()) app.disableHardwareAcceleration();
 app.commandLine.appendSwitch('enable-smooth-scrolling');
 // 默认 en-US 会让原生日期控件显示 AM/PM；强制与全中文界面一致。
 app.commandLine.appendSwitch('lang', 'zh-CN');
@@ -201,6 +206,7 @@ const initialized = app
       },
     });
     openDatabase(modules);
+    await configureBrowserSession();
     // 随包 MinGit 与 rg/fd 前插 PATH，终端与 Agent 子进程开箱可用。
     prependRuntimePath();
     registerPreviewProtocol();

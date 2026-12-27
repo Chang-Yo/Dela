@@ -1,13 +1,67 @@
 // 浏览器：工作台里的网页标签。网页用独立分区与沙箱，不接触应用的会话、校园登录与 preload。
+import { app, dialog } from 'electron';
+import { existsSync } from 'node:fs';
+import { rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { defineModule } from '../../app/module';
 import { implement } from '../../core/protocol/contract';
 import { readSetting, writeSetting } from '../settings';
-import { browserContract, searchEngineDefault, searchEngineSchema } from './contract';
+import { proxySchema, type ProxySettings } from '../settings/contract';
+import {
+  browserContract,
+  browserLanguageSchema,
+  type BrowserLanguage,
+  searchEngineDefault,
+  searchEngineSchema,
+} from './contract';
 import { browserSession } from './main/pages';
 
 export { attachBrowserPages } from './main/pages';
 
 const searchEngineKey = 'browser-search-engine';
+
+const savedLanguage = () =>
+  browserLanguageSchema.catch('system').parse(readSetting('browser-language'));
+const downloads = () => readSetting('browser-download-folder') || app.getPath('downloads');
+
+// Electron 要在 app.ready 前决定是否使用 GPU，此时数据库尚未打开。
+const disabledFlag = () => join(app.getPath('userData'), 'disable-hardware-acceleration');
+export const hardwareAccelerationEnabled = () => !existsSync(disabledFlag());
+
+function savedProxy(): ProxySettings {
+  const value = readSetting('browser-proxy');
+  if (value) {
+    try {
+      return proxySchema.parse(JSON.parse(value));
+    } catch {
+      // 不把损坏的地址交给 Chromium。
+    }
+  }
+  return { mode: 'auto', url: '' };
+}
+
+function applyProxy({ mode, url }: ProxySettings) {
+  return browserSession().setProxy(
+    mode === 'manual'
+      ? { mode: 'fixed_servers', proxyRules: url }
+      : { mode: mode === 'auto' ? 'system' : 'direct' },
+  );
+}
+
+function applyLanguage(language: BrowserLanguage) {
+  const pages = browserSession();
+  const languages =
+    language === 'system'
+      ? app.getPreferredSystemLanguages().join(',') || app.getLocale()
+      : language;
+  pages.setUserAgent(pages.getUserAgent(), languages);
+}
+
+export async function configureBrowserSession() {
+  applyLanguage(savedLanguage());
+  browserSession().setDownloadPath(downloads());
+  await applyProxy(savedProxy());
+}
 
 export const browserModule = defineModule({
   id: 'browser',
@@ -18,6 +72,45 @@ export const browserModule = defineModule({
       writeSetting(searchEngineKey, engine);
       return engine;
     },
+    preferences: () => ({
+      language: savedLanguage(),
+      downloadFolder: downloads(),
+      defaultFolder: downloads() === app.getPath('downloads'),
+      acceleration: hardwareAccelerationEnabled(),
+      activeAcceleration: app.isHardwareAccelerationEnabled(),
+    }),
+    setLanguage: (language) => {
+      writeSetting('browser-language', language);
+      applyLanguage(language);
+    },
+    changeDownloadFolder: async (action) => {
+      let folder = '';
+      if (action === 'choose') {
+        const { canceled, filePaths } = await dialog.showOpenDialog({
+          title: '选择浏览器下载文件夹',
+          defaultPath: downloads(),
+          properties: ['openDirectory', 'createDirectory'],
+        });
+        if (canceled || !filePaths[0]) return;
+        folder = filePaths[0];
+      }
+      writeSetting('browser-download-folder', folder);
+      browserSession().setDownloadPath(folder || app.getPath('downloads'));
+    },
+    setAcceleration: async (enabled) => {
+      if (enabled) await rm(disabledFlag(), { force: true });
+      else await writeFile(disabledFlag(), '');
+    },
+    proxy: savedProxy,
+    setProxy: async (next) => {
+      await applyProxy(next);
+      writeSetting('browser-proxy', JSON.stringify(next));
+      // 切换后不能复用原出口的连接。
+      await browserSession().closeAllConnections();
+      return next;
+    },
+    cacheSize: () => browserSession().getCacheSize(),
+    clearCache: () => browserSession().clearCache(),
     clearData: () => browserSession().clearData(),
   }),
 });

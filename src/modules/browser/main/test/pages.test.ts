@@ -4,7 +4,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const electron = vi.hoisted(() => ({
   registerPreviewHost: vi.fn(),
+  settings: new Map<string, string>(),
   pages: {
+    setProxy: vi.fn(),
+    closeAllConnections: vi.fn(),
+    clearCache: vi.fn(),
+    clearData: vi.fn(),
     fetch: vi.fn(),
     setPermissionRequestHandler: vi.fn(),
     setPermissionCheckHandler: vi.fn(),
@@ -19,12 +24,14 @@ vi.mock('../../../../core/ports', () => ({
 }));
 vi.mock('../../../settings', () => ({
   getKeybindingOverrides: () => ({}),
+  readSetting: (key: string) => electron.settings.get(key),
+  writeSetting: (key: string, value: string) => electron.settings.set(key, value),
 }));
 vi.mock('../../../workspace', () => ({
   attachContextMenu: () => {},
   registerPreviewHost: electron.registerPreviewHost,
 }));
-import { attachBrowserPages } from '../pages';
+import { attachBrowserPages, browserModule } from '../../index';
 
 function attachPage() {
   const host = new EventEmitter();
@@ -38,8 +45,36 @@ function attachPage() {
 beforeEach(() => {
   vi.useFakeTimers();
   electron.emit.mockClear();
+  electron.settings.clear();
+  electron.pages.clearData.mockClear();
 });
 afterEach(() => vi.useRealTimers());
+
+it('内置网页默认跟随系统，保存代理后切断旧连接并保留 Agent 的独立配置', async () => {
+  const ipc = browserModule.ipc!;
+  const agent = JSON.stringify({ mode: 'off', url: '' });
+  electron.settings.set('agent-proxy', agent);
+  const initial = ipc.call('proxy', undefined);
+  expect(initial).toEqual({ mode: 'auto', url: '' });
+  await ipc.call('setProxy', { mode: 'manual', url: '127.0.0.1:7890' });
+  expect(electron.pages.setProxy).toHaveBeenLastCalledWith({
+    mode: 'fixed_servers',
+    proxyRules: 'http://127.0.0.1:7890',
+  });
+  expect(ipc.call('proxy', undefined)).toEqual({ mode: 'manual', url: 'http://127.0.0.1:7890' });
+  expect(electron.pages.closeAllConnections).toHaveBeenCalledOnce();
+  await ipc.call('setProxy', { mode: 'off', url: '' });
+  expect(electron.pages.setProxy).toHaveBeenLastCalledWith({ mode: 'direct' });
+  await ipc.call('setProxy', initial);
+  expect(electron.pages.setProxy).toHaveBeenLastCalledWith({ mode: 'system' });
+  expect(electron.settings.get('agent-proxy')).toBe(agent);
+});
+
+it('单独清除网页缓存保留浏览器登录数据', async () => {
+  await browserModule.ipc!.call('clearCache', undefined);
+  expect(electron.pages.clearCache).toHaveBeenCalledOnce();
+  expect(electron.pages.clearData).not.toHaveBeenCalled();
+});
 
 it('webview 上的属性不能放宽网页的隔离', () => {
   const { host } = attachPage();

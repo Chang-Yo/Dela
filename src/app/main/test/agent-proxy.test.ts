@@ -8,12 +8,12 @@ import { fetchWebPage } from '../../../core/capabilities/web-fetch';
 import { agentProcessEnv, hostPorts } from '../../../core/ports';
 import { provideTestHostPorts } from '../../../core/test/host-mock';
 import { reply, startMockModel } from '../../../core/test/mock-model';
-import type { AgentProxy } from '../../../modules/settings/contract';
+import type { ProxySettings } from '../../../modules/settings/contract';
 import { agentNetwork, installAgentFetch } from '../agent-proxy';
 
 const { resolveProxy, saved } = vi.hoisted(() => ({
   resolveProxy: vi.fn<(url: string) => Promise<string>>(),
-  saved: vi.fn<() => AgentProxy>(),
+  saved: vi.fn<() => ProxySettings>(),
 }));
 vi.mock('electron', () => ({ session: { defaultSession: { resolveProxy } } }));
 vi.mock('../../../modules/settings', () => ({ savedAgentProxy: saved }));
