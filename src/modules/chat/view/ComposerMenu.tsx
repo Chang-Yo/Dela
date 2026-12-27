@@ -198,14 +198,10 @@ export function ComposerMenu({
   if (index >= end && index < items.length) positions.push(index);
   return (
     <PromptInputMenu
-      header={
+      status={status}
+      actions={
         source && (
-          <div
-            role="group"
-            aria-label="引用来源"
-            className="flex flex-wrap items-center gap-0.5 pb-1"
-            onMouseDown={(event) => event.preventDefault()}
-          >
+          <div role="group" aria-label="引用来源" className="flex flex-wrap items-center gap-0.5">
             {mentionSources.map((kind) => (
               <Button
                 key={kind}
@@ -229,13 +225,6 @@ export function ComposerMenu({
               <Paperclip className="size-3.5" />
               <span className="@max-sm:hidden">附件</span>
             </Button>
-          </div>
-        )
-      }
-      footer={
-        status && (
-          <div className="flex min-h-7 items-center px-2 text-xs text-ink-3" role="status">
-            {status}
           </div>
         )
       }

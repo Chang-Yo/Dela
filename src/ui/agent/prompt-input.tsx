@@ -141,13 +141,29 @@ function PromptInputSubmit({
   );
 }
 
+// 浏览器按可用空间选择展开方向。把操作栏留在靠近输入框的一侧。
+function alignMenuActions(menu: HTMLDivElement | null) {
+  const input = menu?.parentElement;
+  if (!menu || !input) return;
+  const observer = new ResizeObserver(() => {
+    menu.toggleAttribute(
+      'data-below',
+      menu.getBoundingClientRect().top >= input.getBoundingClientRect().bottom,
+    );
+  });
+  observer.observe(input);
+  observer.observe(menu);
+  observer.observe(document.documentElement);
+  return () => observer.disconnect();
+}
+
 function PromptInputMenu({
-  header,
-  footer,
+  status,
+  actions,
   className,
   children,
   ...props
-}: ComponentProps<'ul'> & { header?: ReactNode; footer?: ReactNode }) {
+}: ComponentProps<'ul'> & { status?: string | null; actions?: ReactNode }) {
   return (
     <div
       className={cn(
@@ -155,16 +171,26 @@ function PromptInputMenu({
         className,
       )}
       data-slot="prompt-input-menu"
+      ref={actions ? alignMenuActions : undefined}
+      onMouseDown={(event) => event.preventDefault()}
     >
-      {header}
       <ul
-        className="grid min-h-0 grid-cols-1 overflow-y-auto overscroll-contain"
+        className="-mr-1 grid min-h-0 grid-cols-1 overflow-y-auto overscroll-contain pr-1"
         role="listbox"
         {...props}
       >
         {children}
       </ul>
-      {footer}
+      {status && (
+        <div className="flex min-h-7 items-center px-2 text-xs text-ink-3" role="status">
+          {status}
+        </div>
+      )}
+      {actions && (
+        <div data-slot="prompt-input-menu-actions" className="shrink-0">
+          {actions}
+        </div>
+      )}
     </div>
   );
 }
@@ -196,7 +222,6 @@ function PromptInputMenuItem({
       data-slot="prompt-input-menu-item"
       id={id}
       onClick={onSelect}
-      onMouseDown={(event) => event.preventDefault()}
       onMouseMove={onHover}
       ref={selected ? scrollRowIntoView : undefined}
       role="option"

@@ -202,6 +202,10 @@ it('来源轮流出现，筛选后能用键盘选择第九个文件，# 仍能�
   typeText('参考');
   await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="引用资料"]')!.click());
   expect(host.querySelectorAll('[role="option"]')[1]?.textContent).toBe(session.title);
+  // 拖滚动条时按下事件落在列表上，不能让编辑器失焦关闭候选。
+  const mouseDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+  host.querySelector('[role="listbox"]')!.dispatchEvent(mouseDown);
+  expect(mouseDown.defaultPrevented).toBe(true);
   await press('ArrowRight');
   for (let i = 0; i < 8; i++) await press('ArrowDown');
   await press('Enter');

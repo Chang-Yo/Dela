@@ -38,6 +38,24 @@
       100% - 4 * var(--spacing) - env(titlebar-area-height, calc(9 * var(--spacing)))
     );
   }
+
+  /* 右侧留白也能拖动滚动条。 */
+  [data-slot='prompt-input-menu'] > ul::-webkit-scrollbar {
+    width: calc(3 * var(--spacing));
+  }
+
+  [data-slot='prompt-input-menu'] > ul::-webkit-scrollbar-thumb:vertical {
+    border-right-width: var(--spacing);
+  }
+
+  [data-slot='prompt-input-menu-actions'] {
+    padding-block-start: var(--spacing);
+  }
+
+  [data-slot='prompt-input-menu'][data-below] > [data-slot='prompt-input-menu-actions'] {
+    order: -1;
+    padding-block: 0 var(--spacing);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
