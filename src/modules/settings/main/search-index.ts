@@ -218,6 +218,12 @@ const settingsSearchItems: SettingsSearchItem[] = [
     keywords: ['模型', 'llm', 'ai', 'api', '提供商', '供应商', '密钥', 'key', '推理'],
   },
   {
+    id: 'capability-browser_read',
+    section: 'capabilities',
+    title: '读取浏览器标签',
+    keywords: ['网页', '内置浏览器', '网页元素', '读取权限', 'browser_read'],
+  },
+  {
     id: 'agent-proxy',
     section: 'capabilities',
     title: 'Agent 代理',

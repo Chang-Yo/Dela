@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { webContents, type WebContents } from 'electron';
 import { emit, hostPorts } from '../../../core/ports';
+import { browserTextSchema, type BrowserReadInput } from '../../../core/protocol/agent';
 import type { Handlers } from '../../../core/protocol/contract';
 import { getKeybindingOverrides } from '../../settings';
 import { matchShortcut, mergeKeybindings } from '../../settings/contract';
@@ -49,7 +50,12 @@ export const syncTab: Handlers<typeof browserContract>['syncTab'] = ({
   };
 };
 
-async function inspect(page: WebContents, action: { x: number; y: number; token?: string }) {
+async function inspect(
+  page: WebContents,
+  action:
+    | { x: number; y: number; token?: string }
+    | { read: true; element?: string; offset: number; viewport: boolean },
+) {
   const code = `{ const inspect = globalThis[Symbol.for("dela.inspectPage")] ??= ${elementScript}\n inspect(${JSON.stringify(action)}) }`;
   const result: unknown = await page.executeJavaScriptInIsolatedWorld(ELEMENT_WORLD, [{ code }]);
   return result;
@@ -72,6 +78,46 @@ export const inspectElement: Handlers<typeof browserContract>['inspectElement'] 
   const source = webSource('web-element', tab, url, page.getTitle());
   return source && { ...box, source: { ...source, element: token } };
 };
+
+export async function readBrowser({
+  tab,
+  element,
+  offset = 0,
+  viewport = false,
+}: BrowserReadInput) {
+  const tabs = webContents.getAllWebContents().flatMap((page: BrowserPage) => {
+    const state = page[tabState];
+    if (!state || (tab && state.tab !== tab)) return [];
+    const address = page.getURL();
+    const source = webSource('web-page', state.tab, address, page.getTitle());
+    if (!source) return [];
+    const info = {
+      ...state,
+      title: source.title,
+      url: source.url,
+      loading: page.isLoadingMainFrame(),
+    };
+    return [{ page, address, info }];
+  });
+  if (!tab) {
+    const list = tabs.map(({ info }) => info);
+    list.sort((a, b) => (b.lastShownAt ?? '').localeCompare(a.lastShownAt ?? ''));
+    return { tabs: list };
+  }
+  if (!tabs.length) throw new Error('找不到原网页标签。可用 browser_read({}) 查看已打开的标签。');
+  const { page, address, info } = tabs[0]!;
+  if (info.loading) throw new Error('网页正在加载，请稍后重新读取。');
+  const value = await inspect(page, { read: true, element, offset, viewport }).catch(
+    () => undefined,
+  );
+  if (page.isDestroyed() || page.getURL() !== address || page.isLoadingMainFrame())
+    throw new Error('读取时网页已关闭或跳转，请重新确认标签。');
+  if (value === null && element)
+    throw new Error('原选区已失效。可只传 tab 读取当前页面，核对是否仍是原来的内容。');
+  const result = browserTextSchema.safeParse(value).data;
+  if (!result) throw new Error('无法读取当前网页。');
+  return { ...info, element, viewport, readAt: new Date().toISOString(), ...result };
+}
 
 /** 与 Chromium 判定“用户刚操作过”的时限一致。 */
 const USER_ACTIVATION_MS = 5000;

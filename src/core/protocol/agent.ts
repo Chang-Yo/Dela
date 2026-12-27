@@ -13,6 +13,40 @@ export const providerIdSchema = z.string().regex(/^[\w.-]{1,64}$/);
 const sessionId = uuid;
 const projectId = uuid.nullable();
 
+export const browserReadSchema = z.strictObject({
+  tab: uuid.optional(),
+  element: uuid.optional(),
+  viewport: z.boolean().optional(),
+  offset: z.int().nonnegative().optional(),
+});
+export type BrowserReadInput = z.infer<typeof browserReadSchema>;
+
+const browserTabInfo = z.object({
+  tab: uuid,
+  visible: z.boolean(),
+  lastShownAt: z.iso.datetime().optional(),
+  title: z.string(),
+  url: z.string(),
+  loading: z.boolean(),
+});
+
+export const browserTextSchema = z.object({
+  text: z.string().max(12000),
+  nextOffset: z.int().positive().optional(),
+  scrollY: z.number(),
+});
+
+export const browserReadResultSchema = z.union([
+  z.object({ tabs: z.array(browserTabInfo) }),
+  browserTabInfo.extend({
+    ...browserTextSchema.shape,
+    element: uuid.optional(),
+    viewport: z.boolean(),
+    readAt: z.iso.datetime(),
+  }),
+]);
+export type BrowserReadResult = z.infer<typeof browserReadResultSchema>;
+
 export const chatCommentSchema = z.object({
   quote: z.string().trim().min(1).max(20000),
   comment: z.string().max(20000),

@@ -89,6 +89,13 @@ const tools: Omit<AgentCapabilityView, 'enabled'>[] = [
     domainLabel: '网络',
   },
   {
+    name: 'browser_read',
+    label: '读取浏览器标签',
+    description: '允许 AI 列出和读取内置浏览器中所有已打开的网页，包括登录后的可见内容',
+    domain: 'browser',
+    domainLabel: '内置浏览器',
+  },
+  {
     name: 'web_fetch',
     label: '读取网页',
     description: '读取网页正文，转为 Markdown',

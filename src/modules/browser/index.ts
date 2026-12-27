@@ -23,7 +23,7 @@ import {
   watchBrowserCookies,
 } from './main/site-data';
 
-export { attachBrowserPages } from './main/pages';
+export { attachBrowserPages, readBrowser } from './main/pages';
 export { flushBrowserSession } from './main/site-data';
 
 const searchEngineKey = 'browser-search-engine';

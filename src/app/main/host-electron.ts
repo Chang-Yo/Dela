@@ -33,6 +33,7 @@ import { notifyRunFinished } from '../../modules/settings';
 import { setStorageDirectory, storageDirectory } from './storage';
 import { locateBash } from '../../modules/terminal';
 import { workspaceProjects } from '../../modules/workspace';
+import { readBrowser } from '../../modules/browser';
 
 const secretPath = (namespace: SecretNamespace) =>
   join(app.getPath('userData'), `${namespace}.bin`);
@@ -83,6 +84,7 @@ const clients = new Set<WebContents>();
 const windowOf = (owner: ClientHandle) => BrowserWindow.fromWebContents(owner as WebContents);
 
 const desktop: Desktop = {
+  readBrowser,
   async pickFiles(owner) {
     const window = windowOf(owner);
     if (!window) return [];

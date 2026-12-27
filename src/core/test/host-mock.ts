@@ -43,6 +43,7 @@ const testPorts: HostPorts = {
     previewDataUrl: vi.fn(() => null),
   },
   desktop: {
+    readBrowser: vi.fn(async () => ({ tabs: [] })),
     pickFiles: vi.fn(async () => []),
     pickSavePath: vi.fn(async () => null),
     reveal: vi.fn(),

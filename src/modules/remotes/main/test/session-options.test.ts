@@ -65,6 +65,7 @@ describe('远程会话环境', () => {
     expect(names(options.customTools)).toEqual(
       [
         'bash',
+        'browser_read',
         'edit',
         'find',
         'grep',
@@ -90,6 +91,7 @@ describe('本地会话环境', () => {
     state.remote = false;
     const options = await agentEnvironment().sessionOptions('p-local', 'E:\\proj');
     expect(names(options.customTools)).toEqual([
+      'browser_read',
       'read_document',
       'session_read',
       'session_search',

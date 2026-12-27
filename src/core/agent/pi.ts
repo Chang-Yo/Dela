@@ -425,6 +425,8 @@ export async function openPiSession(input: OpenSessionInput) {
     resourceLoader,
     sessionManager,
     customTools,
+    // Pi 会沿用历史里移除过的工具。用本次登记的 Dela 工具补齐，禁用项仍由 excludeTools 剔除。
+    tools: customTools.length ? customTools.map(({ name }) => `+${name}`) : undefined,
     excludeTools: input.disabledTools,
   });
   session.subscribe((event) => {

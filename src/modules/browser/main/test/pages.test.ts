@@ -44,7 +44,7 @@ vi.mock('../../../workspace', () => ({
   attachContextMenu: () => {},
   registerPreviewHost: electron.registerPreviewHost,
 }));
-import { attachBrowserPages, browserModule } from '../../index';
+import { attachBrowserPages, browserModule, readBrowser } from '../../index';
 import { watchBrowserCookies } from '../site-data';
 
 function attachPage() {
@@ -66,6 +66,42 @@ beforeEach(() => {
   electron.pages.clearData.mockClear();
 });
 afterEach(() => vi.useRealTimers());
+
+it('只列出工作台的内置网页，同网址也按标签读取，关闭后不能串到另一个页面', async () => {
+  const first = '889012b3-fc20-43d5-8ea9-c738c0c3384e';
+  const second = '3672c172-e451-41ce-9dca-b4638303518b';
+  const add = (contentsId: number, tab: string, session = electron.pages) => {
+    const page = {
+      session,
+      hostWebContents: electron.workspace,
+      getType: () => 'webview',
+      getURL: () => 'https://name:password@example.com/course?token=private#secret',
+      getTitle: () => '课程',
+      isLoadingMainFrame: () => false,
+      isDestroyed: () => false,
+      executeJavaScriptInIsolatedWorld: async () => ({ text: '页面' + contentsId, scrollY: 42 }),
+    };
+    electron.contents.set(contentsId, page as unknown as WebContents);
+    browserModule.ipc!.call('syncTab', {
+      contentsId,
+      tab,
+      state: contentsId === 2 ? 'visible' : 'hidden',
+    });
+  };
+  add(1, first);
+  add(2, second);
+  add(3, '61271b9c-49eb-4f04-94d4-205a268c5847', { ...electron.pages });
+  expect(await readBrowser({})).toMatchObject({
+    tabs: [
+      { tab: second, visible: true, url: 'https://example.com/course' },
+      { tab: first, visible: false, url: 'https://example.com/course' },
+    ],
+  });
+  expect(await readBrowser({ tab: first })).toMatchObject({ text: '页面1' });
+  electron.contents.delete(1);
+  await expect(readBrowser({ tab: first })).rejects.toThrow();
+  expect(await readBrowser({ tab: second })).toMatchObject({ text: '页面2' });
+});
 
 it('内置网页默认跟随系统，保存代理后切断旧连接并保留 Agent 的独立配置', async () => {
   const ipc = browserModule.ipc!;
