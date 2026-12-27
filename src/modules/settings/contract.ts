@@ -86,15 +86,13 @@ export interface CacheClearResult {
 export const themeSchema = z.enum(['system', 'light', 'dark']);
 export const wallpaperPresets = ['plain', 'dawn', 'tide', 'grove', 'dusk'] as const;
 export const wallpaperMaxLength = 2 * 1024 * 1024;
-export const wallpaperSchema = z.union([
-  z.enum(wallpaperPresets),
-  z.object({
-    src: z
-      .string()
-      .max(wallpaperMaxLength)
-      .regex(/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/),
-  }),
-]);
+export const customWallpaperSchema = z.object({
+  src: z
+    .string()
+    .max(wallpaperMaxLength)
+    .regex(/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/),
+});
+export const wallpaperSchema = z.union([z.enum(wallpaperPresets), customWallpaperSchema]);
 export type Wallpaper = z.infer<typeof wallpaperSchema>;
 export const iconSchema = z.enum(['white', 'black']);
 export const zoomSchema = z.literal(zoomLevels);
@@ -164,6 +162,7 @@ export const settingsContract = defineContract('settings', {
   theme: { input: z.undefined(), output: z.custom<ThemePreference>() },
   setTheme: { input: themeSchema, output: z.custom<ThemePreference>() },
   wallpaper: { input: z.undefined(), output: wallpaperSchema },
+  customWallpaper: { input: z.undefined(), output: customWallpaperSchema.nullable() },
   setWallpaper: { input: wallpaperSchema, output: z.void() },
   /** 图标偏好只持久化；窗口与任务栏图标在下次启动创建窗口时生效。 */
   icon: { input: z.undefined(), output: z.custom<IconPreference>() },

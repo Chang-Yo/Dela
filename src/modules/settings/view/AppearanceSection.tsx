@@ -147,17 +147,28 @@ async function prepareWallpaper(file: File) {
 function WallpaperPicker() {
   const wallpaper = useWallpaper();
   const queryClient = useQueryClient();
+  const custom = typeof wallpaper !== 'string';
+  const customKey = ['settings', 'customWallpaper'];
+  const { data: previous, isLoading } = useQuery({
+    queryKey: customKey,
+    queryFn: () => settingsClient.customWallpaper(),
+    enabled: Boolean(window.dela) && !custom,
+    networkMode: 'always',
+    staleTime: Infinity,
+  });
+  const image = custom ? wallpaper : previous;
   const picker = useRef<HTMLInputElement>(null);
   const { busy, save } = useOptionSave();
-  const select = (value: (typeof wallpaperPresets)[number] | File) => {
+  const select = (value: Wallpaper | File) => {
     if (value === wallpaper) return;
     void save(async () => {
-      const next: Wallpaper = typeof value === 'string' ? value : await prepareWallpaper(value);
+      const next = value instanceof File ? await prepareWallpaper(value) : value;
       if (window.dela) await settingsClient.setWallpaper(next);
+      const latest = typeof next === 'string' ? wallpaper : next;
+      if (typeof latest !== 'string') queryClient.setQueryData(customKey, latest);
       queryClient.setQueryData(['settings', 'wallpaper'], next);
     });
   };
-  const custom = typeof wallpaper !== 'string';
   return (
     <div className="@container grid gap-3 border-b border-line py-3.5" data-setting-id="wallpaper">
       <h3 className="text-sm font-medium text-ink">壁纸</h3>
@@ -182,17 +193,17 @@ function WallpaperPicker() {
           </AppearanceChoice>
         ))}
         <AppearanceChoice
-          disabled={busy}
+          disabled={busy || isLoading}
           label={busy ? '处理中…' : custom ? '更换图片' : '自定义'}
-          onClick={() => picker.current?.click()}
+          onClick={() => (image && !custom ? select(image) : picker.current?.click())}
           selected={custom}
-          title="选择本地 JPG、PNG 或 WebP 图片"
+          title={image && !custom ? '使用上次的自定义壁纸' : '选择本地 JPG、PNG 或 WebP 图片'}
         >
-          {custom ? (
+          {image ? (
             <img
               alt=""
               className="h-14 w-full rounded-control object-cover shadow-hairline"
-              src={wallpaper.src}
+              src={image.src}
             />
           ) : (
             <span className="grid h-14 place-items-center rounded-control border border-dashed border-line-strong text-ink-2">

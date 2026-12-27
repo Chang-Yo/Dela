@@ -23,6 +23,7 @@ import {
   normalizeFontSize,
   resetKeybindingOverrides,
   savedAgentProxy,
+  savedCustomWallpaper,
   savedEditorFontSize,
   savedFontFamily,
   savedFontSize,
@@ -32,6 +33,7 @@ import {
   savedZoom,
   setKeybindingOverrides,
   setTaskNotificationPrefs,
+  setWallpaper,
   writeSetting,
 } from './main/prefs';
 import { openAtLogin, setOpenAtLogin, setTheme, setZoom } from './main/system';
@@ -63,7 +65,8 @@ export const settingsModule = defineModule({
     theme: savedTheme,
     setTheme,
     wallpaper: savedWallpaper,
-    setWallpaper: (wallpaper) => writeSetting('wallpaper', JSON.stringify(wallpaper)),
+    customWallpaper: savedCustomWallpaper,
+    setWallpaper,
     icon: savedIcon,
     setIcon: (icon) => {
       writeSetting('icon', icon);
