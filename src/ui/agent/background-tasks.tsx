@@ -2,6 +2,7 @@ import { Bot, Layers, Square, SquareTerminal } from 'lucide-react';
 import { cn } from '../lib/cn';
 import { Button } from '../button';
 import { Popover, PopoverContent, PopoverTrigger } from '../popover';
+import { Tooltip } from '../tooltip';
 import { useNow } from '../hooks/use-now';
 
 type BackgroundTaskItem = {
@@ -23,19 +24,20 @@ function BackgroundTasks({
 }: { tasks: BackgroundTaskItem[] } & BackgroundTaskActions) {
   return (
     <Popover>
-      <PopoverTrigger asChild>
-        <Button
-          aria-label={`后台任务（${tasks.length} 个运行中）`}
-          className="gap-1 text-ink-3"
-          data-slot="background-tasks"
-          size="sm"
-          title="后台任务"
-          variant="ghost"
-        >
-          <Layers className="size-4" />
-          <span className="text-xs tabular-nums">{tasks.length}</span>
-        </Button>
-      </PopoverTrigger>
+      <Tooltip content="后台任务">
+        <PopoverTrigger asChild>
+          <Button
+            aria-label={`后台任务（${tasks.length} 个运行中）`}
+            className="gap-1 text-ink-3"
+            data-slot="background-tasks"
+            size="sm"
+            variant="ghost"
+          >
+            <Layers className="size-4" />
+            <span className="text-xs tabular-nums">{tasks.length}</span>
+          </Button>
+        </PopoverTrigger>
+      </Tooltip>
       <PopoverContent align="end" aria-label="后台任务" className="w-72" side="top">
         <BackgroundTasksList tasks={tasks} {...actions} />
       </PopoverContent>
@@ -56,7 +58,7 @@ function BackgroundTasksList({
         const Icon = task.kind === 'bash' ? SquareTerminal : Bot;
         const label = (
           <>
-            <Icon className="size-3.5 shrink-0 text-ink-3" />
+            <Icon aria-hidden="true" className="size-3.5 shrink-0 text-ink-3" />
             <span
               className={cn(
                 'min-w-0 flex-1 truncate text-sm text-ink',
@@ -71,29 +73,31 @@ function BackgroundTasksList({
         return (
           <li className="flex h-9 items-center gap-2 rounded-chip pl-2 pr-1" key={task.id}>
             {task.kind === 'subagent' ? (
-              <button
-                className="flex min-w-0 flex-1 items-center gap-2 text-left hover:underline"
-                onClick={() => onOpenSubagent(task.id)}
-                title="打开子会话"
-                type="button"
-              >
-                {label}
-              </button>
+              <Tooltip content="打开子会话">
+                <button
+                  className="flex min-w-0 flex-1 items-center gap-2 rounded-chip text-left hover:bg-hover"
+                  onClick={() => onOpenSubagent(task.id)}
+                  type="button"
+                >
+                  {label}
+                </button>
+              </Tooltip>
             ) : (
               label
             )}
             <span className="shrink-0 text-xs tabular-nums text-ink-3">
               {formatElapsed(now - task.startedAt)}
             </span>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="停止"
-              onClick={() => onStop(task.id)}
-              title="停止"
-            >
-              <Square />
-            </Button>
+            <Tooltip content="停止">
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={`停止 ${task.label}`}
+                onClick={() => onStop(task.id)}
+              >
+                <Square />
+              </Button>
+            </Tooltip>
           </li>
         );
       })}

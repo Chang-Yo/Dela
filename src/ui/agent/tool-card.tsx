@@ -17,7 +17,11 @@ type ToolCardProps = ComponentProps<'div'> & {
 
 function ToolCardTitle({ title, isPath }: { title: string; isPath: boolean }) {
   if (!isPath)
-    return <span className="min-w-0 truncate font-mono leading-normal text-ink">{title}</span>;
+    return (
+      <span className="min-w-0 truncate font-mono leading-normal text-ink" title={title}>
+        {title}
+      </span>
+    );
   const nameStart = Math.max(title.lastIndexOf('/'), title.lastIndexOf('\\')) + 1;
   return (
     <span className="flex min-w-0 font-mono leading-normal" title={title}>

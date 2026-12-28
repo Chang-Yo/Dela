@@ -13,8 +13,8 @@ const rowClass =
 const chevronVariants = cva('size-3.5', {
   variants: {
     variant: {
-      default: 'opacity-0 group-hover/row:opacity-60 group-focus-visible/row:opacity-60',
-      prominent: 'rotate-90 opacity-60',
+      default: 'opacity-35 group-hover/row:opacity-75 group-focus-visible/row:opacity-75',
+      prominent: 'opacity-60',
     },
   },
   defaultVariants: { variant: 'default' },
@@ -118,10 +118,7 @@ function TraceDisclosure({
     >
       {content}
       <CollapsibleChevron
-        className={cn(
-          chevronVariants({ variant }),
-          open && (prominent ? '-rotate-90' : 'opacity-60'),
-        )}
+        className={cn(chevronVariants({ variant }), open && !prominent && 'opacity-75')}
         open={open}
       />
     </TraceToggle>

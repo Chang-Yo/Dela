@@ -1,35 +1,26 @@
 import { cva, type VariantProps } from 'class-variance-authority';
 import type * as React from 'react';
 import { cn } from './lib/cn';
+import { StatusDot } from './status-dot';
 
 const statusVariants = cva(
   'inline-flex items-center gap-1.5 rounded-full font-medium leading-none',
   {
     variants: {
       size: {
-        xs: 'h-6 px-2.5 text-sm',
+        xs: 'h-6 px-2.5 text-xs',
         '2xs': 'h-5 px-2 text-xs',
       },
       tone: {
-        success: 'bg-success-tint text-success',
-        warning: 'bg-warning-tint text-warning',
-        danger: 'bg-danger-tint text-danger',
+        success: 'bg-success-tint text-success-ink',
+        warning: 'bg-warning-tint text-warning-ink',
+        danger: 'bg-danger-tint text-danger-ink',
         accent: 'bg-accent-tint text-accent-ink',
         neutral: 'bg-inset text-ink-2',
       },
     },
   },
 );
-
-type Tone = NonNullable<VariantProps<typeof statusVariants>['tone']>;
-
-const dotColor: Record<Tone, string> = {
-  success: 'bg-success',
-  warning: 'bg-warning',
-  danger: 'bg-danger',
-  accent: 'bg-accent',
-  neutral: 'bg-ink-3',
-};
 
 type BadgeProps = Omit<React.ComponentProps<'span'>, 'children'> &
   (
@@ -68,7 +59,7 @@ function Badge(props: BadgeProps) {
   } = props;
   return (
     <span className={cn(statusVariants({ tone, size }), className)} data-slot="badge" {...rest}>
-      {dot && <span className={cn('size-1.5 rounded-full', dotColor[tone ?? 'neutral'])} />}
+      {dot && <StatusDot size="xs" tone={tone ?? 'neutral'} />}
       {children}
     </span>
   );

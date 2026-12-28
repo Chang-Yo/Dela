@@ -39,11 +39,14 @@ function ToolStep({ status, label, target, ...props }: ToolStepProps) {
           </span>
           {target?.text && (
             <span
-              className={cn('min-w-0 truncate', target.mono && 'font-mono text-xs')}
+              className={cn(
+                'inline-flex min-w-0 items-center gap-1',
+                target.mono && 'font-mono text-xs',
+              )}
               title={target.title}
             >
               {target.icon}
-              {target.text}
+              <span className="truncate">{target.text}</span>
             </span>
           )}
         </>

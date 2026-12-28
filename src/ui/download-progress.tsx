@@ -1,6 +1,7 @@
 import type * as React from 'react';
 import { cn } from './lib/cn';
 import { formatBytes } from './lib/format-bytes';
+import { ProgressBar } from './progress-bar';
 
 /** 百分比向下取整，未完成不显示 100%；尺寸列定最小宽，数字增长时不抖动。 */
 function DownloadProgress({
@@ -26,19 +27,7 @@ function DownloadProgress({
       <span className="min-w-28 shrink-0 whitespace-nowrap">
         {formatBytes(received) ?? '0 B'} / {total === null ? '—' : (formatBytes(total) ?? '—')}
       </span>
-      <div
-        aria-label={label}
-        aria-valuemax={100}
-        aria-valuemin={0}
-        aria-valuenow={percent}
-        className={cn('h-1 overflow-hidden rounded-full bg-line', barClassName)}
-        role="progressbar"
-      >
-        <div
-          className="h-full rounded-full bg-ink-2 transition-[width] duration-slower ease-out"
-          style={{ width: `${percent}%` }}
-        />
-      </div>
+      <ProgressBar className={barClassName} label={label} value={percent} />
       <span aria-hidden="true" className="w-10 shrink-0 text-right">
         {percent}%
       </span>

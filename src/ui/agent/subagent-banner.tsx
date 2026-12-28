@@ -2,6 +2,7 @@ import type { ComponentProps } from 'react';
 import { ArrowLeft, Bot, Square } from 'lucide-react';
 import { Badge } from '../badge';
 import { Button } from '../button';
+import { Tooltip } from '../tooltip';
 import { cn } from '../lib/cn';
 
 type SubagentStatus = 'running' | 'completed' | 'failed' | 'stopped';
@@ -34,10 +35,12 @@ function SubagentBanner({
       data-slot="subagent-banner"
       {...props}
     >
-      <Button className="-ml-2" onClick={onBack} size="sm" title={backLabel} variant="ghost">
-        <ArrowLeft />
-        <span className="@max-xs:sr-only">{backLabel}</span>
-      </Button>
+      <Tooltip content={backLabel}>
+        <Button className="-ml-2" onClick={onBack} size="sm" variant="ghost">
+          <ArrowLeft />
+          <span className="@max-xs:sr-only">{backLabel}</span>
+        </Button>
+      </Tooltip>
       <span aria-hidden className="text-ink-3 select-none @max-sm:hidden">
         /
       </span>
