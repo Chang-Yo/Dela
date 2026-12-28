@@ -58,6 +58,7 @@ export function taskTool(
   return {
     name: 'task',
     label: 'task',
+    exposure: 'model-only',
     description: DESCRIPTION,
     parameters: {
       type: 'object',

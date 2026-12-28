@@ -47,6 +47,7 @@
   "dependencies": {
     "@earendil-works/pi-agent-core": "1.9.1",
     "@earendil-works/pi-ai": "1.9.1",
+    "@earendil-works/pi-codemode": "1.9.1",
     "@earendil-works/pi-coding-agent": "1.9.1",
     "@earendil-works/pi-mcp": "1.9.1",
     "@napi-rs/keyring": "2.1.3",

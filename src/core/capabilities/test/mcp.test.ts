@@ -34,8 +34,7 @@ import { configFilePath, updateConfigFile } from '../../config-files';
 import { McpClient, type Tool } from '@earendil-works/pi-mcp';
 import type { ExtensionAPI, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { loadPi, openPiSession } from '../../agent/pi';
-import { mockFrames } from '../../agent/test/mock-openai-server';
-import { reply, startMockModel } from '../../test/mock-model';
+import { reply, startMockModel, toolCall } from '../../test/mock-model';
 import { provideTestHostPorts } from '../../test/host-mock';
 import { hostPorts } from '../../ports';
 
@@ -125,7 +124,7 @@ describe('MCP 连接与工具发现', () => {
     }
   });
 
-  it('冷启动的首个模型请求就能调用已有工具，同一会话停用后不再声明它', async () => {
+  it('MCP 按需搜索，程序拿到原始结果，模型只看到选中的内容，停用后不能再调用', async () => {
     updateConfigFile('mcp.json', (file) => {
       file.mcpServers = { cold: { command: echoConfig.command, args: echoConfig.args } };
     });
@@ -147,34 +146,48 @@ describe('MCP 连接与工具发现', () => {
     );
     try {
       const name = 'mcp__cold__echo';
-      expect(session.getActiveToolNames()).toContain(name);
-      server.enqueue({
-        kind: 'sse',
-        frames: [
-          mockFrames.toolCallDelta({
-            index: 0,
-            id: 'call-echo',
-            name,
-            arguments: JSON.stringify({ message: '首次' }),
-          }),
-          mockFrames.finishFrame('tool_calls'),
-        ],
-      });
+      server.enqueue(toolCall('tool_search', { server: 'cold', query: 'echo' }));
+      server.enqueue(
+        toolCall('run_code', {
+          code: `
+        const result = await tools.${name}({message:'首次'});
+        store('test', result.content[0].text);
+        return result.content[0].text.length;`,
+        }),
+      );
+      server.enqueue(toolCall('run_code', { code: "return load('test').slice(0,4)" }));
       server.enqueue(reply('完成'));
       await session.prompt('回显');
       const advertised = (body: unknown) =>
         (body as { tools: { function: { name: string } }[] }).tools.map(
           ({ function: fn }) => fn.name,
         );
-      expect(advertised(server.requests[0]!.body)).toContain(name);
-      expect(session.messages.find((message) => message.role === 'toolResult')).toMatchObject({
+      expect(JSON.stringify(server.requests[0]!.body)).not.toContain(name);
+      expect(JSON.stringify(server.requests[1]!.body)).toContain(`tools.${name}`);
+      const results = session.messages.filter((m) => m.role === 'toolResult');
+      expect(results[1]).toMatchObject({
         isError: false,
-        content: [{ type: 'text', text: 'echo:首次' }],
+        nestedCalls: { calls: [{ name, status: 'ok' }] },
       });
+      expect(JSON.stringify(results[2]!.content)).toContain('echo');
+      expect(JSON.stringify(server.requests)).not.toContain('echo:首次');
       await updateMcpServer('cold', { enabled: false });
+      server.enqueue(toolCall('tool_search', { server: 'cold' }));
+      server.enqueue(
+        toolCall('run_code', { code: `return await tools.${name}({message:'again'})` }),
+      );
       server.enqueue(reply('完成'));
       await session.prompt('继续');
-      expect(advertised(server.requests.at(-1)!.body)).not.toContain(name);
+      expect(session.messages.filter((m) => m.role === 'toolResult').at(-2)).toMatchObject({
+        isError: false,
+        content: [{ type: 'text', text: JSON.stringify({ results: [] }) }],
+      });
+      expect(session.messages.findLast((m) => m.role === 'toolResult')).toMatchObject({
+        isError: true,
+      });
+      for (const request of server.requests) {
+        expect(advertised(request.body).sort()).toEqual(['read_skills', 'run_code', 'tool_search']);
+      }
     } finally {
       session.dispose();
       await server.close();

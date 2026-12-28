@@ -12,6 +12,7 @@ import {
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { finished } from 'node:stream/promises';
+import { z } from 'zod';
 import type { BashOperations, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type {
   BackgroundBashDetails,
@@ -270,6 +271,9 @@ const text = (value: string) => ({
   details: undefined,
 });
 
+const schema = (value: z.ZodType) =>
+  z.toJSONSchema(value, { io: 'input' }) as ToolDefinition['parameters'];
+
 export async function backgroundTools(
   parent: TaskParent,
   cwd: string,
@@ -283,16 +287,22 @@ export async function backgroundTools(
     operations,
     commandPrefix: remote ? undefined : commandPrefix,
   });
-  const schema = bash.parameters as unknown as {
+  const bashSchema = bash.parameters as unknown as {
     properties: Record<string, unknown>;
   };
   return [
     {
       ...bash,
+      outputSchema: {
+        anyOf: [
+          bash.outputSchema,
+          schema(z.object({ taskId: z.string(), background: z.literal(true) })),
+        ],
+      } as unknown as ToolDefinition['parameters'],
       parameters: {
-        ...schema,
+        ...bashSchema,
         properties: {
-          ...schema.properties,
+          ...bashSchema.properties,
           background: {
             type: 'boolean',
             description:
@@ -316,6 +326,7 @@ export async function backgroundTools(
         const id = startBash(parent, params.command, params.timeout, run);
         return {
           ...text(`Started background task (taskId: ${id}). Completion will be reported.`),
+          structuredContent: { taskId: id, background: true },
           details: {
             taskId: id,
             background: true,

@@ -40,23 +40,41 @@ it('edit 可连续编辑当前上下文中成功 read 或 write 过的文件', a
       disabledTools: [],
     });
   let { session, refreshContext } = await open();
-  const call = async (name: string, args: object) => {
+  const run = async (code: string) => {
     const id = randomUUID();
     server.enqueue({
       kind: 'sse',
       frames: [
-        mockFrames.toolCallDelta({ index: 0, id, name, arguments: JSON.stringify(args) }),
+        mockFrames.toolCallDelta({
+          index: 0,
+          id,
+          name: 'run_code',
+          arguments: JSON.stringify({ code }),
+        }),
         mockFrames.finishFrame('tool_calls'),
       ],
     });
     server.enqueue(reply('OK'));
     await refreshContext();
-    await session.prompt(name);
+    await session.prompt('执行');
     return session.messages.findLast((m) => m.role === 'toolResult' && m.toolCallId === id);
   };
+  const call = (name: string, args: object) =>
+    run(`return await tools.${name}(${JSON.stringify(args)})`);
   const edit = (oldText: string, newText: string, target = path) =>
     call('edit', { path: target, edits: [{ oldText, newText }] });
-  const blocked = { isError: true, content: [{ type: 'text', text: "File hasn't been read yet" }] };
+  const blocked = {
+    isError: true,
+    nestedCalls: {
+      calls: [
+        {
+          name: 'edit',
+          status: 'error',
+          error: expect.stringContaining("File hasn't been read yet"),
+        },
+      ],
+    },
+  };
   try {
     const other = join(cwd, 'other.txt');
     expect(await call('write', { path: './other.txt', content: 'draft' })).toMatchObject({
@@ -73,8 +91,20 @@ it('edit 可连续编辑当前上下文中成功 read 或 write 过的文件', a
     expect(await edit('first', 'edited')).toMatchObject(blocked);
     expect(readFileSync(path, 'utf8')).toBe('first\nsecond');
 
-    await call('read', { path: './note.txt', limit: 1 });
-    expect(await edit('first', 'edited')).toMatchObject({ isError: false });
+    expect(
+      await run(`
+      await tools.read({ path: './note.txt', limit: 1 });
+      await tools.edit({ path: 'note.txt', edits: [{oldText:'first',newText:'edited'}] });
+    `),
+    ).toMatchObject({
+      isError: false,
+      nestedCalls: {
+        calls: [
+          { name: 'read', status: 'ok' },
+          { name: 'edit', status: 'ok' },
+        ],
+      },
+    });
     session.dispose();
     ({ session, refreshContext } = await open());
     expect(await edit('second', 'reopened')).toMatchObject(blocked);

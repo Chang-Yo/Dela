@@ -113,6 +113,15 @@ async function writeSessionArchive(
         callId: message.toolCallId,
         name: message.toolName,
         isError: message.isError,
+        nestedCalls: message.nestedCalls && {
+          complete: message.nestedCalls.complete,
+          calls: message.nestedCalls.calls.map(({ id, name, status, durationMs }) => ({
+            id,
+            name,
+            status,
+            durationMs,
+          })),
+        },
         text: textOf(message.content),
         images: message.content
           .filter((block) => block.type === 'image')

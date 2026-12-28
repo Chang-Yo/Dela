@@ -174,6 +174,7 @@ async function generateSessionTitle(
 }
 
 function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
+  if ('parentToolCallId' in event && event.parentToolCallId) return;
   const reply = entry.run?.reply;
   switch (event.type) {
     case 'message_start':

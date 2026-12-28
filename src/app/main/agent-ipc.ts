@@ -60,7 +60,7 @@ import {
   setBuiltinCapabilities,
 } from '../../core/capabilities/tools';
 import { readSubagentLimit, setSubagentLimit } from '../../core/agent/subagent';
-import { llmCatalog, loadPi } from '../../core/agent/pi';
+import { checkPiRuntime, llmCatalog } from '../../core/agent/pi';
 import {
   listWebSearchEntries,
   listWebSearchKeySources,
@@ -72,7 +72,7 @@ import {
   webSearchEntryInputSchema,
 } from '../../core/capabilities/web-search';
 
-export { gcChatMedia, hasLiveSessions, invalidateSessions, loadPi, shutdownSessions };
+export { checkPiRuntime, gcChatMedia, hasLiveSessions, invalidateSessions, shutdownSessions };
 
 function hasLiveSessions() {
   return hasLiveMainSessions() || hasSidechats();

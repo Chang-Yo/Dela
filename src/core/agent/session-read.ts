@@ -2,7 +2,7 @@
  * 跨会话读取：session_search 按标题找同项目的会话，session_read 按轮读当前分支的原文。
  * 只给用户消息与最终回复，不含工具调用、工具输出和推理；附件与 @ 引用只列名称。
  */
-import type { AssistantMessage } from '@earendil-works/pi-ai';
+import type { AssistantMessage, JsonValue } from '@earendil-works/pi-ai';
 import type { SessionEntry, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { TaskNoticeDetails } from '../protocol/agent';
 import { hostPorts } from '../ports';
@@ -163,6 +163,7 @@ function readableSession(id: string, projectId: string | null) {
 
 const json = (value: unknown) => ({
   content: [{ type: 'text' as const, text: JSON.stringify(value) }],
+  structuredContent: value as JsonValue,
   details: undefined,
 });
 
@@ -173,6 +174,10 @@ export function sessionTools(projectId: string | null): ToolDefinition[] {
     {
       name: 'session_search',
       label: 'session_search',
+      outputSchema: schema({
+        type: 'array',
+        items: { type: 'object', additionalProperties: true },
+      }),
       description:
         'Find non-archived project conversations by title, most recently updated first. Use session_read for their text.',
       parameters: schema({
@@ -200,6 +205,7 @@ export function sessionTools(projectId: string | null): ToolDefinition[] {
     {
       name: 'session_read',
       label: 'session_read',
+      outputSchema: schema({ type: 'object', additionalProperties: true }),
       description: `Read user messages and final replies from a project conversation, including compacted turns.
 Use turns (default 10) and before to page backward, or turnId alone for a single turn.`,
       parameters: schema({

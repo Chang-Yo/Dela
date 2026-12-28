@@ -1,0 +1,186 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
+import { expect, it } from 'vitest';
+import { z } from 'zod';
+import { registerBuiltinTool } from '../../capabilities/tools';
+import { provideTestHostPorts } from '../../test/host-mock';
+import { agentEnvironment } from '../environment';
+import { reply, startMockModel, stopMockModel, toolCall } from '../../test/mock-model';
+import { loadPi, openPiSession } from '../pi';
+
+it('旧会话恢复与搜索 200 个 MCP 工具均不扩大顶层声明，子调用可独立失败和取消', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'dela-program-'));
+  const mock = await startMockModel();
+  const { server, provider } = mock;
+  const pi = await loadPi();
+  const history = pi.SessionManager.inMemory(cwd);
+  const parameters = pi.createReadToolDefinition(cwd).parameters;
+  history.appendMessage({
+    role: 'system',
+    content: '',
+    timestamp: 1,
+    sections: { preamble: 'old' },
+    toolsAdded: [{ name: 'read', description: 'OLD_SCHEMA', parameters }],
+  });
+  history.appendMessage({ role: 'user', content: '旧问题', timestamp: 2 });
+  let start!: () => void;
+  let cancel!: () => void;
+  const started = new Promise<void>((resolve) => (start = resolve));
+  const cancelled = new Promise<void>((resolve) => (cancel = resolve));
+  const tools = Array.from({ length: 200 }, (_, i): ToolDefinition => ({
+    name: 'mcp__notes__item_' + String(i).padStart(3, '0'),
+    label: 'item',
+    namespace: { name: 'notes' },
+    description: 'DEFERRED_DESCRIPTION ' + i,
+    parameters,
+    async execute(_id, { path }: { path: string }, signal) {
+      if (path === 'wait') {
+        start();
+        signal!.addEventListener('abort', cancel, { once: true });
+        await cancelled;
+      }
+      return { content: [{ type: 'text', text: 'PRIVATE_PAYLOAD' }], details: undefined };
+    },
+  }));
+  const { session, refreshContext } = await openPiSession({
+    cwd,
+    inMemory: history,
+    selection: { provider, model: 'mock-model', effort: null },
+    appendSystemPrompt: [],
+    customTools: tools,
+    shellPath: 'bash',
+    noDefaultSkills: true,
+    skillPaths: [],
+    globalSkillDirs: [],
+    disabledSkills: new Set(),
+    disabledTools: ['grep', 'mcp__notes__item_001'],
+  });
+  try {
+    await refreshContext();
+    server.enqueue(toolCall('tool_search', { server: 'notes', limit: 1 }));
+    server.enqueue(toolCall('tool_search', { server: 'notes', limit: 1, offset: 1 }));
+    server.enqueue(toolCall('tool_search', { query: 'mcp__notes__item_199' }));
+    server.enqueue(
+      toolCall('run_code', {
+        code: `
+      const results = await Promise.allSettled([
+        tools.read({path:"missing.txt"}),
+        tools.mcp__notes__item_199({path:"notes"}),
+      ]);
+      return [results[0].status,results[1].value.length,ALL_TOOLS.some(t=>t.name==='grep')];
+    `,
+      }),
+    );
+    server.enqueue(reply('已完成'));
+    await session.prompt('按需读取');
+    const first = JSON.stringify(server.requests[0]!.body);
+    expect(first).toContain('MCP servers');
+    expect(first).toContain('notes');
+    expect(first).not.toMatch(/OLD_SCHEMA|DEFERRED_DESCRIPTION|mcp__notes__/);
+    const calls = session.messages.filter((m) => m.role === 'toolResult');
+    const result = (index: number) =>
+      calls[index]!.content.map((part) => (part.type === 'text' ? part.text : '')).join('');
+    expect(JSON.parse(result(0))).toMatchObject({
+      results: [{ name: 'mcp__notes__item_000' }],
+      nextOffset: 1,
+    });
+    expect(JSON.parse(result(1))).toMatchObject({
+      results: [{ name: 'mcp__notes__item_002' }],
+      nextOffset: 2,
+    });
+    expect(JSON.parse(result(2))).toMatchObject({
+      results: [
+        {
+          name: 'mcp__notes__item_199',
+          parameters: { required: ['path'] },
+          call: 'await tools.mcp__notes__item_199(args)',
+        },
+      ],
+    });
+    expect(result(3)).toContain('["rejected",15,false]');
+    expect(calls[3]).toMatchObject({
+      nestedCalls: {
+        calls: [
+          { name: 'read', status: 'error' },
+          { name: 'mcp__notes__item_199', status: 'ok' },
+        ],
+      },
+    });
+    for (const req of server.requests) {
+      const body = req.body as { tools: { function: { name: string } }[] };
+      expect(body.tools.map((t) => t.function.name).sort()).toEqual([
+        'read_skills',
+        'run_code',
+        'tool_search',
+      ]);
+      expect(body.tools).toEqual((server.requests[0]!.body as typeof body).tools);
+      expect(JSON.stringify(body)).not.toMatch(/OLD_SCHEMA|PRIVATE_PAYLOAD/);
+    }
+    server.enqueue(toolCall('mcp__notes__item_199', { path: 'no-direct-call' }));
+    server.enqueue(reply('改用程序'));
+    await session.prompt('直接调用');
+    expect(session.messages.findLast((m) => m.role === 'toolResult')).toMatchObject({
+      isError: true,
+    });
+    server.enqueue(
+      toolCall('run_code', { code: 'return await tools.mcp__notes__item_199({path:"wait"})' }),
+    );
+    const turn = session.prompt('取消程序');
+    await started;
+    await session.abort();
+    await cancelled;
+    await turn;
+  } finally {
+    session.dispose();
+    await stopMockModel(mock, cwd);
+  }
+}, 20000);
+
+it('程序从工作区结果里挑选图片，工具的其余内容留在程序内', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'dela-program-image-'));
+  const mock = await startMockModel();
+  const { server, db, provider } = mock;
+  provideTestHostPorts({ paths: { userData: () => cwd, home: () => cwd }, database: () => db });
+  const data =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jAxkAAAAASUVORK5CYII=';
+  registerBuiltinTool({
+    name: 'read_test_resource',
+    label: '测试资源',
+    description: 'Read a resource',
+    domain: 'test',
+    domainLabel: '测试',
+    schema: z.object({}),
+    execute: () => ({ text: 'UNSELECTED', images: [{ dataUrl: 'data:image/png;base64,' + data }] }),
+  });
+  const { session, refreshContext } = await openPiSession({
+    ...(await agentEnvironment().sessionOptions(null, cwd)),
+    cwd,
+    inMemory: (await loadPi()).SessionManager.inMemory(cwd),
+    selection: { provider, model: 'mock-model', effort: null },
+  });
+  try {
+    await refreshContext();
+    server.enqueue(
+      toolCall('run_code', {
+        code: `
+      const resource = await tools.read_test_resource({});
+      image(resource.images[0].dataUrl);
+      const chats = await tools.session_search({});
+      return [Array.isArray(chats),ALL_TOOLS.some(t => t.name==='browser_read' || t.name==='read_document')];
+    `,
+      }),
+    );
+    server.enqueue(reply('完成'));
+    await session.prompt('显示图片');
+    const result = session.messages.find((m) => m.role === 'toolResult');
+    expect(result?.isError).toBe(false);
+    expect(result?.content).toContainEqual({ type: 'image', mimeType: 'image/png', data });
+    expect(JSON.stringify(result?.content)).toContain('[true,false]');
+    expect(JSON.stringify(server.requests)).not.toContain('UNSELECTED');
+  } finally {
+    session.dispose();
+    await stopMockModel(mock, cwd);
+  }
+}, 30000);

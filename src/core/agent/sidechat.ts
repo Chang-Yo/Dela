@@ -120,6 +120,7 @@ function stream(parentId: string, side: Side) {
 }
 
 function onEvent(parentId: string, side: Side, event: AgentSessionEvent) {
+  if ('parentToolCallId' in event && event.parentToolCallId) return;
   switch (event.type) {
     case 'tool_execution_start':
     case 'tool_execution_end':

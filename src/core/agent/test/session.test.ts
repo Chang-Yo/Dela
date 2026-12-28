@@ -501,7 +501,7 @@ it('# 引用的会话只把 id 交给模型，由它按需 session_read；历史
     comments: [],
   });
   expect(state.prompts[0]).toContain(
-    'Conversations (session_read to load):\n- 复习计划 (sessionId: s-1)\n',
+    'Conversations (tools.session_read in run_code):\n- 复习计划 (sessionId: s-1)\n',
   );
   expect(response.messages[0]).toMatchObject({
     role: 'user',

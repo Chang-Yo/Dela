@@ -55,22 +55,15 @@ import {
   reply,
   startMockModel,
   stopMockModel,
+  toolCall,
 } from '../../test/mock-model';
 
 provideTestHostPorts({ database: () => state.db!, paths: { bash: testBash } });
 
-const backgroundBash = (command: string) => ({
-  kind: 'sse' as const,
-  frames: [
-    mockFrames.toolCallDelta({
-      index: 0,
-      id: `call-${Date.now()}`,
-      name: 'bash',
-      arguments: JSON.stringify({ command, background: true }),
-    }),
-    mockFrames.finishFrame('tool_calls'),
-  ],
-});
+const backgroundBash = (command: string) =>
+  toolCall('run_code', {
+    code: `return await tools.bash(${JSON.stringify({ command, background: true })})`,
+  });
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const idle = (id: string) =>
   vi.waitFor(() => expect(sessionRunning(id)).toBe(false), { timeout: 10_000 });
