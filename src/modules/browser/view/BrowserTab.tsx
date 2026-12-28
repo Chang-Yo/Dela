@@ -164,12 +164,12 @@ export function BrowserTab({
       </Tooltip>
     </div>
   );
-  const copy = url && <CopyAction text={url} label="复制网址" size="icon-xs" />;
+  const copy = url && <CopyAction text={url} label="复制网址" size="icon-sm" />;
   const isWebPage = /^https?:\/\//i.test(url);
   const openExternal = () => void browserClient.openExternal(url);
   const external = isWebPage && (
     <Tooltip content="在系统浏览器中打开">
-      <Button size="icon-xs" variant="ghost" aria-label="在系统浏览器中打开" onClick={openExternal}>
+      <Button size="icon-sm" variant="ghost" aria-label="在系统浏览器中打开" onClick={openExternal}>
         <ExternalLink />
       </Button>
     </Tooltip>
@@ -177,7 +177,7 @@ export function BrowserTab({
   const pick = (
     <Tooltip content={picking ? '退出选取（Esc）' : '选取网页元素并添加评注'}>
       <Button
-        size="icon-xs"
+        size="icon-sm"
         variant="ghost"
         aria-label="选取网页元素"
         aria-pressed={picking}
@@ -195,7 +195,7 @@ export function BrowserTab({
   const find = (
     <Tooltip content="在网页中查找">
       <Button
-        size="icon-xs"
+        size="icon-sm"
         variant="ghost"
         aria-label="在网页中查找"
         disabled={!ready}
@@ -262,7 +262,7 @@ export function BrowserTab({
               ref={address}
               aria-label="网址或搜索内容"
               autoFocus={!url}
-              className="h-7 bg-ink/5 focus-visible:bg-surface/80 dark:bg-field"
+              className="h-7 bg-field focus-visible:bg-surface/80 dark:focus-visible:bg-field"
               placeholder={`输入网址，或用${searchEngines[engine].label}搜索`}
               spellCheck={false}
               value={draft ?? url}
@@ -305,7 +305,7 @@ export function BrowserTab({
               <Tooltip content="网页工具">
                 <PopoverTrigger asChild>
                   <Button
-                    size="icon-xs"
+                    size="icon-sm"
                     variant="ghost"
                     className="@sm:hidden"
                     aria-label="网页工具"

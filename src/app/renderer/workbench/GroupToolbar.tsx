@@ -71,6 +71,13 @@ export function GroupToolbar({ group }: { group: GroupNode }) {
         <DropdownMenuContent align="end" onCloseAutoFocus={afterMenuClose.onCloseAutoFocus}>
           <DropdownMenuItem
             disabled={!group.active}
+            onSelect={() => splitGroup(group.id, 'vertical')}
+          >
+            <GapHorizontal />
+            向右分屏
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={!group.active}
             onSelect={() => splitGroup(group.id, 'horizontal')}
           >
             <Rows2 />
