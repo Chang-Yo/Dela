@@ -1,7 +1,7 @@
-/** Pi Coding Agent 接线：内核就是 pi-coding-agent SDK；这里只做加载、提供商注册与按 cwd 建会话，工具与会话树仍归 Pi。 */
 import { isAbsolute, join, posix, relative, resolve } from 'node:path';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { z } from 'zod';
 import { toolFilePath } from './session-path';
 import type {
   AgentSession,
@@ -292,6 +292,8 @@ export function localBashOperations(pi: Sdk, shellPath: string): BashOperations 
   };
 }
 
+const skillInput = z.strictObject({ names: z.array(z.string().min(1)).min(1) });
+
 export async function openPiSession(input: OpenSessionInput) {
   const pi = await loadPi();
   const runtime = await modelRuntime();
@@ -308,8 +310,10 @@ export async function openPiSession(input: OpenSessionInput) {
     agentsFiles: [],
   };
   // 只从当前会话启用的技能中解析名称，输入框不指定要读取的文件路径。
-  const expandSkill = async (name: string) => {
-    const skill = context.skills.find((item) => item.name === name);
+  const expandSkill = async (name: string, explicit = false) => {
+    const skill = context.skills.find(
+      (item) => item.name === name && (explicit || !item.disableModelInvocation),
+    );
     const bytes =
       skill &&
       (await (
@@ -335,12 +339,33 @@ export async function openPiSession(input: OpenSessionInput) {
     extensionFactories: [
       mcpExtension,
       (api) => {
+        api.registerTool({
+          name: 'read_skills',
+          label: 'read_skills',
+          exposure: 'model-only',
+          description:
+            'Read instructions for one or more exact skill names from available_skills. Resolve relative paths against each returned directory.',
+          parameters: z.toJSONSchema(skillInput, { io: 'input' }) as ToolDefinition['parameters'],
+          async execute(_id, input) {
+            const { names } = skillInput.parse(input);
+            const bodies = await Promise.all([...new Set(names)].map((name) => expandSkill(name)));
+            return { content: [{ type: 'text', text: bodies.join('') }], details: undefined };
+          },
+        });
+        api.on('before_agent_start', ({ systemPromptOptions }) => {
+          const skills = context.skills.filter((skill) => !skill.disableModelInvocation);
+          if (skills.length) {
+            systemPromptOptions.sections.available_skills = skills
+              .map(({ name, description }) => JSON.stringify({ name, description }))
+              .join('\n');
+          }
+        });
         api.on('message_end', async ({ message }) => {
           if (message.role !== 'user') return;
           const { meta } = splitMeta(textOf(message.content));
           let instructions = '';
           for (const mention of meta.capabilities ?? []) {
-            if (mention.kind === 'skill') instructions += await expandSkill(mention.name);
+            if (mention.kind === 'skill') instructions += await expandSkill(mention.name, true);
           }
           const clean = cleanUserMessage(message, instructions);
           if (clean === message) return;
@@ -360,6 +385,7 @@ export async function openPiSession(input: OpenSessionInput) {
                     sections: {
                       ...message.sections,
                       docs: null,
+                      skills: null,
                       ...(!baseLoader.getSystemPrompt() &&
                       typeof message.sections.preamble === 'string'
                         ? { preamble: systemPrompt.trim() }

@@ -180,8 +180,8 @@ describe('远端上下文发现（真机）', () => {
           mockFrames.toolCallDelta({
             index: 0,
             id: 'read-skill',
-            name: 'read',
-            arguments: JSON.stringify({ path: skillDir + '/SKILL.md' }),
+            name: 'read_skills',
+            arguments: JSON.stringify({ names: ['refresh-test'] }),
           }),
           mockFrames.finishFrame('tool_calls'),
         ],
