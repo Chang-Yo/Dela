@@ -172,11 +172,17 @@ it('用户手动停止照常投递并在通知里注明；归档删除时结束�
 it('别的会话的任务查不到', async () => {
   const taskId = await start('echo 我的');
   const others = await backgroundTools(parent('other'), root, shell, undefined, null);
-  await expect(
-    others
-      .find((item) => item.name === 'task_output')!
-      .execute('call', { taskId } as never, undefined, undefined, undefined as never),
-  ).rejects.toThrow('Background task not found');
+  for (const name of ['task_query', 'task_output', 'task_stop']) {
+    await expect(
+      others
+        .find((item) => item.name === name)!
+        .execute('call', { taskId } as never, undefined, undefined, undefined as never),
+    ).rejects.toThrow('Background task not found');
+  }
+  const listed = await others
+    .find((item) => item.name === 'task_query')!
+    .execute('call', {} as never, undefined, undefined, undefined as never);
+  expect(listed.structuredContent).toEqual([]);
   await noticeOf(taskId);
 });
 

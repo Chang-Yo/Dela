@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { reply } from '../../test/mock-model';
 import { loadPi, openPiSession, rewindLastUser } from '../pi';
+import { createReplyStream, projectMessages } from '../session/projection';
 import { MockOpenAiServer, mockFrames } from './mock-openai-server';
 
 it('edit 可连续编辑当前上下文中成功 read 或 write 过的文件', async () => {
@@ -40,23 +41,41 @@ it('edit 可连续编辑当前上下文中成功 read 或 write 过的文件', a
       disabledTools: [],
     });
   let { session, refreshContext } = await open();
-  const call = async (name: string, args: object) => {
+  const run = async (code: string) => {
     const id = randomUUID();
     server.enqueue({
       kind: 'sse',
       frames: [
-        mockFrames.toolCallDelta({ index: 0, id, name, arguments: JSON.stringify(args) }),
+        mockFrames.toolCallDelta({
+          index: 0,
+          id,
+          name: 'run_code',
+          arguments: JSON.stringify({ code }),
+        }),
         mockFrames.finishFrame('tool_calls'),
       ],
     });
     server.enqueue(reply('OK'));
     await refreshContext();
-    await session.prompt(name);
+    await session.prompt('执行');
     return session.messages.findLast((m) => m.role === 'toolResult' && m.toolCallId === id);
   };
+  const call = (name: string, args: object) =>
+    run(`return await tools.${name}(${JSON.stringify(args)})`);
   const edit = (oldText: string, newText: string, target = path) =>
     call('edit', { path: target, edits: [{ oldText, newText }] });
-  const blocked = { isError: true, content: [{ type: 'text', text: "File hasn't been read yet" }] };
+  const blocked = {
+    isError: true,
+    nestedCalls: {
+      calls: [
+        {
+          name: 'edit',
+          status: 'error',
+          error: expect.stringContaining("File hasn't been read yet"),
+        },
+      ],
+    },
+  };
   try {
     const other = join(cwd, 'other.txt');
     expect(await call('write', { path: './other.txt', content: 'draft' })).toMatchObject({
@@ -73,10 +92,44 @@ it('edit 可连续编辑当前上下文中成功 read 或 write 过的文件', a
     expect(await edit('first', 'edited')).toMatchObject(blocked);
     expect(readFileSync(path, 'utf8')).toBe('first\nsecond');
 
-    await call('read', { path: './note.txt', limit: 1 });
-    expect(await edit('first', 'edited')).toMatchObject({ isError: false });
+    const stream = createReplyStream(session, () => session.messages);
+    const progress: string[][] = [];
+    const unsubscribe = session.subscribe((event) => {
+      stream.trackTool(event);
+      if (event.type !== 'tool_execution_start' || !event.parentToolCallId) return;
+      const part = stream.update(true)?.parts?.at(-1);
+      if (part?.type === 'tools') progress.push(part.results.map((result) => result.name));
+    });
+    expect(
+      await run(`
+      await tools.read({ path: './note.txt', limit: 1 });
+      await tools.edit({ path: 'note.txt', edits: [{oldText:'first',newText:'edited'}] });
+    `),
+    ).toMatchObject({
+      isError: false,
+      nestedCalls: {
+        calls: [
+          { name: 'read', status: 'ok' },
+          { name: 'edit', status: 'ok' },
+        ],
+      },
+    });
+    unsubscribe();
+    expect(progress).toEqual([['read'], ['read', 'edit']]);
     session.dispose();
     ({ session, refreshContext } = await open());
+    const projected = projectMessages(session.messages).at(-1)!;
+    expect(projected.parts?.find((part) => part.type === 'tools')).toMatchObject({
+      results: [
+        { name: 'read' },
+        {
+          name: 'edit',
+          input: { path: 'note.txt' },
+          output: { details: { stat: { added: 1, deleted: 1 } } },
+        },
+      ],
+    });
+    expect(projected.toolResults?.[0]?.name).toBe('run_code');
     expect(await edit('second', 'reopened')).toMatchObject(blocked);
     await call('read', { path });
     expect(await edit('second', 'reopened')).toMatchObject({ isError: false });

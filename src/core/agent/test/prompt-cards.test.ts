@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { reply } from '../../test/mock-model';
+import { reply, toolCall } from '../../test/mock-model';
 import { loadPi, openPiSession, type OpenSessionInput } from '../pi';
 import systemPrompt from '../prompts/system.md?raw';
 import compactionPrompt from '../prompts/compaction.md?raw';
@@ -14,14 +14,14 @@ import { sessionTurns } from '../session-read';
 
 function messages(request: RecordedRequest) {
   const body = request.body as {
-    messages: { role: string; content: string | { type: string; text?: string }[] }[];
+    messages: { role: string; content: string | { type: string; text?: string }[] | null }[];
   };
   return body.messages.map((message) => ({
     role: message.role,
     text:
       typeof message.content === 'string'
         ? message.content
-        : message.content.map((part) => part.text ?? '').join('\n'),
+        : (message.content ?? []).map((part) => part.text ?? '').join('\n'),
   }));
 }
 
@@ -60,6 +60,8 @@ it('同一个本地会话下一轮读取新增、修改、删除的 skills 与 A
     await refreshContext();
     const metadata = encodeMeta({ turnId: 'context-test', body: '继续处理' });
     await session.prompt(`${metadata}继续处理`);
+    const answer = session.messages.findLast((message) => message.role === 'assistant');
+    expect(answer?.stopReason, answer?.errorMessage).toBe('stop');
     expect(
       messages(server.requests.at(-1)!)
         .filter((m) => m.role === 'user')
@@ -104,6 +106,14 @@ it('同一个本地会话下一轮读取新增、修改、删除的 skills 与 A
       .join('\n');
     expect(request).toContain('SECOND_SKILL');
     expect(request).toContain('SECOND_RULE');
+    expect(request).not.toContain('新正文');
+    server.enqueue(toolCall('read_skills', { names: ['refresh-test', 'missing'] }));
+    server.enqueue(reply('已加载'));
+    await session.prompt('读取技能');
+    const skill = messages(server.requests.at(-1)!).findLast((m) => m.role === 'tool')?.text;
+    expect(skill).toContain('新正文');
+    expect(skill).toContain('missing');
+    expect(skill).toContain(skillDir);
     rmSync(skillDir, { recursive: true });
     rmSync(agentsFile);
     const removed = await turn();
@@ -111,7 +121,7 @@ it('同一个本地会话下一轮读取新增、修改、删除的 skills 与 A
     expect(removed).not.toContain('SECOND_RULE');
     expect(
       messages(server.requests.at(-1)!).filter((message) => message.role === 'user'),
-    ).toHaveLength(4);
+    ).toHaveLength(5);
   } finally {
     session.dispose();
     await server.close();

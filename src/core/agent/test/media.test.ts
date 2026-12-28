@@ -68,7 +68,7 @@ it('项目文档和附件都按会话路径读取，关闭文档工具后仍可�
   };
   const attachment = { name: '第一章.pdf', kind: 'document' as const, path };
   const { prompt } = splitMeta(composePrompt(input, 'project', cwd, 'turn', [attachment]).prompt);
-  expect(prompt).toContain('Files (read to load):\n- 笔记.md\n');
+  expect(prompt).toContain('Files (tools.read in run_code):\n- 笔记.md\n');
   expect(prompt).toContain('Files (read_document to load):\n- 资料/第一章.pdf\n');
   expect(prompt).toContain(JSON.stringify({ name: attachment.name, path: '资料/第一章.pdf' }));
   state.disabled = true;

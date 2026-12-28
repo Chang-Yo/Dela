@@ -1,8 +1,7 @@
-import { Fragment, useState, type ComponentProps, type ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../lib/cn';
 import { Collapsible, CollapsibleChevron } from '../collapsible';
-import { fadeIn } from '../lib/motion';
 
 // 图标槽 size-4，引导线落在它的中线（ml-2），正文与行内文字对齐（2 + 线宽 + 3.75 = 6）。
 const guide = 'ml-2 border-l border-line pl-3.75';
@@ -92,7 +91,7 @@ function TraceDisclosure({
   ...props
 }: Omit<ComponentProps<'div'>, 'children'> &
   VariantProps<typeof chevronVariants> & {
-    icon: ReactNode;
+    icon?: ReactNode;
     head: ReactNode;
     meta?: ReactNode;
     tone?: TraceTone;
@@ -103,7 +102,7 @@ function TraceDisclosure({
   const prominent = variant === 'prominent';
   const content = (
     <>
-      <TraceIcon tone={tone}>{icon}</TraceIcon>
+      {icon && <TraceIcon tone={tone}>{icon}</TraceIcon>}
       <span className="flex min-w-0 items-center gap-1.5">
         {head}
         {meta && <TraceMeta tone={tone}>{meta}</TraceMeta>}
@@ -144,50 +143,8 @@ function TraceDisclosure({
   );
 }
 
-type TraceFold = {
-  label: string;
-  /** 折叠行尾的整体状态，例如仍在后台运行的任务。 */
-  meta?: ReactNode;
-  tone?: TraceTone;
-};
-
-/**
- * 回复的过程块序列。给出 fold 时，最后一块之前的过程块按原顺序折进一行；
- * 过程块保持原位只是隐藏，最后一块在折叠前后是同一个节点。
- */
-function Trace({
-  blocks,
-  fold,
-  className,
-  ...props
-}: ComponentProps<'div'> & {
-  blocks: { key: number; node: ReactNode }[];
-  fold?: TraceFold;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const lastIndex = blocks.length - 1;
-  return (
-    <div className={cn('min-w-0', className)} data-slot="trace" {...props}>
-      {fold && (
-        <TraceToggle className="mb-1" onClick={() => setExpanded(!expanded)} open={expanded}>
-          <TraceIcon>
-            <CollapsibleChevron open={expanded} />
-          </TraceIcon>
-          <span className="min-w-0 truncate">{fold.label}</span>
-          {fold.meta && <TraceMeta tone={fold.tone ?? 'neutral'}>{fold.meta}</TraceMeta>}
-        </TraceToggle>
-      )}
-      {blocks.map(({ key, node }, index) =>
-        fold && index < lastIndex ? (
-          <div key={key} hidden={!expanded} className={cn(fadeIn, guide)}>
-            {node}
-          </div>
-        ) : (
-          <Fragment key={key}>{node}</Fragment>
-        ),
-      )}
-    </div>
-  );
+function Trace({ className, ...props }: ComponentProps<'div'>) {
+  return <div className={cn('min-w-0', className)} data-slot="trace" {...props} />;
 }
 
-export { Trace, TraceDisclosure, type TraceFold, type TraceTone };
+export { Trace, TraceDisclosure, type TraceTone };
