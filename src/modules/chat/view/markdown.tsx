@@ -33,6 +33,7 @@ function ChatTable({
 function InlineReference(props: Record<string, unknown>) {
   const { referenceSource } = useChatTabSource();
   const title = String(props.title);
+  const kind = props['data-kind'];
   const session = props['data-session'];
   const line = Number(props['data-line']);
   const openFile = referenceSource?.openFile;
@@ -40,7 +41,7 @@ function InlineReference(props: Record<string, unknown>) {
     <>
       <ReferenceIcon
         title={title}
-        session={props['data-kind'] === 'session'}
+        kind={kind === 'session' || kind === 'skill' || kind === 'mcp' ? kind : 'file'}
         className="me-0.5 inline size-3.5 align-text-bottom text-ink-2"
       />
       {props.children as ReactNode}

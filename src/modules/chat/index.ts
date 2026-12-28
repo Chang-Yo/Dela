@@ -18,7 +18,14 @@ import {
   revealSessionFile,
   uncommittedAvailability,
 } from '../../core/agent/session/files';
-import { archivedSessions, preloadPi, sessionTabInfo } from '../../core/agent/session/store';
+import {
+  archivedSessions,
+  listSessions,
+  preloadPi,
+  row,
+  sessionTabInfo,
+} from '../../core/agent/session/store';
+import { sessionSkills } from '../../core/agent/session/run';
 import { exportSession } from '../../core/agent/session-export';
 import { hostPorts } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
@@ -40,6 +47,8 @@ export const chatModule = defineModule({
     ...selectionHandlers,
     tabInfo: sessionTabInfo,
     archived: withPi(archivedSessions),
+    referenceSessions: (id) => listSessions(row(id).project_id, '', 'all'),
+    sessionSkills,
     update: withPi(({ id, patch }) => updateSessionVisibility(id, patch)),
     archiveProject: withPi(archiveProjectSessions),
     export: (id) => exportSession(id, hostPorts().workspaceClient()),

@@ -35,16 +35,16 @@ export function splitMeta(text: string): { meta: UserMessageMeta; text: string; 
   }
 }
 
-export function cleanUserMessage(message: UserMessage): UserMessage {
+export function cleanUserMessage(message: UserMessage, prefix = ''): UserMessage {
   if (typeof message.content === 'string') {
     const { prompt } = splitMeta(message.content);
-    return prompt !== message.content ? { ...message, content: prompt } : message;
+    return prompt !== message.content ? { ...message, content: prefix + prompt } : message;
   }
   const first = message.content[0];
   if (first?.type !== 'text') return message;
   const { prompt } = splitMeta(first.text);
   return prompt !== first.text
-    ? { ...message, content: [{ ...first, text: prompt }, ...message.content.slice(1)] }
+    ? { ...message, content: [{ ...first, text: prefix + prompt }, ...message.content.slice(1)] }
     : message;
 }
 

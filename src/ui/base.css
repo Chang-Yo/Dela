@@ -22,6 +22,42 @@
   }
 }
 
+/* 会话可以并排打开。每个菜单只跟随自己的输入框，在空间较多的一侧展开。 */
+@layer components {
+  [data-slot='prompt-input'] {
+    anchor-name: --prompt-input;
+    anchor-scope: --prompt-input;
+  }
+
+  [data-slot='prompt-input-menu'] {
+    position-anchor: --prompt-input;
+    position-area: top center;
+    position-try: most-height flip-block;
+    max-height: min(
+      66 * var(--spacing),
+      100% - 4 * var(--spacing) - env(titlebar-area-height, calc(9 * var(--spacing)))
+    );
+  }
+
+  /* 右侧留白也能拖动滚动条。 */
+  [data-slot='prompt-input-menu'] > ul::-webkit-scrollbar {
+    width: calc(3 * var(--spacing));
+  }
+
+  [data-slot='prompt-input-menu'] > ul::-webkit-scrollbar-thumb:vertical {
+    border-right-width: var(--spacing);
+  }
+
+  [data-slot='prompt-input-menu-actions'] {
+    padding-block-start: var(--spacing);
+  }
+
+  [data-slot='prompt-input-menu'][data-below] > [data-slot='prompt-input-menu-actions'] {
+    order: -1;
+    padding-block: 0 var(--spacing);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

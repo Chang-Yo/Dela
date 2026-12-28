@@ -23,7 +23,7 @@ import {
 } from './drafts';
 import type { ReferenceSource } from './chat-source';
 import { releaseChatMedia } from './media';
-import { referenceContext, savedReferenceOptions } from './reference-tokens';
+import { referenceContext, referencePayload, savedReferenceOptions } from './reference-tokens';
 import { openSidechat } from './sidechat-store';
 import { errorMessage } from '../../../core/protocol/contract';
 
@@ -146,16 +146,13 @@ export function useChat(
       else await runCommand(command.name, command.args, text);
       return;
     }
-    const sentReferences = references.filter((ref) => !ref.session);
-    const sentSessions = references.flatMap((ref) =>
-      ref.session ? [{ id: ref.key, title: ref.title }] : [],
-    );
+    const payload = referencePayload(references);
     const sentAttachments = attachments;
     try {
       if (flushReference) {
-        for (const ref of sentReferences) {
-          if (ref.key.startsWith('source:')) continue;
-          await flushReference(ref.key);
+        for (const key of payload.context) {
+          if (key.startsWith('source:')) continue;
+          await flushReference(key);
         }
       }
     } catch (e) {
@@ -172,9 +169,7 @@ export function useChat(
         text,
         images,
         attachments: sentAttachments.map((item) => item.id),
-        context: sentReferences.map((ref) => ref.key),
-        contextTitles: sentReferences.map((ref) => ref.title),
-        ...(sentSessions.length ? { sessions: sentSessions } : {}),
+        ...payload,
         comments,
       });
       if (result.sessionId) useSessions.getState().putChat(result.sessionId, result);
@@ -186,7 +181,7 @@ export function useChat(
         const fresh = await agentClient['open-session']({ sessionId: requested }).catch(() => null);
         if (fresh) useSessions.getState().putChat(requested, fresh);
         if (isSessionViewed(requested) && shouldRestoreDraft(fresh, text, images)) {
-          updateDraft(requested, { prompt: text, comments, images, references: sentReferences });
+          updateDraft(requested, draft);
           setAttachments(sentAttachments);
         }
       }
@@ -245,6 +240,7 @@ export function useChat(
       prompt: [queued.text, current.prompt].filter((text) => text.trim()).join('\n\n'),
       images: [...(queued.images ?? []), ...(current.images ?? [])],
       comments: [...queued.comments, ...(current.comments ?? [])],
+      references: [...savedReferenceOptions(queued), ...(current.references ?? [])],
     });
     if (isSessionViewed(requested)) setAttachments((list) => [...queued.attachments, ...list]);
     else releaseChatMedia(queued.attachments.map(({ id }) => id));
@@ -281,17 +277,12 @@ export function useChat(
     try {
       const previous = chat?.messages.findLast((message) => message.role === 'user');
       const references = referenceContext(text, savedReferenceOptions(previous));
-      const files = references.filter((ref) => !ref.session);
       const result = await agentClient.ask({
         sessionId: requested,
         text,
         images: previous?.images ?? [],
         attachments: [],
-        context: files.map((ref) => ref.key),
-        contextTitles: files.map((ref) => ref.title),
-        sessions: references
-          .filter((ref) => ref.session)
-          .map((ref) => ({ id: ref.key, title: ref.title })),
+        ...referencePayload(references),
         comments,
         replaceLastUser: true,
       });

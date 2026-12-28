@@ -3,7 +3,7 @@ import { act, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { ContextUsageView } from '../../../../core/protocol/agent';
+import { SESSION_LIST_LIMIT, type ContextUsageView } from '../../../../core/protocol/agent';
 
 // 契约客户端在模块加载时取 bridge，须先于导入装好。
 vi.hoisted(() => {
@@ -17,6 +17,10 @@ vi.hoisted(() => {
 });
 import { ChatComposer, cacheHitRateText } from '../ChatComposer';
 import { ChatDropArea } from '../ChatDropArea';
+import { browserTabId } from '../../../browser/contract';
+import { useBrowserStore } from '../../../browser/view';
+import { chatClient, capabilitiesClient } from '../client';
+import { referencePayload, referenceText } from '../reference-tokens';
 import { explorerFileDragType } from '../../../workspace/view';
 import { useChatDrafts } from '../drafts';
 import type { ComposerEditor } from '../ComposerEditor';
@@ -28,6 +32,7 @@ vi.mock('../ComposerEditor', () => ({
     onChange,
     onCaret,
     handleRef,
+    menu,
   }: ComponentProps<typeof ComposerEditor>) => {
     handleRef.current = {
       focus: () => {},
@@ -46,6 +51,16 @@ vi.mock('../ComposerEditor', () => ({
     return (
       <textarea
         aria-label="发送给助手"
+        onKeyDown={(event) => {
+          const key = {
+            ArrowDown: 'down',
+            ArrowRight: 'next',
+            Enter: 'select',
+            Escape: 'close',
+          } as const;
+          const action = key[event.key as keyof typeof key];
+          if (action && menu.onKey(action)) event.preventDefault();
+        }}
         onChange={(event) => {
           const next = event.target.value;
           onChange(next);
@@ -76,13 +91,13 @@ function Harness({
   referenceOptions?: ComponentProps<typeof ChatComposer>['referenceOptions'];
   onSend?: ComponentProps<typeof ChatComposer>['onSend'];
 }) {
-  const value = useChatDrafts((state) => state.drafts.test?.prompt ?? '');
+  const draft = useChatDrafts((state) => state.drafts.test);
   return (
     <QueryClientProvider client={queryClient}>
       <ChatComposer
         attachments={[]}
-        comments={[]}
-        onCommentsChange={() => {}}
+        comments={draft?.comments ?? []}
+        onCommentsChange={(comments) => useChatDrafts.getState().update('test', { comments })}
         busy={busy}
         sidechat={sidechat}
         configured
@@ -92,6 +107,7 @@ function Harness({
         effortLevels={[]}
         model="test-model"
         draftKey="test"
+        sessionId="test"
         images={[]}
         onAddAttachmentView={() => {}}
         onChange={(prompt, references) =>
@@ -104,7 +120,7 @@ function Harness({
         onStop={() => {}}
         referenceOptions={referenceOptions}
         searchReferences={searchReferences}
-        value={value}
+        value={draft?.prompt ?? ''}
       />
     </QueryClientProvider>
   );
@@ -149,6 +165,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(async () => root.unmount());
+  useBrowserStore.setState({ live: {}, pages: {} });
   host.remove();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -161,6 +178,137 @@ async function settleSearch() {
   });
   await act(async () => {});
 }
+
+async function press(key: string) {
+  await act(async () => {
+    host
+      .querySelector('textarea')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  });
+}
+
+it('来源轮流出现，筛选后能用键盘选择第九个文件，# 仍能直接引用会话', async () => {
+  const files = Array.from({ length: 60 }, (_, i) => ({
+    key: `/project/${i}.md`,
+    title: `${i}.md`,
+  }));
+  const session = { key: 'other', title: '上次讨论', kind: 'session' as const };
+  const sent = vi.fn();
+  await act(async () =>
+    root.render(
+      <Harness contextUsage={usage()} referenceOptions={[...files, session]} onSend={sent} />,
+    ),
+  );
+  typeText('参考');
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="引用资料"]')!.click());
+  expect(host.querySelectorAll('[role="option"]')[1]?.textContent).toBe(session.title);
+  // 拖滚动条时按下事件落在列表上，不能让编辑器失焦关闭候选。
+  const mouseDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+  host.querySelector('[role="listbox"]')!.dispatchEvent(mouseDown);
+  expect(mouseDown.defaultPrevented).toBe(true);
+  await press('ArrowRight');
+  for (let i = 0; i < 8; i++) await press('ArrowDown');
+  await press('Enter');
+  expect(useChatDrafts.getState().drafts.test?.prompt).toBe('参考 “@8.md” ');
+  typeText('参考 “@8.md” #上次');
+  await press('Enter');
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="发送"]')!.click());
+  expect(sent).toHaveBeenCalledExactlyOnceWith([files[8], session]);
+});
+
+it('选择同名的技能和 MCP 后按正文分别发送，禁用的服务不出现在候选中', async () => {
+  const skills = vi
+    .spyOn(chatClient, 'sessionSkills')
+    .mockResolvedValue([{ name: 'review', description: '检查文稿' }]);
+  vi.spyOn(capabilitiesClient, 'listMcpServers').mockResolvedValue(
+    ['review', 'off'].map((name) => ({
+      id: name,
+      name,
+      transport: 'stdio',
+      enabled: name === 'review',
+      status: 'disconnected',
+      hasLogin: false,
+      hasHeaders: false,
+      toolCount: null,
+      error: null,
+    })),
+  );
+  const sent = vi.fn();
+  await act(async () => root.render(<Harness contextUsage={usage()} onSend={sent} />));
+  expect(skills).not.toHaveBeenCalled();
+  typeText('@文稿');
+  await act(async () => {});
+  expect(skills).toHaveBeenCalledWith('test');
+  await press('Enter');
+  const skill = useChatDrafts.getState().drafts.test!.prompt;
+  typeText(skill + '@');
+  await act(async () =>
+    [...host.querySelectorAll('button')].find((element) => element.textContent === 'MCP')!.click(),
+  );
+  expect(host.querySelectorAll('[role="option"]')).toHaveLength(1);
+  await press('Enter');
+  const send = () => host.querySelector<HTMLButtonElement>('[aria-label="发送"]')!.click();
+  await act(async () => send());
+  expect(referencePayload(sent.mock.calls[0]![0])).toEqual({
+    context: [],
+    contextTitles: [],
+    capabilities: [
+      { kind: 'skill', name: 'review' },
+      { kind: 'mcp', name: 'review' },
+    ],
+  });
+  typeText(skill);
+  await act(async () => send());
+  expect(sent.mock.calls[1]![0].map(referenceText)).toEqual([skill.trim()]);
+});
+
+it('会话超过侧栏上限时能引用更早的记录，附件沿用文件选择器', async () => {
+  const recent = Array.from({ length: SESSION_LIST_LIMIT }, (_, i) => ({
+    key: String(i),
+    title: `会话 ${i}`,
+    kind: 'session' as const,
+  }));
+  const date = '2025-01-11T12:00:00';
+  const earlier = { id: 'old', title: '上学期的课表', createdAt: date, updatedAt: date };
+  vi.spyOn(chatClient, 'referenceSessions').mockResolvedValue([earlier]);
+  const pick = vi.spyOn(chatClient, 'pickMedia').mockResolvedValue([]);
+  const sent = vi.fn();
+  await act(async () =>
+    root.render(<Harness contextUsage={usage()} referenceOptions={recent} onSend={sent} />),
+  );
+  typeText('@课表');
+  await act(async () => {});
+  await press('Enter');
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="引用资料"]')!.click());
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="附件"]')!.click());
+  expect(pick).toHaveBeenCalledOnce();
+  expect(useChatDrafts.getState().drafts.test?.prompt).toBe('“#上学期的课表” ');
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="发送"]')!.click());
+  expect(sent).toHaveBeenCalledWith([{ key: 'old', title: earlier.title, kind: 'session' }]);
+});
+
+it('网页只列出已打开的标签，引用保留标签标识和清理过的网址，不带网址参数', async () => {
+  const browser = useBrowserStore.getState();
+  const tab = crypto.randomUUID();
+  const id = browserTabId(null, tab);
+  browser.navigate(id, 'https://example.org/course?private=1#part');
+  browser.updatePage(id, { title: '试卷' });
+  browser.setVisible(id, true);
+  browser.updateLive(id, { contentsId: 1 });
+  browser.setVisible(id, false);
+  browser.navigate(browserTabId(null, crypto.randomUUID()), 'https://example.org/dormant');
+  await act(async () => root.render(<Harness contextUsage={usage()} />));
+  typeText('总结＠example');
+  await act(async () => {});
+  expect(host.querySelectorAll('[role="option"]')).toHaveLength(1);
+  await press('Enter');
+  expect(useChatDrafts.getState().drafts.test).toMatchObject({
+    prompt: '总结',
+    comments: [
+      { quote: '试卷', source: { type: 'web-page', tab, url: 'https://example.org/course' } },
+    ],
+  });
+});
 
 it('在对话正文放下多个文件会保留草稿，只在点击发送时提交引用', async () => {
   const files = [
@@ -210,7 +358,10 @@ it('命令候选显示终端图标和一个斜杠，点选后保留命令前缀�
 it('已选引用随正文发送，切换搜索和删除后恢复正文不会丢失路径', async () => {
   const first = { key: '/project/deep/first.md', title: 'deep/first.md' };
   const second = { key: '/project/second.md', title: 'second.md' };
-  const search = vi.fn(async (query: string) => (query.includes('second') ? [second] : [first]));
+  const search = vi.fn(async (query: string) => ({
+    files: query.includes('second') ? [second] : [first],
+    truncated: false,
+  }));
   const sent = vi.fn();
   await act(async () =>
     root.render(<Harness contextUsage={usage()} searchReferences={search} onSend={sent} />),
@@ -241,13 +392,15 @@ it('已选引用随正文发送，切换搜索和删除后恢复正文不会丢�
 
 it('较早的搜索晚返回时不会替换当前查询的候选', async () => {
   let finish: ((value: { key: string; title: string }[]) => void) | undefined;
-  const search = vi.fn((query: string) =>
-    query === 'old'
-      ? new Promise<{ key: string; title: string }[]>((resolve) => {
-          finish = resolve;
-        })
-      : Promise.resolve([{ key: '/project/new.md', title: 'new.md' }]),
-  );
+  const search = vi.fn(async (query: string) => ({
+    files:
+      query === 'old'
+        ? await new Promise<{ key: string; title: string }[]>((resolve) => {
+            finish = resolve;
+          })
+        : [{ key: '/project/new.md', title: 'new.md' }],
+    truncated: false,
+  }));
   await act(async () => root.render(<Harness contextUsage={usage()} searchReferences={search} />));
   typeText('@old');
   await settleSearch();
@@ -258,17 +411,23 @@ it('较早的搜索晚返回时不会替换当前查询的候选', async () => {
 });
 
 it('重新打开同一个查询可发现新增文件，搜索失败时清除旧候选', async () => {
-  const search = vi.fn(async () => [{ key: '/project/note.md', title: 'note.md' }]);
+  const search = vi.fn(async () => ({
+    files: [{ key: '/project/note.md', title: 'note.md' }],
+    truncated: false,
+  }));
   await act(async () => root.render(<Harness contextUsage={usage()} searchReferences={search} />));
   typeText('@note');
   await settleSearch();
   expect(host.querySelectorAll('[role="option"]')).toHaveLength(1);
   typeText('');
   await settleSearch();
-  search.mockResolvedValue([
-    { key: '/project/note.md', title: 'note.md' },
-    { key: '/project/new-note.md', title: 'new-note.md' },
-  ]);
+  search.mockResolvedValue({
+    files: [
+      { key: '/project/note.md', title: 'note.md' },
+      { key: '/project/new-note.md', title: 'new-note.md' },
+    ],
+    truncated: false,
+  });
   typeText('@note');
   await settleSearch();
   expect([...host.querySelectorAll('[role="option"]')].map((item) => item.textContent)).toEqual([

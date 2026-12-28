@@ -8,18 +8,23 @@ import {
 } from '../../../core/protocol/agent';
 import { readLegacyChatImages } from '../../../core/protocol/chat-input';
 
-/** session：# 引用的同项目会话，key 是 sessionId；其余是 @ 引用的文件，key 是绝对路径。 */
-export type ChatReference = { key: string; title: string; session?: true };
+/** 文件沿用旧草稿的路径映射，其他引用带上来源以区分同名候选。 */
+const referenceSchema = z.object({
+  key: z.string(),
+  title: z.string(),
+  kind: z.enum(['session', 'skill', 'mcp']).optional(),
+});
+export type ChatReference = z.infer<typeof referenceSchema>;
 
 type ChatDraft = {
   prompt: string;
   images?: ChatImage[];
   comments?: ChatComment[];
-  /** 已识别的文件路径映射，供草稿与撤销恢复；实际发送的引用由正文决定。 */
+  /** 按需查询的引用随草稿保留，实际发送的引用由正文决定。 */
   references?: ChatReference[];
 };
 
-const referencesSchema = z.array(z.object({ key: z.string(), title: z.string() }));
+const referencesSchema = z.array(referenceSchema);
 
 export const emptyDraft: ChatDraft = { prompt: '', images: [] };
 

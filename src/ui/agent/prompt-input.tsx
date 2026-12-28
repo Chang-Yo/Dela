@@ -2,11 +2,9 @@ import type { ComponentProps, ReactNode } from 'react';
 import { ArrowUp, Check, CircleAlert, Settings, Square, X } from 'lucide-react';
 import { Button } from '../button';
 import { cn } from '../lib/cn';
-import { menuRow } from '../lib/menu-styles';
+import { menuItem, menuSurface } from '../lib/menu-styles';
 import { Chip } from './chip';
 
-// 底色与候选行共用高度，移动一项就是自身高度的 100%。
-const compactRow = menuRow({ size: 'sm' });
 const scrollRowIntoView = (node: HTMLLIElement | null) =>
   node?.scrollIntoView({ block: 'nearest' });
 
@@ -142,37 +140,54 @@ function PromptInputSubmit({
   );
 }
 
+// 浏览器按可用空间选择展开方向。把操作栏留在靠近输入框的一侧。
+function alignMenuActions(menu: HTMLDivElement | null) {
+  const input = menu?.parentElement;
+  if (!menu || !input) return;
+  const observer = new ResizeObserver(() => {
+    menu.toggleAttribute(
+      'data-below',
+      menu.getBoundingClientRect().top >= input.getBoundingClientRect().bottom,
+    );
+  });
+  observer.observe(input);
+  observer.observe(menu);
+  observer.observe(document.documentElement);
+  return () => observer.disconnect();
+}
+
 function PromptInputMenu({
-  activeIndex,
-  itemCount,
+  status,
+  actions,
   className,
   children,
   ...props
-}: ComponentProps<'ul'> & { activeIndex: number; itemCount: number }) {
+}: ComponentProps<'ul'> & { status?: string | null; actions?: ReactNode }) {
   return (
-    <ul
-      // 只保留 absolute：与 relative 同写时生成 CSS 谁生效不确定，实测会掉回文档流。
-      className={cn(
-        'absolute bottom-full left-0 z-20 mb-2 max-h-64 w-full min-w-56 overflow-auto rounded-card bg-raised p-1 shadow-raised @max-[260px]:min-w-0',
-        className,
-      )}
+    <div
+      className={cn(menuSurface, 'fixed my-2 flex w-full min-w-0 flex-col', className)}
       data-slot="prompt-input-menu"
-      role="listbox"
-      {...props}
+      ref={actions ? alignMenuActions : undefined}
+      onMouseDown={(event) => event.preventDefault()}
     >
-      <span
-        aria-hidden
-        className={cn(
-          compactRow,
-          'pointer-events-none absolute inset-x-1 top-1 bg-hover transition duration-slow ease-(--ease-out-strong) motion-reduce:transition-none',
-        )}
-        style={{
-          transform: `translateY(${activeIndex * 100}%)`,
-          opacity: activeIndex < itemCount ? 1 : 0,
-        }}
-      />
-      {children}
-    </ul>
+      <ul
+        className="-mr-1 grid min-h-0 grid-cols-1 overflow-y-auto overscroll-contain pr-1"
+        role="listbox"
+        {...props}
+      >
+        {children}
+      </ul>
+      {status && (
+        <div className="flex min-h-7 items-center px-2 text-xs text-ink-3" role="status">
+          {status}
+        </div>
+      )}
+      {actions && (
+        <div data-slot="prompt-input-menu-actions" className="shrink-0">
+          {actions}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -195,12 +210,11 @@ function PromptInputMenuItem({
   return (
     <li
       aria-selected={selected}
-      className={cn(compactRow, 'relative z-10 w-full text-left', className)}
+      className={cn(menuItem, 'w-full text-left aria-selected:bg-hover', className)}
       data-slot="prompt-input-menu-item"
       id={id}
       onClick={onSelect}
-      onMouseDown={(event) => event.preventDefault()}
-      onMouseEnter={onHover}
+      onMouseMove={onHover}
       ref={selected ? scrollRowIntoView : undefined}
       role="option"
       {...props}

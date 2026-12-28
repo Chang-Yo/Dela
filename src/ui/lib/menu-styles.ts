@@ -2,8 +2,10 @@ import { cva } from 'class-variance-authority';
 
 export const menuCollisionPadding = 8;
 
-export const menuPanel =
-  'floating-panel z-overlay min-w-[8rem] overflow-x-hidden overflow-y-auto rounded-card bg-raised p-1 text-ink shadow-raised animate-pop-in';
+export const menuSurface =
+  'floating-panel z-overlay rounded-card bg-raised p-1 text-ink shadow-raised';
+
+export const menuPanel = `${menuSurface} min-w-[8rem] overflow-x-hidden overflow-y-auto animate-pop-in`;
 
 export const fieldTrigger =
   'flex h-8 w-fit min-w-0 max-w-full items-center justify-between gap-1.5 whitespace-nowrap rounded-control bg-field px-2.5 text-sm font-medium text-ink shadow-hairline outline-none transition-[background-color,box-shadow] duration-base hover:shadow-hairline-strong data-[state=open]:bg-surface dark:data-[state=open]:bg-selected focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*="size-"])]:size-3.5';

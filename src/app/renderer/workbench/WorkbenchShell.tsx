@@ -7,6 +7,7 @@ import {
   ChatTabSourceProvider,
   type ChatTabSource,
   type ReferenceEntry,
+  type ReferenceSearch,
   type ReferenceSource,
   ChatHome,
   chatClient,
@@ -89,7 +90,8 @@ function useReferenceEntries(projectId: string | null, cwd: string | null) {
     files,
     search:
       remote && projectId
-        ? (query: string) => workspaceClient.remoteReferences({ projectId, query })
+        ? (query: string, expanded: boolean) =>
+            workspaceClient.remoteReferences({ projectId, query, expanded })
         : undefined,
   };
 }
@@ -101,10 +103,7 @@ function ReferenceEntries({
 }: {
   projectId: string | null;
   cwd: string | null;
-  children: (
-    entries: ReferenceEntry[],
-    search?: (query: string) => Promise<ReferenceEntry[]>,
-  ) => ReactNode;
+  children: (entries: ReferenceEntry[], search?: ReferenceSearch) => ReactNode;
 }) {
   const { files, search } = useReferenceEntries(projectId, cwd);
   return children(files, search);

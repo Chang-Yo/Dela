@@ -6,6 +6,7 @@ import { hostPorts } from '../ports';
 import { browserReadSchema } from '../protocol/agent';
 import { remoteBackend, remotePath } from '../remote/operations';
 import { helperSession } from '../remote/helper';
+import type { RemoteTarget } from '../remote/transport';
 import { contextDirectories } from './context-directories';
 import { getAgentInstruction } from './instruction';
 import {
@@ -15,7 +16,7 @@ import {
   globalSkillDirectories,
   readDisabledSkillPaths,
 } from '../capabilities/skills';
-import { piAgentDir, type OpenSessionInput } from './pi';
+import { piAgentDir, type OpenSessionInput, type SessionContextOptions } from './pi';
 import { readDisabledTools, builtinToolDefinitions } from '../capabilities/tools';
 import { readWebSearchConfig, webSearch } from '../capabilities/web-search';
 import { fetchWebPage } from '../capabilities/web-fetch';
@@ -32,6 +33,18 @@ function projectContext(projectId: string | null): string | null {
 /** 内置工具名：远程会话用同名自定义工具覆盖它们，所以绝不能进 excludeTools（会被一起过滤掉）。 */
 const BUILTIN_TOOL_NAMES = ['read', 'write', 'edit', 'bash', 'grep', 'find', 'ls'];
 
+export function sessionSkillOptions(target?: RemoteTarget): Omit<SessionContextOptions, 'cwd'> {
+  ensureBuiltinSkills();
+  return {
+    skillPaths: target ? [] : [builtinSkillsDirectory()],
+    globalSkillDirs: target ? [] : [...globalSkillDirectories(), join(piAgentDir(), 'skills')],
+    disabledSkills: readDisabledSkills(),
+    disabledSkillPaths: readDisabledSkillPaths(),
+    noDefaultSkills: Boolean(target),
+    remoteContext: target ? () => helperSession(target) : undefined,
+  };
+}
+
 export function agentEnvironment() {
   return {
     async sessionOptions(
@@ -40,12 +53,10 @@ export function agentEnvironment() {
     ): Promise<Omit<OpenSessionInput, 'cwd' | 'file' | 'selection'>> {
       const instruction = getAgentInstruction();
       const project = projectContext(projectId);
-      ensureBuiltinSkills();
       const remote = projectId ? hostPorts().projects.remoteOf(projectId) : null;
       const shared = [project, instruction && `User instructions:\n${instruction}`].filter(
         (part): part is string => Boolean(part),
       );
-      const disabledSkillPaths = readDisabledSkillPaths();
       if (remote && projectId) {
         const { target } = remote;
         return {
@@ -56,11 +67,7 @@ export function agentEnvironment() {
           ],
           shellPath: hostPorts().paths.bash(),
           mapToolPath: remotePath,
-          noDefaultSkills: true,
-          skillPaths: [],
-          globalSkillDirs: [],
-          loadRemoteContext: () => helperSession(target).readContext(cwd),
-          disabledSkills: readDisabledSkills(),
+          ...sessionSkillOptions(target),
           disabledTools: [...readDisabledTools()].filter(
             (name) => !BUILTIN_TOOL_NAMES.includes(name),
           ),
@@ -69,7 +76,6 @@ export function agentEnvironment() {
             ...sessionTools(projectId),
             ...(await remoteTools(cwd, remoteBackend(target))),
           ],
-          disabledSkillPaths,
         };
       }
       const scriptEnvironment = Object.entries({
@@ -93,12 +99,9 @@ export function agentEnvironment() {
         ),
         shellPath: hostPorts().paths.bash(),
         commandPrefix: scriptEnvironment,
-        skillPaths: [builtinSkillsDirectory()],
-        globalSkillDirs: [...globalSkillDirectories(), join(piAgentDir(), 'skills')],
-        disabledSkills: readDisabledSkills(),
+        ...sessionSkillOptions(),
         disabledTools: [...readDisabledTools()],
         customTools: [...moduleTools(), ...webTools, documentTool(cwd), ...sessionTools(projectId)],
-        disabledSkillPaths,
       };
     },
   };

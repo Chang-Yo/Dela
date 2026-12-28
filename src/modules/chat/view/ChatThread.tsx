@@ -26,6 +26,7 @@ import { BackgroundTaskContext, type BackgroundTaskState } from './task-run';
 import { TaskNoticeStep } from './task-step';
 import { MessageImage } from './MessageImage';
 import { ReferenceIcon } from './ReferenceIcon';
+import type { ChatReference } from './drafts';
 import { ChatMarkdown } from './markdown';
 import { useSessions, poolKey } from './sessions';
 import { ReplyCommentLayer } from './reply-comment';
@@ -55,11 +56,11 @@ function UserMessage({
   };
   const tokens = matchReferenceTokens(message.content, savedReferenceOptions(message));
   const matched = new Set(tokens.map(({ ref }) => ref.key));
-  const extra = [
+  const extra: ChatReference[] = [
     ...(message.sources ?? []).filter(({ key }) => !matched.has(key)),
     ...(message.sessions ?? [])
       .filter(({ id }) => !matched.has(id))
-      .map(({ id, title }) => ({ key: id, title, session: true })),
+      .map(({ id, title }) => ({ key: id, title, kind: 'session' as const })),
   ];
   const attachments = message.attachments?.length ? (
     <MessageChips className="mb-1.5 mt-0">
@@ -115,7 +116,6 @@ function UserMessage({
             mode="static"
           />
           {extra.map((item, index) => {
-            const session = 'session' in item;
             return (
               <span
                 key={index}
@@ -124,7 +124,7 @@ function UserMessage({
               >
                 <ReferenceIcon
                   title={item.title}
-                  session={session}
+                  kind={item.kind ?? 'file'}
                   className="size-3.5 shrink-0 self-center text-ink-2"
                 />
                 {referenceLabel(item)}

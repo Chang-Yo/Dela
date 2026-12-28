@@ -23,7 +23,7 @@ import { ChatThread } from './ChatThread';
 import {
   NoReferenceEntries,
   useChatTabSource,
-  type ReferenceEntry,
+  type ReferenceSearch,
   type ReferenceSource,
 } from './chat-source';
 import { useChat, useChatDraft, type ChatReference } from './use-chat';
@@ -150,7 +150,7 @@ function ChatComposerArea({
   chat,
   chatState,
   error,
-  files,
+  referenceOptions,
   searchReferences,
   sessionId,
   hero = false,
@@ -160,14 +160,13 @@ function ChatComposerArea({
   chat: WorkspaceChat | null;
   chatState: ReturnType<typeof useChat>;
   error: string | null;
-  files: ReferenceEntry[];
-  searchReferences?: (query: string) => Promise<ReferenceEntry[]>;
+  referenceOptions: ChatReference[];
+  searchReferences?: ReferenceSearch;
   sessionId: string;
   hero?: boolean;
   sticky?: boolean;
 }) {
   const { prompt, images = [], comments = noComments } = useChatDraft(sessionId);
-  const referenceOptions = useReferenceOptions(files, chat);
   const projectId = chat?.projectId ?? null;
   const project = useWorkspaceStore(
     (state) => state.workspace.entries.find((entry) => entry.id === projectId) ?? null,
@@ -188,6 +187,7 @@ function ChatComposerArea({
       modelUnavailable={chat?.modelUnavailable ?? false}
       providerId={chat?.providerId ?? null}
       draftKey={sessionId}
+      sessionId={sessionId}
       images={images}
       onAddAttachmentView={chatState.addAttachmentView}
       onChange={chatState.setPrompt}
@@ -224,15 +224,6 @@ function ChatComposerArea({
 const noReferences: ChatReference[] = [];
 const noSessions: ChatSessionSummary[] = [];
 const noComments: ChatComment[] = [];
-/** @ 候选：会话快照就位前（projectId/cwd 未知）不列候选，避免列出别的项目的文件。 */
-/** @ 文件候选来自容器注入；# 会话候选是同池的其他会话（各池列表启动时已载入镜像）。 */
-function useReferenceOptions(files: ReferenceEntry[], chat: WorkspaceChat | null) {
-  const projectId = chat?.projectId ?? null;
-  const sessions = useSessions((state) => state.lists[poolKey(projectId)]);
-  const sessionId = chat?.sessionId ?? null;
-  const ready = chat !== null;
-  return ready ? [...files, ...sessionReferences(sessions ?? noSessions, sessionId)] : noReferences;
-}
 
 function ChatSessionView({
   active,
@@ -251,6 +242,8 @@ function ChatSessionView({
   const openSession = (id: string) => navigate({ page: 'chat', projectId, sessionId: id });
   const chatState = useChat(active, referenceSource, startNewChat);
   const { chat, busy, editLast, fork } = chatState;
+  const sessions = useSessions((state) => state.lists[poolKey(projectId)] ?? noSessions);
+  const otherSessions = sessionReferences(sessions, active);
   const [exporting, setExporting] = useState(false);
   const sidechatOpen = useSidechats((state) => Boolean(state.views[active]));
   const sidechatFromQuote = (quote: string) => void openSidechat(active, { quote });
@@ -287,22 +280,19 @@ function ChatSessionView({
 
   const ReferenceEntries = referenceSource?.Entries ?? NoReferenceEntries;
   const withReferences = (
-    render: (
-      files: ReferenceEntry[],
-      search?: (query: string) => Promise<ReferenceEntry[]>,
-    ) => ReactNode,
+    render: (options: ChatReference[], search?: ReferenceSearch) => ReactNode,
   ) => (
     <ReferenceEntries projectId={chat?.projectId ?? null} cwd={chat?.cwd ?? null}>
-      {render}
+      {(files, search) => render(chat ? [...files, ...otherSessions] : noReferences, search)}
     </ReferenceEntries>
   );
   const composer = (hero: boolean) =>
-    withReferences((files, searchReferences) => (
+    withReferences((options, searchReferences) => (
       <ChatComposerArea
         chat={chat}
         chatState={chatState}
         error={chatState.error}
-        files={files}
+        referenceOptions={options}
         searchReferences={searchReferences}
         sessionId={active}
         hero={hero}
@@ -403,13 +393,13 @@ function ChatSessionView({
           chat={chat}
           footer={
             conversation && !subagent
-              ? withReferences((files, searchReferences) => (
+              ? withReferences((options, searchReferences) => (
                   <ChatComposerArea
                     sticky
                     chat={chat}
                     chatState={chatState}
                     error={chatState.error}
-                    files={files}
+                    referenceOptions={options}
                     searchReferences={searchReferences}
                     sessionId={active}
                   />
@@ -433,11 +423,11 @@ function ChatSessionView({
         </div>
       )}
       {sidechatOpen &&
-        withReferences((files, searchReferences) => (
+        withReferences((options, searchReferences) => (
           <SidechatPanel
             onOpenSource={onOpenSource}
             parentId={active}
-            files={files}
+            referenceOptions={options}
             searchReferences={searchReferences}
             flushReference={referenceSource?.flushReference}
           />

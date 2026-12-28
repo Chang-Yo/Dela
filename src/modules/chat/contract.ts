@@ -45,6 +45,11 @@ export const chatContract = defineContract(
       output: z.record(sessionId, z.object({ title: z.string(), subagent: z.boolean() })),
     },
     archived: { input: z.undefined(), output: z.custom<ChatSessionSummary[]>() },
+    referenceSessions: { input: sessionId, output: z.custom<ChatSessionSummary[]>() },
+    sessionSkills: {
+      input: sessionId,
+      output: z.array(z.object({ name: z.string(), description: z.string() })),
+    },
     update: {
       input: z.object({
         id: sessionId,

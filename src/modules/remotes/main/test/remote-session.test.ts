@@ -51,24 +51,30 @@ describe('远程会话接线', () => {
       noDefaultSkills: true,
       skillPaths: [],
       globalSkillDirs: [],
-      loadRemoteContext: async () => ({
-        agentsFiles: [{ path: '/root/proj/AGENTS.md', content: '远端规则' }],
-        skills: [
-          {
-            path: '/root/proj/.agents/skills/sample/SKILL.md',
-            content:
-              '---\nname: sample\ndescription: |\n  first line\n  second line\ndisable-model-invocation: true\n---\n',
-          },
-          {
-            path: '/root/.dela/skills/sample/SKILL.md',
-            content: '---\nname: sample\ndescription: duplicate\n---\n',
-          },
-          {
-            path: '/root/proj/.agents/skills/disabled/SKILL.md',
-            content: '---\nname: disabled\ndescription: disabled skill\n---\n',
-          },
-          { path: '/root/proj/.agents/skills/empty/SKILL.md', content: '---\nname: empty\n---\n' },
-        ],
+      remoteContext: () => ({
+        readFile: vi.fn(),
+        readContext: async () => ({
+          agentsFiles: [{ path: '/root/proj/AGENTS.md', content: '远端规则' }],
+          skills: [
+            {
+              path: '/root/proj/.agents/skills/sample/SKILL.md',
+              content:
+                '---\nname: sample\ndescription: |\n  first line\n  second line\ndisable-model-invocation: true\n---\n',
+            },
+            {
+              path: '/root/.dela/skills/sample/SKILL.md',
+              content: '---\nname: sample\ndescription: duplicate\n---\n',
+            },
+            {
+              path: '/root/proj/.agents/skills/disabled/SKILL.md',
+              content: '---\nname: disabled\ndescription: disabled skill\n---\n',
+            },
+            {
+              path: '/root/proj/.agents/skills/empty/SKILL.md',
+              content: '---\nname: empty\n---\n',
+            },
+          ],
+        }),
       }),
       disabledSkills: new Set(['disabled']),
       disabledTools: [],

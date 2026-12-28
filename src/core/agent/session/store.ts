@@ -3,7 +3,11 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { join, sep } from 'node:path';
-import { SESSION_TITLE_LIMIT, type ChatSessionSummary } from '../../protocol/agent';
+import {
+  SESSION_LIST_LIMIT,
+  SESSION_TITLE_LIMIT,
+  type ChatSessionSummary,
+} from '../../protocol/agent';
 import { llmModelSettings } from '../../protocol/llm-models';
 import type { StoredLlmProvider } from '../llm-config';
 import { hostPorts } from '../../ports';
@@ -249,15 +253,19 @@ const toSummary = (row: SummaryRow): ChatSessionSummary => ({
   pinned: row.pinned === 1,
 });
 
-export function listSessions(projectId: string | null, query: string): ChatSessionSummary[] {
+export function listSessions(
+  projectId: string | null,
+  query: string,
+  limit: number | 'all' = SESSION_LIST_LIMIT,
+): ChatSessionSummary[] {
   const pattern = `%${query.replace(/[\\%_]/g, '\\$&')}%`;
   return hostPorts()
     .database()
     .prepare(
       `SELECT ${summaryColumns} FROM sessions WHERE project_id IS ? AND archived = 0 AND NOT (${unnamedEmpty}) AND parent_id IS NULL
-       ${query ? "AND title LIKE ? ESCAPE '\\'" : ''} ORDER BY pinned DESC, updated_at DESC LIMIT 100`,
+       ${query ? "AND title LIKE ? ESCAPE '\\'" : ''} ORDER BY pinned DESC, updated_at DESC LIMIT ?`,
     )
-    .all(...(query ? [projectId, pattern] : [projectId]))
+    .all(projectId, ...(query ? [pattern] : []), limit === 'all' ? -1 : limit)
     .map((row) => toSummary(row as SummaryRow));
 }
 

@@ -77,7 +77,16 @@ const messageMaterials = z
   )
   .optional();
 
-/** 会话、附件与引用都按值传；@ 引用是本机路径，# 引用是同项目会话。 */
+const chatCapabilitySchema = z.object({
+  kind: z.enum(['skill', 'mcp']),
+  name: z.string().min(1),
+});
+export type ChatCapability = z.infer<typeof chatCapabilitySchema>;
+const capabilities = z.array(chatCapabilitySchema).optional();
+const sources = z.array(z.object({ key: z.string(), title: z.string() })).optional();
+const sessions = z.array(z.object({ id: z.string(), title: z.string() })).optional();
+
+/** 能力只传名称，技能路径由当前会话解析。 */
 export const chatAskInputSchema = z.object({
   text: z.string().max(20000),
   materials: messageMaterials,
@@ -86,6 +95,7 @@ export const chatAskInputSchema = z.object({
   context: z.array(z.string().max(32_767)),
   contextTitles: z.array(z.string()).optional(),
   sessions: z.array(z.object({ id: uuid, title: z.string().max(500) })).optional(),
+  capabilities,
   comments: z.array(chatCommentSchema),
   replaceLastUser: z.boolean().optional(),
 });
@@ -100,6 +110,9 @@ export const chatMediaViewSchema = z.object({
 
 export const chatQueuedDraftSchema = z.object({
   text: z.string(),
+  sources,
+  sessions,
+  capabilities,
   comments: z.array(chatCommentSchema),
   images: z.array(chatImageSchema).optional(),
   attachments: z.array(chatMediaViewSchema),
@@ -148,6 +161,7 @@ export const backgroundTaskViewSchema = z.object({
 });
 
 export const SESSION_TITLE_LIMIT = 60;
+export const SESSION_LIST_LIMIT = 100;
 
 export const chatSessionSummarySchema = z.object({
   id: z.string(),
@@ -172,8 +186,9 @@ export const chatMessageSchema = z.object({
   role: z.enum(['user', 'assistant']),
   content: z.string(),
   materials: messageMaterials,
-  sources: z.array(z.object({ key: z.string(), title: z.string() })).optional(),
-  sessions: z.array(z.object({ id: z.string(), title: z.string() })).optional(),
+  sources,
+  sessions,
+  capabilities,
   images: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
   attachments: z.array(z.object({ name: z.string(), path: z.string().optional() })).optional(),
   comments: z.array(chatCommentSchema).optional(),

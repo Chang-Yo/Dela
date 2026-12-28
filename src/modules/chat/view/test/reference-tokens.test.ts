@@ -62,7 +62,7 @@ describe('matchReferenceTokens（@token 扫描）', () => {
 describe('referenceContext（发送解析，按 key 去重）', () => {
   it('候选按完整路径和标题发送，短前缀、空格与中英文标点不改变所选对象', () => {
     const file = ref('/course/lecture notes.md', 'lecture notes.md');
-    const session = { key: 'long', title: '复习计划， 第 2 周, “网络”', session: true as const };
+    const session = { key: 'long', title: '复习计划， 第 2 周, “网络”', kind: 'session' as const };
     const long = ref('many', 'One two three four five six seven eight nine ten.md');
     const refs = [
       ref('lecture'),
@@ -78,7 +78,7 @@ describe('referenceContext（发送解析，按 key 去重）', () => {
 
   it('文件名中的 # 不会附带同名会话，后续独立引用仍可命中', () => {
     const file = ref('/course/lecture #1.md', 'lecture #1.md');
-    const session: ChatReference = { key: 'week1', title: '1.md', session: true };
+    const session: ChatReference = { key: 'week1', title: '1.md', kind: 'session' };
     for (const text of [referenceText(file), '@lecture #1.md']) {
       expect(referenceContext(text, [file, session])).toEqual([file]);
       expect(referenceContext(text + ' #1.md', [file, session])).toEqual([file, session]);
@@ -281,20 +281,28 @@ describe('# 会话引用', () => {
       'self',
     );
     expect(refs).toEqual([
-      { key: 'c', title: '复习计划 · 11-03 14:20', session: true },
-      { key: 'b', title: '期中整理', session: true },
-      { key: 'a', title: '复习计划 · 11-01 08:00', session: true },
+      { key: 'c', title: '复习计划 · 11-03 14:20', kind: 'session' },
+      { key: 'b', title: '期中整理', kind: 'session' },
+      { key: 'a', title: '复习计划 · 11-01 08:00', kind: 'session' },
     ]);
   });
 
   it('#标题 解析成会话；「# 」Markdown 标题、C# 与 @ 同名都不算', () => {
     const refs: ChatReference[] = [
-      { key: 's1', title: '怎么复习？', session: true },
-      { key: 's2', title: '期中 整理', session: true },
+      { key: 's1', title: '怎么复习？', kind: 'session' },
+      { key: 's2', title: '期中 整理', kind: 'session' },
       ref('/p/怎么复习？'),
     ];
     expect(referenceContext('对比 #怎么复习？ 和 #期中 整理。', refs)).toEqual([refs[0], refs[1]]);
     expect(matchReferenceTokens('# 怎么复习？\n学 C#怎么复习？', refs)).toEqual([]);
     expect(matchReferenceTokens('#怎么复习？。', refs)).toMatchObject([{ start: 0, end: 6 }]);
+  });
+
+  it('同一分钟创建的同名会话按选中的那条发送', () => {
+    const refs = sessionReferences(
+      ['first', 'second'].map((id) => session(id, '讨论', '2026-12-01T08:00:10')),
+      null,
+    );
+    expect(referenceContext(referenceText(refs[1]!), refs)).toEqual([refs[1]]);
   });
 });

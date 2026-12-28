@@ -21,7 +21,7 @@ import { basename, dirname, isAbsolute, join, posix, relative } from 'node:path'
 const watchers = new Map<string, FSWatcher>();
 let changedTimer: ReturnType<typeof setTimeout> | undefined;
 const changedPaths = new Set<string>();
-const REMOTE_REFERENCE_LIMIT = 8;
+const remoteSearchLimit = 200;
 
 function watchWorkspace(state: WorkspaceState) {
   const roots = new Set([
@@ -214,17 +214,22 @@ export function watchRemote(projectId: string, paths: string[]) {
   });
 }
 
-export async function remoteReferences(projectId: string, query: string) {
+export async function remoteReferences(projectId: string, query: string, expanded = false) {
   const { target, root } = remoteTargetOf(projectId);
-  const { files } = await helperSession(target).findFiles(root, query, REMOTE_REFERENCE_LIMIT);
-  return files.map((file) => ({ key: remoteJoin(root, file), title: file }));
+  // 全部来源沿用工作区搜索的请求量，单看文件时取到 helper 的上限。
+  const { files, truncated } = await helperSession(target).findFiles(
+    root,
+    query,
+    expanded ? 5000 : remoteSearchLimit,
+  );
+  return { files: files.map((file) => ({ key: remoteJoin(root, file), title: file })), truncated };
 }
 
 export async function searchRemote(projectId: string, query: string) {
   const { target, root } = remoteTargetOf(projectId);
   const term = query.trim();
   if (!term) return { files: [], truncated: false };
-  const { files, truncated } = await helperSession(target).findFiles(root, term, 200);
+  const { files, truncated } = await helperSession(target).findFiles(root, term, remoteSearchLimit);
   return { files, truncated };
 }
 
