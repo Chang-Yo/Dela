@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Slider as SliderPrimitive } from 'radix-ui';
 import { ArrowDownToLine, ArrowUpToLine, Lock, Reply } from 'lucide-react';
 import { Button } from '../../../ui/button';
+import { cn } from '../../../ui/lib/cn';
+import { Tooltip } from '../../../ui/tooltip';
 
 type TopicTimelineProps = {
   current: number;
@@ -18,17 +20,22 @@ function ReplyButton({
   reply: NonNullable<TopicTimelineProps['reply']>;
   className?: string;
 }) {
-  return (
+  const button = (
     <Button
-      className={className}
+      className={reply.onClick ? className : undefined}
       disabled={!reply.onClick}
       onClick={reply.onClick ?? undefined}
       size="sm"
-      title={reply.onClick ? undefined : '帖子已关闭，无法回复'}
     >
       {reply.onClick ? <Reply aria-hidden="true" /> : <Lock aria-hidden="true" />}
       {reply.label}
     </Button>
+  );
+  if (reply.onClick) return button;
+  return (
+    <Tooltip content="帖子已关闭，无法回复">
+      <span className={cn('inline-flex', className)}>{button}</span>
+    </Tooltip>
   );
 }
 
@@ -65,16 +72,17 @@ function FloorField({
     );
   }
   return (
-    <Button
-      className="gap-1 px-1.5 font-normal tabular-nums"
-      onClick={() => setEditing(true)}
-      size="sm"
-      title="跳到楼层"
-      variant="ghost"
-    >
-      <span className="font-medium text-ink">{value}</span>
-      <span className="text-ink-3">/ {highest}</span>
-    </Button>
+    <Tooltip content="跳到楼层">
+      <Button
+        className="gap-1 px-1.5 font-normal tabular-nums"
+        onClick={() => setEditing(true)}
+        size="sm"
+        variant="ghost"
+      >
+        <span className="font-medium text-ink">{value}</span>
+        <span className="text-ink-3">/ {highest}</span>
+      </Button>
+    </Tooltip>
   );
 }
 
@@ -156,18 +164,27 @@ export function FloorCapsule({ current, highest, onJump, reply }: TopicTimelineP
         >
           {progress ? (
             <>
-              <Button variant="ghost" size="icon-sm" aria-label="跳到首楼" onClick={() => jump(1)}>
-                <ArrowUpToLine aria-hidden="true" strokeWidth={1.8} />
-              </Button>
+              <Tooltip content="跳到首楼">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="跳到首楼"
+                  onClick={() => jump(1)}
+                >
+                  <ArrowUpToLine aria-hidden="true" strokeWidth={1.8} />
+                </Button>
+              </Tooltip>
               <FloorField highest={highest} onJump={jump} value={current} />
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="跳到最新楼层"
-                onClick={() => jump(highest)}
-              >
-                <ArrowDownToLine aria-hidden="true" strokeWidth={1.8} />
-              </Button>
+              <Tooltip content="跳到最新楼层">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="跳到最新楼层"
+                  onClick={() => jump(highest)}
+                >
+                  <ArrowDownToLine aria-hidden="true" strokeWidth={1.8} />
+                </Button>
+              </Tooltip>
             </>
           ) : null}
           {progress && reply ? (

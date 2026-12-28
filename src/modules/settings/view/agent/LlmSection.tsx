@@ -4,6 +4,7 @@ import { Check, Lock, Pencil, PlugZap, Plus, Search, Trash2 } from 'lucide-react
 import { Badge } from '../../../../ui/badge';
 import { Switch } from '../../../../ui/switch';
 import { Button } from '../../../../ui/button';
+import { Tooltip } from '../../../../ui/tooltip';
 import { Card } from '../../../../ui/card';
 import { Input } from '../../../../ui/input';
 import {
@@ -36,6 +37,7 @@ import { showToast } from '../../../../ui/toast';
 import { ErrorText } from '../../../../ui/error-text';
 import { Spinner } from '../../../../ui/spinner';
 import {
+  ConfirmDialog,
   Dialog,
   DialogClose,
   DialogContent,
@@ -43,6 +45,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../../../ui/dialog';
+import { StatusDot } from '../../../../ui/status-dot';
 import { Field } from '../../../../ui/field';
 import { llmClient } from '../../../chat/view';
 import { errorMessage } from '../../../../core/protocol/contract';
@@ -495,12 +498,9 @@ export function LlmSection() {
                         >
                           <ProviderMonogram name={provider.name} size="sm" />
                           <span className="truncate">{provider.name}</span>
-                          <span
-                            aria-hidden="true"
-                            className={cn(
-                              'ms-auto size-1.5 shrink-0 rounded-full',
-                              provider.enabled ? 'bg-success' : 'bg-line-strong',
-                            )}
+                          <StatusDot
+                            className="ms-auto"
+                            tone={provider.enabled ? 'success' : 'neutral'}
                           />
                         </button>
                       </li>
@@ -777,36 +777,27 @@ function ProviderDetail({
               aria-label={provider.enabled ? `停用 ${provider.name}` : `启用 ${provider.name}`}
               onCheckedChange={(enabled) => onSetEnabled(provider.id, enabled)}
             />
-            {confirmDelete ? (
-              <>
-                <Button
-                  disabled={busy}
-                  onClick={() => onRemove(provider.id)}
-                  size="sm"
-                  variant="destructive"
-                >
-                  确认删除
-                </Button>
-                <Button
-                  aria-label="取消删除"
-                  onClick={() => setConfirmDelete(false)}
-                  size="sm"
-                  variant="ghost"
-                >
-                  取消
-                </Button>
-              </>
-            ) : (
-              <Button
-                aria-label={`删除 ${provider.name}`}
-                disabled={busy}
-                onClick={() => setConfirmDelete(true)}
-                size="icon-sm"
-                variant="ghost"
-              >
-                <Trash2 />
-              </Button>
-            )}
+            <Button
+              aria-label={`删除 ${provider.name}`}
+              disabled={busy}
+              onClick={() => setConfirmDelete(true)}
+              size="icon-sm"
+              variant="ghost"
+            >
+              <Trash2 />
+            </Button>
+            <ConfirmDialog
+              busy={busy}
+              confirmLabel="删除服务商"
+              description="将删除此服务商及其 API Key 与模型配置，此操作无法撤销。"
+              destructive
+              onConfirm={() => onRemove(provider.id)}
+              onOpenChange={(open) => {
+                if (!open && !busy) setConfirmDelete(false);
+              }}
+              open={confirmDelete}
+              title={`删除「${provider.name}」？`}
+            />
           </div>
         )}
       </div>
@@ -978,35 +969,38 @@ function ProviderDetail({
                       </Badge>
                     )}
                     <div className="flex shrink-0 items-center">
-                      <Button
-                        aria-label={`检测模型 ${id}`}
-                        disabled={(!piProvider && !baseUrl) || result === 'pending'}
-                        onClick={() => void verifyModel(id)}
-                        size="icon-xs"
-                        title="检测可用性"
-                        variant="ghost"
-                      >
-                        {result === 'pending' ? <Spinner size="sm" /> : <PlugZap />}
-                      </Button>
-                      <Button
-                        aria-label={`编辑模型 ${id}`}
-                        disabled={piProvider !== null && !catalogModel}
-                        onClick={() => setEditingModel(id)}
-                        size="icon-xs"
-                        title="编辑模型"
-                        variant="ghost"
-                      >
-                        <Pencil />
-                      </Button>
-                      <Button
-                        aria-label={`移除模型 ${id}`}
-                        onClick={() => removeModel(id)}
-                        size="icon-xs"
-                        title="移除模型"
-                        variant="ghost"
-                      >
-                        <Trash2 />
-                      </Button>
+                      <Tooltip content="检测可用性">
+                        <Button
+                          aria-label={`检测模型 ${id}`}
+                          disabled={(!piProvider && !baseUrl) || result === 'pending'}
+                          onClick={() => void verifyModel(id)}
+                          size="icon-xs"
+                          variant="ghost"
+                        >
+                          {result === 'pending' ? <Spinner size="sm" /> : <PlugZap />}
+                        </Button>
+                      </Tooltip>
+                      <Tooltip content="编辑模型">
+                        <Button
+                          aria-label={`编辑模型 ${id}`}
+                          disabled={piProvider !== null && !catalogModel}
+                          onClick={() => setEditingModel(id)}
+                          size="icon-xs"
+                          variant="ghost"
+                        >
+                          <Pencil />
+                        </Button>
+                      </Tooltip>
+                      <Tooltip content="移除模型">
+                        <Button
+                          aria-label={`移除模型 ${id}`}
+                          onClick={() => removeModel(id)}
+                          size="icon-xs"
+                          variant="ghost"
+                        >
+                          <Trash2 />
+                        </Button>
+                      </Tooltip>
                     </div>
                   </div>
                   {settings?.effortLevels?.length ? (

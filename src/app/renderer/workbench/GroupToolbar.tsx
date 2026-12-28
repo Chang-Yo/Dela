@@ -12,6 +12,7 @@ import {
 import { browserTabId } from '../../../modules/browser/contract';
 import type { GroupNode } from '../../../modules/workspace/contract';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -40,34 +41,33 @@ export function GroupToolbar({ group }: { group: GroupNode }) {
   return (
     <div className="flex shrink-0 items-center gap-0.5">
       {group.locked && (
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          aria-label="解锁标签组"
-          title="标签组已锁定，点击解锁"
-          onClick={toggleLock}
-        >
-          <Lock />
-        </Button>
+        <Tooltip content="标签组已锁定，点击解锁">
+          <Button size="icon-xs" variant="ghost" aria-label="解锁标签组" onClick={toggleLock}>
+            <Lock />
+          </Button>
+        </Tooltip>
       )}
       {group.active && (
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          className="hover:bg-hover-strong @max-[220px]:hidden"
-          aria-label="向右分屏"
-          title="向右分屏"
-          onClick={() => splitGroup(group.id, 'vertical')}
-        >
-          <GapHorizontal />
-        </Button>
+        <Tooltip content="向右分屏">
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            className="hover:bg-hover-strong @max-[220px]:hidden"
+            aria-label="向右分屏"
+            onClick={() => splitGroup(group.id, 'vertical')}
+          >
+            <GapHorizontal />
+          </Button>
+        </Tooltip>
       )}
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button size="icon-xs" variant="ghost" aria-label="组操作" title="组操作">
-            <Ellipsis />
-          </Button>
-        </DropdownMenuTrigger>
+        <Tooltip content="组操作">
+          <DropdownMenuTrigger asChild>
+            <Button size="icon-xs" variant="ghost" aria-label="组操作">
+              <Ellipsis />
+            </Button>
+          </DropdownMenuTrigger>
+        </Tooltip>
         <DropdownMenuContent align="end" onCloseAutoFocus={afterMenuClose.onCloseAutoFocus}>
           <DropdownMenuItem
             disabled={!group.active}

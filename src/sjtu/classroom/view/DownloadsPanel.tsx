@@ -5,6 +5,7 @@ import { ProgressRing } from '../../../ui/progress-ring';
 import { Button } from '../../../ui/button';
 import { EmptyState } from '../../../ui/empty-state';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
+import { Tooltip } from '../../../ui/tooltip';
 import { formatBytes } from '../../../ui/lib/format-bytes';
 import type { VideoDownload } from '../contract';
 import { classroomClient, useDownloads } from './use-classroom';
@@ -16,25 +17,26 @@ export function DownloadsPanel() {
 
   return (
     <Popover onOpenChange={setOpen} open={open}>
-      <PopoverTrigger asChild>
-        <span className="relative inline-flex">
-          <Button
-            aria-label={`下载任务，${activeCount} 个进行中`}
-            className="hover:bg-hover-strong"
-            size="icon-xs"
-            title="下载任务"
-            variant="ghost"
-          >
-            <Download />
-          </Button>
-          {activeCount > 0 && (
-            <span
-              aria-hidden
-              className="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-accent"
-            />
-          )}
-        </span>
-      </PopoverTrigger>
+      <Tooltip content="下载任务">
+        <PopoverTrigger asChild>
+          <span className="relative inline-flex">
+            <Button
+              aria-label={`下载任务，${activeCount} 个进行中`}
+              className="hover:bg-hover-strong"
+              size="icon-xs"
+              variant="ghost"
+            >
+              <Download />
+            </Button>
+            {activeCount > 0 && (
+              <span
+                aria-hidden
+                className="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-accent"
+              />
+            )}
+          </span>
+        </PopoverTrigger>
+      </Tooltip>
       <PopoverContent align="end" className="w-80">
         <p className="px-2 pb-1 pt-1.5 text-xs font-medium text-ink-3">
           下载任务{activeCount > 0 ? ` · ${activeCount} 个进行中` : ''}
@@ -109,28 +111,30 @@ function DownloadRow({
         </span>
       </div>
       {download.state === 'progressing' && (
-        <Button
-          aria-label="取消下载"
-          className="hover:bg-hover-strong"
-          onClick={onCancel}
-          size="icon-xs"
-          title="取消"
-          variant="ghost"
-        >
-          <X />
-        </Button>
+        <Tooltip content="取消">
+          <Button
+            aria-label="取消下载"
+            className="hover:bg-hover-strong"
+            onClick={onCancel}
+            size="icon-xs"
+            variant="ghost"
+          >
+            <X />
+          </Button>
+        </Tooltip>
       )}
       {download.state === 'completed' && (
-        <Button
-          aria-label="打开所在位置"
-          className="hover:bg-hover-strong"
-          onClick={onReveal}
-          size="icon-xs"
-          title="打开位置"
-          variant="ghost"
-        >
-          <FolderOpen />
-        </Button>
+        <Tooltip content="打开位置">
+          <Button
+            aria-label="打开所在位置"
+            className="hover:bg-hover-strong"
+            onClick={onReveal}
+            size="icon-xs"
+            variant="ghost"
+          >
+            <FolderOpen />
+          </Button>
+        </Tooltip>
       )}
     </div>
   );

@@ -10,6 +10,7 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -104,17 +105,18 @@ export function DocumentToolbar({
           <div role="toolbar" aria-label="画布调整" className="col-start-2 flex items-center">
             <div className="hidden items-center gap-1 @xs:flex">{actions}</div>
             <Popover>
-              <PopoverTrigger asChild>
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label="缩放选项"
-                  title="缩放选项"
-                  className="@xs:hidden"
-                >
-                  <ZoomIn />
-                </Button>
-              </PopoverTrigger>
+              <Tooltip content="缩放选项">
+                <PopoverTrigger asChild>
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label="缩放选项"
+                    className="@xs:hidden"
+                  >
+                    <ZoomIn />
+                  </Button>
+                </PopoverTrigger>
+              </Tooltip>
               <PopoverContent className="flex w-fit items-center gap-1">{actions}</PopoverContent>
             </Popover>
           </div>
@@ -129,37 +131,41 @@ export function DocumentToolbar({
           <div role="toolbar" aria-label="文件操作" className="flex shrink-0 items-center gap-1">
             {tools}
             {onModeChange && (
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                className="aria-pressed:bg-transparent"
-                title={toggleLabel}
-                aria-label={toggleLabel}
-                aria-pressed={source}
-                onClick={() => onModeChange(source ? 'preview' : 'source')}
-              >
-                {source ? <Eye /> : plainText ? <Pencil /> : <Code />}
-              </Button>
+              <Tooltip content={toggleLabel}>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  className="aria-pressed:bg-transparent"
+                  aria-label={toggleLabel}
+                  aria-pressed={source}
+                  onClick={() => onModeChange(source ? 'preview' : 'source')}
+                >
+                  {source ? <Eye /> : plainText ? <Pencil /> : <Code />}
+                </Button>
+              </Tooltip>
             )}
             {find && (
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label="查找"
-                title="查找"
-                aria-expanded={open}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => show('find')}
-              >
-                <Search />
-              </Button>
+              <Tooltip content="查找">
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label="查找"
+                  aria-expanded={open}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => show('find')}
+                >
+                  <Search />
+                </Button>
+              </Tooltip>
             )}
             <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button size="icon-sm" variant="ghost" title="更多" aria-label="更多文件操作">
-                  <MoreHorizontal />
-                </Button>
-              </DropdownMenuTrigger>
+              <Tooltip content="更多">
+                <DropdownMenuTrigger asChild>
+                  <Button size="icon-sm" variant="ghost" aria-label="更多文件操作">
+                    <MoreHorizontal />
+                  </Button>
+                </DropdownMenuTrigger>
+              </Tooltip>
               <DropdownMenuContent align="end">
                 {onOpenInFolder && (
                   <DropdownMenuItem onSelect={onOpenInFolder}>

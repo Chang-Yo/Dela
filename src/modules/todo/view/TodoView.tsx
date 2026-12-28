@@ -29,6 +29,8 @@ import {
   type TodoTime,
 } from '../contract';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
+import { InlineConfirm } from '../../../ui/inline-confirm';
 import { useNow } from '../../../ui/hooks/use-now';
 import { Badge } from '../../../ui/badge';
 import { EmptyState } from '../../../ui/empty-state';
@@ -156,6 +158,7 @@ function TodoComposer({
   const [notes, setNotes] = useState(item?.notes ?? '');
   const [{ kind, start, end }, setTime] = useState(() => initialTime(item, draft));
   const [color, setColor] = useState<CalendarColor>(item?.color ?? 'slate');
+  const [confirmDelete, setConfirmDelete] = useState(false);
   // 改开始时结束跟着平移，保持原有时长。
   const moveStart = (next: Date) =>
     setTime({ kind, start: next, end: new Date(end.getTime() + next.getTime() - start.getTime()) });
@@ -241,16 +244,24 @@ function TodoComposer({
         />
         <div className="flex items-center justify-between gap-2">
           {item && onDelete ? (
-            <Button
-              variant="ghost"
-              aria-label="删除待办"
-              title="删除待办"
-              disabled={busy}
-              onClick={onDelete}
-            >
-              <Trash2 className="size-4" />
-              删除
-            </Button>
+            confirmDelete ? (
+              <InlineConfirm
+                busy={busy}
+                confirmLabel="确认删除"
+                onCancel={() => setConfirmDelete(false)}
+                onConfirm={onDelete}
+              />
+            ) : (
+              <Button
+                variant="ghost"
+                aria-label="删除待办"
+                disabled={busy}
+                onClick={() => setConfirmDelete(true)}
+              >
+                <Trash2 className="size-4" />
+                删除
+              </Button>
+            )
           ) : (
             <span />
           )}
@@ -280,6 +291,7 @@ export function TodoView({ target }: { target: NavTargets['todo'] }) {
   const showCompleted = useTodoPreferences((state) => state.showCompleted);
   const [detailId, setDetailId] = useState<string | null>(target.todoId ?? null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [creating, setCreating] = useState<TodoDraft | null>(null);
   // 每次跳转都是新对象，据此在渲染中切到它的详情。
   const [shownTarget, setShownTarget] = useState(target);
@@ -379,16 +391,17 @@ export function TodoView({ target }: { target: NavTargets['todo'] }) {
             </p>
           )}
           <div className="flex gap-1">
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label="同步"
-              title="同步"
-              disabled={busy || state?.syncing || !connected}
-              onClick={() => void run(() => todo.refresh(), { failTitle: '同步失败' })}
-            >
-              <RefreshCw className={cn('size-4', state?.syncing && 'animate-spin')} />
-            </Button>
+            <Tooltip content="同步">
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="同步"
+                disabled={busy || state?.syncing || !connected}
+                onClick={() => void run(() => todo.refresh(), { failTitle: '同步失败' })}
+              >
+                <RefreshCw className={cn('size-4', state?.syncing && 'animate-spin')} />
+              </Button>
+            </Tooltip>
             <Button
               size="sm"
               disabled={!window.dela}
@@ -518,51 +531,63 @@ export function TodoView({ target }: { target: NavTargets['todo'] }) {
                   <div className="flex shrink-0 items-center gap-0.5 self-center">
                     {personal ? (
                       <>
-                        <Button
-                          size="icon-sm"
-                          variant="ghost"
-                          disabled={busy}
-                          className={rowActionClass}
-                          aria-label={`编辑 ${item.title}`}
-                          title="编辑"
-                          onClick={() => {
-                            setDetailId(null);
-                            setEditingId(item.id);
-                            void run(() => todo.markRead(item.id), {
-                              failTitle: '标记已读失败',
-                            });
-                          }}
-                        >
-                          <Pencil className="size-4" />
-                        </Button>
-                        <Button
-                          size="icon-sm"
-                          variant="ghost"
-                          disabled={busy}
-                          className={rowActionClass}
-                          aria-label={`删除 ${item.title}`}
-                          title="删除"
-                          onClick={() =>
-                            void run(() => todo.remove(item.id), {
-                              failTitle: '删除待办失败',
-                            })
-                          }
-                        >
-                          <Trash2 className="size-4" />
-                        </Button>
+                        <Tooltip content="编辑">
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            disabled={busy}
+                            className={rowActionClass}
+                            aria-label={`编辑 ${item.title}`}
+                            onClick={() => {
+                              setDetailId(null);
+                              setEditingId(item.id);
+                              void run(() => todo.markRead(item.id), {
+                                failTitle: '标记已读失败',
+                              });
+                            }}
+                          >
+                            <Pencil className="size-4" />
+                          </Button>
+                        </Tooltip>
+                        {confirmDeleteId === item.id ? (
+                          <InlineConfirm
+                            busy={busy}
+                            confirmLabel="确认删除"
+                            onCancel={() => setConfirmDeleteId(null)}
+                            onConfirm={() =>
+                              void run(() => todo.remove(item.id), {
+                                after: () => setConfirmDeleteId(null),
+                                failTitle: '删除待办失败',
+                              })
+                            }
+                            size="xs"
+                          />
+                        ) : (
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            disabled={busy}
+                            className={rowActionClass}
+                            aria-label={`删除 ${item.title}`}
+                            onClick={() => setConfirmDeleteId(item.id)}
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        )}
                       </>
                     ) : (
                       item.url && (
-                        <Button
-                          size="icon-sm"
-                          variant="ghost"
-                          className={rowActionClass}
-                          aria-label={openLabel(item)}
-                          title={openLabel(item)}
-                          onClick={() => openLink(item.url!)}
-                        >
-                          <ExternalLink className="size-4" />
-                        </Button>
+                        <Tooltip content={openLabel(item)}>
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            className={rowActionClass}
+                            aria-label={openLabel(item)}
+                            onClick={() => openLink(item.url!)}
+                          >
+                            <ExternalLink className="size-4" />
+                          </Button>
+                        </Tooltip>
                       )
                     )}
                   </div>

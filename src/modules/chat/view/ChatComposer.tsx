@@ -33,6 +33,7 @@ import {
 } from '../../../ui/agent/prompt-input';
 import { QueuedMessages } from '../../../ui/agent/queued-messages';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
 import { type ReferenceSearch, useChatTabSource } from './chat-source';
 import { ChatDropContext } from './ChatDropArea';
@@ -551,38 +552,33 @@ export function ChatComposer({
           value={value}
         />
         <PromptInputToolbar>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="添加图片或附件"
-            onClick={pickFiles}
-            title="添加图片或附件"
-          >
-            <Paperclip />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="引用资料"
-            onClick={insertMention}
-            title="引用资料（@）"
-          >
-            <AtSign />
-          </Button>
+          <Tooltip content="添加图片或附件">
+            <Button variant="ghost" size="icon-sm" aria-label="添加图片或附件" onClick={pickFiles}>
+              <Paperclip />
+            </Button>
+          </Tooltip>
+          <Tooltip content="引用资料（@）">
+            <Button variant="ghost" size="icon-sm" aria-label="引用资料" onClick={insertMention}>
+              <AtSign />
+            </Button>
+          </Tooltip>
           {!sidechat && (
             <Popover onOpenChange={openSearchPicker} open={searchPickerOpen}>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={
-                    selectedSearch ? `联网搜索：${selectedSearch.name}` : '联网搜索：未开启'
-                  }
-                  title={selectedSearch ? `联网搜索：${selectedSearch.name}` : '联网搜索：未开启'}
-                >
-                  <Globe className={selectedSearch ? 'text-success' : undefined} />
-                </Button>
-              </PopoverTrigger>
+              <Tooltip
+                content={selectedSearch ? `联网搜索：${selectedSearch.name}` : '联网搜索：未开启'}
+              >
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={
+                      selectedSearch ? `联网搜索：${selectedSearch.name}` : '联网搜索：未开启'
+                    }
+                  >
+                    <Globe className={selectedSearch ? 'text-success' : undefined} />
+                  </Button>
+                </PopoverTrigger>
+              </Tooltip>
               <PopoverContent align="start" className="w-64" side="bottom">
                 {searchEntries === null ? (
                   <p className="px-2 py-3 text-xs text-ink-3">
@@ -644,22 +640,25 @@ export function ChatComposer({
           )}
           {configured && !sidechat && (
             <Popover onOpenChange={setModelPickerOpen} open={modelPickerOpen}>
-              <PopoverTrigger asChild>
-                <PromptInputTrigger
-                  aria-label="模型服务"
-                  className={cn(
-                    '@max-[220px]:px-1.5',
-                    modelUnavailable && 'text-danger hover:text-danger',
-                  )}
-                  title={modelUnavailable ? `${model}（已停用或被移除，请另选模型）` : model}
-                >
-                  <span className="truncate @max-[220px]:hidden">
-                    {modelUnavailable ? `${model} · 已停用` : model}
-                  </span>
-                  <Bot className="hidden size-4 @max-[220px]:block" />
-                  <ChevronDown className="size-3 @max-[220px]:hidden" />
-                </PromptInputTrigger>
-              </PopoverTrigger>
+              <Tooltip
+                content={modelUnavailable ? `${model}（已停用或被移除，请另选模型）` : model}
+              >
+                <PopoverTrigger asChild>
+                  <PromptInputTrigger
+                    aria-label="模型服务"
+                    className={cn(
+                      '@max-[220px]:px-1.5',
+                      modelUnavailable && 'text-danger hover:text-danger',
+                    )}
+                  >
+                    <span className="truncate @max-[220px]:hidden">
+                      {modelUnavailable ? `${model} · 已停用` : model}
+                    </span>
+                    <Bot className="hidden size-4 @max-[220px]:block" />
+                    <ChevronDown className="size-3 @max-[220px]:hidden" />
+                  </PromptInputTrigger>
+                </PopoverTrigger>
+              </Tooltip>
               <PopoverContent align="end" className="w-80" side="bottom">
                 {providers === null ? (
                   providersFailed ? (
@@ -692,17 +691,18 @@ export function ChatComposer({
           )}
           {configured && !sidechat && (
             <Popover onOpenChange={setEffortPickerOpen} open={effortPickerOpen}>
-              <PopoverTrigger asChild>
-                <PromptInputTrigger
-                  aria-label="思考强度"
-                  className="@max-[260px]:px-1.5 @max-[160px]:hidden"
-                  title="思考强度"
-                >
-                  <span className="truncate @max-[260px]:hidden">{effort ?? '默认'}</span>
-                  <Sparkles className="hidden size-4 @max-[260px]:block" />
-                  <ChevronDown className="size-3 @max-[260px]:hidden" />
-                </PromptInputTrigger>
-              </PopoverTrigger>
+              <Tooltip content="思考强度">
+                <PopoverTrigger asChild>
+                  <PromptInputTrigger
+                    aria-label="思考强度"
+                    className="@max-[260px]:px-1.5 @max-[160px]:hidden"
+                  >
+                    <span className="truncate @max-[260px]:hidden">{effort ?? '默认'}</span>
+                    <Sparkles className="hidden size-4 @max-[260px]:block" />
+                    <ChevronDown className="size-3 @max-[260px]:hidden" />
+                  </PromptInputTrigger>
+                </PopoverTrigger>
+              </Tooltip>
               <PopoverContent
                 align="end"
                 className={effortLevels.length ? 'w-32' : 'w-80'}

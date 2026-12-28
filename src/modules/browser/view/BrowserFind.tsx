@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useState, type Ref } from 'react';
 import { ArrowDown, ArrowUp, Search, X } from 'lucide-react';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { Input } from '../../../ui/input';
 import { cn } from '../../../ui/lib/cn';
 import type { PageView } from './store';
@@ -95,28 +96,30 @@ export function BrowserFind({
           find(query, !event.shiftKey);
         }}
       />
-      <Button
-        size="icon-xs"
-        variant="ghost"
-        className="@max-3xs:size-5"
-        aria-label="上一个匹配"
-        title="上一个匹配 (Shift+Enter)"
-        disabled={!result?.matches}
-        onClick={() => find(query, false)}
-      >
-        <ArrowUp />
-      </Button>
-      <Button
-        size="icon-xs"
-        variant="ghost"
-        className="@max-3xs:size-5"
-        aria-label="下一个匹配"
-        title="下一个匹配 (Enter)"
-        disabled={!result?.matches}
-        onClick={() => find(query)}
-      >
-        <ArrowDown />
-      </Button>
+      <Tooltip content="上一个匹配" shortcut={['Shift', 'Enter']}>
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          className="@max-3xs:size-5"
+          aria-label="上一个匹配"
+          disabled={!result?.matches}
+          onClick={() => find(query, false)}
+        >
+          <ArrowUp />
+        </Button>
+      </Tooltip>
+      <Tooltip content="下一个匹配" shortcut={['Enter']}>
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          className="@max-3xs:size-5"
+          aria-label="下一个匹配"
+          disabled={!result?.matches}
+          onClick={() => find(query)}
+        >
+          <ArrowDown />
+        </Button>
+      </Tooltip>
       <span
         role="status"
         title={status || undefined}
@@ -127,16 +130,17 @@ export function BrowserFind({
       >
         {status}
       </span>
-      <Button
-        size="icon-xs"
-        variant="ghost"
-        className="@max-3xs:size-5"
-        aria-label="关闭查找"
-        title="关闭查找 (Esc)"
-        onClick={close}
-      >
-        <X />
-      </Button>
+      <Tooltip content="关闭查找" shortcut={['Esc']}>
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          className="@max-3xs:size-5"
+          aria-label="关闭查找"
+          onClick={close}
+        >
+          <X />
+        </Button>
+      </Tooltip>
     </div>
   );
 }

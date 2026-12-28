@@ -7,11 +7,13 @@ import { defineView, type NoticeKind, type PageDefinition } from '../../../app/m
 import { errorMessage } from '../../../core/protocol/contract';
 import { Alert } from '../../../ui/alert';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { ConfirmDialog } from '../../../ui/dialog';
 import { EmptyState } from '../../../ui/empty-state';
 import { cn } from '../../../ui/lib/cn';
 import { PanelHeader } from '../../../ui/panel-header';
 import { Resizable, useResizableWidth } from '../../../ui/resizable';
+import { StatusDot } from '../../../ui/status-dot';
 import { showToast } from '../../../ui/toast';
 import {
   ContextMenu,
@@ -33,12 +35,15 @@ export { automationClient };
 
 const statusLabels = { running: '运行中', completed: '已完成', failed: '失败', stopped: '已停止' };
 // 状态点与主导航会话行的运行徽标同款：运行中呼吸、成功绿、失败红、停止灰。
-const runDot = {
-  running: 'bg-accent animate-pulse',
-  completed: 'bg-success',
-  failed: 'bg-danger',
-  stopped: 'bg-ink-3',
-} as const;
+const runDot: Record<
+  AutomationRun['status'],
+  { tone: 'accent' | 'success' | 'danger' | 'neutral'; pulse?: boolean }
+> = {
+  running: { tone: 'accent', pulse: true },
+  completed: { tone: 'success' },
+  failed: { tone: 'danger' },
+  stopped: { tone: 'neutral' },
+};
 function report(reason: unknown) {
   showToast({ variant: 'error', title: '自动化操作失败', description: errorMessage(reason) });
 }
@@ -58,6 +63,7 @@ function AutomationPage({
   const [expanded, setExpanded] = useState<string | null>(target.taskId ?? null);
   const [editor, setEditor] = useState<AutomationTask | 'new' | null>(null);
   const [deleting, setDeleting] = useState<AutomationTask | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
   const [width, setWidth] = useState(256);
   const sidebarWidth = useResizableWidth(width, setWidth);
   const tasks = data?.tasks ?? [];
@@ -80,15 +86,16 @@ function AutomationPage({
       <PanelHeader variant="plain" size="lg">
         <h1 className="truncate text-sm font-semibold text-ink">自动化</h1>
         <div className="flex-1" />
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="新建任务"
-          title="新建任务"
-          onClick={() => setEditor('new')}
-        >
-          <Plus />
-        </Button>
+        <Tooltip content="新建任务">
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label="新建任务"
+            onClick={() => setEditor('new')}
+          >
+            <Plus />
+          </Button>
+        </Tooltip>
       </PanelHeader>
       <nav
         aria-label="自动化任务"
@@ -162,20 +169,10 @@ function AutomationPage({
                               >
                                 <span className="flex items-center gap-1.5">
                                   {lastRun?.status === 'running' && (
-                                    <span
-                                      role="img"
-                                      aria-label="运行中"
-                                      title="运行中"
-                                      className="size-1.5 shrink-0 rounded-full bg-accent animate-pulse"
-                                    />
+                                    <StatusDot label="运行中" pulse tone="accent" />
                                   )}
                                   {lastRun?.status === 'failed' && (
-                                    <span
-                                      role="img"
-                                      aria-label="上次运行失败"
-                                      title="上次运行失败"
-                                      className="size-1.5 shrink-0 rounded-full bg-danger"
-                                    />
+                                    <StatusDot label="上次运行失败" tone="danger" />
                                   )}
                                   <span
                                     className={cn(
@@ -262,14 +259,10 @@ function AutomationPage({
                                     )}
                                     onClick={() => select(item.id, entry.sessionId)}
                                   >
-                                    <span
-                                      role="img"
-                                      aria-label={statusLabels[entry.status]}
-                                      title={statusLabels[entry.status]}
-                                      className={cn(
-                                        'size-1.5 shrink-0 rounded-full',
-                                        runDot[entry.status],
-                                      )}
+                                    <StatusDot
+                                      label={statusLabels[entry.status]}
+                                      pulse={runDot[entry.status].pulse}
+                                      tone={runDot[entry.status].tone}
                                     />
                                     <span className="truncate">
                                       {new Date(entry.startedAt).toLocaleString([], {
@@ -369,20 +362,23 @@ function AutomationPage({
       )}
       {deleting && (
         <ConfirmDialog
+          busy={deletingBusy}
           open
           onOpenChange={(open) => {
-            if (!open) setDeleting(null);
+            if (!open && !deletingBusy) setDeleting(null);
           }}
           title="删除任务？"
-          description={deleting.name}
+          description={`删除「${deleting.name}」后将停止后续自动触发，此操作无法撤销。`}
           confirmLabel="删除"
           destructive
-          onConfirm={() =>
+          onConfirm={() => {
+            setDeletingBusy(true);
             void automationClient
               .remove(deleting.id)
               .then(() => setDeleting(null))
               .catch(report)
-          }
+              .finally(() => setDeletingBusy(false));
+          }}
         />
       )}
     </div>

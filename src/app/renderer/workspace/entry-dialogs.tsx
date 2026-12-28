@@ -228,7 +228,13 @@ export function EntryDialogs({
         if (!value && !busy) onClose();
       }}
     >
-      <DialogContent>
+      <DialogContent
+        onPointerDownOutside={(event) => {
+          if (request?.action === 'remove' && (permanent || details.data?.kind === 'project')) {
+            event.preventDefault();
+          }
+        }}
+      >
         <DialogTitle>
           {permanent ? '永久删除' : request ? (titles[request.action] ?? '') : ''}
           {ids.length > 1 && `（${ids.length} 项）`}
@@ -369,7 +375,12 @@ export function EntryDialogs({
             </ErrorText>
           )}
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" disabled={busy} onClick={onClose}>
+            <Button
+              autoFocus={request?.action === 'remove'}
+              variant="ghost"
+              disabled={busy}
+              onClick={onClose}
+            >
               取消
             </Button>
             <Button
@@ -391,7 +402,9 @@ export function EntryDialogs({
                 : permanent
                   ? '永久删除'
                   : request?.action === 'remove'
-                    ? '移除'
+                    ? details.data?.kind === 'project'
+                      ? '移除项目'
+                      : '移至回收站'
                     : moving
                       ? '移动到此文件夹'
                       : '确定'}

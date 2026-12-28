@@ -9,6 +9,7 @@ import {
 } from '../../../core/protocol/agent';
 import { chatClient } from './client';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from '../../../ui/dialog';
 import { ErrorText } from '../../../ui/error-text';
 import { Field } from '../../../ui/field';
@@ -311,56 +312,55 @@ function ChatSessionView({
     >
       <PanelHeader size="sm">
         <div className="flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="新对话"
-            onClick={startNewChat}
-            title="新对话"
-          >
-            <SquarePen />
-          </Button>
-          {reviewReady && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="工作区改动"
-              onClick={() =>
-                workbench.open(reviewTabId({ kind: 'uncommitted', sessionId: active }), {
-                  aside: true,
-                })
-              }
-              title="查看工作区未提交的改动"
-            >
-              <GitCompare />
+          <Tooltip content="新对话">
+            <Button variant="ghost" size="icon-sm" aria-label="新对话" onClick={startNewChat}>
+              <SquarePen />
             </Button>
+          </Tooltip>
+          {reviewReady && (
+            <Tooltip content="查看工作区未提交的改动">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="工作区改动"
+                onClick={() =>
+                  workbench.open(reviewTabId({ kind: 'uncommitted', sessionId: active }), {
+                    aside: true,
+                  })
+                }
+              >
+                <GitCompare />
+              </Button>
+            </Tooltip>
           )}
         </div>
         <div className="flex-1" />
         {hasRightActions && (
           <div className="flex items-center gap-1">
             {conversation && !sidechatOpen && !subagent && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="旁问"
-                onClick={() => void openSidechat(active)}
-                title="旁问：带着当前对话顺便问一句（/btw）"
-              >
-                <MessageCircleQuestion />
-              </Button>
+              <Tooltip content="旁问：带着当前对话顺便问一句（/btw）">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="旁问"
+                  onClick={() => void openSidechat(active)}
+                >
+                  <MessageCircleQuestion />
+                </Button>
+              </Tooltip>
             )}
             {chat && chat.messages.length > 0 && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="导出会话"
-                disabled={busy || chat.running || chat.compacting || exporting}
-                onClick={() => void saveConversation()}
-                title="导出会话 ZIP"
-              >
-                <Download />
-              </Button>
+              <Tooltip content="导出会话 ZIP">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="导出会话"
+                  disabled={busy || chat.running || chat.compacting || exporting}
+                  onClick={() => void saveConversation()}
+                >
+                  <Download />
+                </Button>
+              </Tooltip>
             )}
           </div>
         )}

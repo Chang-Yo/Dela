@@ -6,6 +6,7 @@ import { SESSION_LIST_LIMIT } from '../../../core/protocol/agent';
 import { browserPageId, webSource } from '../../browser/contract';
 import { useBrowserStore } from '../../browser/view';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { PromptInputMenu, PromptInputMenuItem } from '../../../ui/agent/prompt-input';
 import { capabilitiesClient, chatClient } from './client';
 import type { ChatReference } from './drafts';
@@ -214,17 +215,18 @@ export function ComposerMenu({
                 {labels[kind]}
               </Button>
             ))}
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label="附件"
-              title="添加图片或附件"
-              className="ml-auto @max-sm:px-1.5"
-              onClick={onAttach}
-            >
-              <Paperclip className="size-3.5" />
-              <span className="@max-sm:hidden">附件</span>
-            </Button>
+            <Tooltip content="添加图片或附件">
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label="附件"
+                className="ml-auto @max-sm:px-1.5"
+                onClick={onAttach}
+              >
+                <Paperclip className="size-3.5" />
+                <span className="@max-sm:hidden">附件</span>
+              </Button>
+            </Tooltip>
           </div>
         )
       }

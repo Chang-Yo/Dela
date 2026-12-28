@@ -37,6 +37,7 @@ import {
 import { GroupToolbar } from './GroupToolbar';
 import { useExplorerHidden } from './explorer-state';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { showToast } from '../../../ui/toast';
 import { errorMessage } from '../../../core/protocol/contract';
 import type { TabId } from '../../../core/protocol/workbench';
@@ -391,19 +392,20 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
                     )}
                   </span>
                   {isPinned ? (
-                    <Button
-                      variant="ghost"
-                      size="icon-2xs"
-                      aria-label="取消固定标签"
-                      title="已固定，点击取消固定"
-                      tabIndex={-1}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        togglePin(tab, group.id);
-                      }}
-                    >
-                      <Pin />
-                    </Button>
+                    <Tooltip content="已固定，点击取消固定">
+                      <Button
+                        variant="ghost"
+                        size="icon-2xs"
+                        aria-label="取消固定标签"
+                        tabIndex={-1}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          togglePin(tab, group.id);
+                        }}
+                      >
+                        <Pin />
+                      </Button>
+                    </Tooltip>
                   ) : (
                     <Button
                       variant="ghost"

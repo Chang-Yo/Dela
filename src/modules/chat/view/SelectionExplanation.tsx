@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Lightbulb } from 'lucide-react';
 import { Button } from '../../../ui/button';
 import { Alert } from '../../../ui/alert';
+import { StatusDot } from '../../../ui/status-dot';
 import { Shimmer } from '../../../ui/shimmer';
 import { useMediaQuery } from '../../../ui/hooks/use-media-query';
 import { createClient, errorMessage, subscribe } from '../../../core/protocol/contract';
@@ -80,7 +81,7 @@ export function SelectionExplanation({
         <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-ink-2">
           <Lightbulb className="size-3.5 shrink-0" />
           <span className="truncate">解释 · 关闭后不保留</span>
-          {busy && <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-success" />}
+          {busy && <StatusDot pulse tone="success" />}
         </span>
       }
       collapsed={collapsed}

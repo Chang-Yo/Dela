@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Folder } from 'lucide-react';
 import type { WorkbenchLayout } from '../../../../modules/workspace/contract';
 import { Button } from '../../../../ui/button';
+import { InlineConfirm } from '../../../../ui/inline-confirm';
 import { SectionHeader, SettingRow, SettingsGroup } from '../../../../modules/settings/view';
 import { showToast } from '../../../../ui/toast';
 import { workspaceClient, useWorkspaceStore } from '../../../../modules/workspace/view';
@@ -66,19 +67,12 @@ export function WorkspaceSection() {
         <SettingRow settingId="reset-layout" title="布局重置">
           <div className="grid content-start justify-items-end gap-1.5">
             {resetConfirm ? (
-              <div className="flex items-center gap-2">
-                <Button
-                  disabled={busy}
-                  onClick={() => void resetLayout()}
-                  size="sm"
-                  variant="destructive"
-                >
-                  确认重置
-                </Button>
-                <Button onClick={() => setResetConfirm(false)} size="sm" variant="ghost">
-                  取消
-                </Button>
-              </div>
+              <InlineConfirm
+                busy={busy}
+                confirmLabel={busy ? '重置中…' : '确认重置'}
+                onCancel={() => setResetConfirm(false)}
+                onConfirm={() => void resetLayout()}
+              />
             ) : (
               <Button
                 disabled={busy || !window.dela}

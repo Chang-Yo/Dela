@@ -8,6 +8,7 @@ import type {
 } from '../../../../core/protocol/capabilities';
 import type { WorkspaceEntry } from '../../../workspace/contract';
 import { Button } from '../../../../ui/button';
+import { Tooltip } from '../../../../ui/tooltip';
 import { Card } from '../../../../ui/card';
 import { Switch } from '../../../../ui/switch';
 import { SegmentedControl } from '../../../../ui/segmented-control';
@@ -204,33 +205,36 @@ export function SkillsTab() {
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                  <Button
-                    aria-label={`查看 ${skill.name}`}
-                    onClick={() => setViewing(skill)}
-                    size="icon-sm"
-                    title="查看 SKILL.md"
-                    variant="ghost"
-                  >
-                    <FileText />
-                  </Button>
-                  <Button
-                    aria-label={`打开 ${skill.name} 所在位置`}
-                    onClick={() => reveal(skill)}
-                    size="icon-sm"
-                    title="打开所在位置"
-                    variant="ghost"
-                  >
-                    <FolderOpen />
-                  </Button>
-                  <Button
-                    aria-label={`上传 ${skill.name} 到远端项目`}
-                    onClick={() => setUploading(skill)}
-                    size="icon-sm"
-                    title="上传到远端项目"
-                    variant="ghost"
-                  >
-                    <CloudUpload />
-                  </Button>
+                  <Tooltip content="查看 SKILL.md">
+                    <Button
+                      aria-label={`查看 ${skill.name}`}
+                      onClick={() => setViewing(skill)}
+                      size="icon-sm"
+                      variant="ghost"
+                    >
+                      <FileText />
+                    </Button>
+                  </Tooltip>
+                  <Tooltip content="打开所在位置">
+                    <Button
+                      aria-label={`打开 ${skill.name} 所在位置`}
+                      onClick={() => reveal(skill)}
+                      size="icon-sm"
+                      variant="ghost"
+                    >
+                      <FolderOpen />
+                    </Button>
+                  </Tooltip>
+                  <Tooltip content="上传到远端项目">
+                    <Button
+                      aria-label={`上传 ${skill.name} 到远端项目`}
+                      onClick={() => setUploading(skill)}
+                      size="icon-sm"
+                      variant="ghost"
+                    >
+                      <CloudUpload />
+                    </Button>
+                  </Tooltip>
                   <Switch
                     checked={skill.enabled}
                     disabled={busy}

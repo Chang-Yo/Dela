@@ -2,6 +2,8 @@
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
+import { InlineConfirm } from '../../../ui/inline-confirm';
 import { useDismissOnOutsidePointer } from '../../../ui/hooks/use-dismiss-on-outside-pointer';
 import { CollapsibleChevron } from '../../../ui/collapsible';
 import {
@@ -77,12 +79,14 @@ function NavEntriesCustomizer({ collapsed = false }: { collapsed?: boolean }) {
   const setEntryVisible = usePreferences((state) => state.setNavEntryVisible);
   return (
     <Popover onOpenChange={setOpen} open={open}>
-      <PopoverTrigger asChild>
-        <button className={navRow(false)} title="自定义导航" type="button">
-          <SlidersHorizontal className={navIcon(false)} strokeWidth={1.8} />
-          <span className={cn('truncate', labelFade, collapsed && 'opacity-0')}>自定义导航</span>
-        </button>
-      </PopoverTrigger>
+      <Tooltip content="自定义导航">
+        <PopoverTrigger asChild>
+          <button className={navRow(false)} type="button">
+            <SlidersHorizontal className={navIcon(false)} strokeWidth={1.8} />
+            <span className={cn('truncate', labelFade, collapsed && 'opacity-0')}>自定义导航</span>
+          </button>
+        </PopoverTrigger>
+      </Tooltip>
       <PopoverContent align="start" className="w-56" hideWhenDetached side="right">
         {pages.nav.map((entry) => {
           const Icon = entry.icon;
@@ -285,16 +289,13 @@ export function ProjectSessionNav({
           {!collapsed && (
             <div className={rowActions}>
               <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={`${label} 的项目菜单`}
-                    title="项目菜单"
-                  >
-                    <MoreHorizontal />
-                  </Button>
-                </DropdownMenuTrigger>
+                <Tooltip content="项目菜单">
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="icon-xs" aria-label={`${label} 的项目菜单`}>
+                      <MoreHorizontal />
+                    </Button>
+                  </DropdownMenuTrigger>
+                </Tooltip>
                 <DropdownMenuContent align="start" side="right" className="w-48">
                   <DropdownMenuItem onSelect={() => onOpenProject(key)}>
                     <FolderOpen />
@@ -362,7 +363,10 @@ export function ProjectSessionNav({
                     </>
                   )}
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem disabled={archiving} onSelect={() => setConfirmArchive(key)}>
+                  <DropdownMenuItem
+                    disabled={archiving || sessions.length === 0}
+                    onSelect={() => setConfirmArchive(key)}
+                  >
                     <Archive />
                     归档项目对话
                   </DropdownMenuItem>
@@ -376,26 +380,26 @@ export function ProjectSessionNav({
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={`在 ${label} 中新建对话`}
-                title="新对话"
-                onClick={() => onNewChat(key)}
-              >
-                <SquarePen />
-              </Button>
+              <Tooltip content="新对话">
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={`在 ${label} 中新建对话`}
+                  onClick={() => onNewChat(key)}
+                >
+                  <SquarePen />
+                </Button>
+              </Tooltip>
             </div>
           )}
         </div>
         {confirmArchive === key && (
-          <div className="flex items-center gap-2 py-1 pl-8">
-            <Button
-              data-archive-confirm=""
-              size="sm"
-              variant="destructive"
-              disabled={archiving}
-              onClick={() =>
+          <div className="flex items-center py-1 pl-8">
+            <InlineConfirm
+              busy={archiving}
+              confirmLabel={`确认归档 ${sessions.length} 条`}
+              onCancel={() => setConfirmArchive(null)}
+              onConfirm={() =>
                 void runAction('归档失败', async () => {
                   if (!window.dela) throw new Error('会话管理仅在桌面端可用');
                   setArchiving(true);
@@ -411,9 +415,8 @@ export function ProjectSessionNav({
                   setArchiving(false);
                 })
               }
-            >
-              确认归档全部对话
-            </Button>
+              size="xs"
+            />
           </div>
         )}
         {expanded && (
@@ -552,15 +555,11 @@ export function ProjectSessionNav({
             {projectHeaders.map((Header, index) => (
               <Header key={index} />
             ))}
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="新建项目"
-              onClick={onNewProject}
-              title="新建项目"
-            >
-              <Plus strokeWidth={1.8} />
-            </Button>
+            <Tooltip content="新建项目">
+              <Button variant="ghost" size="icon-xs" aria-label="新建项目" onClick={onNewProject}>
+                <Plus strokeWidth={1.8} />
+              </Button>
+            </Tooltip>
           </SectionHeader>
           {projectsOpen &&
             ['', ...sectionNames].map((section) => (
@@ -589,15 +588,16 @@ export function ProjectSessionNav({
         </section>
         <section aria-label="对话" className="mt-5 grid content-start gap-px">
           <SectionHeader collapsed={collapsed} label="对话" open={chatsOpen} sectionId="chats">
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="新建对话"
-              onClick={() => onNewChat(null)}
-              title="新建对话"
-            >
-              <Plus strokeWidth={1.8} />
-            </Button>
+            <Tooltip content="新建对话">
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label="新建对话"
+                onClick={() => onNewChat(null)}
+              >
+                <Plus strokeWidth={1.8} />
+              </Button>
+            </Tooltip>
           </SectionHeader>
           {chatsOpen && generalUnpinned.length > 0 && (
             <div className="grid grid-cols-1 gap-px pb-1">

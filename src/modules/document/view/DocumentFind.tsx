@@ -220,26 +220,28 @@ export function DocumentFind({
         onFocus={(event) => event.currentTarget.select()}
         onChange={(event) => setReplacement(event.target.value)}
       />
-      <Button
-        size="icon-xs"
-        variant="ghost"
-        aria-label="替换当前"
-        title="替换当前"
-        disabled={blocked || !hasMatches}
-        onClick={() => replace(false)}
-      >
-        <Replace />
-      </Button>
-      <Button
-        size="icon-xs"
-        variant="ghost"
-        aria-label="全部替换"
-        title="全部替换"
-        disabled={blocked || !hasMatches}
-        onClick={() => replace(true)}
-      >
-        <ReplaceAll />
-      </Button>
+      <Tooltip content="替换当前">
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          aria-label="替换当前"
+          disabled={blocked || !hasMatches}
+          onClick={() => replace(false)}
+        >
+          <Replace />
+        </Button>
+      </Tooltip>
+      <Tooltip content="全部替换">
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          aria-label="全部替换"
+          disabled={blocked || !hasMatches}
+          onClick={() => replace(true)}
+        >
+          <ReplaceAll />
+        </Button>
+      </Tooltip>
     </div>
   );
   return (
@@ -282,55 +284,58 @@ export function DocumentFind({
               />
               <div className="hidden items-center gap-0.5 @xs:flex">
                 {availableOptions.map(([key, label, Icon]) => (
+                  <Tooltip content={label} key={key}>
+                    <Button
+                      size="icon-xs"
+                      variant="ghost"
+                      aria-label={label}
+                      aria-pressed={query[key]}
+                      onClick={() => {
+                        change({ [key]: !query[key] });
+                        input.current?.focus();
+                      }}
+                    >
+                      <Icon />
+                    </Button>
+                  </Tooltip>
+                ))}
+                <Tooltip content="上一个匹配" shortcut={['Shift', 'Enter']}>
                   <Button
-                    key={key}
                     size="icon-xs"
                     variant="ghost"
-                    aria-label={label}
-                    title={label}
-                    aria-pressed={query[key]}
-                    onClick={() => {
-                      change({ [key]: !query[key] });
-                      input.current?.focus();
-                    }}
+                    aria-label="上一个匹配"
+                    disabled={!hasMatches}
+                    onClick={() => step(true)}
                   >
-                    <Icon />
+                    <ArrowUp />
                   </Button>
-                ))}
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label="上一个匹配"
-                  title="上一个匹配 (Shift+Enter)"
-                  disabled={!hasMatches}
-                  onClick={() => step(true)}
-                >
-                  <ArrowUp />
-                </Button>
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label="下一个匹配"
-                  title="下一个匹配 (Enter)"
-                  disabled={!hasMatches}
-                  onClick={() => step(false)}
-                >
-                  <ArrowDown />
-                </Button>
+                </Tooltip>
+                <Tooltip content="下一个匹配" shortcut={['Enter']}>
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label="下一个匹配"
+                    disabled={!hasMatches}
+                    onClick={() => step(false)}
+                  >
+                    <ArrowDown />
+                  </Button>
+                </Tooltip>
               </div>
               <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    size="icon-xs"
-                    variant="ghost"
-                    className="@xs:hidden"
-                    aria-label="查找选项"
-                    title="查找选项"
-                    aria-pressed={availableOptions.some(([key]) => query[key])}
-                  >
-                    <Ellipsis />
-                  </Button>
-                </DropdownMenuTrigger>
+                <Tooltip content="查找选项">
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      size="icon-xs"
+                      variant="ghost"
+                      className="@xs:hidden"
+                      aria-label="查找选项"
+                      aria-pressed={availableOptions.some(([key]) => query[key])}
+                    >
+                      <Ellipsis />
+                    </Button>
+                  </DropdownMenuTrigger>
+                </Tooltip>
                 <DropdownMenuContent
                   align="end"
                   onCloseAutoFocus={(event) => {
@@ -369,15 +374,11 @@ export function DocumentFind({
               >
                 {status}
               </span>
-              <Button
-                size="icon-xs"
-                variant="ghost"
-                aria-label="关闭查找"
-                title="关闭查找 (Esc)"
-                onClick={close}
-              >
-                <X />
-              </Button>
+              <Tooltip content="关闭查找" shortcut={['Esc']}>
+                <Button size="icon-xs" variant="ghost" aria-label="关闭查找" onClick={close}>
+                  <X />
+                </Button>
+              </Tooltip>
             </div>
             {canReplace && (
               <>

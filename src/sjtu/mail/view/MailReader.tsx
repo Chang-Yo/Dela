@@ -165,24 +165,26 @@ export function MailReader({
               </h2>
               {!readOnly && (
                 <>
-                  <Button
-                    aria-label="回复"
-                    onClick={() => onReply(detail)}
-                    size="icon-sm"
-                    title="回复"
-                    variant="ghost"
-                  >
-                    <Reply className="size-4" strokeWidth={1.8} />
-                  </Button>
-                  <Button
-                    aria-label="删除"
-                    onClick={() => onDelete(detail)}
-                    size="icon-sm"
-                    title="删除"
-                    variant="ghost"
-                  >
-                    <Trash2 className="size-4" strokeWidth={1.8} />
-                  </Button>
+                  <Tooltip content="回复">
+                    <Button
+                      aria-label="回复"
+                      onClick={() => onReply(detail)}
+                      size="icon-sm"
+                      variant="ghost"
+                    >
+                      <Reply className="size-4" strokeWidth={1.8} />
+                    </Button>
+                  </Tooltip>
+                  <Tooltip content="删除">
+                    <Button
+                      aria-label="删除"
+                      onClick={() => onDelete(detail)}
+                      size="icon-sm"
+                      variant="ghost"
+                    >
+                      <Trash2 className="size-4" strokeWidth={1.8} />
+                    </Button>
+                  </Tooltip>
                 </>
               )}
             </div>

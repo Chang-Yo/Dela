@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Trash2 } from 'lucide-react';
 import { Button } from '../../../ui/button';
+import { InlineConfirm } from '../../../ui/inline-confirm';
 import { formatBytes } from '../../../ui/lib/format-bytes';
 import { SettingRow } from './SettingRow';
 import { SettingsGroup } from './SettingsGroup';
@@ -60,14 +61,12 @@ export function CacheUsage() {
         }
       >
         {confirming ? (
-          <div className="flex items-center gap-2">
-            <Button disabled={busy} onClick={() => void clear()} size="sm" variant="destructive">
-              {busy ? '清除中…' : '确认清除'}
-            </Button>
-            <Button disabled={busy} onClick={() => setConfirming(false)} size="sm" variant="ghost">
-              取消
-            </Button>
-          </div>
+          <InlineConfirm
+            busy={busy}
+            confirmLabel={busy ? '清除中…' : '确认清除'}
+            onCancel={() => setConfirming(false)}
+            onConfirm={() => void clear()}
+          />
         ) : (
           <Button
             disabled={busy || bytes === null || !window.dela}

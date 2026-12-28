@@ -5,6 +5,7 @@ import type { Navigate, NoticeKind } from '../../../app/module';
 import { errorMessage } from '../../../core/protocol/contract';
 import { Alert } from '../../../ui/alert';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { cn } from '../../../ui/lib/cn';
 import {
   DropdownMenu,
@@ -108,17 +109,18 @@ function NotificationRow({
         {unread ? badge : null}
       </button>
       {unread ? (
-        <Button
-          aria-label={markLabel}
-          className="absolute top-2.5 right-2.5"
-          disabled={loading}
-          onClick={onMarkRead}
-          size="icon-sm"
-          title="标为已读"
-          variant="ghost"
-        >
-          <Check className="size-4" />
-        </Button>
+        <Tooltip content="标为已读">
+          <Button
+            aria-label={markLabel}
+            className="absolute top-2.5 right-2.5"
+            disabled={loading}
+            onClick={onMarkRead}
+            size="icon-sm"
+            variant="ghost"
+          >
+            <Check className="size-4" />
+          </Button>
+        </Tooltip>
       ) : null}
     </article>
   );
@@ -173,35 +175,39 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-1">
-          <Button
-            aria-label="刷新通知"
-            disabled={loading}
-            onClick={refresh}
-            size="icon-sm"
-            title="刷新通知"
-            variant="ghost"
-          >
-            <RefreshCw className={loading ? 'size-4 animate-spin' : 'size-4'} />
-          </Button>
-          <Button
-            aria-label="全部标为已读"
-            disabled={loading || !state?.unreadCount}
-            onClick={() =>
-              action.mutate(() => notificationsClient.markAllRead(filtered ? sources : undefined))
-            }
-            size="sm"
-            title="全部标为已读"
-            variant="ghost"
-          >
-            <CheckCheck className="size-4" />
-            全部已读
-          </Button>
+          <Tooltip content="刷新通知">
+            <Button
+              aria-label="刷新通知"
+              disabled={loading}
+              onClick={refresh}
+              size="icon-sm"
+              variant="ghost"
+            >
+              <RefreshCw className={loading ? 'size-4 animate-spin' : 'size-4'} />
+            </Button>
+          </Tooltip>
+          <Tooltip content="全部标为已读">
+            <Button
+              aria-label="全部标为已读"
+              disabled={loading || !state?.unreadCount}
+              onClick={() =>
+                action.mutate(() => notificationsClient.markAllRead(filtered ? sources : undefined))
+              }
+              size="sm"
+              variant="ghost"
+            >
+              <CheckCheck className="size-4" />
+              全部已读
+            </Button>
+          </Tooltip>
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button aria-label="筛选消息来源" size="icon-sm" title="筛选消息来源" variant="ghost">
-                <SlidersHorizontal className="size-4" />
-              </Button>
-            </DropdownMenuTrigger>
+            <Tooltip content="筛选消息来源">
+              <DropdownMenuTrigger asChild>
+                <Button aria-label="筛选消息来源" size="icon-sm" variant="ghost">
+                  <SlidersHorizontal className="size-4" />
+                </Button>
+              </DropdownMenuTrigger>
+            </Tooltip>
             <DropdownMenuContent align="end">
               <DropdownMenuLabel>消息来源</DropdownMenuLabel>
               <DropdownMenuSeparator />
@@ -218,17 +224,13 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
             </DropdownMenuContent>
           </DropdownMenu>
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                aria-label="暂停通知"
-                disabled={loading}
-                size="icon-sm"
-                title="暂停通知"
-                variant="ghost"
-              >
-                <BellOff className="size-4" />
-              </Button>
-            </DropdownMenuTrigger>
+            <Tooltip content="暂停通知">
+              <DropdownMenuTrigger asChild>
+                <Button aria-label="暂停通知" disabled={loading} size="icon-sm" variant="ghost">
+                  <BellOff className="size-4" />
+                </Button>
+              </DropdownMenuTrigger>
+            </Tooltip>
             <DropdownMenuContent align="end">
               <DropdownMenuLabel>暂停通知</DropdownMenuLabel>
               <DropdownMenuSeparator />

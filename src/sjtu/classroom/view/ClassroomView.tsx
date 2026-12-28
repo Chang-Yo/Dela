@@ -17,6 +17,7 @@ import { Player } from './Player';
 import { useClassroomPreferences } from './store';
 import { useConnect, useCourses, useSelection } from './use-classroom';
 import { Spinner } from '../../../ui/spinner';
+import { Tooltip } from '../../../ui/tooltip';
 
 export function ClassroomView() {
   if (!window.dela) {
@@ -94,29 +95,37 @@ function DesktopClassroomView() {
                   课堂视频
                 </span>
                 <div className="flex shrink-0 items-center gap-0.5">
-                  <Button
-                    aria-label="重新登录交大视频"
-                    className="hover:bg-hover-strong"
-                    disabled={connect.isPending}
-                    onClick={() => connect.mutate()}
-                    size="icon-xs"
-                    title={connect.isPending ? '等待登录…' : '重新登录交大视频（更新会话）'}
-                    variant="ghost"
+                  <Tooltip
+                    content={connect.isPending ? '等待登录…' : '重新登录交大视频（更新会话）'}
                   >
-                    {connect.isPending ? <Spinner /> : <KeyRound className="size-4" />}
-                  </Button>
+                    <span className="inline-flex">
+                      <Button
+                        aria-label="重新登录交大视频"
+                        className="hover:bg-hover-strong"
+                        disabled={connect.isPending}
+                        onClick={() => connect.mutate()}
+                        size="icon-xs"
+                        variant="ghost"
+                      >
+                        {connect.isPending ? <Spinner /> : <KeyRound className="size-4" />}
+                      </Button>
+                    </span>
+                  </Tooltip>
                   <DownloadsPanel />
-                  <Button
-                    aria-label="刷新课程"
-                    className="hover:bg-hover-strong"
-                    disabled={courses.isFetching}
-                    onClick={() => void courses.refetch()}
-                    size="icon-xs"
-                    title="刷新"
-                    variant="ghost"
-                  >
-                    <RefreshCw className={cn('size-4', courses.isFetching && 'animate-spin')} />
-                  </Button>
+                  <Tooltip content="刷新">
+                    <span className="inline-flex">
+                      <Button
+                        aria-label="刷新课程"
+                        className="hover:bg-hover-strong"
+                        disabled={courses.isFetching}
+                        onClick={() => void courses.refetch()}
+                        size="icon-xs"
+                        variant="ghost"
+                      >
+                        <RefreshCw className={cn('size-4', courses.isFetching && 'animate-spin')} />
+                      </Button>
+                    </span>
+                  </Tooltip>
                 </div>
               </PanelHeader>
               <CoursePicker />

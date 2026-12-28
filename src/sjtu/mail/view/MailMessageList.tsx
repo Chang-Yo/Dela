@@ -7,6 +7,7 @@ import { PanelHeader } from '../../../ui/panel-header';
 import { Shimmer } from '../../../ui/shimmer';
 import { Input } from '../../../ui/input';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 
 type Props = {
   className?: string;
@@ -56,17 +57,20 @@ export function MailMessageList({
           </small>
         </div>
         <div className="flex-1" />
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="同步邮件"
-          className="disabled:cursor-wait"
-          disabled={spinning}
-          onClick={refresh}
-          title={syncLabel || '同步邮件'}
-        >
-          <RefreshCw className={cn(spinning && 'animate-spin')} strokeWidth={1.8} />
-        </Button>
+        <Tooltip content={syncLabel || '同步邮件'}>
+          <span className="inline-flex">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="同步邮件"
+              className="disabled:cursor-wait"
+              disabled={spinning}
+              onClick={refresh}
+            >
+              <RefreshCw className={cn(spinning && 'animate-spin')} strokeWidth={1.8} />
+            </Button>
+          </span>
+        </Tooltip>
         <Input
           aria-label="搜索邮件"
           className="h-7 w-32 shrink-0 text-xs max-[1080px]:w-24"

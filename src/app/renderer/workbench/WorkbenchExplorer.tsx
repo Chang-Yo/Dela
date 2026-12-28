@@ -19,6 +19,7 @@ import {
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { parseRemoteNodeId, remoteNodeId } from '../../../modules/remotes/contract';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { PanelHeader } from '../../../ui/panel-header';
 import { CollapsibleChevron } from '../../../ui/collapsible';
 import { SearchInput } from '../../../ui/search-input';
@@ -123,19 +124,20 @@ function ExplorerHeader({
           )}
         </div>
       </div>
-      <Button
-        ref={searchButton}
-        aria-controls="workspace-explorer-search"
-        aria-expanded={open}
-        aria-label={action}
-        className="relative hover:bg-hover-strong"
-        onClick={() => (open ? close() : setQuery(''))}
-        size="icon-xs"
-        title={action}
-        variant="ghost"
-      >
-        {open ? <X /> : <Search />}
-      </Button>
+      <Tooltip content={action}>
+        <Button
+          ref={searchButton}
+          aria-controls="workspace-explorer-search"
+          aria-expanded={open}
+          aria-label={action}
+          className="relative hover:bg-hover-strong"
+          onClick={() => (open ? close() : setQuery(''))}
+          size="icon-xs"
+          variant="ghost"
+        >
+          {open ? <X /> : <Search />}
+        </Button>
+      </Tooltip>
     </PanelHeader>
   );
 }
@@ -437,21 +439,22 @@ export function WorkbenchExplorer({
             >
               {!remoteRoot && root?.kind === 'project' && projectMenus.length > 0 && (
                 <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      aria-label="项目云盘"
-                      title="项目云盘"
-                      variant="ghost"
-                      size="icon-xs"
-                      className="hover:bg-hover-strong"
-                    >
-                      {projectMenuIcons.length > 0 ? (
-                        projectMenuIcons.map((Icon, index) => <Icon key={index} />)
-                      ) : (
-                        <Cloud strokeWidth={1.8} />
-                      )}
-                    </Button>
-                  </DropdownMenuTrigger>
+                  <Tooltip content="项目云盘">
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        aria-label="项目云盘"
+                        variant="ghost"
+                        size="icon-xs"
+                        className="hover:bg-hover-strong"
+                      >
+                        {projectMenuIcons.length > 0 ? (
+                          projectMenuIcons.map((Icon, index) => <Icon key={index} />)
+                        ) : (
+                          <Cloud strokeWidth={1.8} />
+                        )}
+                      </Button>
+                    </DropdownMenuTrigger>
+                  </Tooltip>
                   <DropdownMenuContent align="end">
                     {projectMenus.map((Menu, index) => (
                       <Menu key={index} projectId={root.id} />
@@ -461,28 +464,30 @@ export function WorkbenchExplorer({
               )}
               {remoteRoot && rootId && (
                 <>
-                  <Button
-                    aria-label="预览远端端口"
-                    className="hover:bg-hover-strong"
-                    onClick={() => setPortsForProject(rootId)}
-                    size="icon-xs"
-                    title="预览远端端口"
-                    variant="ghost"
-                  >
-                    <Globe />
-                  </Button>
+                  <Tooltip content="预览远端端口">
+                    <Button
+                      aria-label="预览远端端口"
+                      className="hover:bg-hover-strong"
+                      onClick={() => setPortsForProject(rootId)}
+                      size="icon-xs"
+                      variant="ghost"
+                    >
+                      <Globe />
+                    </Button>
+                  </Tooltip>
                   <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        aria-label="传输远端项目文件"
-                        className="hover:bg-hover-strong"
-                        size="icon-xs"
-                        title="传输远端项目文件"
-                        variant="ghost"
-                      >
-                        <ArrowDownUp />
-                      </Button>
-                    </DropdownMenuTrigger>
+                    <Tooltip content="传输远端项目文件">
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          aria-label="传输远端项目文件"
+                          className="hover:bg-hover-strong"
+                          size="icon-xs"
+                          variant="ghost"
+                        >
+                          <ArrowDownUp />
+                        </Button>
+                      </DropdownMenuTrigger>
+                    </Tooltip>
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem onSelect={() => importFromDialog(rootId, 'file')}>
                         <FileInput />
@@ -505,17 +510,18 @@ export function WorkbenchExplorer({
                 </>
               )}
               <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    aria-label="新建"
-                    className="hover:bg-hover-strong"
-                    size="icon-xs"
-                    title="新建"
-                    variant="ghost"
-                  >
-                    <Plus />
-                  </Button>
-                </DropdownMenuTrigger>
+                <Tooltip content="新建">
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      aria-label="新建"
+                      className="hover:bg-hover-strong"
+                      size="icon-xs"
+                      variant="ghost"
+                    >
+                      <Plus />
+                    </Button>
+                  </DropdownMenuTrigger>
+                </Tooltip>
                 <DropdownMenuContent align="end" onCloseAutoFocus={afterMenuClose.onCloseAutoFocus}>
                   {clipboard && (
                     <DropdownMenuItem onSelect={() => pasteEntries(rootId)}>
@@ -555,16 +561,17 @@ export function WorkbenchExplorer({
                   )}
                 </DropdownMenuContent>
               </DropdownMenu>
-              <Button
-                aria-label="全部收起"
-                className="hover:bg-hover-strong"
-                onClick={() => useTreeState.getState().collapseAll()}
-                size="icon-xs"
-                title="全部收起"
-                variant="ghost"
-              >
-                <ChevronsDownUp />
-              </Button>
+              <Tooltip content="全部收起">
+                <Button
+                  aria-label="全部收起"
+                  className="hover:bg-hover-strong"
+                  onClick={() => useTreeState.getState().collapseAll()}
+                  size="icon-xs"
+                  variant="ghost"
+                >
+                  <ChevronsDownUp />
+                </Button>
+              </Tooltip>
             </div>
           </ExplorerHeader>
           <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" id="workspace-explorer">

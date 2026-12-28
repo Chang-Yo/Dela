@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   BookOpen,
   CalendarClock,
@@ -11,6 +12,7 @@ import { todoOverdue, todoStatusLabel, todoTimeLabel } from '../contract';
 import { Button } from '../../../ui/button';
 import { Card } from '../../../ui/card';
 import { HtmlFrame } from '../../../ui/html-frame';
+import { InlineConfirm } from '../../../ui/inline-confirm';
 import { cn } from '../../../ui/lib/cn';
 import { TodoSheet } from './TodoSheet';
 import { dateLabel } from './todo-format';
@@ -35,6 +37,7 @@ export function TodoDetail({
   openLabel: string;
 }) {
   const personal = item.source === 'personal';
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const done = item.status === 'done';
   const overdue = todoOverdue(item, now);
   return (
@@ -89,10 +92,21 @@ export function TodoDetail({
           <div className="flex gap-2">
             {personal ? (
               <>
-                <Button variant="ghost" onClick={onDelete}>
-                  <Trash2 className="size-4" />
-                  删除
-                </Button>
+                {confirmDelete ? (
+                  <InlineConfirm
+                    confirmLabel="确认删除"
+                    onCancel={() => setConfirmDelete(false)}
+                    onConfirm={() => {
+                      setConfirmDelete(false);
+                      onDelete();
+                    }}
+                  />
+                ) : (
+                  <Button variant="ghost" onClick={() => setConfirmDelete(true)}>
+                    <Trash2 className="size-4" />
+                    删除
+                  </Button>
+                )}
                 <Button onClick={onEdit}>
                   <Pencil className="size-4" />
                   编辑

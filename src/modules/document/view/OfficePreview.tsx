@@ -5,6 +5,7 @@ import { renderXlsx, type XlsxInstance } from 'office-lite/xlsx';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DocumentToolbar, type DocumentToolbarSlots } from './DocumentToolbar';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { ErrorText } from '../../../ui/error-text';
 import { InlineButton } from '../../../ui/inline-button';
 import { cn } from '../../../ui/lib/cn';
@@ -132,36 +133,24 @@ export function OfficePreview({
   const sheetLabels = Object.fromEntries(sheets.map((name, index) => [String(index), name]));
   const actions = (
     <>
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        aria-label={`缩小${noun}`}
-        title={`缩小${noun}`}
-        onClick={() => step(-1)}
-      >
-        <Minus />
-      </Button>
+      <Tooltip content={`缩小${noun}`}>
+        <Button size="icon-sm" variant="ghost" aria-label={`缩小${noun}`} onClick={() => step(-1)}>
+          <Minus />
+        </Button>
+      </Tooltip>
       <span className="min-w-10 text-center text-xs tabular-nums text-ink-2">
         {Math.round(scale * 100)}%
       </span>
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        aria-label={`放大${noun}`}
-        title={`放大${noun}`}
-        onClick={() => step(1)}
-      >
-        <Plus />
-      </Button>
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        aria-label="适合宽度"
-        title="适合宽度"
-        onClick={() => setZoom('fit')}
-      >
-        <MoveHorizontal />
-      </Button>
+      <Tooltip content={`放大${noun}`}>
+        <Button size="icon-sm" variant="ghost" aria-label={`放大${noun}`} onClick={() => step(1)}>
+          <Plus />
+        </Button>
+      </Tooltip>
+      <Tooltip content="适合宽度">
+        <Button size="icon-sm" variant="ghost" aria-label="适合宽度" onClick={() => setZoom('fit')}>
+          <MoveHorizontal />
+        </Button>
+      </Tooltip>
     </>
   );
   return (

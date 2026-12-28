@@ -9,6 +9,7 @@ import { DiffScroller, PatchDiffView } from './pierre-diff';
 import { FileIcon } from '../../../../ui/file-icon';
 import { Centered, STATUS_TEXT, basenameOf, dirnameOf } from './view-utils';
 import { Button } from '../../../../ui/button';
+import { Tooltip } from '../../../../ui/tooltip';
 import { PanelHeader } from '../../../../ui/panel-header';
 import { errorMessage } from '../../../../core/protocol/contract';
 
@@ -99,17 +100,18 @@ export function UncommittedReview({ sessionId }: { sessionId: string }) {
         >
           {summary?.available ? `${files.length} 个文件` : ''}
         </span>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="刷新改动"
-          className="ml-auto"
-          disabled={busy}
-          onClick={() => void changes.refetch()}
-          title="重新读取工作区改动"
-        >
-          <RefreshCw className={busy ? 'animate-spin' : undefined} />
-        </Button>
+        <Tooltip content="重新读取工作区改动">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="刷新改动"
+            className="ml-auto"
+            disabled={busy}
+            onClick={() => void changes.refetch()}
+          >
+            <RefreshCw className={busy ? 'animate-spin' : undefined} />
+          </Button>
+        </Tooltip>
       </PanelHeader>
       {summary && summary.warnings.length > 0 && (
         <div

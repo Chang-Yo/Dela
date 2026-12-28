@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { Button } from '../../../../ui/button';
+import { Tooltip } from '../../../../ui/tooltip';
+import { InlineConfirm } from '../../../../ui/inline-confirm';
 import { EmptyState } from '../../../../ui/empty-state';
 import { Input } from '../../../../ui/input';
 import {
@@ -121,39 +123,39 @@ export function SearchConfigDialog({ onClose }: { onClose: () => void }) {
                     </span>
                   </div>
                   {confirmDeleteId === entry.id ? (
-                    <Button
-                      disabled={busy}
-                      onClick={() => void remove(entry.id)}
-                      size="sm"
-                      variant="destructive"
-                    >
-                      确认删除
-                    </Button>
+                    <InlineConfirm
+                      busy={busy}
+                      confirmLabel="确认删除"
+                      onCancel={() => setConfirmDeleteId(null)}
+                      onConfirm={() => void remove(entry.id)}
+                    />
                   ) : (
                     <>
-                      <Button
-                        aria-label={`编辑 ${entry.name}`}
-                        disabled={busy}
-                        onClick={() => {
-                          setConfirmDeleteId(null);
-                          setDraft(entry);
-                        }}
-                        size="icon-xs"
-                        title="编辑"
-                        variant="ghost"
-                      >
-                        <Pencil />
-                      </Button>
-                      <Button
-                        aria-label={`删除 ${entry.name}`}
-                        disabled={busy}
-                        onClick={() => setConfirmDeleteId(entry.id)}
-                        size="icon-xs"
-                        title="删除（含密钥，需二次确认）"
-                        variant="ghost"
-                      >
-                        <Trash2 />
-                      </Button>
+                      <Tooltip content="编辑">
+                        <Button
+                          aria-label={`编辑 ${entry.name}`}
+                          disabled={busy}
+                          onClick={() => {
+                            setConfirmDeleteId(null);
+                            setDraft(entry);
+                          }}
+                          size="icon-xs"
+                          variant="ghost"
+                        >
+                          <Pencil />
+                        </Button>
+                      </Tooltip>
+                      <Tooltip content="删除">
+                        <Button
+                          aria-label={`删除 ${entry.name}`}
+                          disabled={busy}
+                          onClick={() => setConfirmDeleteId(entry.id)}
+                          size="icon-xs"
+                          variant="ghost"
+                        >
+                          <Trash2 />
+                        </Button>
+                      </Tooltip>
                     </>
                   )}
                 </li>
