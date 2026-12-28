@@ -73,36 +73,34 @@ export function GeneralSection() {
   return (
     <div className="grid gap-10">
       <SectionHeader title="通用" />
-      <div className="grid gap-2">
-        <SettingsGroup title="启动">
-          <SettingRow settingId="open-at-login" title="开机自启动">
-            <Switch
-              checked={openAtLogin ?? false}
-              disabled={openAtLogin === undefined || busy}
-              aria-label="开机自启动"
-              onCheckedChange={(next) => void toggleOpenAtLogin(next)}
-            />
-          </SettingRow>
-        </SettingsGroup>
-        <SettingsGroup title="系统集成">
-          <SettingRow
-            settingId="open-with-menu"
-            title="在 Dela 中打开"
-            description={
-              openWithMenu.data?.available === false
-                ? '仅 Windows 安装版可用。'
-                : '在资源管理器中右键文件或文件夹时可选择 Dela。'
-            }
-          >
-            <Switch
-              aria-label="在 Dela 中打开"
-              checked={openWithMenu.data?.enabled ?? false}
-              disabled={!openWithMenu.data?.available || updateOpenWithMenu.isPending}
-              onCheckedChange={(next) => updateOpenWithMenu.mutate(next)}
-            />
-          </SettingRow>
-        </SettingsGroup>
-      </div>
+      <SettingsGroup title="启动">
+        <SettingRow settingId="open-at-login" title="开机自启动">
+          <Switch
+            checked={openAtLogin ?? false}
+            disabled={openAtLogin === undefined || busy}
+            aria-label="开机自启动"
+            onCheckedChange={(next) => void toggleOpenAtLogin(next)}
+          />
+        </SettingRow>
+      </SettingsGroup>
+      <SettingsGroup title="系统集成">
+        <SettingRow
+          settingId="open-with-menu"
+          title="在 Dela 中打开"
+          description={
+            openWithMenu.data?.available === false
+              ? '仅 Windows 安装版可用。'
+              : '在资源管理器中右键文件或文件夹时可选择 Dela。'
+          }
+        >
+          <Switch
+            aria-label="在 Dela 中打开"
+            checked={openWithMenu.data?.enabled ?? false}
+            disabled={!openWithMenu.data?.available || updateOpenWithMenu.isPending}
+            onCheckedChange={(next) => updateOpenWithMenu.mutate(next)}
+          />
+        </SettingRow>
+      </SettingsGroup>
       <SettingsGroup title="隐私">
         <SettingRow
           settingId="usage-statistics"

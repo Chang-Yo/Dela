@@ -16,6 +16,7 @@ import { mailContract, type MailComposeFile, type PreparedEmail } from '../contr
 import { Button } from '../../../ui/button';
 import { PanelHeader } from '../../../ui/panel-header';
 import { cn } from '../../../ui/lib/cn';
+import { Tooltip } from '../../../ui/tooltip';
 import { formatSize } from './mail-format';
 import { showToast } from '../../../ui/toast';
 import { errorMessage, subscribe } from '../../../core/protocol/contract';
@@ -231,10 +232,17 @@ export function MailComposer({
   const [linkDraft, setLinkDraft] = useState<string | null>(null);
   const [linkInvalid, setLinkInvalid] = useState(false);
 
-  const dirty = Boolean(to.trim() || subject.trim() || bodyHasContent || files.length || savedId);
-  useImperativeHandle(ref, () => ({ dirty }), [dirty]);
-
   const snapshot = () => composeContent(accountAddress, to, subject, files, editorRef.current);
+  const hasDraftInput = Boolean(to.trim() || subject.trim() || bodyHasContent || files.length);
+  const hasUnsavedChanges = () =>
+    Boolean(
+      (hasDraftInput || savedId) && (!savedId || JSON.stringify(snapshot()) !== savedContent),
+    );
+  useImperativeHandle(ref, () => ({
+    get dirty() {
+      return hasUnsavedChanges();
+    },
+  }));
   useEffect(() => {
     const editor = editorRef.current;
     if (draft && editor) editor.replaceChildren(...draftBody(draft).childNodes);
@@ -266,7 +274,7 @@ export function MailComposer({
       setLeaveBlocked(true);
       return false;
     }
-    if (!dirty || JSON.stringify(snapshot()) === savedContent) return true;
+    if (!hasUnsavedChanges()) return true;
     try {
       const choice = await mailClient.confirmDraftClose();
       if (choice === 'cancel') return false;
@@ -279,7 +287,7 @@ export function MailComposer({
   });
   const saveBeforeUpdate = useEffectEvent(async () => {
     if (sending || saving) return false;
-    if (!dirty || JSON.stringify(snapshot()) === savedContent) return true;
+    if (!hasUnsavedChanges()) return true;
     const saved = await saveDraft();
     return saved !== null && JSON.stringify(snapshot()) === saved;
   });
@@ -292,7 +300,7 @@ export function MailComposer({
     };
   }, []);
 
-  const blocksUnload = useEffectEvent(() => dirty);
+  const blocksUnload = useEffectEvent(() => hasUnsavedChanges());
   useEffect(() => {
     const preventUnload = (event: BeforeUnloadEvent) => {
       if (!blocksUnload()) return;
@@ -603,27 +611,31 @@ export function MailComposer({
             正在发送/保存邮件，完成后即可离开
           </span>
         )}
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          aria-label="保存草稿"
-          title="保存草稿"
-          disabled={sending || saving}
-          onClick={() => void saveDraft()}
-        >
-          <Save />
-        </Button>
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          aria-label="关闭写邮件"
-          title="关闭"
-          onClick={onClose}
-        >
-          <X />
-        </Button>
+        <Tooltip content="保存草稿">
+          <span className="inline-flex">
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              aria-label="保存草稿"
+              disabled={sending || saving}
+              onClick={() => void saveDraft()}
+            >
+              <Save />
+            </Button>
+          </span>
+        </Tooltip>
+        <Tooltip content="关闭">
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            aria-label="关闭写邮件"
+            onClick={onClose}
+          >
+            <X />
+          </Button>
+        </Tooltip>
         <div className="flex min-w-0 items-baseline gap-1.5">
           <strong className="text-sm">新邮件</strong>
           <span className="truncate text-xs text-ink-3 max-md:hidden">
@@ -670,65 +682,67 @@ export function MailComposer({
 
         {linkDraft === null ? (
           <div className="flex h-10 shrink-0 items-center gap-1 border-b border-line">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="加粗"
-              aria-pressed={formatState.bold}
-
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => format('bold')}
-              title="加粗"
-            >
-              <Bold strokeWidth={1.8} />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="斜体"
-              aria-pressed={formatState.italic}
-
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => format('italic')}
-              title="斜体"
-            >
-              <Italic strokeWidth={1.8} />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="添加链接"
-              disabled={!hasLinkSelection}
-
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={openLinkDraft}
-              title={hasLinkSelection ? '添加链接' : '选中文字后添加链接'}
-            >
-              <Link strokeWidth={1.8} />
-            </Button>
+            <Tooltip content="加粗">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="加粗"
+                aria-pressed={formatState.bold}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => format('bold')}
+              >
+                <Bold strokeWidth={1.8} />
+              </Button>
+            </Tooltip>
+            <Tooltip content="斜体">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="斜体"
+                aria-pressed={formatState.italic}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => format('italic')}
+              >
+                <Italic strokeWidth={1.8} />
+              </Button>
+            </Tooltip>
+            <Tooltip content={hasLinkSelection ? '添加链接' : '选中文字后添加链接'}>
+              <span className="inline-flex">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="添加链接"
+                  disabled={!hasLinkSelection}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={openLinkDraft}
+                >
+                  <Link strokeWidth={1.8} />
+                </Button>
+              </span>
+            </Tooltip>
             <span aria-hidden="true" className="mx-1 h-4 w-px bg-line" />
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="插入图片"
-
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => void pickFiles('inline')}
-              title="插入图片"
-            >
-              <ImagePlus strokeWidth={1.8} />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="添加附件"
-
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => void pickFiles('attachment')}
-              title="添加附件"
-            >
-              <Paperclip strokeWidth={1.8} />
-            </Button>
+            <Tooltip content="插入图片">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="插入图片"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => void pickFiles('inline')}
+              >
+                <ImagePlus strokeWidth={1.8} />
+              </Button>
+            </Tooltip>
+            <Tooltip content="添加附件">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="添加附件"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => void pickFiles('attachment')}
+              >
+                <Paperclip strokeWidth={1.8} />
+              </Button>
+            </Tooltip>
           </div>
         ) : (
           <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line">

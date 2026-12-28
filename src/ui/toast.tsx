@@ -2,17 +2,22 @@ import { CircleAlert, CircleCheck, Info, TriangleAlert, X, type LucideIcon } fro
 import { Toast as ToastPrimitive } from 'radix-ui';
 import type { ReactNode } from 'react';
 import { create } from 'zustand';
-import { cn } from './lib/cn';
 import { Button } from './button';
+import { cn } from './lib/cn';
 
 const tone = {
-  error: { icon: CircleAlert, badge: 'bg-danger-tint text-danger', role: 'alert' },
-  warning: { icon: TriangleAlert, badge: 'bg-warning-tint text-warning', role: 'status' },
-  success: { icon: CircleCheck, badge: 'bg-success-tint text-success', role: 'status' },
+  error: { icon: CircleAlert, badge: 'bg-danger-tint text-danger-ink', role: 'alert' },
+  warning: { icon: TriangleAlert, badge: 'bg-warning-tint text-warning-ink', role: 'status' },
+  success: { icon: CircleCheck, badge: 'bg-success-tint text-success-ink', role: 'status' },
   neutral: { icon: Info, badge: 'bg-inset text-ink-2', role: 'group' },
 } as const;
 
 type ToastVariant = keyof typeof tone;
+
+interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
 
 function Toast({
   variant,
@@ -42,7 +47,7 @@ function Toast({
       aria-label={variant === 'neutral' ? title : undefined}
       className={cn(
         `pointer-events-auto flex w-96 max-w-full items-start gap-2.5 rounded-card
-         border border-line bg-surface py-3 pl-3 pr-2 shadow-overlay`,
+         bg-raised py-3 pl-3 pr-2 shadow-overlay`,
         className,
       )}
     >
@@ -52,7 +57,7 @@ function Toast({
       <div className="min-w-0 flex-1 pt-0.5">
         <p className="text-sm font-medium leading-5 text-ink">{title}</p>
         {description && (
-          <p className="mt-0.5 break-words text-xs leading-[1.45] text-ink-2">{description}</p>
+          <p className="mt-0.5 wrap-anywhere text-xs leading-relaxed text-ink-2">{description}</p>
         )}
         {children}
       </div>
@@ -78,6 +83,7 @@ interface ToastItem {
   variant: ToastVariant;
   title: string;
   description?: string;
+  action?: ToastAction;
 }
 
 const MAX_OPEN_TOASTS = 4;
@@ -106,6 +112,12 @@ function dismissToast(id: string) {
   }));
 }
 
+function pruneToast(id: string) {
+  useToastStore.setState(({ items }) => ({
+    items: items.filter((item) => item.id !== id || item.open),
+  }));
+}
+
 function toasts() {
   return useToastStore.getState().items.filter((item) => item.open);
 }
@@ -122,12 +134,30 @@ function Toaster() {
           onOpenChange={(open) => {
             if (!open) dismissToast(toast.id);
           }}
+          onAnimationEnd={() => {
+            if (!toast.open) pruneToast(toast.id);
+          }}
           className="max-w-full data-[state=closed]:animate-toast-out data-[state=open]:animate-toast-in motion-reduce:animate-none"
         >
           <Toast
             variant={toast.variant}
             title={toast.title}
             description={toast.description}
+            action={
+              toast.action ? (
+                <Button
+                  className="-mt-0.5 self-center"
+                  onClick={() => {
+                    toast.action!.onClick();
+                    dismissToast(toast.id);
+                  }}
+                  size="xs"
+                  variant="secondary"
+                >
+                  {toast.action.label}
+                </Button>
+              ) : undefined
+            }
             onClose={() => dismissToast(toast.id)}
           />
         </ToastPrimitive.Root>
@@ -140,4 +170,4 @@ function Toaster() {
   );
 }
 
-export { dismissToast, showToast, Toast, Toaster, toasts };
+export { dismissToast, showToast, Toast, Toaster, toasts, type ToastAction };

@@ -197,7 +197,6 @@ export function TerminalTab({ tabId }: { tabId: string }) {
       )}
       <div
         ref={host}
-        title="拖动选取文本；Alt+单击移动输入光标；右键复制选区或粘贴"
         onContextMenu={(event) => {
           event.preventDefault();
           event.stopPropagation();

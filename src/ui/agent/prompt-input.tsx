@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { ArrowUp, Check, CircleAlert, Settings, Square, X } from 'lucide-react';
 import { Button } from '../button';
+import { Tooltip } from '../tooltip';
 import { cn } from '../lib/cn';
 import { menuItem, menuSurface } from '../lib/menu-styles';
 import { Chip } from './chip';
@@ -108,35 +109,42 @@ function PromptInputSubmit({
 }) {
   if (stoppable)
     return (
-      <Button
-        aria-label="停止执行"
-        className={className}
-        data-slot="prompt-input-submit"
-        onClick={onStop}
-        size="icon-sm"
-        title="停止执行"
-        {...props}
-      >
-        <Square className="size-3 fill-current" />
-      </Button>
+      <Tooltip content="停止执行">
+        <Button
+          aria-label="停止执行"
+          className={className}
+          data-slot="prompt-input-submit"
+          onClick={onStop}
+          size="icon-sm"
+          {...props}
+        >
+          <Square className="size-3 fill-current" />
+        </Button>
+      </Tooltip>
     );
-  return (
-    <button
+  const sendButton = (
+    <Button
       aria-label="发送"
       className={cn(
-        'flex size-7 shrink-0 items-center justify-center rounded-control transition-[background-color,color,transform] duration-slow enabled:active:scale-94',
-        sendable ? 'bg-ink text-surface' : 'bg-fill text-ink-3 dark:shadow-hairline',
+        !sendable &&
+          'bg-fill text-ink-3 opacity-100 hover:bg-fill hover:opacity-100 dark:shadow-hairline',
         className,
       )}
       data-slot="prompt-input-submit"
       disabled={!sendable}
       onClick={onSend}
-      title={sendTitle}
-      type="button"
+      size="icon-sm"
       {...props}
     >
-      <ArrowUp className="size-4" strokeWidth={2.4} />
-    </button>
+      <ArrowUp strokeWidth={2.4} />
+    </Button>
+  );
+  return sendable ? (
+    <Tooltip content={sendTitle}>{sendButton}</Tooltip>
+  ) : (
+    <Tooltip content={sendTitle}>
+      <span className="inline-flex">{sendButton}</span>
+    </Tooltip>
   );
 }
 
@@ -237,7 +245,7 @@ function PromptInputNotice({
   return (
     <div
       className={cn(
-        'absolute inset-x-0 bottom-full z-10 mb-2 animate-pop-in rounded-card bg-raised shadow-hairline',
+        'absolute inset-x-0 bottom-full z-10 mb-2 animate-pop-in rounded-card bg-raised',
         className,
       )}
       data-slot="prompt-input-notice"
@@ -246,7 +254,7 @@ function PromptInputNotice({
     >
       <div className="flex items-start gap-2 rounded-card border border-danger/20 bg-danger-tint px-3 py-1.5 text-sm leading-6 text-ink">
         <CircleAlert aria-hidden className="mt-1 size-3.5 shrink-0 text-danger" />
-        <p className="min-w-0 flex-1 break-words">{message}</p>
+        <p className="min-w-0 flex-1 wrap-anywhere">{message}</p>
         {onDismiss && (
           <Button
             aria-label="关闭提示"

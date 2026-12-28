@@ -10,6 +10,7 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -91,7 +92,7 @@ export function DocumentToolbar({
         inert={open}
         className={cn(
           'min-w-0 flex-1 items-center gap-1 transition-[opacity,translate] duration-slow ease-out-strong motion-reduce:transition-none',
-          actions ? 'grid grid-cols-[1fr_auto_1fr]' : 'flex',
+          actions ? 'flex @md:grid @md:grid-cols-[1fr_auto_1fr]' : 'flex',
           open && '-translate-x-1 opacity-0',
         )}
       >
@@ -101,27 +102,28 @@ export function DocumentToolbar({
           </div>
         )}
         {actions && (
-          <div role="toolbar" aria-label="画布调整" className="col-start-2 flex items-center">
+          <div role="toolbar" aria-label="画布调整" className="flex items-center @md:col-start-2">
             <div className="hidden items-center gap-1 @xs:flex">{actions}</div>
             <Popover>
-              <PopoverTrigger asChild>
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label="缩放选项"
-                  title="缩放选项"
-                  className="@xs:hidden"
-                >
-                  <ZoomIn />
-                </Button>
-              </PopoverTrigger>
+              <Tooltip content="缩放选项">
+                <PopoverTrigger asChild>
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label="缩放选项"
+                    className="@xs:hidden"
+                  >
+                    <ZoomIn />
+                  </Button>
+                </PopoverTrigger>
+              </Tooltip>
               <PopoverContent className="flex w-fit items-center gap-1">{actions}</PopoverContent>
             </Popover>
           </div>
         )}
         <div
           className={cn(
-            'col-start-3 ml-auto flex items-center justify-end gap-1',
+            'ml-auto flex items-center justify-end gap-1 @md:col-start-3',
             !actions && 'min-w-0',
           )}
         >
@@ -129,52 +131,64 @@ export function DocumentToolbar({
           <div role="toolbar" aria-label="文件操作" className="flex shrink-0 items-center gap-1">
             {tools}
             {onModeChange && (
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                className="aria-pressed:bg-transparent"
-                title={toggleLabel}
-                aria-label={toggleLabel}
-                aria-pressed={source}
-                onClick={() => onModeChange(source ? 'preview' : 'source')}
-              >
-                {source ? <Eye /> : plainText ? <Pencil /> : <Code />}
-              </Button>
+              <Tooltip content={toggleLabel}>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  className="aria-pressed:bg-transparent"
+                  aria-label={toggleLabel}
+                  aria-pressed={source}
+                  onClick={() => onModeChange(source ? 'preview' : 'source')}
+                >
+                  {source ? <Eye /> : plainText ? <Pencil /> : <Code />}
+                </Button>
+              </Tooltip>
             )}
             {find && (
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label="查找"
-                title="查找"
-                aria-expanded={open}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => show('find')}
-              >
-                <Search />
-              </Button>
-            )}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button size="icon-sm" variant="ghost" title="更多" aria-label="更多文件操作">
-                  <MoreHorizontal />
+              <Tooltip content="查找">
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label="查找"
+                  aria-expanded={open}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => show('find')}
+                >
+                  <Search />
                 </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {onOpenInFolder && (
-                  <DropdownMenuItem onSelect={onOpenInFolder}>
-                    <FolderOpen />
-                    在文件夹中显示
-                  </DropdownMenuItem>
-                )}
-                {children}
-                {children && <DropdownMenuSeparator />}
-                <DropdownMenuItem onSelect={onReload}>
+              </Tooltip>
+            )}
+            {!onOpenInFolder && !children ? (
+              <Tooltip content="重新载入">
+                <Button size="icon-sm" variant="ghost" aria-label="重新载入" onClick={onReload}>
                   <RefreshCw />
-                  重新载入
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+                </Button>
+              </Tooltip>
+            ) : (
+              <DropdownMenu>
+                <Tooltip content="更多">
+                  <DropdownMenuTrigger asChild>
+                    <Button size="icon-sm" variant="ghost" aria-label="更多文件操作">
+                      <MoreHorizontal />
+                    </Button>
+                  </DropdownMenuTrigger>
+                </Tooltip>
+                <DropdownMenuContent align="end">
+                  {onOpenInFolder && (
+                    <DropdownMenuItem onSelect={onOpenInFolder}>
+                      <FolderOpen />
+                      在文件夹中显示
+                    </DropdownMenuItem>
+                  )}
+                  {children}
+                  {children && <DropdownMenuSeparator />}
+                  <DropdownMenuItem onSelect={onReload}>
+                    <RefreshCw />
+                    重新载入
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </div>
         </div>
       </div>

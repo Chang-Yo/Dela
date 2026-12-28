@@ -90,7 +90,7 @@ it('稍后更新只跳过同一版本，发现下一版时仍可选择立即更�
   expect(download).not.toHaveBeenCalled();
 
   await show({ ...available, version: next.version });
-  await act(async () => button('立即更新').click());
+  await act(async () => button('下载更新').click());
   expect(download).toHaveBeenCalledOnce();
 });
 

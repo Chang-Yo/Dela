@@ -19,11 +19,13 @@ const buttonVariants = cva(
       size: {
         md: 'h-8 px-3 has-[>svg]:px-2.5',
         sm: 'h-7 px-2.5 text-xs has-[>svg]:px-2',
+        xs: 'h-6 px-2 text-xs has-[>svg]:px-1.5',
         lg: 'h-10 rounded-card px-4 text-sm has-[>svg]:px-3',
         'icon-2xs': "size-5 [&_svg:not([class*='size-'])]:size-3.5",
         'icon-xs': "size-6 rounded-chip [&_svg:not([class*='size-'])]:size-3.5",
         'icon-sm': 'size-7',
         'icon-md': 'size-8',
+        'icon-lg': 'size-10 rounded-card',
       },
     },
     compoundVariants: [
@@ -62,7 +64,7 @@ function Button({ className, variant, size, asChild = false, type, ...props }: B
     <Comp
       className={cn(buttonVariants({ variant, size, className }))}
       data-slot="button"
-      type={type ?? 'button'}
+      type={asChild ? type : (type ?? 'button')}
       {...props}
     />
   );

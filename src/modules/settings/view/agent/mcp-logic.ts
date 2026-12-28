@@ -65,7 +65,7 @@ export function parseMcpForm(input: McpFormInput, options: { isEdit: boolean }):
     return { ok: true, value: { transport: 'http', name, url, headers: pairs } };
   }
   const command = input.command.trim();
-  if (!command && !options.isEdit) return { ok: false, error: 'command 不能为空' };
+  if (!command && !options.isEdit) return { ok: false, error: '命令不能为空' };
   const { pairs, error } = parsePairs(input.envText, '=');
   if (error) return { ok: false, error };
   return {

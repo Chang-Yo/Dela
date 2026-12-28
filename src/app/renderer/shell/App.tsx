@@ -29,6 +29,7 @@ import { walkGroups } from '../workbench/layout-schema';
 import { hasUnsavedText, useDocumentDrafts } from '../../../modules/document/view';
 import { useWorkspaceStore } from '../../../modules/workspace/view';
 import { showToast } from '../../../ui/toast';
+import { TooltipProvider } from '../../../ui/tooltip';
 import { cn } from '../../../ui/lib/cn';
 import { useNavigationStore } from '../navigation/view';
 import { useMobileDrawer } from './mobile-drawer';
@@ -207,7 +208,7 @@ export default function App() {
   };
 
   return (
-    <>
+    <TooltipProvider>
       {appVisible && (
         <AppShell
           canBack={canBack}
@@ -338,6 +339,6 @@ export default function App() {
       {appVisible && <UpdatePrompt />}
       {launchStage === 'app' && !isSmokeTest && <ReleaseNotesDialog />}
       {launchStage === 'completion' && <CompletionOverlay onFinished={finishCompletion} />}
-    </>
+    </TooltipProvider>
   );
 }

@@ -1,7 +1,9 @@
 // 顶部功能入口与按项目分组的会话历史；会话数据与运行徽标由接入方注入。
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
+import { InlineConfirm } from '../../../ui/inline-confirm';
 import { useDismissOnOutsidePointer } from '../../../ui/hooks/use-dismiss-on-outside-pointer';
 import { CollapsibleChevron } from '../../../ui/collapsible';
 import {
@@ -59,6 +61,7 @@ import {
   DialogTitle,
 } from '../../../ui/dialog';
 import { errorMessage } from '../../../core/protocol/contract';
+import { ErrorText } from '../../../ui/error-text';
 import type { NavTargets } from '../../module';
 import { pages, projectHeaders, projectMenus } from '../../views';
 
@@ -88,6 +91,7 @@ function ProjectSectionDialog({
 }) {
   const original = request.action === 'rename' ? request.name : '';
   const [draft, setDraft] = useState(original);
+  const errorId = useId();
   const name = draft.trim();
   const duplicate = name !== original && (name === '默认分组' || names.includes(name));
   const canSave = name.length > 0 && name !== original && !duplicate;
@@ -98,8 +102,10 @@ function ProjectSectionDialog({
     return (
       <ConfirmDialog
         open
-        onOpenChange={onClose}
-        title={<span className="wrap-anywhere">移除分组“{request.name}”？</span>}
+        onOpenChange={(open) => {
+          if (!open) onClose();
+        }}
+        title={<span className="wrap-anywhere">移除分组「{request.name}」？</span>}
         description="组内项目将回到默认分组，项目文件和对话都会保留。"
         confirmLabel="移除分组"
         destructive
@@ -112,7 +118,12 @@ function ProjectSectionDialog({
   }
 
   return (
-    <Dialog open onOpenChange={onClose}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
       <DialogContent size="sm">
         <DialogTitle>{request.action === 'rename' ? '重命名分组' : '新建项目分组'}</DialogTitle>
         <DialogDescription>
@@ -132,20 +143,22 @@ function ProjectSectionDialog({
           }}
         >
           <Input
+            aria-describedby={duplicate ? errorId : undefined}
             aria-label="分组名称"
             aria-invalid={duplicate}
             className="mt-4"
-            value={draft}
             maxLength={80}
             onChange={(event) => setDraft(event.target.value)}
+            placeholder={request.action === 'create' ? '例如：课程、科研' : undefined}
+            value={draft}
             autoFocus
           />
           {duplicate && (
-            <p role="alert" className="mt-1 text-xs text-danger">
+            <ErrorText className="mt-1.5" id={errorId}>
               该分组名称已存在。
-            </p>
+            </ErrorText>
           )}
-          <DialogFooter>
+          <DialogFooter className="mt-4">
             <Button onClick={onClose} variant="ghost">
               取消
             </Button>
@@ -165,12 +178,14 @@ function NavEntriesCustomizer({ collapsed = false }: { collapsed?: boolean }) {
   const setEntryVisible = usePreferences((state) => state.setNavEntryVisible);
   return (
     <Popover onOpenChange={setOpen} open={open}>
-      <PopoverTrigger asChild>
-        <button className={navRow(false)} title="自定义导航" type="button">
-          <SlidersHorizontal className={navIcon(false)} strokeWidth={1.8} />
-          <span className={cn('truncate', labelFade, collapsed && 'opacity-0')}>自定义导航</span>
-        </button>
-      </PopoverTrigger>
+      <Tooltip content="自定义导航">
+        <PopoverTrigger asChild>
+          <button className={navRow(false)} type="button">
+            <SlidersHorizontal className={navIcon(false)} strokeWidth={1.8} />
+            <span className={cn('truncate', labelFade, collapsed && 'opacity-0')}>自定义导航</span>
+          </button>
+        </PopoverTrigger>
+      </Tooltip>
       <PopoverContent align="start" className="w-56" hideWhenDetached side="right">
         {pages.nav.map((entry) => {
           const Icon = entry.icon;
@@ -212,7 +227,7 @@ function SectionHeader({
     <div
       className={cn(
         navSectionTitle,
-        'nav-section sticky top-0 z-10 flex items-center gap-1 bg-page pr-1',
+        'nav-section sticky top-0 z-10 flex h-7 items-center gap-1 bg-page py-0 pr-1',
       )}
     >
       <button
@@ -375,16 +390,13 @@ export function ProjectSessionNav({
           {!collapsed && (
             <div className={rowActions}>
               <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={`${label} 的项目菜单`}
-                    title="项目菜单"
-                  >
-                    <MoreHorizontal />
-                  </Button>
-                </DropdownMenuTrigger>
+                <Tooltip content="项目菜单">
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="icon-xs" aria-label={`${label} 的项目菜单`}>
+                      <MoreHorizontal />
+                    </Button>
+                  </DropdownMenuTrigger>
+                </Tooltip>
                 <DropdownMenuContent align="start" side="right" className="w-48">
                   <DropdownMenuItem onSelect={() => onOpenProject(key)}>
                     <FolderOpen />
@@ -449,7 +461,10 @@ export function ProjectSessionNav({
                     </>
                   )}
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem disabled={archiving} onSelect={() => setConfirmArchive(key)}>
+                  <DropdownMenuItem
+                    disabled={archiving || sessions.length === 0}
+                    onSelect={() => setConfirmArchive(key)}
+                  >
                     <Archive />
                     归档项目对话
                   </DropdownMenuItem>
@@ -463,26 +478,26 @@ export function ProjectSessionNav({
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={`在 ${label} 中新建对话`}
-                title="新对话"
-                onClick={() => onNewChat(key)}
-              >
-                <SquarePen />
-              </Button>
+              <Tooltip content="新对话">
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={`在 ${label} 中新建对话`}
+                  onClick={() => onNewChat(key)}
+                >
+                  <SquarePen />
+                </Button>
+              </Tooltip>
             </div>
           )}
         </div>
         {confirmArchive === key && (
-          <div className="flex items-center gap-2 py-1 pl-8">
-            <Button
-              data-archive-confirm=""
-              size="sm"
-              variant="destructive"
-              disabled={archiving}
-              onClick={() =>
+          <div className="flex items-center py-1 pl-8">
+            <InlineConfirm
+              busy={archiving}
+              confirmLabel={`确认归档 ${sessions.length} 条`}
+              onCancel={() => setConfirmArchive(null)}
+              onConfirm={() =>
                 void runAction('归档失败', async () => {
                   if (!window.dela) throw new Error('会话管理仅在桌面端可用');
                   setArchiving(true);
@@ -498,9 +513,8 @@ export function ProjectSessionNav({
                   setArchiving(false);
                 })
               }
-            >
-              确认归档全部对话
-            </Button>
+              size="xs"
+            />
           </div>
         )}
         {expanded && (
@@ -639,91 +653,103 @@ export function ProjectSessionNav({
             {projectHeaders.map((Header, index) => (
               <Header key={index} />
             ))}
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="新建项目"
-              onClick={onNewProject}
-              title="新建项目"
-            >
-              <Plus strokeWidth={1.8} />
-            </Button>
+            <Tooltip content="新建项目">
+              <Button variant="ghost" size="icon-xs" aria-label="新建项目" onClick={onNewProject}>
+                <Plus strokeWidth={1.8} />
+              </Button>
+            </Tooltip>
           </SectionHeader>
           {projectsOpen &&
-            ['', ...sectionNames].map((section) => (
-              <div key={section} className="min-w-0">
-                {section && (
-                  <div
-                    className={cn(navSectionTitle, 'flex items-center gap-1 pt-2 pr-1 font-normal')}
-                  >
-                    <span className={cn('flex-1', hidden)} title={section}>
-                      {section}
-                    </span>
-                    {!collapsed && (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon-xs"
-                            aria-label={`${section} 的分组菜单`}
-                            title="分组菜单"
-                          >
-                            <MoreHorizontal />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="start" side="right" className="w-40">
-                          <DropdownMenuItem
-                            onSelect={() => setSectionRequest({ action: 'rename', name: section })}
-                          >
-                            <Pencil />
-                            重命名
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            onSelect={() => setSectionRequest({ action: 'create' })}
-                          >
-                            <Plus />
-                            新建分组
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onSelect={() => setSectionRequest({ action: 'remove', name: section })}
-                          >
-                            <Trash2 />
-                            移除分组
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    )}
-                  </div>
-                )}
-                {projects
-                  .filter(
-                    (project) =>
-                      !preferences[project.id]?.pinned &&
-                      (preferences[project.id]?.section ?? '') === section,
-                  )
-                  .map((project) =>
-                    sessionGroup(
-                      project,
-                      sessionsByProject[project.id] ?? [],
-                      project.id === activeProjectId,
-                    ),
+            ['', ...sectionNames].map((section) => {
+              const sectionProjects = projects.filter(
+                (project) =>
+                  !preferences[project.id]?.pinned &&
+                  (preferences[project.id]?.section ?? '') === section,
+              );
+              return (
+                <div key={section} className="min-w-0">
+                  {section && (
+                    <div
+                      className={cn(
+                        navSectionTitle,
+                        'group mt-2 flex h-7 items-center gap-1 py-0 pr-1 font-normal',
+                      )}
+                    >
+                      <span className={cn('flex-1', hidden)} title={section}>
+                        {section}
+                      </span>
+                      {!collapsed && (
+                        <DropdownMenu>
+                          <Tooltip content="分组菜单">
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                aria-label={`${section} 的分组菜单`}
+                                className="opacity-0 transition-opacity duration-base group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100 max-md:opacity-100"
+                                size="icon-xs"
+                                variant="ghost"
+                              >
+                                <MoreHorizontal />
+                              </Button>
+                            </DropdownMenuTrigger>
+                          </Tooltip>
+                          <DropdownMenuContent align="start" side="right" className="w-40">
+                            <DropdownMenuItem
+                              onSelect={() =>
+                                setSectionRequest({ action: 'rename', name: section })
+                              }
+                            >
+                              <Pencil />
+                              重命名
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onSelect={() => setSectionRequest({ action: 'create' })}
+                            >
+                              <Plus />
+                              新建分组
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              variant="destructive"
+                              onSelect={() =>
+                                setSectionRequest({ action: 'remove', name: section })
+                              }
+                            >
+                              <Trash2 />
+                              移除分组
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
+                    </div>
                   )}
-              </div>
-            ))}
+                  {sectionProjects.length > 0
+                    ? sectionProjects.map((project) =>
+                        sessionGroup(
+                          project,
+                          sessionsByProject[project.id] ?? [],
+                          project.id === activeProjectId,
+                        ),
+                      )
+                    : section &&
+                      !collapsed && (
+                        <p className="px-2 py-1 text-xs text-ink-3">暂无项目，可从项目菜单移入</p>
+                      )}
+                </div>
+              );
+            })}
         </section>
         <section aria-label="对话" className="mt-5 grid content-start gap-px">
           <SectionHeader collapsed={collapsed} label="对话" open={chatsOpen} sectionId="chats">
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="新建对话"
-              onClick={() => onNewChat(null)}
-              title="新建对话"
-            >
-              <Plus strokeWidth={1.8} />
-            </Button>
+            <Tooltip content="新建对话">
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label="新建对话"
+                onClick={() => onNewChat(null)}
+              >
+                <Plus strokeWidth={1.8} />
+              </Button>
+            </Tooltip>
           </SectionHeader>
           {chatsOpen && generalUnpinned.length > 0 && (
             <div className="grid grid-cols-1 gap-px pb-1">

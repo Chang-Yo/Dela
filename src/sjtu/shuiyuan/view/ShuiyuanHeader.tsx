@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { cn } from '../../../ui/lib/cn';
 import { useShuiyuan, type ListSelection } from './store';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { listKey, useCounts, useSelectList, useSiteStructure } from './use-shuiyuan';
 
 const SEARCH_DEBOUNCE_MS = 400;
@@ -28,20 +29,21 @@ function PersonalButton({
   onClick: () => void;
 }) {
   return (
-    <Button
-      variant="ghost"
-      size="icon-md"
-      aria-current={active ? 'page' : undefined}
-      aria-label={label}
-      className="relative"
-      onClick={onClick}
-      title={label}
-    >
-      <Icon strokeWidth={1.8} />
-      {count && count > 0 ? (
-        <Badge variant="count" className="absolute -right-1.5 -top-1" count={count} />
-      ) : null}
-    </Button>
+    <Tooltip content={label}>
+      <Button
+        variant="ghost"
+        size="icon-md"
+        aria-current={active ? 'page' : undefined}
+        aria-label={label}
+        className="relative"
+        onClick={onClick}
+      >
+        <Icon strokeWidth={1.8} />
+        {count && count > 0 ? (
+          <Badge variant="count" className="absolute -right-1.5 -top-1" count={count} />
+        ) : null}
+      </Button>
+    </Tooltip>
   );
 }
 
@@ -59,6 +61,8 @@ export function ShuiyuanHeader() {
   // 显式切换取消待发的搜索，到点不再抢回列表。
   const selectList = (next: ListSelection) => {
     window.clearTimeout(searchTimer.current);
+    setSearch('');
+    setBeforeSearch(null);
     choose(next);
   };
 
@@ -80,10 +84,7 @@ export function ShuiyuanHeader() {
     );
   };
 
-  const feedKind =
-    list.kind === 'bookmarks' || list.kind === 'messages' || list.kind === 'notifications'
-      ? 'latest'
-      : list.kind;
+  const feedKind = list.kind === 'latest' || list.kind === 'featured' ? list.kind : null;
   const categoryValue = list.kind === 'category' ? String(list.categoryId) : 'all';
   const tagValue = list.kind === 'tag' ? list.tag : 'all';
   const roots = (structure?.categories ?? []).filter((category) => category.parentId === null);
@@ -91,10 +92,10 @@ export function ShuiyuanHeader() {
     (structure?.categories ?? []).filter((category) => category.parentId === parentId);
 
   return (
-    <header className="border-b border-line bg-surface/95 px-4 py-2 backdrop-blur max-md:px-3">
-      <div className="flex flex-col gap-2 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:items-center">
-        <div className="flex items-center gap-2.5 lg:contents">
-          <div className="flex flex-wrap items-center gap-0.5 lg:col-start-1 lg:row-start-1 lg:justify-self-start">
+    <header className="@container sticky-bar border-b border-line px-4 py-2 max-md:px-3">
+      <div className="flex flex-col gap-2 @4xl:grid @4xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @4xl:items-center">
+        <div className="flex items-center gap-2.5 @4xl:contents">
+          <div className="flex flex-wrap items-center gap-0.5 @4xl:col-start-1 @4xl:row-start-1 @4xl:justify-self-start">
             <PersonalButton
               active={list.kind === 'bookmarks'}
               count={null}
@@ -117,7 +118,7 @@ export function ShuiyuanHeader() {
               onClick={() => selectList({ kind: 'messages' })}
             />
           </div>
-          <div className="ml-auto flex flex-1 flex-wrap items-center justify-end gap-2.5 lg:col-start-3 lg:row-start-1 lg:ml-0 lg:justify-self-end">
+          <div className="ml-auto flex flex-1 flex-wrap items-center justify-end gap-2.5 @4xl:col-start-3 @4xl:row-start-1 @4xl:ml-0 @4xl:justify-self-end">
             <SearchInput
               aria-label="搜索水源"
               className="min-w-32 max-w-56 flex-1"
@@ -128,7 +129,7 @@ export function ShuiyuanHeader() {
             />
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5 lg:col-start-2 lg:row-start-1 lg:justify-self-center">
+        <div className="flex flex-wrap items-center gap-2.5 @4xl:col-start-2 @4xl:row-start-1 @4xl:justify-self-center">
           <SegmentedControl
             aria-label="信息流类型"
             labels={feedLabels}
@@ -182,18 +183,19 @@ export function ShuiyuanHeader() {
               ))}
             </SelectContent>
           </Select>
-          <Button
-            variant="ghost"
-            size="icon-md"
-            aria-label="刷新"
-            onClick={() => {
-              selectList(list);
-              void queryClient.invalidateQueries({ queryKey: ['shuiyuan', 'counts'] });
-            }}
-            title="刷新"
-          >
-            <RefreshCw className={cn(listLoading && 'animate-spin')} strokeWidth={1.8} />
-          </Button>
+          <Tooltip content="刷新">
+            <Button
+              variant="ghost"
+              size="icon-md"
+              aria-label="刷新"
+              onClick={() => {
+                selectList(list);
+                void queryClient.invalidateQueries({ queryKey: ['shuiyuan', 'counts'] });
+              }}
+            >
+              <RefreshCw className={cn(listLoading && 'animate-spin')} strokeWidth={1.8} />
+            </Button>
+          </Tooltip>
         </div>
       </div>
     </header>

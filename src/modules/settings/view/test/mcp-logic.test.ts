@@ -80,7 +80,7 @@ describe('parseMcpForm', () => {
   it('command 与地址：新建必填，编辑可留空（保持原值）', () => {
     expect(parseMcpForm(stdio, { isEdit: false })).toEqual({
       ok: false,
-      error: 'command 不能为空',
+      error: '命令不能为空',
     });
     expect(parseMcpForm(http, { isEdit: false })).toEqual({ ok: false, error: '地址不能为空' });
     expect(parseMcpForm(stdio, { isEdit: true }).ok).toBe(true);

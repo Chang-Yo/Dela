@@ -28,6 +28,7 @@ import { DropdownMenuItem } from '../../../ui/dropdown-menu';
 import { InfoTip } from '../../../ui/info-tip';
 import { SettingRow } from '../../../modules/settings/view';
 import { Switch } from '../../../ui/switch';
+import { Tooltip } from '../../../ui/tooltip';
 import { Spinner } from '../../../ui/spinner';
 import { showToast } from '../../../ui/toast';
 import {
@@ -262,15 +263,16 @@ function ProjectHeader() {
   const label = state?.busy ? `取消云盘任务：${state.message}` : '从云盘拉取全部项目';
   return (
     <>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label={label}
-        title={label}
-        onClick={() => void operate(() => (state?.busy ? client.cancel() : client.fetch()))}
-      >
-        {state?.busy ? <X strokeWidth={1.8} /> : <CloudDownload strokeWidth={1.8} />}
-      </Button>
+      <Tooltip content={label}>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={label}
+          onClick={() => void operate(() => (state?.busy ? client.cancel() : client.fetch()))}
+        >
+          {state?.busy ? <X strokeWidth={1.8} /> : <CloudDownload strokeWidth={1.8} />}
+        </Button>
+      </Tooltip>
       {state?.confirmation && (
         <UploadDialog key={state.confirmation.id} confirmation={state.confirmation} />
       )}

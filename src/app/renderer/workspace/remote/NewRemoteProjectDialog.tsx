@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Settings2 } from 'lucide-react';
 import { Button } from '../../../../ui/button';
+import { Tooltip } from '../../../../ui/tooltip';
 import { Input } from '../../../../ui/input';
 import {
   Select,
@@ -330,17 +331,18 @@ function NewRemoteProjectPanel({
                   </SelectItem>
                 </SelectContent>
               </Select>
-              <Button
-                aria-label="编辑连接"
-                disabled={!connection}
-                onClick={() => connection && setMode({ kind: 'form', connection })}
-                size="icon-sm"
-                title="编辑连接"
-                type="button"
-                variant="ghost"
-              >
-                <Settings2 />
-              </Button>
+              <Tooltip content="编辑连接">
+                <Button
+                  aria-label="编辑连接"
+                  disabled={!connection}
+                  onClick={() => connection && setMode({ kind: 'form', connection })}
+                  size="icon-sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  <Settings2 />
+                </Button>
+              </Tooltip>
             </div>
           </div>
 

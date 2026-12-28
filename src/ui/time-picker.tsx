@@ -31,7 +31,7 @@ function TimeColumn({
       aria-valuemin={0}
       aria-valuenow={value}
       aria-valuetext={pad(value)}
-      className="flex flex-col gap-0.5 rounded-control outline-none focus-visible:outline-2 focus-visible:outline-accent"
+      className="flex flex-col gap-0.5 rounded-control outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-accent"
       onKeyDown={(event) => {
         if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
         event.preventDefault();

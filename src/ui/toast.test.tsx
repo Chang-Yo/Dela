@@ -30,3 +30,29 @@ it('关闭后不再出现在打开列表，并在宿主里渲染与移除', asyn
   await act(async () => root.unmount());
   host.remove();
 });
+
+it('支持带 action 按钮的通知并在点击后触发并关闭', async () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  let clicked = 0;
+  await act(async () => root.render(<Toaster />));
+
+  await act(async () =>
+    showToast({
+      variant: 'neutral',
+      title: '已删除',
+      action: { label: '撤销', onClick: () => (clicked += 1) },
+    }),
+  );
+  const actionButton = [...document.body.querySelectorAll('button')].find(
+    (button) => button.textContent === '撤销',
+  )!;
+  expect(actionButton).toBeTruthy();
+  await act(async () => actionButton.click());
+  expect(clicked).toBe(1);
+  expect(toasts()).toHaveLength(0);
+
+  await act(async () => root.unmount());
+  host.remove();
+});

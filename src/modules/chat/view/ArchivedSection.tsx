@@ -4,13 +4,14 @@ import { Eye, Folder, Trash2 } from 'lucide-react';
 import type { ChatSessionSummary } from '../../../core/protocol/agent';
 import { chatClient } from './client';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { SearchInput } from '../../../ui/search-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select';
 import { useWorkspaceStore } from '../../workspace/view';
 import { showToast } from '../../../ui/toast';
 import { refreshSessionLists, useSessions, updateSession } from './sessions';
 import { SectionHeader, SettingsGroup } from '../../settings/view';
-import { Alert } from '../../../ui/alert';
+import { ConfirmDialog } from '../../../ui/dialog';
 import { ErrorText } from '../../../ui/error-text';
 import { errorMessage } from '../../../core/protocol/contract';
 import type { Navigate } from '../../../app/module';
@@ -90,13 +91,14 @@ export function ArchivedSection({ navigate }: { navigate: Navigate }) {
     };
     try {
       await removeEach();
-      await reload();
-      await refreshSessionLists();
       setConfirm(null);
     } catch (cause) {
       showToast({ variant: 'error', title: '删除失败', description: errorMessage(cause) });
+    } finally {
+      await reload();
+      await refreshSessionLists();
+      setBusy(false);
     }
-    setBusy(false);
   };
 
   const projectOptions = (sessions ?? []).reduce<Array<{ id: string; name: string }>>(
@@ -151,27 +153,18 @@ export function ArchivedSection({ navigate }: { navigate: Navigate }) {
             <p className="text-xs text-ink-3">
               恢复后重新出现在历史列表；永久删除无法撤销。共 {sessions?.length ?? 0} 条。
             </p>
-            {confirm?.kind === 'all' && (
-              <Alert
-                action={
-                  <div className="flex items-center gap-2">
-                    <Button
-                      disabled={busy}
-                      onClick={() => void removeAll()}
-                      size="sm"
-                      variant="destructive"
-                    >
-                      确认全部删除
-                    </Button>
-                    <Button onClick={() => setConfirm(null)} size="sm" variant="ghost">
-                      取消
-                    </Button>
-                  </div>
-                }
-              >
-                永久删除全部 {sessions?.length ?? 0} 条已归档对话？此操作无法撤销。
-              </Alert>
-            )}
+            <ConfirmDialog
+              busy={busy}
+              confirmLabel="永久删除全部"
+              description={`全部 ${sessions?.length ?? 0} 条已归档对话将被永久删除，此操作无法撤销。`}
+              destructive
+              onConfirm={() => void removeAll()}
+              onOpenChange={(open) => {
+                if (!open && !busy) setConfirm(null);
+              }}
+              open={confirm?.kind === 'all'}
+              title="永久删除全部已归档对话？"
+            />
             {archived.error && <ErrorText>{errorMessage(archived.error)}</ErrorText>}
             {sessions && sessions.length === 0 && (
               <SettingsGroup>
@@ -229,21 +222,22 @@ export function ArchivedSection({ navigate }: { navigate: Navigate }) {
                           </>
                         ) : (
                           <>
-                            <Button
-                              aria-label={`查看 ${session.title}`}
-                              onClick={() =>
-                                navigate({
-                                  page: 'chat',
-                                  projectId: session.projectId ?? null,
-                                  sessionId: session.id,
-                                })
-                              }
-                              size="icon-sm"
-                              title="查看对话"
-                              variant="ghost"
-                            >
-                              <Eye />
-                            </Button>
+                            <Tooltip content="查看对话">
+                              <Button
+                                aria-label={`查看 ${session.title}`}
+                                onClick={() =>
+                                  navigate({
+                                    page: 'chat',
+                                    projectId: session.projectId ?? null,
+                                    sessionId: session.id,
+                                  })
+                                }
+                                size="icon-sm"
+                                variant="ghost"
+                              >
+                                <Eye />
+                              </Button>
+                            </Tooltip>
                             <Button
                               disabled={busy}
                               onClick={() => void change(session.id, false)}
@@ -252,16 +246,17 @@ export function ArchivedSection({ navigate }: { navigate: Navigate }) {
                             >
                               恢复
                             </Button>
-                            <Button
-                              aria-label={`永久删除 ${session.title}`}
-                              disabled={busy}
-                              onClick={() => setConfirm({ kind: 'one', id: session.id })}
-                              size="icon-sm"
-                              title="永久删除"
-                              variant="ghost"
-                            >
-                              <Trash2 />
-                            </Button>
+                            <Tooltip content="永久删除">
+                              <Button
+                                aria-label={`永久删除 ${session.title}`}
+                                disabled={busy}
+                                onClick={() => setConfirm({ kind: 'one', id: session.id })}
+                                size="icon-sm"
+                                variant="ghost"
+                              >
+                                <Trash2 />
+                              </Button>
+                            </Tooltip>
                           </>
                         )}
                       </div>

@@ -13,6 +13,7 @@ import type { RemoteDraft } from '../contract';
 import { showToast } from '../../../ui/toast';
 import { remotesClient } from './client';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { errorMessage } from '../../../core/protocol/contract';
 
 function crumbs(path: string): { name: string; path: string }[] {
@@ -142,17 +143,17 @@ export function DirectoryBrowser({
   return (
     <Card className="grid min-h-0 grid-rows-[auto_auto_1fr_auto]">
       <div className="flex items-center gap-1.5 border-b border-line px-2 py-1.5">
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label="主目录"
-
-          disabled={!home}
-          onClick={() => home && onNavigate(home)}
-          title="主目录"
-        >
-          <House />
-        </Button>
+        <Tooltip content="主目录">
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label="主目录"
+            disabled={!home}
+            onClick={() => home && onNavigate(home)}
+          >
+            <House />
+          </Button>
+        </Tooltip>
         {editing ? (
           <Input
             aria-label="远端路径"
@@ -333,7 +334,7 @@ export function DirectoryBrowser({
           </li>
         )}
         {error && (
-          <li className="px-3 py-2 text-xs [overflow-wrap:anywhere] text-danger" role="alert">
+          <li className="px-3 py-2 text-xs wrap-anywhere text-danger" role="alert">
             {error}
           </li>
         )}

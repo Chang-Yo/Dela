@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import type { McpServerView } from '../../../../core/protocol/capabilities';
 import { Button } from '../../../../ui/button';
+import { Tooltip } from '../../../../ui/tooltip';
 import { Switch } from '../../../../ui/switch';
 import { cn } from '../../../../ui/lib/cn';
 import { showToast } from '../../../../ui/toast';
@@ -12,6 +13,7 @@ import { mcpStatusBadge } from './mcp-logic';
 import { McpFormDialog, type McpEditState } from './McpFormDialog';
 import { ConfirmDialog } from '../../../../ui/dialog';
 import { ErrorText } from '../../../../ui/error-text';
+import { InlineConfirm } from '../../../../ui/inline-confirm';
 import { Spinner } from '../../../../ui/spinner';
 import { capabilitiesClient } from '../../../chat/view';
 import { errorMessage } from '../../../../core/protocol/contract';
@@ -36,6 +38,7 @@ export function McpTab() {
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<McpEditState>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [signOutConfirmId, setSignOutConfirmId] = useState<string | null>(null);
 
   const toggle = async (server: McpServerView, next: boolean) => {
     if (!window.dela || busy) return;
@@ -175,17 +178,29 @@ export function McpTab() {
                             登录
                           </Button>
                         )}
-                        {server.hasLogin && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            disabled={busy}
-                            title="清除此设备的登录凭据，服务商处的授权需另行撤销"
-                            onClick={() => void run(server.id, 'signOutMcpServer')}
-                          >
-                            退出登录
-                          </Button>
-                        )}
+                        {server.hasLogin &&
+                          (signOutConfirmId === server.id ? (
+                            <InlineConfirm
+                              busy={busy}
+                              confirmLabel="确认退出"
+                              onCancel={() => setSignOutConfirmId(null)}
+                              onConfirm={() => {
+                                setSignOutConfirmId(null);
+                                void run(server.id, 'signOutMcpServer');
+                              }}
+                            />
+                          ) : (
+                            <Tooltip content="清除此设备的登录凭据，服务商处的授权需另行撤销">
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={busy}
+                                onClick={() => setSignOutConfirmId(server.id)}
+                              >
+                                退出登录
+                              </Button>
+                            </Tooltip>
+                          ))}
                       </>
                     )}
                     <Switch

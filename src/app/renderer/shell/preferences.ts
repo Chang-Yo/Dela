@@ -8,6 +8,7 @@ export type ProjectNavPreference = { pinned?: boolean; section?: string };
 
 const defaults = {
   shellSidebarCollapsed: false,
+  shellSidebarWidth: 200,
   projectOpenTarget: 'vscode' as 'vscode' | 'explorer',
   workspaceSidebarWidth: 300,
   workspaceSidebarCollapsed: false,
@@ -72,6 +73,7 @@ const legacyKeys = [
 function migrateLegacyPreferences(): string {
   const state: PreferenceValues = {
     shellSidebarCollapsed: localStorage.getItem('dela.shell.sidebar-collapsed') === 'true',
+    shellSidebarWidth: defaults.shellSidebarWidth,
     projectOpenTarget:
       localStorage.getItem('dela.project.open-target') === 'explorer' ? 'explorer' : 'vscode',
     workspaceSidebarWidth: legacyWidth(
@@ -144,7 +146,7 @@ export const usePreferences = create<PreferencesStore>()(
   ),
 );
 
-export function usePreferenceWidth(key: 'workspaceSidebarWidth') {
+export function usePreferenceWidth(key: 'workspaceSidebarWidth' | 'shellSidebarWidth') {
   const stored = usePreferences((state) => state[key]);
   const setPreference = usePreferences((state) => state.setPreference);
   return useResizableWidth(stored, (width) => setPreference(key, width));

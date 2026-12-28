@@ -9,7 +9,7 @@ import type { RemoteConnection, RemoteDraft } from '../contract';
 import { useWorkspaceStore } from '../../workspace/view';
 import { remotesClient } from './client';
 import { refreshRemoteConnections } from './remote-state';
-import { Alert } from '../../../ui/alert';
+import { ConfirmDialog } from '../../../ui/dialog';
 import { ErrorText } from '../../../ui/error-text';
 import { Spinner } from '../../../ui/spinner';
 import { Field } from '../../../ui/field';
@@ -205,39 +205,27 @@ export function ConnectionForm({
         </Card>
       )}
       {error && <ErrorText>{error}</ErrorText>}
-      {connection && onRemoved && removeConfirm && (
-        <Alert
-          action={
-            <div className="flex items-center gap-2">
-              <Button
-                disabled={busy}
-                onClick={() => void remove()}
-                size="sm"
-                type="button"
-                variant="destructive"
-              >
-                确认删除
-              </Button>
-              <Button
-                disabled={busy}
-                onClick={() => setRemoveConfirm(false)}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                取消
-              </Button>
-            </div>
+      {connection && onRemoved && (
+        <ConfirmDialog
+          busy={busy}
+          confirmLabel="删除连接"
+          description={
+            projects.length
+              ? `删除连接将同时移除 ${projects.length} 个项目并删除其全部聊天记录；远端目录与文件保留。此操作无法撤销。`
+              : '删除连接后，需要时重新添加即可。'
           }
-        >
-          {projects.length
-            ? `删除连接将同时移除 ${projects.length} 个项目并删除其全部聊天记录；远端目录与文件保留。`
-            : '删除连接？需要时重新添加即可。'}
-        </Alert>
+          destructive
+          onConfirm={() => void remove()}
+          onOpenChange={(open) => {
+            if (!open && !busy) setRemoveConfirm(false);
+          }}
+          open={removeConfirm}
+          title="删除远程连接？"
+        />
       )}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          {connection && onRemoved && !removeConfirm && (
+          {connection && onRemoved && (
             <Button
               className="text-ink-3 hover:text-danger"
               disabled={busy}

@@ -4,6 +4,7 @@ import { Bug, History, ImagePlus, Lightbulb, MessageSquareText, RefreshCw, X } f
 import { errorMessage } from '../../../core/protocol/contract';
 import { Badge } from '../../../ui/badge';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { Collapsible, CollapsibleChevron } from '../../../ui/collapsible';
 import { EmptyState } from '../../../ui/empty-state';
 import { ErrorText } from '../../../ui/error-text';
@@ -296,16 +297,17 @@ export function FeedbackDialog({ onClose }: { onClose: () => void }) {
           <div className="flex items-center gap-2">
             {history && (
               <>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="刷新反馈记录"
-                  title="刷新反馈记录"
-                  disabled={update.isPending}
-                  onClick={() => update.mutate()}
-                >
-                  <RefreshCw className={update.isPending ? 'animate-spin' : undefined} />
-                </Button>
+                <Tooltip content="刷新反馈记录">
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="刷新反馈记录"
+                    disabled={update.isPending}
+                    onClick={() => update.mutate()}
+                  >
+                    <RefreshCw className={update.isPending ? 'animate-spin' : undefined} />
+                  </Button>
+                </Tooltip>
                 <Button variant="ghost" size="sm" onClick={() => setHistory(false)}>
                   <MessageSquareText />
                   写反馈

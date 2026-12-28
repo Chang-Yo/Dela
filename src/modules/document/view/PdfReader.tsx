@@ -21,6 +21,7 @@ import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { BookMarked, Minus, MoveHorizontal, Plus, X } from 'lucide-react';
 import { DocumentToolbar, type DocumentToolbarSlots } from './DocumentToolbar';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { Input } from '../../../ui/input';
 import 'pdfjs-dist/web/pdf_viewer.css';
 import { ErrorText } from '../../../ui/error-text';
@@ -487,89 +488,116 @@ export function PdfReader({
   );
   const highlightList = (
     <Popover>
-      <PopoverTrigger asChild>
-        <Button size="icon-sm" variant="ghost" aria-label="高亮清单" title="高亮清单">
-          <BookMarked />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-56 p-1">
+      <Tooltip content="高亮清单">
+        <PopoverTrigger asChild>
+          <Button size="icon-sm" variant="ghost" aria-label="高亮清单">
+            <BookMarked />
+          </Button>
+        </PopoverTrigger>
+      </Tooltip>
+      <PopoverContent align="end" className="w-72 p-1">
         <div className="max-h-80 overflow-y-auto" data-slot="highlight-list-content">
           {highlightsQuery.error && (
-            <p role="alert" className="p-2 text-xs text-danger">
+            <p role="alert" className="p-2 text-xs text-danger-ink">
               {errorMessage(highlightsQuery.error)}
             </p>
           )}
-          {!highlights.length && <p className="p-2 text-xs text-ink-3">暂无高亮</p>}
-          {highlights.map((mark) => (
-            <div key={mark.id} className="flex items-center gap-1 rounded-control hover:bg-hover">
-              <Button
-                className="min-w-0 flex-1 justify-start"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  const rect = mark.rects[0];
-                  if (rect && viewer.current)
-                    viewer.current.scrollPageIntoView({
-                      pageNumber: rect.page,
-                      destArray: [null, { name: 'XYZ' }, rect.x1, rect.y2, null],
-                    });
-                }}
-              >
-                第 {[...new Set(mark.rects.map((rect) => rect.page))].join('、')} 页
-              </Button>
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label="删除高亮"
-                disabled={removeHighlight.isPending}
-                onClick={() => removeHighlight.mutate({ documentId, id: mark.id })}
-              >
-                <X />
-              </Button>
-            </div>
-          ))}
+          {highlightsQuery.isPending && (
+            <p role="status" className="p-2 text-xs text-ink-3">
+              正在读取高亮…
+            </p>
+          )}
+          {!highlightsQuery.isPending && !highlightsQuery.error && !highlights.length && (
+            <p className="p-2 text-xs text-ink-3">暂无高亮</p>
+          )}
+          {highlights.map((mark) => {
+            const pages = [...new Set(mark.rects.map((rect) => rect.page))].join('、');
+            const excerpt = mark.text.trim();
+            return (
+              <div key={mark.id} className="flex items-start gap-1 rounded-control hover:bg-hover">
+                <Button
+                  className="h-auto min-w-0 flex-1 flex-col items-start gap-0.5 py-1.5 text-left whitespace-normal"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    const rect = mark.rects[0];
+                    if (rect && viewer.current)
+                      viewer.current.scrollPageIntoView({
+                        pageNumber: rect.page,
+                        destArray: [null, { name: 'XYZ' }, rect.x1, rect.y2, null],
+                      });
+                  }}
+                >
+                  <span className="flex w-full min-w-0 items-center gap-1.5">
+                    <span
+                      aria-hidden="true"
+                      className="size-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: `var(--mark-${mark.tone})` }}
+                    />
+                    <span className="min-w-0 flex-1 truncate text-xs text-ink">
+                      {excerpt || `第 ${pages} 页`}
+                    </span>
+                  </span>
+                  <span className="pl-3.5 text-xs text-ink-3">第 {pages} 页</span>
+                </Button>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label="删除高亮"
+                  className="mt-0.5"
+                  disabled={removeHighlight.isPending}
+                  onClick={() => removeHighlight.mutate({ documentId, id: mark.id })}
+                >
+                  <X />
+                </Button>
+              </div>
+            );
+          })}
         </div>
       </PopoverContent>
     </Popover>
   );
   const actions = (
     <>
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        aria-label="缩小 PDF"
-        title="缩小 PDF"
-        disabled={!pageCount}
-        onClick={() => viewer.current?.decreaseScale({ drawingDelay: DRAWING_DELAY })}
-      >
-        <Minus />
-      </Button>
+      <Tooltip content="缩小 PDF">
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label="缩小 PDF"
+          disabled={!pageCount}
+          onClick={() => viewer.current?.decreaseScale({ drawingDelay: DRAWING_DELAY })}
+        >
+          <Minus />
+        </Button>
+      </Tooltip>
       <span className="min-w-10 text-center text-xs tabular-nums text-ink-2">
         {Math.round(zoom * 100)}%
       </span>
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        aria-label="放大 PDF"
-        title="放大 PDF"
-        disabled={!pageCount}
-        onClick={() => viewer.current?.increaseScale({ drawingDelay: DRAWING_DELAY })}
-      >
-        <Plus />
-      </Button>
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        aria-label="适合宽度"
-        title="适合宽度"
-        disabled={!pageCount}
-        onClick={() => {
-          if (viewer.current) viewer.current.currentScaleValue = 'page-width';
-        }}
-      >
-        <MoveHorizontal />
-      </Button>
-      <div className="ml-1.5 flex items-center gap-1 border-l pl-2 pr-1.5 text-xs tabular-nums text-ink-2 @max-lg:hidden">
+      <Tooltip content="放大 PDF">
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label="放大 PDF"
+          disabled={!pageCount}
+          onClick={() => viewer.current?.increaseScale({ drawingDelay: DRAWING_DELAY })}
+        >
+          <Plus />
+        </Button>
+      </Tooltip>
+      <Tooltip content="适合宽度">
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label="适合宽度"
+          disabled={!pageCount}
+          onClick={() => {
+            if (viewer.current) viewer.current.currentScaleValue = 'page-width';
+          }}
+        >
+          <MoveHorizontal />
+        </Button>
+      </Tooltip>
+      <div className="ml-1.5 flex items-center gap-1 border-l pl-2 pr-1.5 text-xs tabular-nums text-ink-2 @max-sm:hidden">
         <Input
           key={currentPage}
           aria-label="PDF 页码"

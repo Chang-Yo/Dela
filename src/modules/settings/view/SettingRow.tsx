@@ -36,7 +36,9 @@ export function SettingRow({
         ) : (
           <div className="w-44 grow">{label}</div>
         )}
-        <div className="ml-auto grid content-start justify-items-end gap-2">{children}</div>
+        <div className="ml-auto grid min-w-0 max-w-full content-start justify-items-end gap-2">
+          {children}
+        </div>
       </div>
     </div>
   );

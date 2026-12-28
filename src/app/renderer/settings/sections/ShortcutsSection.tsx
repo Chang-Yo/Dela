@@ -1,6 +1,8 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { Button } from '../../../../ui/button';
+import { Tooltip } from '../../../../ui/tooltip';
+import { InlineConfirm } from '../../../../ui/inline-confirm';
 import { Kbd } from '../../../../ui/kbd';
 import {
   acceleratorFromEvent,
@@ -28,6 +30,7 @@ export function ShortcutsSection() {
   const bindings = useShortcuts((state) => state.bindings);
   const [recording, setRecording] = useState<ShortcutActionId | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const apply = async (id: ShortcutActionId, accelerator: string | null) => {
@@ -102,28 +105,38 @@ export function ShortcutsSection() {
       <SectionHeader
         title="快捷键"
         action={
-          <Button
-            disabled={busy}
-            onClick={() => {
-              setError(null);
-              setBusy(true);
-              void useShortcuts
-                .getState()
-                .resetAll()
-                .catch((cause) =>
-                  showToast({
-                    variant: 'error',
-                    title: '恢复默认失败',
-                    description: errorMessage(cause),
-                  }),
-                )
-                .finally(() => setBusy(false));
-            }}
-            size="sm"
-            variant="secondary"
-          >
-            全部恢复默认
-          </Button>
+          confirmReset ? (
+            <InlineConfirm
+              busy={busy}
+              confirmLabel={busy ? '恢复中…' : '确认恢复默认'}
+              onCancel={() => setConfirmReset(false)}
+              onConfirm={() => {
+                setError(null);
+                setBusy(true);
+                void useShortcuts
+                  .getState()
+                  .resetAll()
+                  .then(() => setConfirmReset(false))
+                  .catch((cause) =>
+                    showToast({
+                      variant: 'error',
+                      title: '恢复默认失败',
+                      description: errorMessage(cause),
+                    }),
+                  )
+                  .finally(() => setBusy(false));
+              }}
+            />
+          ) : (
+            <Button
+              disabled={busy}
+              onClick={() => setConfirmReset(true)}
+              size="sm"
+              variant="secondary"
+            >
+              全部恢复默认
+            </Button>
+          )
         }
       />
       {error && <ErrorText>{error}</ErrorText>}
@@ -176,16 +189,17 @@ export function ShortcutsSection() {
                     )}
                   </button>
                   {accelerator !== action.defaultKeys ? (
-                    <Button
-                      aria-label={`恢复「${action.label}」的默认快捷键`}
-                      disabled={busy}
-                      onClick={() => void apply(action.id, action.defaultKeys)}
-                      size="icon-xs"
-                      title="恢复默认"
-                      variant="ghost"
-                    >
-                      <RotateCcw />
-                    </Button>
+                    <Tooltip content="恢复默认">
+                      <Button
+                        aria-label={`恢复「${action.label}」的默认快捷键`}
+                        disabled={busy}
+                        onClick={() => void apply(action.id, action.defaultKeys)}
+                        size="icon-xs"
+                        variant="ghost"
+                      >
+                        <RotateCcw />
+                      </Button>
+                    </Tooltip>
                   ) : null}
                 </span>
               </div>

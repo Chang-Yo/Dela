@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Lock, SlidersHorizontal } from 'lucide-react';
 import type { AgentCapabilityView } from '../../../../core/protocol/capabilities';
 import { Button } from '../../../../ui/button';
+import { Tooltip } from '../../../../ui/tooltip';
 import { Input } from '../../../../ui/input';
 import { Switch } from '../../../../ui/switch';
 import { AgentProxySetting } from '../AgentProxySetting';
@@ -149,26 +150,28 @@ export function CapabilitiesSection() {
                     action={
                       <div className="flex items-center gap-1">
                         {group.id === 'web' && (
-                          <Button
-                            aria-label="配置搜索服务"
-                            title="配置搜索服务"
-                            variant="ghost"
-                            size="icon-sm"
-                            onClick={() => setSearchOpen(true)}
-                          >
-                            <SlidersHorizontal className="size-4" strokeWidth={1.8} />
-                          </Button>
+                          <Tooltip content="配置搜索服务">
+                            <Button
+                              aria-label="配置搜索服务"
+                              variant="ghost"
+                              size="icon-sm"
+                              onClick={() => setSearchOpen(true)}
+                            >
+                              <SlidersHorizontal className="size-4" strokeWidth={1.8} />
+                            </Button>
+                          </Tooltip>
                         )}
                         {group.id === 'document' && (
-                          <Button
-                            aria-label="配置 MinerU Token"
-                            title="配置 MinerU Token"
-                            variant="ghost"
-                            size="icon-sm"
-                            onClick={() => setDocumentOpen(true)}
-                          >
-                            <SlidersHorizontal className="size-4" strokeWidth={1.8} />
-                          </Button>
+                          <Tooltip content="配置 MinerU Token">
+                            <Button
+                              aria-label="配置 MinerU Token"
+                              variant="ghost"
+                              size="icon-sm"
+                              onClick={() => setDocumentOpen(true)}
+                            >
+                              <SlidersHorizontal className="size-4" strokeWidth={1.8} />
+                            </Button>
+                          </Tooltip>
                         )}
                         {toggleable.length > 1 && (
                           <Switch

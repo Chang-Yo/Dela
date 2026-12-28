@@ -11,7 +11,7 @@ function DiffStat({
 }: ComponentProps<'span'> & { counts: DiffCounts; hideZero?: boolean }) {
   return (
     <span
-      className={cn('flex gap-1.5 font-mono text-xs', className)}
+      className={cn('flex gap-1.5 font-mono text-xs tabular-nums', className)}
       data-slot="diff-stat"
       {...props}
     >

@@ -7,7 +7,7 @@ import { SectionHeader } from './SectionHeader';
 export function DemosSection() {
   const playing = useRef<HTMLVideoElement>(null);
   return (
-    <div className="grid gap-6" data-setting-id="demos">
+    <div className="grid gap-10" data-setting-id="demos">
       <SectionHeader title={settingsSectionLabels.demos} />
       <div
         className="grid gap-8"

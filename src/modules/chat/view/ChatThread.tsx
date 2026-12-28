@@ -18,6 +18,7 @@ import { UserMessageEditor } from '../../../ui/agent/user-message-editor';
 import { Shimmer } from '../../../ui/shimmer';
 import type { ChatComment, WorkspaceChat } from '../../../core/protocol/agent';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { useMediaQuery } from '../../../ui/hooks/use-media-query';
 import { cn } from '../../../ui/lib/cn';
 import { useChatTabSource } from './chat-source';
@@ -152,19 +153,20 @@ function UserMessage({
       <MessageActions>
         {message.content ? <CopyAction label="复制消息" text={message.content} /> : null}
         {editable && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="编辑消息"
-            onClick={() => {
-              setText(message.content);
-              setComments(message.comments ?? []);
-              setEditing(true);
-            }}
-            title="编辑并重新发送"
-          >
-            <Pencil />
-          </Button>
+          <Tooltip content="编辑并重新发送">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="编辑消息"
+              onClick={() => {
+                setText(message.content);
+                setComments(message.comments ?? []);
+                setEditing(true);
+              }}
+            >
+              <Pencil />
+            </Button>
+          </Tooltip>
         )}
       </MessageActions>
     </UserMessageFrame>
@@ -271,26 +273,28 @@ function AssistantMessage({
         <MessageActions className="mt-1">
           <CopyAction label="复制回答" text={content} />
           {onSaveNote && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="保存为笔记"
-              onClick={() => onSaveNote(content)}
-              title="保存为笔记"
-            >
-              <NotebookPen />
-            </Button>
+            <Tooltip content="保存为笔记">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="保存为笔记"
+                onClick={() => onSaveNote(content)}
+              >
+                <NotebookPen />
+              </Button>
+            </Tooltip>
           )}
           {onFork && message.entryId && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="从这里分支"
-              onClick={() => onFork(message.entryId!)}
-              title="从这里分支为新对话"
-            >
-              <GitBranch />
-            </Button>
+            <Tooltip content="从这里分支为新对话">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="从这里分支"
+                onClick={() => onFork(message.entryId!)}
+              >
+                <GitBranch />
+              </Button>
+            </Tooltip>
           )}
         </MessageActions>
       )}
@@ -558,16 +562,28 @@ export function ChatThread({
             </BackgroundTaskContext>
             {chat.compacting && <CompactionDivider pending />}
           </div>
-          {footer}
+          {footer ? (
+            <div className="pointer-events-none sticky bottom-0 z-10 w-full">
+              {!atBottom && messages.length > 0 && (
+                <Button
+                  aria-label="回到底部"
+                  className="pointer-events-auto absolute bottom-full left-1/2 mb-1 -translate-x-1/2 rounded-full text-ink-2 shadow-raised dark:bg-raised dark:hover:bg-raised dark:hover:brightness-125"
+                  onClick={scrollToBottom}
+                  size="icon-md"
+                  variant="outline"
+                >
+                  <ArrowDown className="size-4" strokeWidth={1.8} />
+                </Button>
+              )}
+              {footer}
+            </div>
+          ) : null}
         </div>
       </div>
-      {!atBottom && messages.length > 0 && (
+      {!footer && !atBottom && messages.length > 0 && (
         <Button
           aria-label="回到底部"
-          className={cn(
-            'absolute left-1/2 z-10 -translate-x-1/2 rounded-full text-ink-2 shadow-raised dark:bg-raised dark:hover:bg-raised dark:hover:brightness-125',
-            footer ? 'bottom-24' : 'bottom-3',
-          )}
+          className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full text-ink-2 shadow-raised dark:bg-raised dark:hover:bg-raised dark:hover:brightness-125"
           onClick={scrollToBottom}
           size="icon-md"
           variant="outline"

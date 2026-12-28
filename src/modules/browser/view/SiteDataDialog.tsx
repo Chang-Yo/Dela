@@ -5,6 +5,7 @@ import { errorMessage } from '../../../core/protocol/contract';
 import { Alert } from '../../../ui/alert';
 import { Badge } from '../../../ui/badge';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import {
   ConfirmDialog,
   Dialog,
@@ -84,16 +85,17 @@ export function SiteDataDialog({
               onChange={(event) => setQuery(event.target.value)}
             />
           </div>
-          <Button
-            aria-label="刷新网站数据"
-            title="刷新网站数据"
-            variant="ghost"
-            size="icon-md"
-            disabled={sites.isFetching || clear.isPending}
-            onClick={() => void sites.refetch()}
-          >
-            <RefreshCw />
-          </Button>
+          <Tooltip content="刷新网站数据">
+            <Button
+              aria-label="刷新网站数据"
+              variant="ghost"
+              size="icon-md"
+              disabled={sites.isFetching || clear.isPending}
+              onClick={() => void sites.refetch()}
+            >
+              <RefreshCw />
+            </Button>
+          </Tooltip>
         </div>
         <div className="mt-2 max-h-80 overflow-y-auto">
           {sites.isPending ? (
@@ -135,16 +137,17 @@ export function SiteDataDialog({
                       )}
                       <p className="text-xs text-ink-3">{details}</p>
                     </div>
-                    <Button
-                      aria-label={`清除 ${domain} 的网站数据`}
-                      title="清除网站数据"
-                      variant="ghost"
-                      size="icon-sm"
-                      disabled={sites.isFetching || clear.isPending}
-                      onClick={() => setSelected(site)}
-                    >
-                      <Trash2 />
-                    </Button>
+                    <Tooltip content="清除网站数据">
+                      <Button
+                        aria-label={`清除 ${domain} 的网站数据`}
+                        variant="ghost"
+                        size="icon-sm"
+                        disabled={sites.isFetching || clear.isPending}
+                        onClick={() => setSelected(site)}
+                      >
+                        <Trash2 />
+                      </Button>
+                    </Tooltip>
                   </li>
                 );
               })}

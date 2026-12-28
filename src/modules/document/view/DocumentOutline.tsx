@@ -3,6 +3,7 @@ import { List } from 'lucide-react';
 import GithubSlugger, { slug } from 'github-slugger';
 import { showToast } from '../../../ui/toast';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
 import { errorMessage } from '../../../core/protocol/contract';
 
@@ -31,11 +32,13 @@ export function DocumentOutline({ read }: { read: () => Promise<OutlineItem[]> }
           .finally(() => setLoading(false));
       }}
     >
-      <PopoverTrigger asChild>
-        <Button size="icon-sm" variant="ghost" aria-label="目录" title="目录">
-          <List />
-        </Button>
-      </PopoverTrigger>
+      <Tooltip content="目录">
+        <PopoverTrigger asChild>
+          <Button size="icon-sm" variant="ghost" aria-label="目录">
+            <List />
+          </Button>
+        </PopoverTrigger>
+      </Tooltip>
       <PopoverContent align="start" className="w-72 p-1">
         <nav
           aria-label="文档目录"
@@ -62,7 +65,7 @@ export function DocumentOutline({ read }: { read: () => Promise<OutlineItem[]> }
                   setOpen(false);
                 }}
               >
-                <span aria-hidden className="shrink-0 text-[0.625rem] leading-none text-ink-3">
+                <span aria-hidden className="shrink-0 text-xs leading-none text-ink-3">
                   {item.level === 0 ? '●' : item.level === 1 ? '○' : '·'}
                 </span>
                 <span className="min-w-0 flex-1 truncate">{item.title}</span>

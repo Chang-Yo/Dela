@@ -4,6 +4,7 @@ import { AlertDialog as AlertDialogPrimitive, Dialog as DialogPrimitive } from '
 import type * as React from 'react';
 import { Button } from './button';
 import { cn } from './lib/cn';
+import { Spinner } from './spinner';
 import { dialogOverlay, dialogPanel } from './lib/motion';
 
 const contentVariants = cva(dialogPanel, {
@@ -123,14 +124,25 @@ function ConfirmDialog({
   onConfirm,
   destructive,
   busy,
-}: ConfirmDialogProps) {
+  className,
+  ...props
+}: ConfirmDialogProps & Omit<React.ComponentProps<typeof AlertDialogPrimitive.Content>, 'title'>) {
   return (
-    <AlertDialogPrimitive.Root onOpenChange={onOpenChange} open={open}>
+    <AlertDialogPrimitive.Root
+      onOpenChange={(next) => {
+        if (!busy || next) onOpenChange(next);
+      }}
+      open={open}
+    >
       <AlertDialogPrimitive.Portal>
         <AlertDialogPrimitive.Overlay className={dialogOverlay} data-slot="dialog-overlay" />
         <AlertDialogPrimitive.Content
-          className={contentVariants({ size: 'sm' })}
+          className={cn(contentVariants({ size: 'sm' }), className)}
           data-slot="dialog-content"
+          onEscapeKeyDown={(event) => {
+            if (busy) event.preventDefault();
+          }}
+          {...props}
         >
           <AlertDialogPrimitive.Title className="text-base font-semibold" data-slot="dialog-title">
             {title}
@@ -142,16 +154,24 @@ function ConfirmDialog({
             {description}
           </AlertDialogPrimitive.Description>
           <DialogFooter>
-            <Button disabled={busy} onClick={() => onOpenChange(false)} variant="ghost">
-              取消
-            </Button>
-            <Button
-              disabled={busy}
-              onClick={onConfirm}
-              variant={destructive ? 'destructive' : 'default'}
-            >
-              {confirmLabel}
-            </Button>
+            <AlertDialogPrimitive.Cancel asChild>
+              <Button disabled={busy} variant="ghost">
+                取消
+              </Button>
+            </AlertDialogPrimitive.Cancel>
+            <AlertDialogPrimitive.Action asChild>
+              <Button
+                disabled={busy}
+                onClick={(event) => {
+                  event.preventDefault();
+                  onConfirm();
+                }}
+                variant={destructive ? 'destructive' : 'default'}
+              >
+                {busy && <Spinner size="xs" />}
+                {confirmLabel}
+              </Button>
+            </AlertDialogPrimitive.Action>
           </DialogFooter>
         </AlertDialogPrimitive.Content>
       </AlertDialogPrimitive.Portal>

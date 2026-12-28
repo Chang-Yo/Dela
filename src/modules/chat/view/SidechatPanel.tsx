@@ -6,6 +6,8 @@ import type { ChatMediaView, WorkspaceChat } from '../../../core/protocol/agent'
 import { agentClient } from './client';
 import { EmptyState } from '../../../ui/empty-state';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
+import { StatusDot } from '../../../ui/status-dot';
 import { FloatWindow } from '../../../ui/agent/float-window';
 import { showToast } from '../../../ui/toast';
 import { useChatTabSource } from './chat-source';
@@ -133,7 +135,7 @@ export function SidechatPanel({
     <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-ink-2">
       <MessageCircleQuestion className="size-3.5 shrink-0" />
       <span className="truncate">旁问 · 关闭后不保留</span>
-      {view.running && <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-success" />}
+      {view.running && <StatusDot pulse tone="success" />}
     </span>
   );
 
@@ -142,16 +144,17 @@ export function SidechatPanel({
       label="旁问"
       title={title}
       action={
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="保留为新会话"
-          disabled={busy || view.messages.length === 0}
-          onClick={keep}
-          title="保留为新会话"
-        >
-          <SquareArrowOutUpRight />
-        </Button>
+        <Tooltip content="保留为新会话">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="保留为新会话"
+            disabled={busy || view.messages.length === 0}
+            onClick={keep}
+          >
+            <SquareArrowOutUpRight />
+          </Button>
+        </Tooltip>
       }
       collapsed={collapsed}
       onCollapsedChange={(value) => useSidechats.getState().setCollapsed(parentId, value)}

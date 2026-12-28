@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useEffect,
   useEffectEvent,
   useRef,
@@ -7,7 +8,7 @@ import {
   type KeyboardEvent,
 } from 'react';
 import { flushSync } from 'react-dom';
-import { Pin, X } from 'lucide-react';
+import { Check, ChevronDown, Pin, X } from 'lucide-react';
 import { RenameSessionDialog } from '../../../modules/chat/view';
 import { parseRemoteNodeId } from '../../../modules/remotes/contract';
 import { useWorkspaceStore, workspaceClient } from '../../../modules/workspace/view';
@@ -20,7 +21,13 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '../../../ui/context-menu';
-import { useAfterMenuClose } from '../../../ui/dropdown-menu';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  useAfterMenuClose,
+} from '../../../ui/dropdown-menu';
 import { cn } from '../../../ui/lib/cn';
 import { useHorizontalWheel } from '../../../ui/hooks/use-horizontal-wheel';
 import { useWorkbenchLayout } from './layout-store';
@@ -37,6 +44,7 @@ import {
 import { GroupToolbar } from './GroupToolbar';
 import { useExplorerHidden } from './explorer-state';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { showToast } from '../../../ui/toast';
 import { errorMessage } from '../../../core/protocol/contract';
 import type { TabId } from '../../../core/protocol/workbench';
@@ -116,6 +124,8 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
   const afterMenuClose = useAfterMenuClose();
   const [renameTab, setRenameTab] = useState<TabId | null>(null);
   const [preview, setPreview] = useState<{ tabId: TabId; index: number } | null>(null);
+  const [crossDropIndex, setCrossDropIndex] = useState<number | null>(null);
+  const [overflow, setOverflow] = useState({ left: false, right: false });
   const previewTabs = [...group.tabs];
   if (preview && previewTabs.includes(preview.tabId)) {
     previewTabs.splice(previewTabs.indexOf(preview.tabId), 1);
@@ -156,6 +166,7 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
   };
 
   const clearPreview = () => {
+    setCrossDropIndex(null);
     if (preview) changeTabLayout(() => setPreview(null));
   };
   const finishDrag = useEffectEvent(() => {
@@ -191,6 +202,27 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
     }
     return group.tabs.length;
   };
+
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const syncOverflow = () => {
+      const nextLeft = list.scrollLeft > 1;
+      const nextRight = list.scrollLeft + list.clientWidth < list.scrollWidth - 1;
+      setOverflow((current) =>
+        current.left === nextLeft && current.right === nextRight
+          ? current
+          : { left: nextLeft, right: nextRight },
+      );
+    };
+    const observer = new ResizeObserver(syncOverflow);
+    observer.observe(list);
+    list.addEventListener('scroll', syncOverflow, { passive: true });
+    return () => {
+      observer.disconnect();
+      list.removeEventListener('scroll', syncOverflow);
+    };
+  }, [listRef, group.tabs.length]);
 
   useEffect(() => {
     const list = listRef.current;
@@ -247,10 +279,17 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
     event.stopPropagation();
     event.dataTransfer.dropEffect = 'move';
     const payload = getCurrentTabDrag();
-    if (payload?.fromGroup !== group.id || !group.tabs.includes(payload.tabId)) {
+    if (!payload) {
       clearPreview();
       return;
     }
+    if (payload.fromGroup !== group.id || !group.tabs.includes(payload.tabId)) {
+      if (preview) changeTabLayout(() => setPreview(null));
+      const index = insertionAt(event.clientX);
+      setCrossDropIndex((current) => (current === index ? current : index));
+      return;
+    }
+    setCrossDropIndex(null);
     const index = tabMoveIndex(
       group,
       payload.tabId,
@@ -267,6 +306,7 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
     event.stopPropagation();
     const payload = parseTabDrag(event.dataTransfer.getData(tabDragType));
     setCurrentTabDrag(null);
+    setCrossDropIndex(null);
     if (!payload) {
       clearPreview();
       return;
@@ -278,20 +318,45 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
     });
   };
 
+  const focusedIndicator =
+    groups.length > 1 &&
+    !unfocused &&
+    'after:pointer-events-none after:absolute after:inset-x-0 after:top-0 after:h-0.5 after:bg-accent/70';
+  const hasOverflow = overflow.left || overflow.right;
+  const overflowMask =
+    overflow.left && overflow.right
+      ? 'linear-gradient(to right, transparent, black 1.5rem, black calc(100% - 1.5rem), transparent)'
+      : overflow.left
+        ? 'linear-gradient(to right, transparent, black 1.5rem)'
+        : overflow.right
+          ? 'linear-gradient(to right, black calc(100% - 1.5rem), transparent)'
+          : undefined;
+
   const activeTab = group.active;
   if (!group.tabs.length)
     return (
-      <div className="flex h-10 shrink-0 items-center justify-end border-b border-line px-2">
+      <div
+        className={cn(
+          'relative flex h-10 shrink-0 items-center justify-end border-b border-line px-2',
+          focusedIndicator,
+        )}
+      >
         <GroupToolbar group={group} />
       </div>
     );
 
   return (
-    <div className="@container flex h-10 min-w-0 shrink-0 items-center border-b border-line px-2">
+    <div
+      className={cn(
+        '@container relative flex h-10 min-w-0 shrink-0 items-center border-b border-line px-2',
+        focusedIndicator,
+      )}
+    >
       <div
         ref={listRef}
         role="tablist"
         aria-label={activeTab ? `标签页：${titleOf(activeTab)}` : '工作组标签页'}
+        style={overflowMask ? { maskImage: overflowMask } : undefined}
         className={cn(
           'flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]',
           explorerHidden && groups[0]?.id === group.id && 'ml-7',
@@ -303,7 +368,7 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
         }}
         onDrop={onDrop}
       >
-        {group.tabs.map((tab) => {
+        {group.tabs.map((tab, tabIndex) => {
           const active = group.active === tab;
           const isPinned = group.pinned?.includes(tab) ?? false;
           const isPreview = group.preview === tab;
@@ -331,156 +396,193 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
             }
           }
           return (
-            <ContextMenu key={tab}>
-              <ContextMenuTrigger asChild>
-                <div
-                  aria-controls={`tabpanel-${group.id}`}
-                  aria-selected={active}
-                  aria-label={isPinned ? `${title}（已固定）` : title}
-                  data-tab={tab}
-                  data-active={active}
-                  draggable
-                  id={`tab-${group.id}-${tab}`}
-                  ref={setTabRef(tab)}
-                  role="tab"
-                  tabIndex={active ? 0 : -1}
-                  style={{ order: preview ? previewTabs.indexOf(tab) : undefined }}
-                  className={cn(
-                    'group/tab relative flex h-7 min-w-32 max-w-56 shrink-0 select-none items-center gap-1.5 px-2 focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent @max-xs:min-w-0 @max-xs:max-w-full',
-                    preview?.tabId === tab && 'opacity-30',
-                    active
-                      ? 'rounded-control bg-surface text-ink inset-ring-1 inset-ring-line dark:bg-selected dark:inset-ring-0'
-                      : 'rounded-control text-ink-3 hover:bg-hover hover:text-ink',
-                  )}
-                  onClick={() => openTab(tab, group.id)}
-                  onDoubleClick={() => keepTab(tab, group.id)}
-                  onKeyDown={(event) => onTabKeyDown(event, tab)}
-                  onDragStart={(event) => {
-                    setCurrentTabDrag({ tabId: tab, fromGroup: group.id });
-                    event.dataTransfer.effectAllowed =
-                      tab.startsWith('browser:') || tab.startsWith('document:')
-                        ? 'copyMove'
-                        : 'move';
-                    event.dataTransfer.setData(
-                      tabDragType,
-                      encodeTabDrag({ tabId: tab, fromGroup: group.id }),
-                    );
-                  }}
-                  onDragEnd={() => setCurrentTabDrag(null)}
-                  onAuxClick={(event) => {
-                    if (event.button !== 1) return;
-                    // 固定标签防误触：中键不关闭（本地取向），关闭走右键菜单；但始终拦下中键自动滚动。
-                    event.preventDefault();
-                    if (!isPinned) closeTab(tab, group.id);
-                  }}
-                >
-                  <Icon className="size-3.5 shrink-0 opacity-70" tabId={tab} />
-                  <span
+            <Fragment key={tab}>
+              {crossDropIndex === tabIndex && (
+                <span aria-hidden="true" className="h-5 w-0.5 shrink-0 rounded-full bg-accent" />
+              )}
+              <ContextMenu>
+                <ContextMenuTrigger asChild>
+                  <div
+                    aria-controls={`tabpanel-${group.id}`}
+                    aria-selected={active}
+                    aria-label={isPinned ? `${title}（已固定）` : title}
+                    data-tab={tab}
+                    data-active={active}
+                    draggable
+                    id={`tab-${group.id}-${tab}`}
+                    ref={setTabRef(tab)}
+                    role="tab"
+                    tabIndex={active ? 0 : -1}
+                    style={{ order: preview ? previewTabs.indexOf(tab) : undefined }}
                     className={cn(
-                      'flex min-w-0 flex-1 items-baseline gap-1.5 px-0.5 text-left text-xs',
-                      isPreview && 'italic',
-                      unfocused && 'opacity-55',
+                      'group/tab relative flex h-7 min-w-32 max-w-56 shrink-0 select-none items-center gap-1.5 px-2 focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent @max-xs:min-w-20 @max-xs:max-w-40',
+                      preview?.tabId === tab && 'opacity-30',
+                      active
+                        ? 'rounded-control bg-selected font-medium text-ink'
+                        : 'rounded-control text-ink-3 hover:bg-hover hover:text-ink',
                     )}
-                    title={
-                      isPreview ? `${file?.path ?? title}（预览，双击保留）` : (file?.path ?? title)
-                    }
+                    onClick={() => openTab(tab, group.id)}
+                    onDoubleClick={() => keepTab(tab, group.id)}
+                    onKeyDown={(event) => onTabKeyDown(event, tab)}
+                    onDragStart={(event) => {
+                      setCurrentTabDrag({ tabId: tab, fromGroup: group.id });
+                      event.dataTransfer.effectAllowed =
+                        tab.startsWith('browser:') || tab.startsWith('document:')
+                          ? 'copyMove'
+                          : 'move';
+                      event.dataTransfer.setData(
+                        tabDragType,
+                        encodeTabDrag({ tabId: tab, fromGroup: group.id }),
+                      );
+                    }}
+                    onDragEnd={() => setCurrentTabDrag(null)}
+                    onAuxClick={(event) => {
+                      if (event.button !== 1) return;
+                      // 固定标签防误触：中键不关闭（本地取向），关闭走右键菜单；但始终拦下中键自动滚动。
+                      event.preventDefault();
+                      if (!isPinned) closeTab(tab, group.id);
+                    }}
                   >
-                    <span className="truncate">{title}</span>
-                    {suffix && (
-                      <span className="max-w-1/2 shrink-0 truncate text-ink-3">{suffix}</span>
-                    )}
-                  </span>
-                  {isPinned ? (
-                    <Button
-                      variant="ghost"
-                      size="icon-2xs"
-                      aria-label="取消固定标签"
-                      title="已固定，点击取消固定"
-                      tabIndex={-1}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        togglePin(tab, group.id);
-                      }}
-                    >
-                      <Pin />
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="ghost"
-                      size="icon-2xs"
-                      aria-hidden
-                      aria-label="关闭标签"
+                    <Icon className="size-3.5 shrink-0 opacity-70" tabId={tab} />
+                    <span
                       className={cn(
-                        'relative after:absolute after:-inset-1 after:content-[""]',
-                        !active &&
-                          'opacity-0 transition-opacity duration-base group-hover/tab:opacity-100 group-focus-within/tab:opacity-100 group-data-[state=open]/tab:opacity-100',
+                        'flex min-w-0 flex-1 items-baseline gap-1.5 px-0.5 text-left text-xs',
+                        isPreview && 'italic',
+                        unfocused && 'opacity-55',
                       )}
-                      tabIndex={-1}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        closeTab(tab, group.id);
-                      }}
+                      title={
+                        isPreview
+                          ? `${file?.path ?? title}（预览，双击保留）`
+                          : (file?.path ?? title)
+                      }
                     >
-                      <X />
-                    </Button>
-                  )}
-                </div>
-              </ContextMenuTrigger>
-              <ContextMenuContent onCloseAutoFocus={afterMenuClose.onCloseAutoFocus}>
-                {isPreview && (
-                  <ContextMenuItem onSelect={() => keepTab(tab, group.id)}>保留</ContextMenuItem>
-                )}
-                <ContextMenuItem onSelect={() => togglePin(tab, group.id)}>
-                  {isPinned ? '取消固定' : '固定'}
-                </ContextMenuItem>
-                <ContextMenuItem onSelect={() => closeTab(tab, group.id)}>关闭</ContextMenuItem>
-                <ContextMenuItem onSelect={() => closeTabs(group.id, 'others', tab)}>
-                  关闭其他
-                </ContextMenuItem>
-                <ContextMenuItem
-                  disabled={
-                    !group.tabs
-                      .slice(group.tabs.indexOf(tab) + 1)
-                      .some((right) => !(group.pinned ?? []).includes(right))
-                  }
-                  onSelect={() => closeTabs(group.id, 'right', tab)}
-                >
-                  关闭右侧
-                </ContextMenuItem>
-                {tab.startsWith('chat:') && (
-                  <>
-                    <ContextMenuSeparator />
-                    <ContextMenuItem onSelect={() => afterMenuClose.defer(() => setRenameTab(tab))}>
-                      重命名会话
-                    </ContextMenuItem>
-                  </>
-                )}
-                {file && (
-                  <>
-                    <ContextMenuSeparator />
-                    <ContextMenuItem onSelect={() => copyPath(file.path)}>
-                      复制绝对路径
-                    </ContextMenuItem>
-                    <ContextMenuItem
-                      disabled={!file.relativePath}
-                      onSelect={() => {
-                        if (file.relativePath) copyPath(file.relativePath);
-                      }}
-                    >
-                      复制相对路径
-                    </ContextMenuItem>
-                    {file.revealId && (
-                      <ContextMenuItem onSelect={() => revealInFolder(file.revealId!)}>
-                        在文件夹中显示
-                      </ContextMenuItem>
+                      <span className="truncate">{title}</span>
+                      {suffix && (
+                        <span className="max-w-1/2 shrink-0 truncate text-ink-3">{suffix}</span>
+                      )}
+                    </span>
+                    {isPinned ? (
+                      <Tooltip content="已固定，点击取消固定">
+                        <Button
+                          variant="ghost"
+                          size="icon-2xs"
+                          aria-label="取消固定标签"
+                          tabIndex={-1}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            togglePin(tab, group.id);
+                          }}
+                        >
+                          <Pin />
+                        </Button>
+                      </Tooltip>
+                    ) : (
+                      <Button
+                        variant="ghost"
+                        size="icon-2xs"
+                        aria-hidden
+                        aria-label="关闭标签"
+                        className={cn(
+                          'relative after:absolute after:-inset-1 after:content-[""]',
+                          !active &&
+                            'opacity-0 transition-opacity duration-base group-hover/tab:opacity-100 group-focus-within/tab:opacity-100 group-data-[state=open]/tab:opacity-100',
+                        )}
+                        tabIndex={-1}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          closeTab(tab, group.id);
+                        }}
+                      >
+                        <X />
+                      </Button>
                     )}
-                  </>
-                )}
-              </ContextMenuContent>
-            </ContextMenu>
+                  </div>
+                </ContextMenuTrigger>
+                <ContextMenuContent onCloseAutoFocus={afterMenuClose.onCloseAutoFocus}>
+                  {isPreview && (
+                    <ContextMenuItem onSelect={() => keepTab(tab, group.id)}>保留</ContextMenuItem>
+                  )}
+                  <ContextMenuItem onSelect={() => togglePin(tab, group.id)}>
+                    {isPinned ? '取消固定' : '固定'}
+                  </ContextMenuItem>
+                  <ContextMenuItem onSelect={() => closeTab(tab, group.id)}>关闭</ContextMenuItem>
+                  <ContextMenuItem onSelect={() => closeTabs(group.id, 'others', tab)}>
+                    关闭其他
+                  </ContextMenuItem>
+                  <ContextMenuItem
+                    disabled={
+                      !group.tabs
+                        .slice(group.tabs.indexOf(tab) + 1)
+                        .some((right) => !(group.pinned ?? []).includes(right))
+                    }
+                    onSelect={() => closeTabs(group.id, 'right', tab)}
+                  >
+                    关闭右侧
+                  </ContextMenuItem>
+                  {tab.startsWith('chat:') && (
+                    <>
+                      <ContextMenuSeparator />
+                      <ContextMenuItem
+                        onSelect={() => afterMenuClose.defer(() => setRenameTab(tab))}
+                      >
+                        重命名会话
+                      </ContextMenuItem>
+                    </>
+                  )}
+                  {file && (
+                    <>
+                      <ContextMenuSeparator />
+                      <ContextMenuItem onSelect={() => copyPath(file.path)}>
+                        复制绝对路径
+                      </ContextMenuItem>
+                      <ContextMenuItem
+                        disabled={!file.relativePath}
+                        onSelect={() => {
+                          if (file.relativePath) copyPath(file.relativePath);
+                        }}
+                      >
+                        复制相对路径
+                      </ContextMenuItem>
+                      {file.revealId && (
+                        <ContextMenuItem onSelect={() => revealInFolder(file.revealId!)}>
+                          在文件夹中显示
+                        </ContextMenuItem>
+                      )}
+                    </>
+                  )}
+                </ContextMenuContent>
+              </ContextMenu>
+            </Fragment>
           );
         })}
+        {crossDropIndex === group.tabs.length && (
+          <span aria-hidden="true" className="h-5 w-0.5 shrink-0 rounded-full bg-accent" />
+        )}
       </div>
+      {hasOverflow && (
+        <DropdownMenu>
+          <Tooltip content="全部标签">
+            <DropdownMenuTrigger asChild>
+              <Button aria-label="全部标签" className="shrink-0" size="icon-xs" variant="ghost">
+                <ChevronDown />
+              </Button>
+            </DropdownMenuTrigger>
+          </Tooltip>
+          <DropdownMenuContent align="end">
+            {group.tabs.map((tab) => {
+              const Icon = iconOf(tab);
+              const title = titleOf(tab);
+              return (
+                <DropdownMenuItem key={tab} onSelect={() => openTab(tab, group.id)}>
+                  <Icon className="size-3.5 shrink-0 opacity-70" tabId={tab} />
+                  <span className="truncate">{title}</span>
+                  {group.active === tab && <Check className="ml-auto" />}
+                </DropdownMenuItem>
+              );
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       <GroupToolbar group={group} />
       {renameTab && (
         <RenameSessionDialog

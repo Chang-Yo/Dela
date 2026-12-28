@@ -7,7 +7,7 @@ const SHUIYUAN_STYLESHEET = `
     :root {
       color-scheme: light;
       --fg: oklch(0.247 0.006 258.361);
-      --fg-muted: oklch(0.695 0.009 264.505);
+      --fg-muted: oklch(0.568 0.009 264.505);
       --line: oklch(0.946 0.003 264.542);
       --soft: oklch(0.979 0.002 247.839);
       --soft-2: oklch(0.933 0.003 247.86);
@@ -16,7 +16,7 @@ const SHUIYUAN_STYLESHEET = `
     html.dark {
       color-scheme: dark;
       --fg: oklch(0.964 0.002 247.839);
-      --fg-muted: oklch(0.541 0.01 264.484);
+      --fg-muted: #a7a9a9;
       --line: oklch(0.308 0.006 258.354);
       --soft: oklch(0.243 0.004 264.492);
       --soft-2: oklch(0.318 0.007 274.747);

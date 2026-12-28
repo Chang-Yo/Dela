@@ -7,6 +7,7 @@ import { showToast } from '../../../ui/toast';
 import { Button } from '../../../ui/button';
 import { cn } from '../../../ui/lib/cn';
 import { CollapsibleChevron } from '../../../ui/collapsible';
+import { Tooltip } from '../../../ui/tooltip';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -61,29 +62,33 @@ export function CanvasLibrary(props: LibraryProps) {
             Canvas 课程资料
           </span>
         </button>
-        <Button
-          aria-label="刷新课程资料"
-          className="hover:bg-hover-strong"
-          disabled={!canvas.connected}
-          onClick={() => void refresh()}
-          size="icon-xs"
-          title="刷新课程资料"
-          variant="ghost"
-        >
-          <RefreshCw className={cn(syncing && 'animate-spin')} />
-        </Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
+        <Tooltip content="刷新课程资料">
+          <span className="inline-flex">
             <Button
-              aria-label="Canvas 操作"
+              aria-label="刷新课程资料"
               className="hover:bg-hover-strong"
+              disabled={!canvas.connected}
+              onClick={() => void refresh()}
               size="icon-xs"
-              title="Canvas 操作"
               variant="ghost"
             >
-              <Ellipsis />
+              <RefreshCw className={cn(syncing && 'animate-spin')} />
             </Button>
-          </DropdownMenuTrigger>
+          </span>
+        </Tooltip>
+        <DropdownMenu>
+          <Tooltip content="Canvas 操作">
+            <DropdownMenuTrigger asChild>
+              <Button
+                aria-label="Canvas 操作"
+                className="hover:bg-hover-strong"
+                size="icon-xs"
+                variant="ghost"
+              >
+                <Ellipsis />
+              </Button>
+            </DropdownMenuTrigger>
+          </Tooltip>
           <DropdownMenuContent align="start">
             <DropdownMenuItem disabled={!canvas.connected} onSelect={() => setDialog('export')}>
               <Download />

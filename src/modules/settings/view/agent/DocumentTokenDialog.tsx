@@ -6,6 +6,7 @@ import { errorMessage } from '../../../../core/protocol/contract';
 import { Button } from '../../../../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../../ui/dialog';
 import { ErrorText } from '../../../../ui/error-text';
+import { InlineConfirm } from '../../../../ui/inline-confirm';
 import { Input } from '../../../../ui/input';
 import { capabilitiesClient } from '../../../chat/view';
 
@@ -25,6 +26,7 @@ export function DocumentTokenDialog({
   }).data;
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const run = async (operation: () => Promise<AgentCapabilityView[]>) => {
@@ -78,16 +80,24 @@ export function DocumentTokenDialog({
           </div>
           {error && <ErrorText className="mt-2">{error}</ErrorText>}
           <div className="flex items-center gap-2 pt-4">
-            {configured && (
-              <Button
-                disabled={busy}
-                onClick={() => void run(() => capabilitiesClient.removeDocumentToken())}
-                type="button"
-                variant="ghost"
-              >
-                移除 Token
-              </Button>
-            )}
+            {configured &&
+              (confirmRemove ? (
+                <InlineConfirm
+                  busy={busy}
+                  confirmLabel="确认移除"
+                  onCancel={() => setConfirmRemove(false)}
+                  onConfirm={() => void run(() => capabilitiesClient.removeDocumentToken())}
+                />
+              ) : (
+                <Button
+                  disabled={busy}
+                  onClick={() => setConfirmRemove(true)}
+                  type="button"
+                  variant="ghost"
+                >
+                  移除 Token
+                </Button>
+              ))}
             <Button
               className="ml-auto"
               disabled={busy}

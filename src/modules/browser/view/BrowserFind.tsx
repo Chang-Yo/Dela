@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useState, type Ref } from 'react';
 import { ArrowDown, ArrowUp, Search, X } from 'lucide-react';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { Input } from '../../../ui/input';
 import { cn } from '../../../ui/lib/cn';
 import type { PageView } from './store';
@@ -65,7 +66,7 @@ export function BrowserFind({
     <div
       role="search"
       aria-label="网页内查找"
-      className="flex h-7 min-w-0 flex-1 items-center rounded-control bg-ink/5 px-0.5 shadow-hairline focus-within:bg-surface/80 focus-within:shadow-focus @3xs:gap-0.5 @3xs:px-1 @xl:w-80 @xl:flex-none dark:bg-field dark:focus-within:bg-field"
+      className="flex h-7 min-w-0 flex-1 items-center rounded-control bg-field px-0.5 shadow-hairline focus-within:bg-surface/80 focus-within:shadow-focus @3xs:gap-0.5 @3xs:px-1 @xl:w-80 @xl:flex-none dark:focus-within:bg-field"
       onMouseDown={(event) => {
         if (event.target instanceof Element && event.target.closest('button'))
           event.preventDefault();
@@ -95,28 +96,30 @@ export function BrowserFind({
           find(query, !event.shiftKey);
         }}
       />
-      <Button
-        size="icon-xs"
-        variant="ghost"
-        className="@max-3xs:size-5"
-        aria-label="上一个匹配"
-        title="上一个匹配 (Shift+Enter)"
-        disabled={!result?.matches}
-        onClick={() => find(query, false)}
-      >
-        <ArrowUp />
-      </Button>
-      <Button
-        size="icon-xs"
-        variant="ghost"
-        className="@max-3xs:size-5"
-        aria-label="下一个匹配"
-        title="下一个匹配 (Enter)"
-        disabled={!result?.matches}
-        onClick={() => find(query)}
-      >
-        <ArrowDown />
-      </Button>
+      <Tooltip content="上一个匹配" shortcut={['Shift', 'Enter']}>
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          className="@max-3xs:size-5"
+          aria-label="上一个匹配"
+          disabled={!result?.matches}
+          onClick={() => find(query, false)}
+        >
+          <ArrowUp />
+        </Button>
+      </Tooltip>
+      <Tooltip content="下一个匹配" shortcut={['Enter']}>
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          className="@max-3xs:size-5"
+          aria-label="下一个匹配"
+          disabled={!result?.matches}
+          onClick={() => find(query)}
+        >
+          <ArrowDown />
+        </Button>
+      </Tooltip>
       <span
         role="status"
         title={status || undefined}
@@ -127,16 +130,17 @@ export function BrowserFind({
       >
         {status}
       </span>
-      <Button
-        size="icon-xs"
-        variant="ghost"
-        className="@max-3xs:size-5"
-        aria-label="关闭查找"
-        title="关闭查找 (Esc)"
-        onClick={close}
-      >
-        <X />
-      </Button>
+      <Tooltip content="关闭查找" shortcut={['Esc']}>
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          className="@max-3xs:size-5"
+          aria-label="关闭查找"
+          onClick={close}
+        >
+          <X />
+        </Button>
+      </Tooltip>
     </div>
   );
 }

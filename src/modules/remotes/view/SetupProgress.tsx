@@ -97,9 +97,7 @@ export function SetupProgress({
             <X className="size-4 shrink-0" />
             {failureTitle(failedLine?.step)}
           </p>
-          <p className="pl-5.5 text-xs leading-relaxed [overflow-wrap:anywhere] text-ink-2">
-            {failure}
-          </p>
+          <p className="pl-5.5 text-xs leading-relaxed wrap-anywhere text-ink-2">{failure}</p>
           <div className="flex gap-2 pt-1.5 pl-5.5">
             <Button onClick={onRetry} size="sm" type="button" variant="secondary">
               重试
@@ -208,7 +206,7 @@ export function SetupProgress({
                   key={`${index}-${line.step}`}
                 >
                   <span className="w-7 shrink-0 text-ink-3">{stepLabels[line.step]}</span>
-                  <span className="min-w-0 [overflow-wrap:anywhere] text-ink-2">
+                  <span className="min-w-0 wrap-anywhere text-ink-2">
                     {line.ok === false ? '✕ ' : line.ok ? '✓ ' : ''}
                     {line.detail}
                     {line.bytes && line.detail ? ` · ${formatBytes(line.bytes.total)}` : ''}

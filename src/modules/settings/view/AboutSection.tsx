@@ -15,6 +15,7 @@ import {
   Dialog,
   DialogTrigger,
   DialogContent,
+  DialogHeader,
   DialogTitle,
   DialogDescription,
   DialogClose,
@@ -86,8 +87,11 @@ function SponsorDialog({ person, trigger }: { person: CreditPerson; trigger: Rea
   return (
     <Dialog>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent className="w-95 max-w-[calc(100vw-2rem)]">
-        <DialogTitle className="tracking-tight">赞赏</DialogTitle>
+      <DialogContent className="w-95">
+        <DialogHeader>
+          <DialogTitle className="tracking-tight">赞赏</DialogTitle>
+          <DialogClose />
+        </DialogHeader>
         {sponsor.note ? <DialogDescription>{sponsor.note}</DialogDescription> : null}
         <div className="mt-5 grid grid-cols-2 gap-3">
           {sponsor.channels.map(({ kind, label, qr }) => {
@@ -109,7 +113,6 @@ function SponsorDialog({ person, trigger }: { person: CreditPerson; trigger: Rea
             );
           })}
         </div>
-        <DialogClose />
       </DialogContent>
     </Dialog>
   );

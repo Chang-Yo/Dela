@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
+import { StatusDot } from '../../../ui/status-dot';
 import { useDismissOnOutsidePointer } from '../../../ui/hooks/use-dismiss-on-outside-pointer';
 import { Archive, Clock, Pin, PinOff } from 'lucide-react';
 import type { RunStatus } from '../../../core/protocol/agent';
@@ -16,14 +18,17 @@ export interface NavSessionSummary {
   pinned?: boolean;
 }
 export type SessionRunBadge = RunStatus | null;
-const badgeVisual: Record<RunStatus, { className: string; label: string }> = {
-  pending: { className: 'bg-accent animate-pulse', label: '等待运行' },
-  running: { className: 'bg-accent animate-pulse', label: '运行中' },
-  waiting_input: { className: 'bg-warning', label: '等待输入' },
-  completed: { className: 'bg-success', label: '已完成' },
-  failed: { className: 'bg-danger', label: '运行失败' },
-  stopped: { className: 'bg-ink-3', label: '已停止' },
-  interrupted: { className: 'bg-ink-3', label: '已中断' },
+const badgeVisual: Record<
+  RunStatus,
+  { tone: 'accent' | 'warning' | 'success' | 'danger' | 'neutral'; pulse?: boolean; label: string }
+> = {
+  pending: { tone: 'accent', pulse: true, label: '等待运行' },
+  running: { tone: 'accent', pulse: true, label: '运行中' },
+  waiting_input: { tone: 'warning', label: '等待输入' },
+  completed: { tone: 'success', label: '已完成' },
+  failed: { tone: 'danger', label: '运行失败' },
+  stopped: { tone: 'neutral', label: '已停止' },
+  interrupted: { tone: 'neutral', label: '已中断' },
 };
 export function SessionRow({
   session,
@@ -67,17 +72,18 @@ export function SessionRow({
   };
   return (
     <div className={navSubRow(active)}>
-      <Button
-        className={rowPin}
-        variant="ghost"
-        size="icon-xs"
-        disabled={busy}
-        aria-label={`${session.pinned ? '取消置顶' : '置顶'} ${title}`}
-        title={session.pinned ? '取消置顶' : '置顶'}
-        onClick={() => void change(false)}
-      >
-        {session.pinned ? <PinOff /> : <Pin />}
-      </Button>
+      <Tooltip content={session.pinned ? '取消置顶' : '置顶'}>
+        <Button
+          className={rowPin}
+          variant="ghost"
+          size="icon-xs"
+          disabled={busy}
+          aria-label={`${session.pinned ? '取消置顶' : '置顶'} ${title}`}
+          onClick={() => void change(false)}
+        >
+          {session.pinned ? <PinOff /> : <Pin />}
+        </Button>
+      </Tooltip>
       <button
         aria-current={active ? 'page' : undefined}
         className={cn(
@@ -101,13 +107,7 @@ export function SessionRow({
         type="button"
       >
         {scheduled && <Clock className="size-3 shrink-0 text-ink-3" aria-label="定时任务会话" />}
-        {visual && (
-          <span
-            role="img"
-            aria-label={visual.label}
-            className={cn('size-1.5 shrink-0 rounded-full', visual.className)}
-          />
-        )}
+        {visual && <StatusDot label={visual.label} pulse={visual.pulse} tone={visual.tone} />}
         <span className={cn('sidebar-title min-w-0 flex-1 text-sm', active && 'font-medium')}>
           <span key={title} ref={titleText} className="block w-max">
             {title}
@@ -117,10 +117,10 @@ export function SessionRow({
       </button>
       {confirming ? (
         <Button
+          autoFocus
           data-archive-confirm=""
-          size="sm"
+          size="xs"
           variant="destructive"
-          className="h-6 px-2 text-xs"
           disabled={busy}
           onBlur={() => setConfirming(false)}
           onClick={() => void change(true)}
@@ -130,17 +130,17 @@ export function SessionRow({
       ) : (
         <div className={rowActions}>
           {onDelete && (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              disabled={busy}
-              aria-label={`归档 ${title}`}
-              title="归档对话"
-
-              onClick={() => void change(true)}
-            >
-              <Archive />
-            </Button>
+            <Tooltip content="归档对话">
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                disabled={busy}
+                aria-label={`归档 ${title}`}
+                onClick={() => void change(true)}
+              >
+                <Archive />
+              </Button>
+            </Tooltip>
           )}
         </div>
       )}

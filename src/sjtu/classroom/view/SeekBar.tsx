@@ -103,7 +103,7 @@ export function SeekBar({
       <div
         aria-hidden
         className={cn(
-          'pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-on-media shadow-thumb transition-transform duration-base',
+          'pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink shadow-thumb transition-transform duration-base',
           dragTime !== null || hoverTime !== null ? 'scale-110' : 'scale-100',
         )}
         style={{ left: `${ratio * 100}%` }}
@@ -111,7 +111,7 @@ export function SeekBar({
       {bubble !== null && (
         <div
           data-slot="tooltip-content"
-          className="pointer-events-none absolute -top-6 -translate-x-1/2 rounded-chip bg-(--tooltip-bg) px-1.5 py-0.5 text-xs tabular-nums text-(--tooltip-fg) shadow-overlay"
+          className="pointer-events-none absolute -top-6 -translate-x-1/2 rounded-chip bg-tooltip-bg px-1.5 py-0.5 text-xs tabular-nums text-tooltip-fg shadow-overlay"
           style={{
             left: `${duration > 0 ? Math.min(1, Math.max(0, bubble / duration)) * 100 : 0}%`,
           }}
