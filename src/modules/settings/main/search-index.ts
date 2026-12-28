@@ -146,6 +146,12 @@ const settingsSearchItems: SettingsSearchItem[] = [
     keywords: ['缓存', '清理', '清除', '空间', '占用', '磁盘', 'cache'],
   },
   {
+    id: 'runtime-logs',
+    section: 'storage',
+    title: '运行日志',
+    keywords: ['存储', '日志', '调试', '排障', '错误', 'log', 'logs', 'debug', 'diagnostics'],
+  },
+  {
     id: 'theme',
     section: 'appearance',
     title: '主题',
