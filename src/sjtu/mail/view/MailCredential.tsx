@@ -32,7 +32,7 @@ export function MailCredential() {
         <DisconnectButton
           label="退出登录"
           title="退出邮箱登录？"
-          description={`将移除 ${address} 的登录凭据和本机邮件缓存，包括本地回收站。服务器上的邮件和本地草稿会保留。`}
+          description={`将移除 ${address} 的登录凭据和本机邮件缓存，包括本地已删除邮件。服务器上的邮件和本地草稿会保留。`}
           onDisconnect={async () => {
             if (!(await saveComposers())) throw new Error('邮件尚未保存，请先回到邮箱处理草稿');
             await disconnect();

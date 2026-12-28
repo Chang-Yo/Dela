@@ -142,7 +142,7 @@ export function useChat(
     if (command) {
       if (busy) setError('运行中不能执行命令，请等待当前回答完成');
       else if (images.length) setError('命令不能附带图片，请先移除图片');
-      else if (comments.length) setError('命令不能附带评论，请先移除评论');
+      else if (comments.length) setError('命令不能附带评注，请先移除评注');
       else await runCommand(command.name, command.args, text);
       return;
     }

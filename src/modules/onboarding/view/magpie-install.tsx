@@ -53,7 +53,7 @@ export function MagpieInstallButton({ install }: { install: MagpieInstall }) {
       onClick={() => mutation.mutate()}
     >
       {busy && <Spinner />}
-      {busy ? '处理中…' : '安装'}
+      {busy ? '安装中…' : '安装'}
     </Button>
   );
 }

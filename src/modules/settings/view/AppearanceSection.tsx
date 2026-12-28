@@ -195,7 +195,7 @@ function WallpaperPicker() {
         ))}
         <AppearanceChoice
           disabled={busy || isLoading}
-          label={busy ? '处理中…' : custom ? '更换图片' : '自定义'}
+          label={busy ? '导入中…' : custom ? '更换图片' : '自定义'}
           onClick={() => (image && !custom ? select(image) : picker.current?.click())}
           selected={custom}
           title={image && !custom ? '使用上次的自定义壁纸' : '选择本地 JPG、PNG 或 WebP 图片'}

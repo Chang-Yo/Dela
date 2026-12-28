@@ -93,7 +93,7 @@ export function McpFormDialog({
                 ? '换地址会清除原请求头。如有需要，请重新填写。'
                 : '留空的连接字段保持原值。已启用的服务器保存后会重连。'
             : transport === 'stdio'
-              ? '以 stdio 方式启动本地命令进程，为 Agent 提供外部工具；保存后自动连接。'
+              ? '启动本地命令进程，保存后自动连接。'
               : '通过 Streamable HTTP 连接。使用 OAuth 时无需填写授权请求头，保存后在服务器旁点击登录。'}
         </DialogDescription>
         <form
@@ -205,7 +205,7 @@ export function McpFormDialog({
               取消
             </Button>
             <Button disabled={busy} type="submit">
-              {busy ? '处理中…' : '保存'}
+              {busy ? '保存中…' : '保存'}
             </Button>
           </div>
         </form>

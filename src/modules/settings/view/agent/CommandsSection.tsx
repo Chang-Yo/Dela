@@ -224,9 +224,7 @@ function CommandFormDialog({
         <DialogTitle>
           {editing.mode === 'create' ? '新建指令' : `编辑 /${editing.command.name}`}
         </DialogTitle>
-        <DialogDescription>
-          指令是可复用的提问模板。保存后在助手输入框输入 /{name || '名称'} 触发。
-        </DialogDescription>
+        <DialogDescription>保存后在输入框输入 /{name || '名称'} 即可调用。</DialogDescription>
         <form
           className="mt-4 grid gap-4"
           onSubmit={(event) => {
@@ -263,7 +261,7 @@ function CommandFormDialog({
               取消
             </Button>
             <Button disabled={busy} type="submit">
-              {busy ? '处理中…' : '保存'}
+              {busy ? '保存中…' : '保存'}
             </Button>
           </div>
         </form>

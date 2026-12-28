@@ -35,6 +35,7 @@ import { SectionHeader } from '../SectionHeader';
 import { SettingsGroup } from '../SettingsGroup';
 import { showToast } from '../../../../ui/toast';
 import { ErrorText } from '../../../../ui/error-text';
+import { EmptyState } from '../../../../ui/empty-state';
 import { Spinner } from '../../../../ui/spinner';
 import {
   ConfirmDialog,
@@ -330,7 +331,7 @@ function CatalogModelDialog({
         <DialogDescription>
           上下文 {compactTokens(model.contextWindow)} · 最大输出{' '}
           {compactTokens(model.maxOutputTokens)}
-          {model.vision ? ' · 支持图片' : ''}。参数来自 Pi 模型目录，留空时跟随目录。
+          {model.vision ? ' · 支持图片' : ''}。参数来自内置模型目录，留空时跟随默认。
         </DialogDescription>
         <form
           className="mt-4 grid gap-4"
@@ -363,7 +364,7 @@ function CatalogModelDialog({
           </Field>
           {overCatalog && (
             <p className="text-xs text-warning">
-              超过厂商标注值：模型实际不支持时，请求会被服务拒绝，而不是自动压缩上下文。
+              超过服务商标注值：模型实际不支持时，请求会被服务拒绝，而不是自动压缩上下文。
             </p>
           )}
           {levels.length > 0 ? (
@@ -429,7 +430,7 @@ export function LlmSection() {
       await operation();
       void queryClient.invalidateQueries({ queryKey: ['llm', 'list'] });
     } catch (cause) {
-      showToast({ variant: 'error', title: '供应商操作失败', description: errorMessage(cause) });
+      showToast({ variant: 'error', title: '服务商操作失败', description: errorMessage(cause) });
     }
     setBusy(false);
   };
@@ -448,7 +449,7 @@ export function LlmSection() {
   const detailProvider = detail?.mode === 'create' ? null : selected;
   const detailOpen = detail?.mode === 'create' || selected !== null;
   const groups = [
-    { label: '内置厂商', items: (providers ?? []).filter(({ piProvider }) => piProvider) },
+    { label: '内置服务商', items: (providers ?? []).filter(({ piProvider }) => piProvider) },
     { label: '自定义', items: (providers ?? []).filter(({ piProvider }) => !piProvider) },
   ];
 
@@ -469,7 +470,7 @@ export function LlmSection() {
         action={
           <Button onClick={() => setSelection({ mode: 'create' })} size="sm">
             <Plus />
-            添加提供商
+            添加服务商
           </Button>
         }
         title="模型服务"
@@ -530,7 +531,17 @@ export function LlmSection() {
           </SettingsGroup>
         ) : providers?.length === 0 ? (
           <SettingsGroup>
-            <p className="py-3.5 text-sm text-ink-3">还没有配置提供商。添加一个以启用对话助手。</p>
+            <EmptyState
+              action={
+                <Button onClick={() => setSelection({ mode: 'create' })} size="sm">
+                  <Plus />
+                  添加服务商
+                </Button>
+              }
+              className="py-8"
+              description="添加一个模型服务商即可开始对话。"
+              title="还没有配置服务商"
+            />
           </SettingsGroup>
         ) : null}
       </div>
@@ -766,7 +777,7 @@ function ProviderDetail({
         <div className="flex min-w-0 items-center gap-3">
           <ProviderMonogram name={provider?.name ?? name} size="md" />
           <strong className="truncate text-base font-semibold">
-            {provider?.name ?? '新建提供商'}
+            {provider?.name ?? '新建服务商'}
           </strong>
         </div>
         {provider && (
@@ -811,9 +822,9 @@ function ProviderDetail({
       >
         {creating ? (
           <div className="grid gap-2 text-sm">
-            厂商
+            服务商
             <Select onValueChange={chooseVendor} value={piProvider ?? CUSTOM}>
-              <SelectTrigger aria-label="厂商">
+              <SelectTrigger aria-label="服务商">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -826,8 +837,7 @@ function ProviderDetail({
               </SelectContent>
             </Select>
             <p className="text-xs leading-relaxed text-ink-3">
-              内置厂商的协议与模型参数由 Pi 识别，目录定期从 pi.dev
-              更新；列表里没有的服务选「自定义」。
+              内置服务商的协议与模型参数由内置模型目录定期更新；列表里没有的服务选「自定义」。
             </p>
           </div>
         ) : piProvider ? (
@@ -877,7 +887,9 @@ function ProviderDetail({
             value={apiKey}
           />
           <p className="text-xs leading-relaxed text-ink-3">
-            密钥以明文保存在本机的 ~/.dela/config.json 中。留空即沿用已保存的密钥。
+            {creating
+              ? '密钥以明文保存在本机的 ~/.dela/config.json 中。'
+              : '密钥以明文保存在本机的 ~/.dela/config.json 中，留空即沿用已保存的密钥。'}
           </p>
         </div>
         <div className="grid gap-2 text-sm">
@@ -1031,7 +1043,7 @@ function ProviderDetail({
           )}
           <p className="text-xs leading-relaxed text-ink-3">
             {piProvider
-              ? '模型目录随 Pi 更新；目录里没有的模型请改用「自定义」服务接入。'
+              ? '模型目录会自动更新；目录里没有的模型请改用「自定义」服务接入。'
               : '列表结果不代表模型可调用，可用性请用模型行的检测按钮确认。'}
           </p>
         </div>
@@ -1042,7 +1054,7 @@ function ProviderDetail({
               取消
             </Button>
             <Button disabled={saving || !models.length} type="submit">
-              {saving ? '处理中…' : '保存'}
+              {saving ? '保存中…' : '保存'}
             </Button>
           </div>
         )}
