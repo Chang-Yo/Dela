@@ -30,7 +30,7 @@ export type ComposerMenuKey = 'down' | 'up' | 'select' | 'close' | 'previous' | 
 type ComposerMenuApi = { onKey: (key: ComposerMenuKey) => boolean };
 
 export type ComposerEditorHandle = {
-  focus: () => void;
+  focus: (position?: 'end') => void;
   insertAt: (pos: number, text: string) => void;
   replaceRange: (from: number, to: number, text: string) => void;
   selectionStart: () => number;
@@ -255,7 +255,14 @@ export function ComposerEditor({
     });
     view.current = current;
     handleRef.current = {
-      focus: () => current.focus(),
+      focus: (position) => {
+        if (position === 'end')
+          current.dispatch({
+            selection: { anchor: current.state.doc.length },
+            scrollIntoView: true,
+          });
+        current.focus();
+      },
       insertAt: (pos, text) =>
         current.dispatch({
           annotations: isolateHistory.of('full'),

@@ -146,7 +146,9 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
       <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-6 text-sm text-ink-3">
         {error ? (
           <div role="alert" className="min-w-0">
-            <p className="break-words">{error}</p>
+            <p className="break-words">
+              {error.startsWith('ENOENT:') ? '找不到原文件，可能已被移动或删除。' : error}
+            </p>
             <Button variant="ghost" onClick={() => load()}>
               重试
             </Button>
@@ -257,12 +259,13 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
         ))}
       {branch === 'image' && (
         <div className="min-h-0 flex-1 overflow-auto p-4">
-          {bytes && (
+          {(bytes || content.previewUrl) && (
             <img
               alt={content.title}
               className="max-w-full"
+              src={content.previewUrl}
               ref={(image) => {
-                if (!image) return;
+                if (!image || !bytes) return;
                 const url = URL.createObjectURL(
                   new Blob([new Uint8Array(bytes)], { type: content.mime }),
                 );

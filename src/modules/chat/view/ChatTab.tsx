@@ -1,6 +1,6 @@
 import { useActionState, useId, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Download, GitCompare, MessageCircleQuestion, SquarePen } from 'lucide-react';
+import { ArrowUpLeft, Download, GitCompare, MessageSquareDot, SquarePen } from 'lucide-react';
 import {
   SESSION_TITLE_LIMIT,
   type ChatComment,
@@ -28,14 +28,13 @@ import {
 } from './chat-source';
 import { useChat, useChatDraft, type ChatReference } from './use-chat';
 import { sessionReferences } from './reference-tokens';
-import { poolKey, useRenameSession, useSessions } from './sessions';
+import { openSidechat, poolKey, useRenameSession, useSessions } from './sessions';
 import { useWorkspaceStore } from '../../workspace/view';
 import { showToast } from '../../../ui/toast';
 import { reviewTabId } from './review/tab-id';
-import { SidechatPanel } from './SidechatPanel';
-import { openSidechat, useSidechats } from './sidechat-store';
+import { SessionOverview } from './SessionOverview';
 import { errorMessage } from '../../../core/protocol/contract';
-import type { TabId } from '../../../core/protocol/workbench';
+import { parseChatTabId, type TabId } from '../../../core/protocol/workbench';
 
 export function RenameSessionDialog({
   sessionId,
@@ -107,12 +106,6 @@ export function RenameSessionDialog({
   );
 }
 
-function parseChatTabId(tabId: string): string | null {
-  if (!tabId.startsWith('chat:')) return null;
-  const sessionId = tabId.slice('chat:'.length);
-  return sessionId || null;
-}
-
 function subagentStatus(chat: WorkspaceChat): SubagentStatus {
   if (chat.running) return 'running';
   const last = chat.messages.at(-1);
@@ -120,7 +113,7 @@ function subagentStatus(chat: WorkspaceChat): SubagentStatus {
 }
 
 export function ChatTab({ tabId }: { tabId: TabId }) {
-  const sessionId = parseChatTabId(tabId);
+  const sessionId = parseChatTabId(tabId)?.sessionId ?? null;
   const source = useChatTabSource();
   const projectId = useSessions((state) =>
     sessionId ? (state.chats[sessionId]?.projectId ?? null) : null,
@@ -171,10 +164,11 @@ function ChatComposerArea({
   const project = useWorkspaceStore(
     (state) => state.workspace.entries.find((entry) => entry.id === projectId) ?? null,
   );
-  const context = composerContext(chat, project, chatState.busy);
+  const context = chat?.sidechat ? null : composerContext(chat, project, chatState.busy);
   const composer = (
     <ChatComposer
       hero={hero}
+      sidechat={!!chat?.sidechat}
       attachments={chatState.attachments}
       comments={comments}
       onCommentsChange={chatState.setComments}
@@ -186,7 +180,6 @@ function ChatComposerArea({
       model={chat?.model ?? ''}
       modelUnavailable={chat?.modelUnavailable ?? false}
       providerId={chat?.providerId ?? null}
-      draftKey={sessionId}
       sessionId={sessionId}
       images={images}
       onAddAttachmentView={chatState.addAttachmentView}
@@ -199,8 +192,6 @@ function ChatComposerArea({
       onStop={chatState.stop}
       queued={chat?.queued}
       onWithdrawQueued={chatState.withdrawQueued}
-      tasks={chat?.tasks}
-      onStopTask={chatState.stopTask}
       referenceOptions={referenceOptions}
       searchReferences={searchReferences}
       notice={error}
@@ -241,12 +232,12 @@ function ChatSessionView({
   const sessions = useSessions((state) => state.lists[poolKey(projectId)] ?? noSessions);
   const otherSessions = sessionReferences(sessions, active);
   const [exporting, setExporting] = useState(false);
-  const sidechatOpen = useSidechats((state) => Boolean(state.views[active]));
-  const sidechatFromQuote = (quote: string) => void openSidechat(active, { quote });
+  const sidechat = chat?.sidechat;
+  const sidechatFromQuote = (quote: string) => void openSidechat(navigate, active, { quote });
   // 入口只探测仓库，打开面板后才读取改动列表。
   const { data: reviewReady = false } = useQuery({
     queryKey: ['chat-uncommitted-availability', active, projectId],
-    enabled: projectId !== null && Boolean(window.dela),
+    enabled: !sidechat && projectId !== null && Boolean(window.dela),
     staleTime: Infinity,
     gcTime: 0,
     queryFn: () =>
@@ -256,9 +247,7 @@ function ChatSessionView({
         .catch(() => false),
   });
 
-  // busy 涵盖「已发送但推送未到」的瞬间：点击发送立即进入会话态。
-  // 不用 Boolean() 包裹，保留 TS 对 conversation 真值与 chat 非空的别名收窄。
-  // 子 Agent 的会话只读：没有输入框，不能编辑重发、分支或旁问。
+  // busy 涵盖点击发送至推送到达之间的时间。子 Agent 只读，旁问独立收发。
   const subagent = chat?.subagent;
   const conversation = chat && (busy || chat.messages.length > 0 || chat.running || subagent);
 
@@ -295,23 +284,35 @@ function ChatSessionView({
       />
     ));
 
-  const hasRightActions =
-    (conversation && !sidechatOpen && !subagent) || Boolean(chat && chat.messages.length > 0);
-
   return (
     <ChatDropArea
-      aria-label="对话"
+      aria-label={sidechat ? '旁问' : '对话'}
       className="@container"
       projectId={projectId}
       disabled={!chat || !!subagent}
     >
-      <PanelHeader size="sm">
-        <div className="flex items-center gap-1">
-          <Tooltip content="新对话">
-            <Button variant="ghost" size="icon-sm" aria-label="新对话" onClick={startNewChat}>
-              <SquarePen />
-            </Button>
-          </Tooltip>
+      <PanelHeader size="sm" className="@container">
+        <div className="flex min-w-0 items-center gap-1">
+          {sidechat ? (
+            <Tooltip content="返回主会话">
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label="返回主会话"
+                className="min-w-0 shrink"
+                onClick={() => openSession(sidechat.parentId)}
+              >
+                <ArrowUpLeft />
+                <span className="truncate">主会话</span>
+              </Button>
+            </Tooltip>
+          ) : (
+            <Tooltip content="新对话">
+              <Button variant="ghost" size="icon-sm" aria-label="新对话" onClick={startNewChat}>
+                <SquarePen />
+              </Button>
+            </Tooltip>
+          )}
           {reviewReady && (
             <Tooltip content="查看工作区未提交的改动">
               <Button
@@ -330,21 +331,9 @@ function ChatSessionView({
           )}
         </div>
         <div className="flex-1" />
-        {hasRightActions && (
+        {chat && (
           <div className="flex items-center gap-1">
-            {conversation && !sidechatOpen && !subagent && (
-              <Tooltip content="旁问：带着当前对话顺便问一句（/btw）">
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="旁问"
-                  onClick={() => void openSidechat(active)}
-                >
-                  <MessageCircleQuestion />
-                </Button>
-              </Tooltip>
-            )}
-            {chat && chat.messages.length > 0 && (
+            {chat.messages.length > 0 && (
               <Tooltip content="导出会话 ZIP">
                 <Button
                   variant="ghost"
@@ -356,6 +345,9 @@ function ChatSessionView({
                   <Download />
                 </Button>
               </Tooltip>
+            )}
+            {!subagent && !sidechat && (
+              <SessionOverview sessionId={active} chat={chat} onStopTask={chatState.stopTask} />
             )}
           </div>
         )}
@@ -402,31 +394,31 @@ function ChatSessionView({
               : undefined
           }
           onEditLast={subagent ? undefined : editLast}
-          onFork={subagent ? undefined : fork}
-          onSidechat={subagent ? undefined : sidechatFromQuote}
+          onFork={subagent || sidechat ? undefined : fork}
+          onSidechat={subagent || sidechat ? undefined : sidechatFromQuote}
           onOpenSource={onOpenSource}
           onSaveNote={onSaveNote}
         />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-10 pt-10">
           <div className="my-auto">
-            <h1 className="mb-6 text-center text-3xl font-semibold tracking-tight @max-[400px]:text-2xl">
-              现在想聊些什么？
-            </h1>
-            {composer(true)}
+            {sidechat ? (
+              <div className="mb-2 text-center">
+                <h1 className="flex items-center justify-center gap-2 text-lg font-medium">
+                  <MessageSquareDot className="size-5 text-ink-3" />
+                  旁问
+                </h1>
+                <p className="mt-1 text-xs text-ink-3">沿用创建时的主会话上下文，回答单独保存</p>
+              </div>
+            ) : (
+              <h1 className="mb-6 text-center text-3xl font-semibold tracking-tight @max-[400px]:text-2xl">
+                现在想聊些什么？
+              </h1>
+            )}
+            {composer(!sidechat)}
           </div>
         </div>
       )}
-      {sidechatOpen &&
-        withReferences((options, searchReferences) => (
-          <SidechatPanel
-            onOpenSource={onOpenSource}
-            parentId={active}
-            referenceOptions={options}
-            searchReferences={searchReferences}
-            flushReference={referenceSource?.flushReference}
-          />
-        ))}
     </ChatDropArea>
   );
 }

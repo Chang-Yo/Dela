@@ -54,13 +54,16 @@ import {
 import { usePreferenceWidth, usePreferences } from '../shell/preferences';
 import { useMobileDrawer } from '../shell/mobile-drawer';
 import { RemotePortsDialog } from '../workspace/remote-ports-dialog';
-import { ExplorerToggleButton, useExplorerState } from './explorer-state';
+import { ExplorerToggleButton, useExplorerDrawer, useExplorerState } from './explorer-state';
+import { useWorkbenchLayout } from './layout-store';
+import { walkGroups } from './layout-schema';
 import { cn } from '../../../ui/lib/cn';
 import { drawerFromLeft, overlayFade } from '../../../ui/lib/motion';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import { errorMessage } from '../../../core/protocol/contract';
 
 const SIDEBAR_MIN_WIDTH = 160;
+const CHAT_COLUMN_WIDTH = 300;
 
 function ExplorerHeader({
   label,
@@ -210,14 +213,29 @@ export function WorkbenchExplorer({
     usePreferenceWidth('workspaceSidebarWidth');
   const collapsed = usePreferences((s) => s.workspaceSidebarCollapsed);
   const mobileOpen = useMobileDrawer((s) => s.drawer === 'explorer');
-  const narrow = useExplorerState((s) => s.narrow);
+  const narrow = useExplorerDrawer();
+  const sideBySide = useWorkbenchLayout(
+    (s) =>
+      s.root.type === 'split' && walkGroups(s.root).some((g) => g.active?.startsWith('sidechat:')),
+  );
   const [maxWidth, setMaxWidth] = useState(() => Math.floor(window.innerWidth / 2));
   const drawerRef = useRef<HTMLElement>(null);
 
   // 左侧导航也能伸缩，只按文件树和编辑区共用的空间计算上限。
   const observeWorkbench = (panel: HTMLDivElement) => {
     const workbench = panel.parentElement!;
-    const update = () => setMaxWidth(Math.floor(workbench.clientWidth / 2));
+    const update = () => {
+      const available = workbench.clientWidth;
+      // 给主会话和旁问各留一列。放不下目录时沿用窄屏抽屉，保留用户原来的目录宽度。
+      const remaining = sideBySide ? available - 2 * CHAT_COLUMN_WIDTH : available;
+      const compactSplit = sideBySide && remaining < SIDEBAR_MIN_WIDTH;
+      setMaxWidth(Math.min(Math.floor(available / 2), Math.max(SIDEBAR_MIN_WIDTH, remaining)));
+      if (compactSplit !== useExplorerState.getState().compactSplit) {
+        useExplorerState.setState({ compactSplit });
+        if (!compactSplit && useMobileDrawer.getState().drawer === 'explorer')
+          useMobileDrawer.getState().setDrawer(null);
+      }
+    };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(workbench);

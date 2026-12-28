@@ -11,6 +11,7 @@ export interface Live {
   refreshContext: () => Promise<void>;
   cwd: string;
   providerId: string;
+  sidechatStart?: string | null;
   run?: Run;
   unsubscribe: () => void;
   stale?: boolean;
@@ -35,6 +36,14 @@ export interface Run {
 export const live = new Map<string, Live>();
 
 export const sessionRunning = (id: string) => Boolean(live.get(id)?.run);
+
+/** 旁问的文件包含主会话上下文，展示、导出和编辑只能访问起点之后的记录。 */
+export function visibleBranch(branch: SessionEntry[], start?: string | null) {
+  if (!start) return branch;
+  const index = branch.findIndex((entry) => entry.id === start);
+  if (index < 0) throw new Error('旁问记录缺少起点');
+  return branch.slice(index + 1);
+}
 
 export function sessionBranch(id: string): { branch: SessionEntry[]; runningTurn?: string } {
   const entry = live.get(id);

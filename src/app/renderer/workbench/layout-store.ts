@@ -32,7 +32,7 @@ import { useBrowserStore } from '../../../modules/browser/view';
 import { browserTabId } from '../../../modules/browser/contract';
 import { showToast } from '../../../ui/toast';
 import { errorMessage } from '../../../core/protocol/contract';
-import type { TabId } from '../../../core/protocol/workbench';
+import { parseChatTabId, type TabId } from '../../../core/protocol/workbench';
 
 const PERSIST_DEBOUNCE_MS = 800;
 
@@ -103,6 +103,16 @@ export async function saveWorkbenchLayout(): Promise<boolean> {
 export function closeTabEverywhere(tabId: TabId): void {
   for (const group of walkGroups(useWorkbenchLayout.getState().root))
     if (group.tabs.includes(tabId)) useWorkbenchLayout.getState().closeTab(tabId, group.id);
+}
+
+export function closeSessionTabs(sessionId: string) {
+  for (const group of walkGroups(useWorkbenchLayout.getState().root)) {
+    for (const tab of group.tabs) {
+      const chat = parseChatTabId(tab);
+      if (chat?.sessionId === sessionId || chat?.parentId === sessionId)
+        useWorkbenchLayout.getState().closeTab(tab, group.id);
+    }
+  }
 }
 
 function schedulePersist() {
@@ -218,6 +228,19 @@ export const useWorkbenchLayout = create<Store>((set, get) => ({
 
   reveal: (tabId, projectId, keep = false) => {
     if (get().ready && get().projectId === projectId) {
+      const parentId = parseChatTabId(tabId)?.parentId;
+      if (parentId) {
+        // 从首页过来时主会话还没有标签。先定位它，再沿用工作台的锁组与分屏规则。
+        const main = `chat:${parentId}` as const;
+        get().openTab(main);
+        const group = findGroup(get().root, get().focus);
+        if (group?.active !== main) return;
+        if (!group.locked) get().toggleGroupLock(group.id);
+        if (group.tabs.includes(tabId)) {
+          get().moveTabToEdge(tabId, group.id, group.id, 'right');
+          return;
+        }
+      }
       get().openTab(tabId, undefined, { preview: previewable(tabId) });
       if (keep) get().keepTab(tabId, get().focus);
       return;

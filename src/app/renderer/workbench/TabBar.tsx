@@ -11,7 +11,11 @@ import { flushSync } from 'react-dom';
 import { Check, ChevronDown, Pin, X } from 'lucide-react';
 import { RenameSessionDialog } from '../../../modules/chat/view';
 import { parseRemoteNodeId } from '../../../modules/remotes/contract';
-import { useWorkspaceStore, workspaceClient } from '../../../modules/workspace/view';
+import {
+  distinguishingFolder,
+  useWorkspaceStore,
+  workspaceClient,
+} from '../../../modules/workspace/view';
 import { walkGroups } from './layout-schema';
 import type { GroupNode } from '../../../modules/workspace/contract';
 import {
@@ -47,7 +51,7 @@ import { Button } from '../../../ui/button';
 import { Tooltip } from '../../../ui/tooltip';
 import { showToast } from '../../../ui/toast';
 import { errorMessage } from '../../../core/protocol/contract';
-import type { TabId } from '../../../core/protocol/workbench';
+import { parseChatTabId, type TabId } from '../../../core/protocol/workbench';
 
 export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: boolean }) {
   const { titleOf, iconOf } = useTabInfo(group.tabs);
@@ -123,6 +127,7 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
   const tabRefs = useRef(new Map<TabId, HTMLDivElement>());
   const afterMenuClose = useAfterMenuClose();
   const [renameTab, setRenameTab] = useState<TabId | null>(null);
+  const renameSession = parseChatTabId(renameTab);
   const [preview, setPreview] = useState<{ tabId: TabId; index: number } | null>(null);
   const [crossDropIndex, setCrossDropIndex] = useState<number | null>(null);
   const [overflow, setOverflow] = useState({ left: false, right: false });
@@ -375,26 +380,14 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
           const Icon = iconOf(tab);
           const title = titleOf(tab);
           const file = files.get(tab);
-          const duplicates = file
-            ? [...files].filter(([key]) => key !== tab && titleOf(key) === title)
-            : [];
-          let suffix = '';
-          if (file && duplicates.length) {
-            const parts = file.path.split(/[\\/]/).slice(0, -1);
-            for (let count = 1; count <= parts.length; count++) {
-              suffix = parts.slice(-count).join('/');
-              if (
-                !duplicates.some(
-                  ([, other]) =>
-                    other.path
-                      .split(/[\\/]/)
-                      .slice(-count - 1, -1)
-                      .join('/') === suffix,
-                )
+          const suffix = file
+            ? distinguishingFolder(
+                file.path,
+                [...files].flatMap(([key, other]) =>
+                  key !== tab && titleOf(key) === title ? [other.path] : [],
+                ),
               )
-                break;
-            }
-          }
+            : '';
           return (
             <Fragment key={tab}>
               {crossDropIndex === tabIndex && (
@@ -519,7 +512,7 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
                   >
                     关闭右侧
                   </ContextMenuItem>
-                  {tab.startsWith('chat:') && (
+                  {parseChatTabId(tab) && (
                     <>
                       <ContextMenuSeparator />
                       <ContextMenuItem
@@ -584,9 +577,9 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
         </DropdownMenu>
       )}
       <GroupToolbar group={group} />
-      {renameTab && (
+      {renameTab && renameSession && (
         <RenameSessionDialog
-          sessionId={renameTab.slice('chat:'.length)}
+          sessionId={renameSession.sessionId}
           title={titleOf(renameTab)}
           onClose={() => setRenameTab(null)}
           restoreFocus={() => tabRefs.current.get(renameTab)?.focus({ preventScroll: true })}

@@ -58,6 +58,7 @@ function loadStored(): Record<string, ChatDraft> {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
     const drafts: Record<string, ChatDraft> = {};
     for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      // 旧版临时旁问按 sidechat:主会话编号 暂存，新旁问与普通对话一样按自己的会话编号保存。
       if (
         !key.startsWith('sidechat:') &&
         value &&
@@ -107,12 +108,15 @@ function prune(drafts: Record<string, ChatDraft>): Record<string, ChatDraft> {
 
 export const useChatDrafts = create<{
   drafts: Record<string, ChatDraft>;
+  /** 划词时目标编辑器可能还没挂载，由对应的输入框接收一次。 */
+  focusSessionId: string | null;
   /** 各会话视图登记的「还有未发送附件」检查：安装更新前据此拦截。 */
   attachmentChecks: ReadonlySet<() => boolean>;
   update: (sessionId: string, patch: Partial<ChatDraft>) => void;
   clear: (sessionId: string) => void;
 }>((set) => ({
   drafts: loadStored(),
+  focusSessionId: null,
   attachmentChecks: new Set(),
   update: (sessionId, patch) =>
     set((state) => {

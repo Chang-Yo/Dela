@@ -62,8 +62,8 @@ export const chatContract = defineContract(
     /** projectId 为 null 时归档通用会话；返回被归档的会话 id。 */
     archiveProject: { input: z.uuid().nullable(), output: z.custom<string[]>() },
     export: { input: sessionId, output: z.custom<{ saved: boolean }>() },
-    /** 永久删除，只接受已归档的会话。 */
-    remove: { input: sessionId, output: z.void() },
+    /** 永久删除已归档的主会话，返回一同删除的会话编号，供桌面清理草稿。 */
+    remove: { input: sessionId, output: z.array(sessionId) },
     readOriginalImageBase64: { input: z.uuid(), output: z.string() },
     attachFile: { input: z.string().min(1).max(32_767), output: z.custom<ChatMediaView>() },
     pickMedia: { input: z.undefined(), output: z.custom<ChatMediaView[]>() },
@@ -103,5 +103,6 @@ declare module '../../app/module' {
   interface NavTargets {
     /** 省略 sessionId 表示新建；落在首页还是工作台由外壳按当前视图决定。 */
     chat: { projectId: string | null; sessionId?: string };
+    sidechat: { projectId: string | null; parentId: string; sessionId: string };
   }
 }

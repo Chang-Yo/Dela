@@ -13,7 +13,7 @@ import { parseSessionCommand } from '../../../core/protocol/agent';
 import { agentClient } from './client';
 import { showToast } from '../../../ui/toast';
 import { useChatTabSource } from './chat-source';
-import { useRenameSession, useSessions } from './sessions';
+import { openSidechat, useRenameSession, useSessions } from './sessions';
 import { isSessionViewed, useRuns } from './runs';
 import {
   emptyDraft,
@@ -24,7 +24,6 @@ import {
 import type { ReferenceSource } from './chat-source';
 import { releaseChatMedia } from './media';
 import { referenceContext, referencePayload, savedReferenceOptions } from './reference-tokens';
-import { openSidechat } from './sidechat-store';
 import { errorMessage } from '../../../core/protocol/contract';
 
 export type { ChatReference };
@@ -138,7 +137,8 @@ export function useChat(
     )
       return;
     const requested = sessionId;
-    const command = parseSessionCommand(text);
+    if (chat?.sidechat && busy) return;
+    const command = chat?.sidechat ? null : parseSessionCommand(text);
     if (command) {
       if (busy) setError('运行中不能执行命令，请等待当前回答完成');
       else if (images.length) setError('命令不能附带图片，请先移除图片');
@@ -205,7 +205,8 @@ export function useChat(
       return;
     }
     if (name === 'btw') {
-      void openSidechat(requested, { prompt: args });
+      if (!(await openSidechat(navigate, requested, { prompt: args })))
+        updateDraft(requested, { prompt: text });
       return;
     }
     setPending((count) => count + 1);
@@ -309,20 +310,20 @@ export function useChat(
       modelUnavailable: false,
     });
     void agentClient['set-model']({ sessionId, providerId: provider.id, model })
-      .then(() => refresh())
       .catch((e) =>
         showToast({ variant: 'error', title: '切换模型失败', description: errorMessage(e) }),
-      );
+      )
+      .finally(refresh);
   };
 
   const selectEffort = (level: string) => {
     if (!window.dela) return;
     optimisticChat({ effort: level });
     void agentClient['set-effort']({ sessionId, level })
-      .then(() => refresh())
       .catch((e) =>
         showToast({ variant: 'error', title: '切换思考强度失败', description: errorMessage(e) }),
-      );
+      )
+      .finally(refresh);
   };
 
   const fork = (entryId: string) => {

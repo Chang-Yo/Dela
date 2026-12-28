@@ -8,6 +8,18 @@ beforeEach(() => {
 });
 afterEach(() => db.close());
 
+it('升级旁问存储时旧会话和子 Agent 的归属不变', () => {
+  db.exec(`CREATE TABLE sessions (id TEXT PRIMARY KEY, parent_id TEXT);
+    INSERT INTO sessions VALUES ('main', NULL), ('child', 'main')`);
+  coreSchema.migrations!['20261228-sidechat-start']!(db);
+  expect(
+    db.prepare('SELECT id, parent_id, sidechat_start FROM sessions ORDER BY id').all(),
+  ).toEqual([
+    { id: 'child', parent_id: 'main', sidechat_start: null },
+    { id: 'main', parent_id: null, sidechat_start: null },
+  ]);
+});
+
 it('keeps a session and its project id when upgrading away from the old project foreign key', () => {
   db.exec(`
     CREATE TABLE workspace_entries (id TEXT PRIMARY KEY);

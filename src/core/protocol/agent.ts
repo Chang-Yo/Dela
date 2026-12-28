@@ -227,7 +227,9 @@ export const workspaceChatSchema = z.object({
   compacting: z.boolean().optional(),
   queued: z.array(z.string()).optional(),
   tasks: z.array(backgroundTaskViewSchema).optional(),
+  subagents: z.array(z.object({ id: uuid, title: z.string() })).optional(),
   subagent: z.object({ parentId: z.string(), description: z.string() }).optional(),
+  sidechat: z.object({ parentId: uuid, title: z.string() }).optional(),
   configured: z.boolean(),
   providerId: z.string().nullable(),
   providerName: z.string().nullable(),
@@ -434,6 +436,11 @@ export const agentContract = defineContract(
       }),
       output: workspaceChatSchema,
     },
+    'list-sidechats': {
+      input: sidechatTarget,
+      output: z.array(z.object({ id: uuid, title: z.string() })),
+    },
+    'create-sidechat': { input: sidechatTarget, output: workspaceChatSchema },
     'open-sidechat': { input: sidechatTarget, output: sidechatViewSchema },
     'ask-sidechat': {
       input: chatAskInputSchema.omit({ replaceLastUser: true }).extend({ parentId: uuid }),

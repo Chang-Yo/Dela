@@ -14,9 +14,6 @@ import { cn } from '../../../ui/lib/cn';
 import type { ComposerContext } from './composer-context';
 import { ComposerContextBar } from './composer-context-bar';
 import { ChatComments } from './ChatComments';
-import { formatDuration } from './format-duration';
-import { openSubagent } from './tool-views';
-import { BackgroundTasks } from '../../../ui/agent/background-tasks';
 import { ContextIndicator } from '../../../ui/agent/context-indicator';
 import {
   PromptInput,
@@ -39,7 +36,6 @@ import { type ReferenceSearch, useChatTabSource } from './chat-source';
 import { ChatDropContext } from './ChatDropArea';
 import { useWorkspaceStore } from '../../workspace/view';
 import type {
-  BackgroundTaskView,
   ChatComment,
   ChatImage,
   ChatMediaView,
@@ -121,7 +117,6 @@ export function ChatComposer({
   attachments,
   comments,
   onCommentsChange,
-  draftKey,
   sessionId,
   images,
   onAddAttachmentView,
@@ -134,15 +129,10 @@ export function ChatComposer({
   sidechat = false,
   queued = [],
   onWithdrawQueued,
-  tasks = [],
-  onStopTask,
 }: {
   /** 运行中插队、还没送达的消息；非空时显示在输入框上方，可整体撤回。 */
   queued?: string[];
   onWithdrawQueued?: () => void;
-  tasks?: BackgroundTaskView[];
-  onStopTask?: (taskId: string) => void;
-  /** 旁问输入框：模型与思考强度沿用主会话、联网搜索是全局开关，这三个选择器都不显示。 */
   sidechat?: boolean;
   /** 新对话的项目浮岛数据；null = 不显示（已有历史或通用池没有项目）。 */
   context?: ComposerContext | null;
@@ -168,7 +158,6 @@ export function ChatComposer({
   attachments: ChatMediaView[];
   comments: ChatComment[];
   onCommentsChange: (comments: ChatComment[]) => void;
-  draftKey: string;
   sessionId: string;
   images: ChatImage[];
   onAddAttachmentView: (view: ChatMediaView) => void;
@@ -178,6 +167,12 @@ export function ChatComposer({
 }) {
   const { navigate, suggestions } = useChatTabSource();
   const editorRef = useRef<ComposerEditorHandle | null>(null);
+  const focusRequested = useChatDrafts((state) => state.focusSessionId === sessionId);
+  useEffect(() => {
+    if (!focusRequested || !editorRef.current) return;
+    editorRef.current.focus('end');
+    useChatDrafts.setState({ focusSessionId: null });
+  }, [focusRequested]);
   const [menu, setMenu] = useState<MenuState>(null);
   const [source, setSource] = useState<MentionSource>('all');
   const [activeKey, setActiveKey] = useState<string | null>(null);
@@ -194,7 +189,7 @@ export function ChatComposer({
   const [searchTerm] = useDebounce(query, 150);
   const expanded = source === 'file';
   const remoteReferences = useQuery({
-    queryKey: ['chat', 'referenceSearch', draftKey, query, expanded],
+    queryKey: ['chat', 'referenceSearch', sessionId, query, expanded],
     queryFn:
       searchReferences && query !== null && query === searchTerm
         ? () => searchReferences(query, expanded)
@@ -210,7 +205,7 @@ export function ChatComposer({
     searchReferences ? searchResults : undefined,
   );
   const savedReferences = useChatDrafts(
-    (state) => state.drafts[draftKey]?.references ?? noReferences,
+    (state) => state.drafts[sessionId]?.references ?? noReferences,
   );
   const referenceOptions =
     savedReferences.length || searchResults.length
@@ -301,7 +296,7 @@ export function ChatComposer({
   const remember = (refs: ChatReference[]) => {
     useChatDrafts
       .getState()
-      .update(draftKey, { references: mergeReferences(savedReferences, refs) });
+      .update(sessionId, { references: mergeReferences(savedReferences, refs) });
   };
 
   const handleSelect = (position: number) => {
@@ -348,14 +343,14 @@ export function ChatComposer({
     let fileCount = attachments.length;
     for (const view of views) {
       if (view.kind === 'image') {
-        const current = useChatDrafts.getState().drafts[draftKey]?.images ?? [];
+        const current = useChatDrafts.getState().drafts[sessionId]?.images ?? [];
         if (current.length >= CHAT_IMAGE_MAX) {
           releaseChatMedia([view.id]);
           setFileError(`图片最多 ${CHAT_IMAGE_MAX} 张`);
           continue;
         }
         if (view.previewUrl) queryClient.setQueryData(['chat', 'media', view.id], view.previewUrl);
-        store.update(draftKey, { images: [...current, { id: view.id, name: view.name }] });
+        store.update(sessionId, { images: [...current, { id: view.id, name: view.name }] });
       } else if (fileCount < CHAT_ATTACHMENT_MAX) {
         onAddAttachmentView(view);
         fileCount++;
@@ -502,7 +497,7 @@ export function ChatComposer({
                 onRemove={() => {
                   useChatDrafts
                     .getState()
-                    .update(draftKey, { images: images.filter((item) => item.id !== image.id) });
+                    .update(sessionId, { images: images.filter((item) => item.id !== image.id) });
                   releaseChatMedia([image.id]);
                 }}
               />
@@ -551,7 +546,7 @@ export function ChatComposer({
           referenceOptions={referenceOptions}
           value={value}
         />
-        <PromptInputToolbar>
+        <PromptInputToolbar className="@max-3xs:flex-wrap @max-3xs:gap-0.5 @max-3xs:px-1.5">
           <Tooltip content="添加图片或附件">
             <Button variant="ghost" size="icon-sm" aria-label="添加图片或附件" onClick={pickFiles}>
               <Paperclip />
@@ -623,14 +618,6 @@ export function ChatComposer({
             </Popover>
           )}
           <div className="flex-1" />
-          {tasks.length > 0 && onStopTask && (
-            <BackgroundTasks
-              formatElapsed={formatDuration}
-              onOpenSubagent={(taskId) => void openSubagent(taskId, navigate)}
-              onStop={onStopTask}
-              tasks={tasks}
-            />
-          )}
           {configured && contextUsage && (
             <ContextIndicator
               cacheHitLabel="缓存命中率"
@@ -638,7 +625,7 @@ export function ChatComposer({
               usage={contextUsage}
             />
           )}
-          {configured && !sidechat && (
+          {configured && (
             <Popover onOpenChange={setModelPickerOpen} open={modelPickerOpen}>
               <Tooltip
                 content={modelUnavailable ? `${model}（已停用或被移除，请另选模型）` : model}
@@ -647,15 +634,15 @@ export function ChatComposer({
                   <PromptInputTrigger
                     aria-label="模型服务"
                     className={cn(
-                      '@max-[220px]:px-1.5',
+                      '@max-3xs:w-7 @max-3xs:shrink-0 @max-3xs:px-0',
                       modelUnavailable && 'text-danger hover:text-danger',
                     )}
                   >
-                    <span className="truncate @max-[220px]:hidden">
+                    <span className="truncate @max-3xs:hidden">
                       {modelUnavailable ? `${model} · 已停用` : model}
                     </span>
-                    <Bot className="hidden size-4 @max-[220px]:block" />
-                    <ChevronDown className="size-3 @max-[220px]:hidden" />
+                    <Bot className="hidden size-4 @max-3xs:block" />
+                    <ChevronDown className="size-3 @max-3xs:hidden" />
                   </PromptInputTrigger>
                 </PopoverTrigger>
               </Tooltip>
@@ -689,14 +676,17 @@ export function ChatComposer({
               </PopoverContent>
             </Popover>
           )}
-          {configured && !sidechat && (
+          {configured && (
             <Popover onOpenChange={setEffortPickerOpen} open={effortPickerOpen}>
-              <Tooltip content="思考强度">
+              <Tooltip content={effort ? `思考强度 · ${effort}` : '思考强度'}>
                 <PopoverTrigger asChild>
-                  <PromptInputTrigger aria-label="思考强度" className="@max-[260px]:px-1.5">
-                    <span className="truncate @max-[260px]:hidden">{effort ?? '默认'}</span>
-                    <Sparkles className="hidden size-4 @max-[260px]:block" />
-                    <ChevronDown className="size-3 @max-[260px]:hidden" />
+                  <PromptInputTrigger
+                    aria-label="思考强度"
+                    className="@max-2xs:w-7 @max-2xs:shrink-0 @max-2xs:px-0"
+                  >
+                    <span className="truncate @max-2xs:hidden">{effort ?? '默认'}</span>
+                    <Sparkles className="hidden size-4 @max-2xs:block" />
+                    <ChevronDown className="size-3 @max-2xs:hidden" />
                   </PromptInputTrigger>
                 </PopoverTrigger>
               </Tooltip>

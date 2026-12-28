@@ -1,6 +1,6 @@
 /** Pi Coding Agent 接线：内核就是 pi-coding-agent SDK；这里只做加载、提供商注册与按 cwd 建会话，工具与会话树仍归 Pi。 */
 import { isAbsolute, join, posix, relative, resolve } from 'node:path';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { toolFilePath } from './session-path';
 import type {
@@ -566,6 +566,7 @@ export async function forkSessionFile(file: string, cwd: string, entryId: string
 }
 
 export function writeSessionFile(header: FileEntry & { type: 'session' }, entries: FileEntry[]) {
+  mkdirSync(piSessionsDir(), { recursive: true });
   const file = join(
     piSessionsDir(),
     `${header.timestamp.replace(/[:.]/g, '-')}_${header.id}.jsonl`,

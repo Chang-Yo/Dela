@@ -24,13 +24,17 @@ export interface SessionRow {
   model: string | null;
   effort: string | null;
   parent_id: string | null;
+  sidechat_start: string | null;
+  archived: number;
+  message_count: number;
 }
 
 export function row(id: string): SessionRow {
   const found = hostPorts()
     .database()
     .prepare(
-      'SELECT id, project_id, cwd, file, title, provider_id, model, effort, parent_id FROM sessions WHERE id=?',
+      `SELECT id, project_id, cwd, file, title, provider_id, model, effort, parent_id,
+        sidechat_start, archived, message_count FROM sessions WHERE id=?`,
     )
     .get(id) as SessionRow | undefined;
   if (!found) throw new Error('会话不存在');
@@ -128,7 +132,7 @@ export function latestSessionModel(
     .database()
     .prepare(
       `SELECT provider_id, model, effort FROM sessions
-       WHERE message_count > 0 AND provider_id IS NOT NULL ${where}
+       WHERE message_count > 0 AND provider_id IS NOT NULL AND sidechat_start IS NULL ${where}
        ORDER BY updated_at DESC LIMIT 1`,
     )
     .get(...(projectId ? [projectId] : [])) as
@@ -211,7 +215,7 @@ export const childSessionIds = (id: string) =>
     }[]
   ).map((child) => child.id);
 
-/** 项目名下的顶层会话（含归档），子 Agent 会话随父会话处理。 */
+/** 项目名下的顶层会话（含归档），子会话随父会话处理。 */
 export const projectSessionIds = (projectId: string) =>
   (
     hostPorts()
@@ -245,8 +249,10 @@ export function removeSession(id: string) {
 
 const summaryColumns =
   'id, title, pinned, project_id AS projectId, updated_at AS updatedAt, created_at AS createdAt';
-// 用户给空会话命名后，保留在列表中，点“新对话”时也不再复用它。
-const unnamedEmpty = "message_count = 0 AND title = '新对话'";
+// 命名过或已有旁问的主会话需要保留入口，点“新对话”也不应复用它。
+const unnamedEmpty = `message_count = 0 AND title = '新对话' AND NOT EXISTS (
+  SELECT 1 FROM sessions child WHERE child.parent_id = sessions.id AND child.sidechat_start IS NOT NULL
+)`;
 type SummaryRow = Omit<ChatSessionSummary, 'pinned'> & { pinned: number };
 const toSummary = (row: SummaryRow): ChatSessionSummary => ({
   ...row,
@@ -273,11 +279,18 @@ export function sessionTabInfo(ids: string[]) {
   const rows = hostPorts()
     .database()
     .prepare(
-      'SELECT id, title, parent_id FROM sessions WHERE id IN (SELECT value FROM json_each(?))',
+      `SELECT id, title, parent_id, sidechat_start FROM sessions
+       WHERE id IN (SELECT value FROM json_each(?))`,
     )
-    .all(JSON.stringify(ids)) as Pick<SessionRow, 'id' | 'title' | 'parent_id'>[];
+    .all(JSON.stringify(ids)) as Pick<
+    SessionRow,
+    'id' | 'title' | 'parent_id' | 'sidechat_start'
+  >[];
   return Object.fromEntries(
-    rows.map(({ id, title, parent_id }) => [id, { title, subagent: parent_id !== null }]),
+    rows.map(({ id, title, parent_id, sidechat_start }) => [
+      id,
+      { title, subagent: parent_id !== null && sidechat_start === null },
+    ]),
   );
 }
 
@@ -361,25 +374,52 @@ export function adoptSessionFile(meta: SessionRow, file: string, titlePrefix: st
   return id;
 }
 
-export function insertSubagentSession(parentId: string, description: string, cwd: string): string {
-  const parent = row(parentId);
+export function listChildSessions(parentId: string, kind: 'sidechat' | 'subagent') {
+  return hostPorts()
+    .database()
+    .prepare(
+      `SELECT id, title FROM sessions WHERE parent_id=? AND (sidechat_start IS NOT NULL)=?
+       AND archived=0 ORDER BY updated_at DESC, rowid DESC`,
+    )
+    .all(parentId, Number(kind === 'sidechat')) as Pick<SessionRow, 'id' | 'title'>[];
+}
+
+export function emptySidechatId(parentId: string) {
+  const found = hostPorts()
+    .database()
+    .prepare(
+      `SELECT id FROM sessions WHERE parent_id=? AND sidechat_start IS NOT NULL
+       AND archived=0 AND message_count=0 ORDER BY rowid DESC LIMIT 1`,
+    )
+    .get(parentId) as { id: string } | undefined;
+  return found?.id;
+}
+
+export function insertChildSession(
+  parent: SessionRow,
+  title: string,
+  cwd: string | null,
+  sidechat?: { file: string; start: string },
+): string {
   const id = randomUUID();
   const now = new Date().toISOString();
   hostPorts()
     .database()
     .prepare(
-      `INSERT INTO sessions (id, project_id, cwd, file, title, provider_id, model, effort, parent_id, created_at, updated_at)
-       VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO sessions (id, project_id, cwd, file, title, provider_id, model, effort, parent_id, sidechat_start, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       id,
       parent.project_id,
       cwd,
-      description.slice(0, 60),
+      sidechat?.file ?? '',
+      title.slice(0, SESSION_TITLE_LIMIT),
       parent.provider_id,
       parent.model,
       parent.effort,
-      parentId,
+      parent.id,
+      sidechat?.start ?? null,
       now,
       now,
     );

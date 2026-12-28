@@ -25,7 +25,15 @@ export interface DocumentContent {
   revision?: string;
 }
 
-export const tabKinds = ['chat', 'document', 'review', 'terminal', 'browser'] as const;
+export const tabKinds = ['chat', 'sidechat', 'document', 'review', 'terminal', 'browser'] as const;
 export type TabKind = (typeof tabKinds)[number];
-/** chat:{sessionId} | document:{sourceKey|entryId} | review:{...} | terminal:{projectId}:{terminalId} | browser:{projectId|general}:{pageId} */
 export type TabId = `${TabKind}:${string}`;
+
+/** 旁问标签同时标明主会话，恢复布局时无需加载消息就能找到所属会话。 */
+export function parseChatTabId(tab: TabId | null) {
+  if (!tab) return null;
+  const [kind, first, second] = tab.split(':');
+  if (kind === 'chat' && first) return { sessionId: first, parentId: null };
+  if (kind === 'sidechat' && first && second) return { sessionId: second, parentId: first };
+  return null;
+}

@@ -1,4 +1,4 @@
-import { Globe, MessageSquareText, SquareDashedMousePointer } from 'lucide-react';
+import { Globe, MessageSquareText, Quote, SquareDashedMousePointer } from 'lucide-react';
 import type { ChatComment } from '../../../core/protocol/agent';
 import { MessageComments } from '../../../ui/agent/message-comments';
 import { QuoteBlock } from '../../../ui/agent/quote-block';
@@ -17,8 +17,19 @@ export function ChatComments({
         const include = (item: ChatComment) => item.source?.type === type;
         const items = comments.filter(include);
         const element = type === 'web-element';
-        const Icon = !type ? MessageSquareText : element ? SquareDashedMousePointer : Globe;
-        const name = !type ? '批注' : element ? '网页元素' : '网页';
+        let Icon = MessageSquareText;
+        let label = `${items.length} 条批注`;
+        let preview: string | undefined;
+        if (type) {
+          Icon = element ? SquareDashedMousePointer : Globe;
+          const name = element ? '网页元素' : '网页';
+          label = items.length === 1 ? name : `${items.length} 个${name}`;
+          if (items.length === 1) preview = items[0]?.source?.title;
+        } else if (items.every((item) => !item.comment)) {
+          Icon = Quote;
+          label = `${items.length} 段引用`;
+          preview = items.at(-1)?.quote;
+        }
         return (
           <MessageComments
             key={type ?? 'comment'}
@@ -29,14 +40,8 @@ export function ChatComments({
             label={
               <>
                 <Icon className="size-3.5 shrink-0 text-ink-3" />
-                <span className="shrink-0">
-                  {type && items.length === 1
-                    ? name
-                    : `${items.length} ${type ? '个' : '条'}${name}`}
-                </span>
-                {type && items.length === 1 && (
-                  <span className="max-w-36 truncate text-ink-3">{items[0]?.source?.title}</span>
-                )}
+                <span className="shrink-0">{label}</span>
+                {preview && <span className="max-w-36 truncate text-ink-3">{preview}</span>}
               </>
             }
             renderQuote={({ source, quote }) =>

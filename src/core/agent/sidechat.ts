@@ -1,6 +1,4 @@
-/** 旁问：借主会话当前位置的上下文问一句，会话记录只放内存、不进数据库；每个主会话最多一个，「保留」时才写成文件。
- * 实例走与主会话相同的 openPiSession，缓存前缀因此对得上。 */
-import { existsSync } from 'node:fs';
+// 标签旁问用独立会话持久化。旧协议按主会话操作的临时旁问仍只在内存中保留。
 import type { AgentSession, AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 import {
   agentContract,
@@ -10,14 +8,64 @@ import {
 } from '../protocol/agent';
 import { agentEnvironment } from './environment';
 import { releaseChatAttachments } from './media';
-import { loadPi, openPiSession, writeSessionFile } from './pi';
+import { openPiSession, writeSessionFile } from './pi';
 import { usableLlmProviders } from './providers';
-import { live } from './session/live';
+import { live, sessionBranch, sessionRunning } from './session/live';
 import { createReplyStream, projectMessages, snapshot } from './session/projection';
 import { composePrompt } from './session/prompt';
 import { messageMetadata, readUserMessage, withUserMetadata } from './session/message-meta';
-import { adoptSessionFile, readySelection, row, sessionCwd } from './session/store';
+import {
+  adoptSessionFile,
+  emptySidechatId,
+  insertChildSession,
+  modelChoice,
+  readySelection,
+  requirePiSync,
+  row,
+  sessionCwd,
+  type SessionRow,
+} from './session/store';
 import { emit } from '../ports';
+
+/** 主会话回答时退到本轮提问之前，避免带入尚未完成的工具调用。 */
+function sidechatSource(meta: SessionRow) {
+  if (meta.parent_id || meta.archived) throw new Error('请在未归档的主会话中发起旁问');
+  const { branch, runningTurn } = sessionBranch(meta.id);
+  const metadata = messageMetadata(branch);
+  const asking = runningTurn
+    ? branch.findIndex(
+        (item) =>
+          item.type === 'message' &&
+          item.message.role === 'user' &&
+          readUserMessage(item.message, metadata.get(item.id)).meta.turnId === runningTurn,
+      )
+    : -1;
+  const cwd = live.get(meta.id)?.cwd ?? sessionCwd(meta.project_id, meta.cwd);
+  const inMemory = requirePiSync().SessionManager.inMemory(
+    cwd,
+    meta.file ? { parentSession: meta.file } : undefined,
+    asking >= 0 ? branch.slice(0, asking) : branch,
+  );
+  return { cwd, inMemory };
+}
+
+export function createSidechat(parentId: string): WorkspaceChat {
+  const empty = emptySidechatId(parentId);
+  if (empty && !sessionRunning(empty)) return snapshot(empty);
+  const parent = row(parentId);
+  const { inMemory } = sidechatSource(parent);
+  const choice = modelChoice(parent);
+  if (choice.kind === 'ready') {
+    parent.provider_id = choice.selection.provider.id;
+    parent.model = choice.selection.model;
+    parent.effort = choice.selection.effort;
+  }
+  const start = inMemory.appendCustomEntry('dela-sidechat');
+  const header = inMemory.getHeader();
+  if (!header) throw new Error('旁问记录缺少会话头');
+  const file = writeSessionFile(header, inMemory.getEntries());
+  return snapshot(insertChildSession(parent, '新旁问', parent.cwd, { file, start }));
+}
 
 interface Side {
   cwd: string;
@@ -93,39 +141,10 @@ function onEvent(parentId: string, side: Side, event: AgentSessionEvent) {
   }
 }
 
-/** 旁问的起点：主会话当前分支上的记录；主会话正在回答时退到这一轮提问之前。 */
-async function sidechatSource(id: string) {
-  const meta = row(id);
-  const { selection } = readySelection(meta);
-  const entry = live.get(id);
-  const manager =
-    entry?.session.sessionManager ??
-    (existsSync(meta.file) ? (await loadPi()).SessionManager.open(meta.file) : null);
-  let branch = manager?.getBranch() ?? [];
-  // 本轮提问可能还没写进记录（发送前要先拍目录快照），按 turnId 认，不能只看最后一条用户消息。
-  const turnId = entry?.run?.id;
-  const metadata = messageMetadata(branch);
-  const asking = turnId
-    ? branch.findIndex(
-        (item) =>
-          item.type === 'message' &&
-          item.message.role === 'user' &&
-          readUserMessage(item.message, metadata.get(item.id)).meta.turnId === turnId,
-      )
-    : -1;
-  if (asking >= 0) branch = branch.slice(0, asking);
-  const cwd = entry?.cwd ?? sessionCwd(meta.project_id, meta.cwd);
-  return { meta, cwd, selection, branch };
-}
-
 async function createSide(parentId: string): Promise<Side> {
-  const { meta, cwd, selection, branch } = await sidechatSource(parentId);
-  const pi = await loadPi();
-  const inMemory = pi.SessionManager.inMemory(
-    cwd,
-    meta.file ? { parentSession: meta.file } : undefined,
-    branch,
-  );
+  const meta = row(parentId);
+  const { selection } = readySelection(meta);
+  const { cwd, inMemory } = sidechatSource(meta);
   const { session, refreshContext } = await openPiSession({
     cwd,
     inMemory,

@@ -7,6 +7,10 @@ import type {
   WorkspaceChat,
 } from '../../../core/protocol/agent';
 import { agentClient, chatClient, onAgentEvent } from './client';
+import type { Navigate } from '../../../app/module';
+import { errorMessage } from '../../../core/protocol/contract';
+import { showToast } from '../../../ui/toast';
+import { addDraftComment, useChatDrafts } from './drafts';
 
 // 会话列表镜像：会话事实（sessions 表）在 main，本模块数据全来自 list-sessions 与
 // session-update 推送，只读不发起执行（「打开视图不启动执行」）。
@@ -61,7 +65,7 @@ export const useSessions = create<SessionsState>((set, get) => {
     putChat: (sessionId, chat) => {
       const previous = get().chats[sessionId];
       set((state) => ({ chats: { ...state.chats, [sessionId]: chat } }));
-      if ((previous?.messages.length ?? 0) !== chat.messages.length)
+      if (!chat.sidechat && (previous?.messages.length ?? 0) !== chat.messages.length)
         scheduleListRefresh(chat.projectId);
     },
     forgetSession: (sessionId) =>
@@ -138,16 +142,20 @@ const tabInfoKey = ['chat', 'tab-info'] as const;
 
 export function useSessionTabs(ids: string[]) {
   const lists = useSessions((state) => state.lists);
-  const childTitles = useSessions(
-    useShallow((state) => ids.map((id) => state.chats[id]?.subagent?.description)),
+  const children = useSessions(
+    useShallow((state) => ids.map((id) => state.chats[id]?.subagent ?? state.chats[id]?.sidechat)),
   );
   const summaries = Object.values(lists).flat();
   const known: Awaited<ReturnType<typeof chatClient.tabInfo>> = {};
   const missing: string[] = [];
   for (const [index, id] of ids.entries()) {
-    const childTitle = childTitles[index];
+    const child = children[index];
     const summary = summaries.find((session) => session.id === id);
-    if (childTitle !== undefined) known[id] = { title: childTitle, subagent: true };
+    if (child)
+      known[id] =
+        'description' in child
+          ? { title: child.description, subagent: true }
+          : { title: child.title, subagent: false };
     else if (summary) known[id] = { title: summary.title || '新对话', subagent: false };
     else missing.push(id);
   }
@@ -159,6 +167,39 @@ export function useSessionTabs(ids: string[]) {
     staleTime: Infinity,
   });
   return { ...data, ...known };
+}
+
+export async function openSidechat(
+  navigate: Navigate,
+  parentId: string,
+  options: { sessionId?: string; quote?: string; prompt?: string } = {},
+) {
+  try {
+    const chat = options.sessionId
+      ? await agentClient['open-session']({ sessionId: options.sessionId })
+      : await agentClient['create-sidechat']({ parentId });
+    const { sessionId, projectId } = chat;
+    if (!sessionId || chat.sidechat?.parentId !== parentId) throw new Error('找不到这个会话的旁问');
+    useSessions.getState().putChat(sessionId, chat);
+    if (options.quote) addDraftComment(sessionId, { quote: options.quote, comment: '' });
+    if (options.prompt) {
+      const { drafts, update } = useChatDrafts.getState();
+      update(sessionId, {
+        prompt: [drafts[sessionId]?.prompt, options.prompt].filter(Boolean).join('\n\n'),
+      });
+    }
+    if (!useSessions.getState().lists[poolKey(projectId)]?.some((item) => item.id === parentId))
+      void useSessions
+        .getState()
+        .refresh(projectId)
+        .catch(() => {});
+    const opened = navigate({ page: 'sidechat', projectId, parentId, sessionId });
+    if (opened && !options.sessionId) useChatDrafts.setState({ focusSessionId: sessionId });
+    return opened;
+  } catch (error) {
+    showToast({ variant: 'error', title: '打开旁问失败', description: errorMessage(error) });
+    return false;
+  }
 }
 
 export function useRenameSession() {

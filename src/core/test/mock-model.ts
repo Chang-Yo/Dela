@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import { rmSync } from 'node:fs';
 import type { StoredLlmProvider } from '../agent/llm-config';
+import { coreSchema } from '../data/schema';
 import {
   MockOpenAiServer,
   mockFrames,
@@ -10,11 +11,6 @@ import {
 const SESSION_TABLES = `
   CREATE TABLE workspace_entries (id TEXT PRIMARY KEY, parent_id TEXT, name TEXT NOT NULL,
     kind TEXT NOT NULL, source_id TEXT, local_path TEXT, remote_id TEXT, updated_at TEXT NOT NULL);
-  CREATE TABLE sessions (id TEXT PRIMARY KEY, project_id TEXT, cwd TEXT, file TEXT NOT NULL,
-    title TEXT NOT NULL DEFAULT '新对话', message_count INTEGER NOT NULL DEFAULT 0,
-    archived INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0,
-    created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
-    provider_id TEXT, model TEXT, effort TEXT, parent_id TEXT);
   CREATE TABLE workspace_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `;
 
@@ -31,6 +27,7 @@ export async function startMockModel() {
   };
   const db = new Database(':memory:');
   db.exec(SESSION_TABLES);
+  for (const statement of coreSchema.tables) db.exec(statement);
   return { server, provider, db };
 }
 

@@ -2,6 +2,7 @@ import { createContext, useContext, type ComponentType, type ReactNode } from 'r
 import type { ChatComment } from '../../../core/protocol/agent';
 import type { LucideIcon } from 'lucide-react';
 import type { ChatReplyActions, Navigate, Workbench } from '../../../app/module';
+import type { SessionResource } from './session-resources';
 
 // 引用候选、文件跳转和回复操作由工作台提供，聊天模块不直接访问工作区状态。
 
@@ -24,6 +25,7 @@ export interface ReferenceSource {
    *  仍无法保存时抛错阻止发送。`source:` 前缀的引用不经此方法（只读资料）。 */
   flushReference?(key: string): Promise<void>;
   openFile?(sessionId: string, path: string, line: number): Promise<void>;
+  openResource?(sessionId: string, resource: SessionResource): void;
 }
 
 export interface ChatTabSource {

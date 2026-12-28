@@ -106,7 +106,6 @@ function Harness({
         effort={null}
         effortLevels={[]}
         model="test-model"
-        draftKey="test"
         sessionId="test"
         images={[]}
         onAddAttachmentView={() => {}}

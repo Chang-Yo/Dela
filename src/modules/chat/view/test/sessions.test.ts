@@ -27,7 +27,8 @@ const { invoke, listeners } = vi.hoisted(() => {
   });
   return { invoke, listeners };
 });
-import { poolKey, useSessions } from '../sessions';
+import { openSidechat, poolKey, useSessions } from '../sessions';
+import { useChatDrafts } from '../drafts';
 
 const pushUpdate = (sessionId: string, chat: WorkspaceChat) =>
   listeners['agent:session-update']![0]!({ sessionId, chat });
@@ -57,6 +58,33 @@ function chat(sessionId: string, messageCount: number): WorkspaceChat {
 }
 
 describe('sessions mirror store', () => {
+  it('连续旁问追加引用和问题，保留已有草稿，并按返回的旁问编号激活标签', async () => {
+    const parentId = 'main';
+    const navigate = vi.fn(() => true);
+    const side = { ...chat('s', 0), sidechat: { parentId, title: '新旁问' } };
+    invoke.mockResolvedValue(side);
+    useSessions.setState({ lists: { general: [summary(parentId)] }, chats: {} });
+    useChatDrafts.getState().update('s', { prompt: '已有草稿' });
+    await openSidechat(navigate, parentId, { quote: '第一段' });
+    await openSidechat(navigate, parentId, { quote: '第二段' });
+    await openSidechat(navigate, parentId, { prompt: '再问一句' });
+    expect(useChatDrafts.getState().drafts.s).toMatchObject({
+      prompt: '已有草稿\n\n再问一句',
+      comments: [
+        { quote: '第一段', comment: '' },
+        { quote: '第二段', comment: '' },
+      ],
+    });
+    expect(navigate).toHaveBeenCalledWith({
+      page: 'sidechat',
+      projectId: null,
+      parentId,
+      sessionId: 's',
+    });
+    await openSidechat(navigate, parentId, { sessionId: 's' });
+    expect(invoke).toHaveBeenLastCalledWith('agent:open-session', { sessionId: 's' });
+  });
+
   it('refresh 经 list-sessions 读取并按池缓存列表', async () => {
     invoke.mockResolvedValue([summary('s1'), summary('s2')]);
     useSessions.setState({ lists: {}, chats: {} });

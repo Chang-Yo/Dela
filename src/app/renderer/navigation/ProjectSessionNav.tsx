@@ -45,7 +45,7 @@ import { SessionRow, type NavSessionSummary, type SessionRunBadge } from './Sess
 import { usePreferences } from '../shell/preferences';
 import { useTreeState } from './store';
 import { refreshSessionLists, chatClient } from '../../../modules/chat/view';
-import { closeTabEverywhere } from '../workbench/layout-store';
+import { closeSessionTabs } from '../workbench/layout-store';
 import { Input } from '../../../ui/input';
 import { purgeRemovedEntries } from '../workbench/removed-cleanup';
 import { navIcon, navRow, navSectionTitle, rowActions } from './nav-styles';
@@ -503,7 +503,7 @@ export function ProjectSessionNav({
                   setArchiving(true);
                   try {
                     const ids = await chatClient.archiveProject(key);
-                    ids.forEach((id) => closeTabEverywhere(`chat:${id}`));
+                    ids.forEach(closeSessionTabs);
                     await refreshSessionLists();
                     setConfirmArchive(null);
                   } catch (cause) {
