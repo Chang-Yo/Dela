@@ -13,6 +13,8 @@ import type {
 } from '../protocol/capabilities';
 import { isJsonObject, readConfigFile, sectionOf, updateConfigFile } from '../config-files';
 import { agentProcessEnv, hostPorts } from '../ports';
+import { createLogger, protectSecret } from '../observability';
+import { isSecretKey } from '../observability/redact';
 import {
   forgetMcpLogin,
   hasMcpLogin,
@@ -77,6 +79,8 @@ interface ManagedServer {
   authorizing?: AbortController;
 }
 
+const mcpLog = createLogger('capability.mcp');
+
 /** 内存态（id → 运行视图事实）；配置事实始终以 mcp.json 为准，读前先同步。 */
 const servers = new Map<string, ManagedServer>();
 
@@ -90,11 +94,20 @@ function configOf(name: string, value: unknown): McpServerConfig | null {
   return input.success ? { ...input.data, id: name, enabled: value.disabled !== true } : null;
 }
 
+function protectMcpSecrets(config: McpServerConfig): void {
+  const record = config.transport === 'http' ? config.headers : config.env;
+  for (const [key, value] of Object.entries(record)) {
+    if (value && isSecretKey(key)) protectSecret(value);
+  }
+}
+
 /** 文件写坏时抛错，让设置页说明原因；工具表组装一侧自行降级为无服务器。写错的单项跳过。 */
 function readMcpConfigs(): McpServerConfig[] {
   const section = readConfigFile('mcp.json')[SERVERS_KEY];
   if (!isJsonObject(section)) return [];
-  return Object.entries(section).flatMap(([name, value]) => configOf(name, value) ?? []);
+  const configs = Object.entries(section).flatMap(([name, value]) => configOf(name, value) ?? []);
+  for (const config of configs) protectMcpSecrets(config);
+  return configs;
 }
 
 /** 改名时 previousName 是原来的键；这一项里 Dela 不认识的字段原样保留。 */
@@ -216,6 +229,7 @@ async function handleLoginFailure(
   entry.status = 'needs-auth';
   entry.tools = [];
   entry.error = null;
+  mcpLog.warn('mcp.needs_auth', { data: { server: entry.config.name }, error });
   await client.close().catch(() => {});
   return true;
 }
@@ -232,6 +246,7 @@ function connectError(sdk: McpSdk, error: unknown): string {
 }
 
 export function resetMcpConnections(): void {
+  mcpLog.info('mcp.reset_all', { data: { count: servers.size } });
   for (const [id, entry] of servers) {
     // 仅浏览过设置里的列表，不代表用户要启动其中的本地程序。
     if (!entry.client && !entry.connecting && entry.status !== 'error') continue;
@@ -329,9 +344,17 @@ function defineTools(
             },
           })
           .catch(async (error: unknown) => {
+            mcpLog.warn('mcp.tool.failed', {
+              data: { server, tool: tool.name },
+              error,
+            });
             if (await handleLoginFailure(sdk, entry, client, error))
               throw new Error('MCP 需要登录，请前往设置授权。');
             throw error;
+          });
+        if (result.isError)
+          mcpLog.warn('mcp.tool.failed', {
+            data: { server, tool: tool.name, isError: true },
           });
         const blocks = await sdk.toMcpModelContent(server, result);
         if (result.isError && !blocks.some((block) => block.type === 'text' && block.text))
@@ -353,6 +376,10 @@ function defineTools(
 
 function connectServer(entry: ManagedServer): Promise<void> {
   if (entry.connecting) return entry.connecting;
+  const startedAt = Date.now();
+  const server = entry.config.name;
+  const transportKind = entry.config.transport;
+  mcpLog.debug('mcp.connect.start', { data: { server, transport: transportKind } });
   entry.connecting = (async () => {
     await closeConnection(entry);
     entry.status = 'connecting';
@@ -372,17 +399,32 @@ function connectServer(entry: ManagedServer): Promise<void> {
         entry.tools = [];
         entry.status = 'error';
         entry.error = '连接已断开';
+        mcpLog.warn('mcp.disconnected', { data: { server, transport: transportKind } });
       });
       const tools = await client.listTools({ timeoutMs: CONNECT_TIMEOUT_MS });
       if (entry.client !== client) return;
       entry.tools = defineTools(sdk, entry, client, tools);
       entry.status = 'connected';
+      mcpLog.info('mcp.connect.ok', {
+        durationMs: Date.now() - startedAt,
+        data: {
+          server,
+          transport: transportKind,
+          toolCount: entry.tools.length,
+          skippedCount: tools.length - entry.tools.length,
+        },
+      });
     } catch (error) {
       if (await handleLoginFailure(sdk, entry, client, error)) return;
       if (entry.client !== client) return;
       entry.client = null;
       entry.status = 'error';
       entry.error = `${connectError(sdk, error)}${transport ? stderrTail(sdk, transport) : ''}`;
+      mcpLog.warn('mcp.connect.failed', {
+        durationMs: Date.now() - startedAt,
+        data: { server, transport: transportKind },
+        error,
+      });
       await client.close().catch(() => {});
     }
   })().finally(() => {
@@ -562,7 +604,8 @@ export async function signInMcpServer(id: string, openBrowser: (url: string) => 
     if (entry.authorizing !== controller) return listMcpServers();
     failure = '无法在本机加密保存登录凭据，请检查系统钥匙串后重试。';
     saveMcpLogin(id, state);
-  } catch {
+  } catch (error) {
+    mcpLog.warn('mcp.oauth.failed', { data: { server: entry.config.name }, error });
     if (entry.authorizing === controller) {
       entry.authorizing = undefined;
       entry.status = 'needs-auth';

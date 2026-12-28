@@ -21,6 +21,27 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
 });
 const bridge = window.dela?.bridge;
+if (window.dela?.window?.reportError) {
+  window.addEventListener('error', (event) => {
+    const error = event.error instanceof Error ? event.error : undefined;
+    window.dela?.window?.reportError?.({
+      source: 'error',
+      name: error?.name || 'Error',
+      message: error?.message || event.message || 'Uncaught error',
+      ...(error?.stack ? { stack: error.stack } : {}),
+    });
+  });
+  window.addEventListener('unhandledrejection', (event) => {
+    const reason: unknown = event.reason;
+    const error = reason instanceof Error ? reason : undefined;
+    window.dela?.window?.reportError?.({
+      source: 'unhandledrejection',
+      name: error?.name || 'UnhandledRejection',
+      message: error?.message || String(reason ?? 'Unhandled rejection'),
+      ...(error?.stack ? { stack: error.stack } : {}),
+    });
+  });
+}
 if (bridge) connectQueryEvents(queryClient, bridge.queryEvents, bridge);
 for (const view of views) view.start?.(useNavigationStore.getState().navigate);
 useUpdateState.setState({ beforeInstall: saveWorkspace });

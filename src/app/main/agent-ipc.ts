@@ -4,6 +4,8 @@ import { dirname } from 'node:path';
 import { z } from 'zod';
 import { checkWorkspaceSender } from './window';
 import { installAgentFetch } from './agent-proxy';
+import { observedIpcCall } from './ipc';
+import { createLogger } from '../../core/observability';
 import { deleteLlmProvider } from '../../core/agent/llm-config';
 import {
   listLlmProviders,
@@ -182,6 +184,8 @@ const capabilities = implement(capabilitiesContract, {
   readWebSearchKey,
 });
 
+const configLog = createLogger('config');
+
 /** 用户或 magpie 直接改了 ~/.dela 下的文件：会话按新配置重建，各窗口的列表跟着刷新。 */
 function onConfigFileChanged(name: ConfigFileName) {
   invalidateSessions();
@@ -192,9 +196,14 @@ function onConfigFileChanged(name: ConfigFileName) {
       emit(capabilitiesContract, 'listWebSearchEntries', listWebSearchEntries());
       emit(capabilitiesContract, 'webSearchChanged', undefined);
     }
+    configLog.info('file.reloaded', { data: { file: name } });
   } catch (error) {
     // 文件写坏时界面保留旧列表，下一次读取或保存会说明原因。
-    if (!(error instanceof ConfigFileError)) throw error;
+    if (error instanceof ConfigFileError) {
+      configLog.warn('file.invalid', { data: { file: name }, error });
+      return;
+    }
+    throw error;
   }
 }
 
@@ -209,14 +218,16 @@ export function registerAgentIpc(): Contract[] {
       checkWorkspaceSender(event);
       hostPorts().broadcaster.subscribe(event.sender);
       await preloadPi();
-      return agentProtocol.call(name, input);
+      return observedIpcCall(channel, () => agentProtocol.call(name, input), true);
     });
   }
   for (const ipc of [llm, capabilities])
-    for (const name of Object.keys(ipc.contract.procedures))
-      ipcMain.handle(`${ipc.contract.namespace}:${name}`, (event, input: unknown) => {
+    for (const name of Object.keys(ipc.contract.procedures)) {
+      const channel = `${ipc.contract.namespace}:${name}`;
+      ipcMain.handle(channel, (event, input: unknown) => {
         checkWorkspaceSender(event);
-        return ipc.call(name, input);
+        return observedIpcCall(channel, () => ipc.call(name, input), true);
       });
+    }
   return [agentContract, llm.contract, capabilities.contract];
 }

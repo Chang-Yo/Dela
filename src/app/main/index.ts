@@ -46,7 +46,9 @@ import {
   shutdownSessions,
 } from './agent-ipc';
 import { emit, provideHostPorts } from '../../core/ports';
+import { createLogger } from '../../core/observability';
 import { electronPorts } from './host-electron';
+import { startAppObservability, stopAppObservability } from './observability';
 import {
   applyTheme,
   reportDailyOpen,
@@ -152,11 +154,14 @@ if (smokeTest) {
   ).unref();
 }
 
+const appLog = createLogger('app');
+const readyStartedAt = Date.now();
 const initialized = app
   .whenReady()
   .then(async () => {
     if (!hasSingleInstanceLock) return;
     provideHostPorts(electronPorts);
+    startAppObservability({ smokeTest, startHidden });
     // Windows 通知按 AppUserModelID 识别应用，开发运行也要显式设置。
     if (process.platform === 'win32') app.setAppUserModelId('io.dela.desktop');
     if (process.platform === 'darwin') {
@@ -235,9 +240,11 @@ const initialized = app
     if (!smokeTest) {
       stopModules = modules.flatMap((module) => module.start?.() ?? []);
     }
+    appLog.info('ready', { durationMs: Date.now() - readyStartedAt });
   })
   .catch(async (error: unknown) => {
     // 数据库拒绝降级打开时走这里；没有 catch 用户只会看到窗口一直不出现。
+    appLog.fatal('startup.failed', { error });
     console.error(error);
     if (!smokeTest) {
       const message = error instanceof Error ? error.message : String(error);
@@ -248,6 +255,7 @@ const initialized = app
       }
       dialog.showErrorBox('Dela 无法启动', message);
     }
+    stopAppObservability();
     app.exit(1);
   });
 
@@ -359,6 +367,7 @@ async function createWindow(): Promise<void> {
   }
   // 页面加载后再设置，避免导航重置缩放级别。
   window.webContents.setZoomFactor(savedZoom());
+  appLog.info('window.ready', { durationMs: Date.now() - readyStartedAt });
 
   if (!smokeTest) {
     createTray(window);
@@ -457,7 +466,9 @@ function createTray(window: BrowserWindow): void {
 }
 
 initialized.then(createWindow).catch((error: unknown) => {
+  appLog.fatal('startup.failed', { error });
   console.error(error);
+  stopAppObservability();
   app.exit(1);
 });
 app.on('window-all-closed', () => {
@@ -471,6 +482,7 @@ app.on('before-quit', (event) => {
   if (preparingQuit || !hasSingleInstanceLock || !app.isReady()) return;
   event.preventDefault();
   preparingQuit = true;
+  appLog.info('before-quit', { data: { hasLiveSessions: hasLiveSessions() } });
   const pending = [flushBrowserSession()];
   if (hasLiveSessions()) pending.push(shutdownSessions(2000));
   void Promise.race([
@@ -488,6 +500,7 @@ app.on('will-quit', () => {
   // 系统程序可能还开着为「用系统默认程序打开」下载的临时文件，删失败即可。
   void closeRemoteOpens();
   closeDatabase();
+  stopAppObservability();
 });
 app.on('activate', () => {
   void createWindow()
@@ -495,7 +508,9 @@ app.on('activate', () => {
       if (mainWindow) showMainWindow(mainWindow);
     })
     .catch((error: unknown) => {
+      appLog.fatal('startup.failed', { error });
       console.error(error);
+      stopAppObservability();
       app.exit(1);
     });
 });

@@ -1,6 +1,7 @@
 // 模型服务存在 ~/.dela/config.json 的 providers 里，键是服务 id；magpie 连接 Dela 时会往里加自己的一项。
 // id 新建后不再变（会话按它记住用哪个服务），显示名另存，可以随便改。
 import { z } from 'zod';
+import { protectSecret } from '../observability';
 import type { LlmModelSettings } from '../protocol/llm';
 import { providerIdSchema } from '../protocol/agent';
 import {
@@ -58,6 +59,7 @@ export function loadLlmConfig(): StoredLlmConfig {
       const entry = providerEntrySchema.safeParse(value);
       if (!entry.success || !providerIdSchema.safeParse(id).success) return [];
       const { vendor, models, ...rest } = entry.data;
+      if (rest.apiKey) protectSecret(rest.apiKey);
       return [
         {
           id,

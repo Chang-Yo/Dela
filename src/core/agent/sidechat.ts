@@ -26,6 +26,10 @@ import {
   type SessionRow,
 } from './session/store';
 import { emit } from '../ports';
+import { createLogger } from '../observability';
+import { createSessionObserver } from './observe';
+
+const sidechatLog = createLogger('agent.sidechat');
 
 /** 主会话回答时退到本轮提问之前，避免带入尚未完成的工具调用。 */
 function sidechatSource(meta: SessionRow) {
@@ -64,7 +68,9 @@ export function createSidechat(parentId: string): WorkspaceChat {
   const header = inMemory.getHeader();
   if (!header) throw new Error('旁问记录缺少会话头');
   const file = writeSessionFile(header, inMemory.getEntries());
-  return snapshot(insertChildSession(parent, '新旁问', parent.cwd, { file, start }));
+  const id = insertChildSession(parent, '新旁问', parent.cwd, { file, start });
+  sidechatLog.info('sidechat.create', { sessionId: id, data: { parentId } });
+  return snapshot(id);
 }
 
 interface Side {
@@ -148,6 +154,7 @@ async function createSide(parentId: string): Promise<Side> {
   const { selection } = readySelection(meta);
   const { cwd, inMemory } = sidechatSource(meta);
   const { session, refreshContext } = await openPiSession({
+    sessionId: parentId,
     cwd,
     inMemory,
     selection,
@@ -161,7 +168,15 @@ async function createSide(parentId: string): Promise<Side> {
     baseEntryIds: new Set(session.sessionManager.getBranch().map(({ id }) => id)),
     unsubscribe: () => {},
   };
-  side.unsubscribe = session.subscribe((event) => onEvent(parentId, side, event));
+  const observe = createSessionObserver(parentId, () => undefined, 'sidechat');
+  side.unsubscribe = session.subscribe((event) => {
+    observe(event);
+    onEvent(parentId, side, event);
+  });
+  sidechatLog.info('sidechat.open', {
+    sessionId: parentId,
+    data: { provider: selection.provider.id, model: selection.model },
+  });
   return side;
 }
 
@@ -197,14 +212,29 @@ export async function askSidechat(parentId: string, input: ChatAskInput): Promis
     done: new Promise<void>((resolve) => (finish = resolve)),
   };
   side.run = run;
+  const startedAt = Date.now();
+  let failed: unknown;
+  sidechatLog.info('sidechat.ask_start', {
+    sessionId: parentId,
+    data: { provider: side.providerId },
+  });
   publish(parentId, side);
   try {
     await side.refreshContext();
     if (!run.cancelled) await side.session.prompt(prompt, images.length ? { images } : undefined);
+  } catch (error) {
+    failed = error;
+    throw error;
   } finally {
     releaseChatAttachments(input.attachments);
     side.run = undefined;
     if (sides.get(parentId) === side) publish(parentId, side);
+    sidechatLog[failed !== undefined ? 'error' : 'info']('sidechat.ask_end', {
+      sessionId: parentId,
+      durationMs: Date.now() - startedAt,
+      ...(failed !== undefined ? { error: failed } : {}),
+      data: { cancelled: run.cancelled },
+    });
     finish();
   }
   return view(parentId, side);
@@ -213,6 +243,10 @@ export async function askSidechat(parentId: string, input: ChatAskInput): Promis
 export function cancelSidechat(parentId: string) {
   const side = sides.get(parentId);
   if (side?.run) side.run.cancelled = true;
+  sidechatLog.info('sidechat.cancel', {
+    sessionId: parentId,
+    data: { running: Boolean(side?.run) },
+  });
   void side?.session.abort();
 }
 
@@ -227,6 +261,7 @@ export async function closeSidechat(parentId: string): Promise<void> {
   }
   side.unsubscribe();
   side.session.dispose();
+  sidechatLog.info('sidechat.close', { sessionId: parentId });
   emit(agentContract, 'sidechat-closed', { parentId });
 }
 
@@ -238,7 +273,9 @@ export async function keepSidechat(parentId: string): Promise<WorkspaceChat> {
   const header = manager.getHeader();
   if (!header) throw new Error('旁问记录缺少会话头');
   const file = writeSessionFile(header, manager.getEntries());
-  const chat = snapshot(adoptSessionFile(row(parentId), file, '旁问：'));
+  const keptId = adoptSessionFile(row(parentId), file, '旁问：');
+  sidechatLog.info('sidechat.keep', { sessionId: keptId, data: { parentId } });
+  const chat = snapshot(keptId);
   await closeSidechat(parentId);
   return chat;
 }

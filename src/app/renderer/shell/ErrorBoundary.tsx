@@ -19,7 +19,13 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    // 组件栈只进 console：布局/数据操作不经 React 树，此处错误全部来自渲染期。
+    window.dela?.window?.reportError?.({
+      source: 'boundary',
+      name: error.name || 'Error',
+      message: error.message || String(error),
+      ...(error.stack ? { stack: error.stack } : {}),
+      ...(info.componentStack ? { componentStack: info.componentStack } : {}),
+    });
     console.error(
       '[ErrorBoundary]',
       this.props.title ?? '此标签遇到错误',

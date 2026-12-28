@@ -2,8 +2,11 @@ import Database from 'better-sqlite3';
 import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { coreSchema } from '../../core/data/schema';
+import { createLogger } from '../../core/observability';
 import { hostPorts, type Schema } from '../../core/ports';
 import type { ModuleDefinition } from '../module';
+
+const dbLog = createLogger('db');
 
 let database: Database.Database | null = null;
 
@@ -37,9 +40,11 @@ type Owner = Schema & { owner: string };
 
 export function openDatabase(modules: ModuleDefinition[]): Database.Database {
   closeDatabase();
+  const startedAt = Date.now();
   const dir = hostPorts().paths.userData();
   mkdirSync(dir, { recursive: true });
   const db = new Database(join(dir, 'dela.db'));
+  let appliedMigrations = 0;
   try {
     db.pragma('journal_mode = WAL');
     const version = db.pragma('user_version', { simple: true }) as number;
@@ -55,15 +60,17 @@ export function openDatabase(modules: ModuleDefinition[]): Database.Database {
     // better-sqlite3 默认开外键检查：建表不依赖模块顺序、迁移重建表不触发级联，都要先关掉。
     db.pragma('foreign_keys = OFF');
     db.transaction(() => {
-      applySchemas(db, owners);
+      appliedMigrations = applySchemas(db, owners);
       db.pragma(`user_version = ${SCHEMA_VERSION}`);
     })();
     db.pragma('foreign_keys = ON');
   } catch (error) {
+    dbLog.error('open.failed', { durationMs: Date.now() - startedAt, error });
     db.close();
     throw error;
   }
   database = db;
+  dbLog.info('open', { durationMs: Date.now() - startedAt, data: { appliedMigrations } });
   return db;
 }
 
@@ -73,7 +80,7 @@ export function getDatabase(): Database.Database {
 }
 
 /** 新出现的一方直接建当前结构并跳过已有迁移；其余按日期、同日按 id 补跑迁移。 */
-function applySchemas(db: Database.Database, owners: Owner[]): void {
+function applySchemas(db: Database.Database, owners: Owner[]): number {
   db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
     module TEXT NOT NULL,
     name TEXT NOT NULL,
@@ -110,6 +117,7 @@ function applySchemas(db: Database.Database, owners: Owner[]): void {
     step.run(db);
     record.run(step.owner, step.name, now);
   }
+  return pending.length;
 }
 
 export function closeDatabase(): void {

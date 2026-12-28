@@ -18,6 +18,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { protectCredentialValue } from '../../core/observability';
 import {
   CredentialDecryptionError,
   type BundledResource,
@@ -64,7 +65,9 @@ function readSealed(namespace: SecretNamespace): string | null {
   if (!existsSync(path)) return null;
   if (!safeStorage.isEncryptionAvailable()) throw new Error('当前系统不支持凭据解密');
   try {
-    return safeStorage.decryptString(readFileSync(path));
+    const plaintext = safeStorage.decryptString(readFileSync(path));
+    protectCredentialValue(plaintext);
+    return plaintext;
   } catch (cause) {
     throw new CredentialDecryptionError(namespace, cause);
   }

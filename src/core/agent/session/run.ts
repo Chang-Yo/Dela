@@ -11,11 +11,13 @@ import {
   type WorkspaceChat,
 } from '../../protocol/agent';
 import { emit, hostPorts } from '../../ports';
+import { createLogger } from '../../observability';
 import { remoteBackend } from '../../remote/operations';
 import * as changes from '../changes';
 import { agentEnvironment, sessionSkillOptions } from '../environment';
 import { readLegacyChatImages } from '../../protocol/chat-input';
 import { chatAttachmentView, releaseChatAttachments } from '../media';
+import { createSessionObserver, type ObservedSessionKind } from '../observe';
 import { loadSessionContext, openPiSession, rewindLastUser } from '../pi';
 import titlePrompt from '../prompts/title.md?raw';
 import { subagentTools, type SubagentResult } from '../subagent';
@@ -50,6 +52,9 @@ import {
   storeTitle,
 } from './store';
 
+const sessionLog = createLogger('agent.session');
+const turnLog = createLogger('agent.turn');
+
 export async function sessionSkills(id: string) {
   const meta = row(id);
   const cwd = sessionCwd(meta.project_id, meta.cwd);
@@ -61,6 +66,7 @@ export async function sessionSkills(id: string) {
 export async function ensureLive(id: string): Promise<Live> {
   const existing = live.get(id);
   if (existing) return existing;
+  const startedAt = Date.now();
   const meta = row(id);
   const choice = readySelection(meta);
   if (meta.sidechat_start && !existsSync(meta.file)) throw new Error('找不到旁问记录');
@@ -71,36 +77,60 @@ export async function ensureLive(id: string): Promise<Live> {
   const options = await agentEnvironment().sessionOptions(meta.project_id, cwd);
   const delegates = !meta.parent_id;
   const remote = meta.project_id ? hostPorts().projects.remoteOf(meta.project_id) : null;
+  const sessionKind: ObservedSessionKind = meta.parent_id
+    ? meta.sidechat_start
+      ? 'sidechat'
+      : 'subagent'
+    : 'main';
   const parent: TaskParent = {
     id,
     publish: () => publish(id),
     deliver: (notice) => deliverTaskNotice(id, notice, true),
   };
-  const { session, refreshContext } = await openPiSession({
-    cwd,
-    file: existsSync(meta.file) ? meta.file : undefined,
-    selection,
-    ...options,
-    ...(delegates
-      ? {
-          customTools: [
-            ...options.customTools,
-            ...(await backgroundTools(
-              parent,
-              cwd,
-              options.shellPath,
-              options.commandPrefix,
-              remote && remoteBackend(remote.target),
-            )),
-            ...(options.disabledTools.includes('task')
-              ? []
-              : subagentTools(parent, cwd, runSubagent)),
-          ],
-        }
-      : {}),
-    ...(meta.parent_id ? { parentSession: row(meta.parent_id).file } : {}),
-    beforeTool: () => live.get(id)?.run?.captured,
-  });
+  let opened;
+  try {
+    opened = await openPiSession({
+      sessionId: id,
+      getTurnId: () => live.get(id)?.run?.id,
+      cwd,
+      file: existsSync(meta.file) ? meta.file : undefined,
+      selection,
+      ...options,
+      ...(delegates
+        ? {
+            customTools: [
+              ...options.customTools,
+              ...(await backgroundTools(
+                parent,
+                cwd,
+                options.shellPath,
+                options.commandPrefix,
+                remote && remoteBackend(remote.target),
+              )),
+              ...(options.disabledTools.includes('task')
+                ? []
+                : subagentTools(parent, cwd, runSubagent)),
+            ],
+          }
+        : {}),
+      ...(meta.parent_id ? { parentSession: row(meta.parent_id).file } : {}),
+      beforeTool: () => live.get(id)?.run?.captured,
+    });
+  } catch (error) {
+    sessionLog.error('session.open_failed', {
+      sessionId: id,
+      durationMs: Date.now() - startedAt,
+      error,
+      data: {
+        kind: sessionKind,
+        isRemote: Boolean(remote),
+        provider: selection.provider.id,
+        model: selection.model,
+      },
+    });
+    throw error;
+  }
+  const { session, refreshContext } = opened;
   if (session.sessionFile && session.sessionFile !== meta.file)
     storeSessionFile(id, session.sessionFile);
   const entry: Live = {
@@ -111,8 +141,24 @@ export async function ensureLive(id: string): Promise<Live> {
     sidechatStart: meta.sidechat_start,
     unsubscribe: () => {},
   };
-  entry.unsubscribe = session.subscribe((event) => onEvent(id, entry, event));
+  const observe = createSessionObserver(id, () => entry.run?.id, sessionKind);
+  entry.unsubscribe = session.subscribe((event) => {
+    observe(event);
+    onEvent(id, entry, event);
+  });
   live.set(id, entry);
+  sessionLog.info('session.open', {
+    sessionId: id,
+    durationMs: Date.now() - startedAt,
+    data: {
+      kind: sessionKind,
+      isRemote: Boolean(remote),
+      resumed: Boolean(meta.file && existsSync(meta.file)),
+      provider: selection.provider.id,
+      model: selection.model,
+      effort: selection.effort,
+    },
+  });
   return entry;
 }
 
@@ -120,6 +166,7 @@ export function disposeLive(id: string, entry: Live): void {
   entry.unsubscribe();
   live.delete(id);
   entry.session.dispose();
+  sessionLog.info('session.dispose', { sessionId: id, data: { stale: Boolean(entry.stale) } });
 }
 
 export async function shutdownSessions(timeoutMs: number): Promise<void> {
@@ -138,13 +185,23 @@ export function hasLiveSessions(): boolean {
 /** 模型或能力配置改变：空闲实例立即丢弃，运行中的轮末丢弃，下次使用时按新配置重建。
  *  给了 providerId 就只处理用这个提供商的会话。 */
 export function invalidateSessions(providerId?: string) {
-  for (const [id, entry] of live) {
+  let disposed = 0;
+  let markedStale = 0;
+  for (const [id, entry] of [...live]) {
     if (providerId && entry.providerId !== providerId) continue;
     // 压缩也算忙：此时丢弃会话会中止压缩（dispose 里的 abortCompaction）。
-    if (!entry.run && !entry.session.isCompacting) disposeLive(id, entry);
-    else {
+    if (!entry.run && !entry.session.isCompacting) {
+      disposeLive(id, entry);
+      disposed++;
+    } else {
       entry.stale = true;
+      markedStale++;
     }
+  }
+  if (disposed || markedStale) {
+    sessionLog.info('session.invalidate', {
+      data: { providerId, disposed, markedStale },
+    });
   }
 }
 
@@ -189,8 +246,17 @@ function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
       if (event.message.role === 'assistant' && entry.run?.pendingTitle) {
         const { text, fallback } = entry.run.pendingTitle;
         entry.run.pendingTitle = undefined;
-        if (event.message.stopReason !== 'error' && event.message.stopReason !== 'aborted')
-          void generateSessionTitle(id, entry.session, text, fallback).catch(() => {});
+        if (event.message.stopReason !== 'error' && event.message.stopReason !== 'aborted') {
+          const titleStartedAt = Date.now();
+          void generateSessionTitle(id, entry.session, text, fallback).then(
+            () =>
+              sessionLog.debug('title.generated', {
+                sessionId: id,
+                durationMs: Date.now() - titleStartedAt,
+              }),
+            (error: unknown) => sessionLog.warn('title.failed', { sessionId: id, error }),
+          );
+        }
       }
       break;
     case 'tool_execution_start':
@@ -310,8 +376,10 @@ export async function runSubagent(
 /** 停止时先撤回还没送达的插队消息，与 Pi 终端界面一致：它们回到输入框，不随本轮丢掉。 */
 export function cancelRun(id: string): ChatQueuedDraft | null {
   const entry = live.get(id);
+  const turnId = entry?.run?.id;
   const queued = entry?.run ? queuedDraft(takeSteers(entry, entry.run)) : null;
   if (entry?.run) entry.run.cancelled = true;
+  sessionLog.info('run.cancel', { sessionId: id, turnId, data: { hadActiveRun: Boolean(turnId) } });
   void entry?.session.abort();
   return queued;
 }
@@ -322,6 +390,7 @@ export function withdrawQueued(id: string): ChatQueuedDraft | null {
   const draft = queuedDraft(takeSteers(entry, entry.run));
   for (const notice of undeliveredNotices(entry, entry.run))
     void entry.session.sendCustomMessage(noticeMessage(notice));
+  sessionLog.debug('run.withdraw_queued', { sessionId: id, turnId: entry.run.id });
   return draft;
 }
 
@@ -358,6 +427,11 @@ async function deliverTaskNotice(id: string, notice: TaskNotice, wake: boolean):
   const run = entry.run;
   if (run && !run.finishing && !run.cancelled && entry.session.isStreaming) {
     run.notices.push(notice);
+    sessionLog.debug('task.notice_steered', {
+      sessionId: id,
+      turnId: run.id,
+      data: { taskId: notice.details.taskId, status: notice.details.status },
+    });
     await entry.session.sendCustomMessage(noticeMessage(notice));
     return;
   }
@@ -366,6 +440,11 @@ async function deliverTaskNotice(id: string, notice: TaskNotice, wake: boolean):
     return deliverTaskNotice(id, notice, wake);
   }
   const turnId = randomUUID();
+  sessionLog.info('task.notice_wake', {
+    sessionId: id,
+    turnId,
+    data: { taskId: notice.details.taskId, status: notice.details.status },
+  });
   const message = noticeMessage({ ...notice, details: { ...notice.details, turnId } });
   await runTurn(id, entry, turnId, [], () =>
     entry.session.sendCustomMessage(message, { triggerTurn: true }),
@@ -498,11 +577,32 @@ async function runTurn(
   entry.run = run;
   runEvent(id, 'running');
   let status: TurnStatus = 'completed';
-  const startedAt = new Date().toISOString();
+  let stopReason: string | undefined;
+  let errorMessage: string | undefined;
+  const startedAtMs = Date.now();
+  const startedAt = new Date(startedAtMs).toISOString();
   let before: changes.DirectorySnapshot | null = null;
   let captureError: string | undefined;
+  let turnError: unknown;
+  turnLog.info('turn.start', {
+    sessionId: id,
+    turnId,
+    data: {
+      kind: child ? 'subagent' : meta.sidechat_start ? 'sidechat' : 'main',
+      model: entry.session.model?.id,
+      provider: entry.providerId,
+      attachments: attachments.length,
+      replaceLastUser: Boolean(options.replaceLastUser),
+    },
+  });
   try {
+    const refreshStartedAt = Date.now();
     await entry.refreshContext();
+    turnLog.debug('context.refreshed', {
+      sessionId: id,
+      turnId,
+      durationMs: Date.now() - refreshStartedAt,
+    });
     if (isRemoteSession(meta)) captureError = '远程会话暂不记录目录快照';
     // 模型思考期间不会动文件：快照与请求并行，用户消息不必等它，工具执行前才等（见 beforeTool）。
     else if (!child)
@@ -512,6 +612,7 @@ async function runTurn(
         },
         (error: unknown) => {
           captureError = error instanceof Error ? error.message : String(error);
+          turnLog.warn('changes.capture_failed', { sessionId: id, turnId, error });
         },
       );
     // 只看本轮新产生的回复：扩展命令可能一条消息都不发，不能拿上一轮的结果来判本轮成败。
@@ -520,11 +621,16 @@ async function runTurn(
     if (run.cancelled) status = 'stopped';
     else await start(run);
     const last = entry.session.messages.slice(priorCount).findLast((m) => m.role === 'assistant');
+    if (last?.role === 'assistant') {
+      stopReason = last.stopReason;
+      errorMessage = last.errorMessage;
+    }
     if (run.cancelled || (last?.role === 'assistant' && last.stopReason === 'aborted'))
       status = 'stopped';
     else if (last?.role === 'assistant' && last.stopReason === 'error') status = 'failed';
   } catch (error) {
     status = 'failed';
+    turnError = error;
     throw error;
   } finally {
     run.finishing = true;
@@ -543,6 +649,7 @@ async function runTurn(
         );
     } catch (error) {
       changesError = error instanceof Error ? error.message : String(error);
+      turnLog.warn('changes.freeze_failed', { sessionId: id, turnId, error });
     }
     // Pi 最后一次取队列之后才插进来的消息没人送达，收尾后作为新一轮发出。
     const orphaned = takeSteers(entry, run);
@@ -564,13 +671,28 @@ async function runTurn(
     } finally {
       finishRun();
     }
+    turnLog[status === 'failed' ? 'error' : 'info']('turn.end', {
+      sessionId: id,
+      turnId,
+      durationMs: Date.now() - startedAtMs,
+      ...(turnError !== undefined ? { error: turnError } : {}),
+      data: {
+        status,
+        stopReason,
+        errorMessage,
+        steerCount: run.steers.length,
+        orphanedSteers: orphaned.length,
+        lostNotices: lostNotices.length,
+        ...(changesError ? { changesError } : {}),
+      },
+    });
     for (const steer of orphaned)
       void askSession(id, steer).catch((error: unknown) =>
-        console.error('插队消息发送失败', error),
+        turnLog.error('steer.resend_failed', { sessionId: id, turnId, error }),
       );
     for (const notice of lostNotices)
       void deliverTaskNotice(id, notice, !run.cancelled).catch((error: unknown) =>
-        console.error('后台任务通知投递失败', error),
+        turnLog.error('task.notice_failed', { sessionId: id, turnId, error }),
       );
   }
   return status;
@@ -580,5 +702,6 @@ async function steerRun(id: string, entry: Live, run: Run, input: ChatAskInput) 
   const { prompt, images } = composePrompt(input, row(id).project_id, entry.cwd, run.id);
   await entry.session.steer(prompt, images.length ? images : undefined);
   run.steers.push({ prompt, input });
+  turnLog.debug('steer.queued', { sessionId: id, turnId: run.id });
   return snapshot(id);
 }

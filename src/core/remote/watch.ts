@@ -3,6 +3,9 @@
 import { notifyRemoteChange } from './events';
 import { helperSession, type HelperSession, type WatchEvent } from './helper';
 import { targetKey, type RemoteTarget } from './transport';
+import { createLogger } from '../observability';
+
+const watchLog = createLogger('remote.watch');
 
 export interface RemoteWatchInput {
   projectId: string;
@@ -31,13 +34,22 @@ function handleEvent(key: string, event: WatchEvent): void {
     for (const path of event.paths) notifyRemoteChange(path);
     return;
   }
+  watchLog.debug('watch.reset', { data: { id: event.id, reason: event.reason } });
   const affected = event.id === '*' ? setsOf(key) : [desired.get(event.id)];
   for (const set of affected) if (set) for (const path of set.paths) notifyRemoteChange(path);
 }
 
 async function apply(session: HelperSession, set: WatchSet): Promise<number> {
   const { watching, skipped } = await session.setWatch(set.projectId, set.paths);
-  if (skipped.length) console.warn(`[remotes] 这些目录没挂上 watch：${skipped.join(' ')}`);
+  if (skipped.length)
+    watchLog.warn('watch.skipped', {
+      data: {
+        projectId: set.projectId,
+        host: set.target.host,
+        skippedCount: skipped.length,
+        skipped,
+      },
+    });
   return watching;
 }
 
@@ -54,7 +66,11 @@ async function runStream(key: string, target: RemoteTarget, signal: AbortSignal)
       await session.watchEvents((event) => handleEvent(key, event), signal);
       backoff = RECONNECT_MIN_MS;
     } catch (error) {
-      if (!signal.aborted) console.warn('[remotes] watch 流中断，退避重连', error);
+      if (!signal.aborted)
+        watchLog.warn('watch.stream_error', {
+          data: { host: target.host, backoffMs: backoff },
+          error,
+        });
     }
     if (signal.aborted) break;
     await new Promise((resolve) => setTimeout(resolve, backoff));
@@ -75,7 +91,7 @@ export function syncRemoteWatch(target: RemoteTarget): void {
   const controller = new AbortController();
   streams.set(key, { target, controller });
   void runStream(key, target, controller.signal).catch((error: unknown) => {
-    console.warn('[remotes] watch 循环退出', error);
+    watchLog.warn('watch.loop_exit', { data: { host: target.host }, error });
   });
 }
 

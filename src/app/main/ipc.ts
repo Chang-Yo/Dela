@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron';
+import { createLogger } from '../../core/observability';
 import { hostPorts } from '../../core/ports';
 import {
   channelsOf,
@@ -9,6 +10,27 @@ import {
 import { checkWorkspaceSender } from './window';
 import type { ModuleDefinition } from '../module';
 
+const ipcLog = createLogger('ipc');
+const SLOW_IPC_MS = 1000;
+
+export async function observedIpcCall<T>(
+  channel: string,
+  operation: () => T | Promise<T>,
+  logOk = false,
+): Promise<T> {
+  const startedAt = Date.now();
+  try {
+    const result = await operation();
+    const durationMs = Date.now() - startedAt;
+    if (durationMs >= SLOW_IPC_MS) ipcLog.warn('call.slow', { durationMs, data: { channel } });
+    else if (logOk) ipcLog.debug('call.ok', { durationMs, data: { channel } });
+    return result;
+  } catch (error) {
+    ipcLog.error('call.failed', { durationMs: Date.now() - startedAt, data: { channel }, error });
+    throw error;
+  }
+}
+
 /** 模块的契约通道只认应用主框架，入参经契约 schema 校验后才交给模块。 */
 export function registerModuleIpc(modules: ModuleDefinition[], coreContracts: Contract[]): void {
   ipcMain.handle('contract:subscribe', (event) => {
@@ -18,9 +40,10 @@ export function registerModuleIpc(modules: ModuleDefinition[], coreContracts: Co
   for (const { ipc } of modules) {
     if (!ipc) continue;
     for (const name of Object.keys(ipc.contract.procedures)) {
-      ipcMain.handle(`${ipc.contract.namespace}:${name}`, (event, input: unknown) => {
+      const channel = `${ipc.contract.namespace}:${name}`;
+      ipcMain.handle(channel, (event, input: unknown) => {
         checkWorkspaceSender(event);
-        return ipc.call(name, input);
+        return observedIpcCall(channel, () => ipc.call(name, input));
       });
     }
   }

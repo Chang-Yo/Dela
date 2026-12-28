@@ -3,6 +3,9 @@ import { clean } from '@mdream/js/clean';
 import { extractionPlugin, filterPlugin } from '@mdream/js/plugins';
 import { fetchDeepSeek } from './deepseek';
 import { hostPorts } from '../ports';
+import { createLogger, safeUrlHost } from '../observability';
+
+const webLog = createLogger('capability.web');
 
 // 抓取的站点没有官方契约；使用桌面 Chrome UA，降低被判定为机器人的概率。
 const BROWSER_UA =
@@ -22,19 +25,39 @@ interface Page {
 }
 
 export async function fetchWebPage(rawUrl: string, offset = 0, deepseek?: { apiKey: string }) {
+  const startedAt = Date.now();
   const fetchedAt = new Date().toISOString();
   const url = httpUrl(rawUrl);
+  const host = safeUrlHost(url.toString());
   let page: Page | null = null;
+  let source: 'deepseek' | 'direct' = 'direct';
   if (deepseek) {
     try {
       const { title, text } = await fetchDeepSeek(url.toString(), deepseek.apiKey);
-      if (text.trim()) page = { url, title, contentType: 'text/markdown', text, truncated: false };
-    } catch {
+      if (text.trim()) {
+        page = { url, title, contentType: 'text/markdown', text, truncated: false };
+        source = 'deepseek';
+      }
+    } catch (error) {
       // 注册了 DeepSeek 也不该让抓取失去可用性：取不到正文（404）或临时故障时回退本地抓取。
+      webLog.warn('web_fetch.deepseek_fallback', { data: { host }, error });
     }
   }
-  page ??= await fetchDirectly(url);
+  try {
+    page ??= await fetchDirectly(url);
+  } catch (error) {
+    webLog.warn('web_fetch.failed', {
+      durationMs: Date.now() - startedAt,
+      data: { host, source },
+      error,
+    });
+    throw error;
+  }
   const fullText = page.text.replace(/\r\n/g, '\n');
+  webLog.info('web_fetch.end', {
+    durationMs: Date.now() - startedAt,
+    data: { host, source, truncated: page.truncated, totalChars: fullText.length },
+  });
   const nextOffset = offset + TEXT_LIMIT < fullText.length ? offset + TEXT_LIMIT : null;
   const notes = [
     page.truncated && 'Page truncated at 2 MiB.',

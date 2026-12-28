@@ -17,6 +17,14 @@ export interface WindowState {
 
 export type TrayAction = 'new-chat' | 'new-project' | 'open-settings';
 
+export interface RendererErrorReport {
+  readonly source: 'error' | 'unhandledrejection' | 'boundary';
+  readonly name: string;
+  readonly message: string;
+  readonly stack?: string;
+  readonly componentStack?: string;
+}
+
 export interface WindowApi {
   minimize(): void;
   toggleMaximize(): void;
@@ -26,4 +34,5 @@ export interface WindowApi {
   getState(): Promise<WindowState>;
   onStateChange(listener: (state: WindowState) => void): () => void;
   onTrayAction(listener: (action: TrayAction) => void): () => void;
+  reportError(report: RendererErrorReport): void;
 }
