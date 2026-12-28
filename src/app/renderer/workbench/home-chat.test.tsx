@@ -90,7 +90,6 @@ function Home() {
   const source = {
     navigate: useNavigationStore.getState().navigate,
     workbench: { open: () => {}, openDocument: () => {}, close: () => {} },
-    opensLink: () => false,
     replyActions: [],
   };
   return (

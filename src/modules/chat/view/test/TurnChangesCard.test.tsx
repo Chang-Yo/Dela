@@ -77,7 +77,6 @@ async function renderCard(sessionId2: string, turnId: string, reviewEnabled = tr
           source={{
             navigate: () => false,
             workbench,
-            opensLink: () => false,
             replyActions: [],
           }}
         >

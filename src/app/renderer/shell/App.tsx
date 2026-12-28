@@ -9,6 +9,7 @@ import {
   readOnboardingState,
 } from '../../../modules/onboarding/view';
 import { SettingsPage } from '../settings';
+import { browserClient, onBrowserEvent } from '../../../modules/browser/view';
 import { ReleaseNotesDialog, UpdatePrompt } from '../../../modules/update/view';
 import { GlobalSearchDialog } from '../../../modules/search/view';
 import type { ChatSessionSummary } from '../../../core/protocol/agent';
@@ -34,6 +35,7 @@ import { useMobileDrawer } from './mobile-drawer';
 import { useNotificationCounts } from '../../../modules/notifications/view';
 import { useAppearance } from './theme';
 import { BrowserLayer } from '../workbench/BrowserLayer';
+import { openBrowserTab, openTarget } from '../workbench/open-target';
 import { WorkbenchShell, workbenchChatSource } from '../workbench/WorkbenchShell';
 import { errorMessage } from '../../../core/protocol/contract';
 
@@ -121,6 +123,19 @@ export default function App() {
     const group = walkGroups(state.root).find((node) => node.id === state.focus);
     return group?.active?.startsWith('chat:') ?? false;
   });
+
+  useEffect(
+    () =>
+      onBrowserEvent('openPage', (url) => {
+        // 首次引导还没有工作台，申请密钥等链接仍需交给系统浏览器。
+        if (!appVisible) return void browserClient.openExternal(url);
+        const homeChat = view === 'home' && useSessions.getState().homeSessionId;
+        if (!useNavigationStore.getState().navigate('workbench')) return;
+        if (homeChat) openTarget(`chat:${homeChat}`);
+        openBrowserTab(url, { aside: Boolean(homeChat || activeSessionId) });
+      }),
+    [appVisible, view, activeSessionId],
+  );
 
   useEffect(() => {
     return onAgentEvent('session-update', ({ sessionId, chat }) => {

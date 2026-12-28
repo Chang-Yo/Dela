@@ -105,7 +105,3 @@ export const chatReplyActions = views.flatMap((view) => view.chatReplyActions ??
 export const projectMenus = views.flatMap((view) => view.projectMenu ?? []);
 export const projectMenuIcons = views.flatMap((view) => view.projectMenuIcon ?? []);
 export const projectHeaders = views.flatMap((view) => view.projectHeader ?? []);
-
-export function opensInApp(url: string): boolean {
-  return views.some((view) => view.opensLink?.(url));
-}

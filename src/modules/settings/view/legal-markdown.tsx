@@ -19,7 +19,6 @@ const components: Components = {
       <blockquote>{children}</blockquote>
     </Card>
   ),
-  // 站外链接由主进程的 will-navigate / setWindowOpenHandler 交给系统浏览器。
   a: ({ children, href }) => (
     <a
       className="rounded-chip text-ink underline underline-offset-4 transition-colors ease-out-strong hover:text-ink-2"
