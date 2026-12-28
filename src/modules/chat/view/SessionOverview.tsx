@@ -20,7 +20,7 @@ import { useImagePreview } from './MessageImage';
 import { ReferenceIcon } from './ReferenceIcon';
 import { sessionResources, type SessionResource } from './session-resources';
 import { openSidechat, useSessions } from './sessions';
-import { backgroundTaskState, TASK_STATUS_LABEL, taskRun } from './task-run';
+import { backgroundTaskState, isSubagentCall, TASK_STATUS_LABEL, taskRun } from './task-run';
 import { openSubagent } from './tool-views';
 
 const agentRunLabel = { running: '运行中', interrupted: '未完成', unknown: '已结束' } as const;
@@ -198,7 +198,7 @@ function OverviewTasks({
     const labels = new Map<string, string>();
     for (const message of chat.messages) {
       for (const result of message.toolResults ?? []) {
-        if (result.name !== 'task') continue;
+        if (!isSubagentCall(result.name)) continue;
         const details = result.output?.details as SubagentDetails | undefined;
         if (!details) continue;
         const run = taskRun(result, !!chat.running, background);

@@ -18,8 +18,14 @@ import { readLegacyChatImages } from '../../protocol/chat-input';
 import { chatAttachmentView, releaseChatAttachments } from '../media';
 import { loadSessionContext, openPiSession, rewindLastUser } from '../pi';
 import titlePrompt from '../prompts/title.md?raw';
-import { taskTool, type SubagentResult } from '../subagent';
-import { backgroundTools, stopAllTasks, type TaskNotice, type TaskParent } from '../tasks';
+import { subagentTools, type SubagentResult } from '../subagent';
+import {
+  backgroundTools,
+  stopAllTasks,
+  takeInitialPrompt,
+  type TaskNotice,
+  type TaskParent,
+} from '../tasks';
 import { live, visibleBranch, type Live, type Run } from './live';
 import {
   encodeMeta,
@@ -86,7 +92,9 @@ export async function ensureLive(id: string): Promise<Live> {
               options.commandPrefix,
               remote && remoteBackend(remote.target),
             )),
-            taskTool(parent, cwd, runSubagent),
+            ...(options.disabledTools.includes('task')
+              ? []
+              : subagentTools(parent, cwd, runSubagent)),
           ],
         }
       : {}),
@@ -174,6 +182,7 @@ async function generateSessionTitle(
 }
 
 function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
+  if ('parentToolCallId' in event && event.parentToolCallId) return;
   const reply = entry.run?.reply;
   switch (event.type) {
     case 'message_start':
@@ -274,9 +283,10 @@ export async function runSubagent(
   const stop = () => cancelRun(id);
   signal?.addEventListener('abort', stop, { once: true });
   try {
-    const status = await runTurn(id, entry, turnId, [], () =>
-      entry.session.prompt(`${encodeMeta({ turnId, body: prompt })}${prompt}`),
-    );
+    const status = await runTurn(id, entry, turnId, [], () => {
+      const body = takeInitialPrompt(id, prompt);
+      return entry.session.prompt(`${encodeMeta({ turnId, body })}${body}`);
+    });
     const last = entry.session.messages.slice(priorCount).findLast((m) => m.role === 'assistant');
     if (last?.role !== 'assistant') return { status, reply: null };
     const reply = last.content

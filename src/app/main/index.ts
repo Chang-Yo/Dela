@@ -41,7 +41,7 @@ import { modules } from '../modules';
 import {
   gcChatMedia,
   hasLiveSessions,
-  loadPi,
+  checkPiRuntime,
   registerAgentIpc,
   shutdownSessions,
 } from './agent-ipc';
@@ -387,9 +387,7 @@ async function createWindow(): Promise<void> {
       );
       if (!rendered) throw new Error('Renderer or preload smoke check failed');
       // Pi 是纯 ESM 包，只能动态 import 加载；冒烟覆盖 dev 与打包两条路径。
-      const pi = await loadPi();
-      if (typeof pi.createAgentSession !== 'function')
-        throw new Error('Pi runtime smoke check failed');
+      await checkPiRuntime();
       // 签名与 hardened runtime 可能让 PTY 起不来，打包产物要真起一次。
       await new Promise<void>((resolve, reject) => {
         const pty = spawnPty(locateBash(), ['--noprofile', '--norc', '-c', 'echo DELA_PTY_OK'], {
@@ -400,14 +398,14 @@ async function createWindow(): Promise<void> {
         let output = '';
         pty.onData((data) => {
           output += data;
-          if (output.includes('DELA_PTY_OK')) resolve();
         });
         pty.onExit(({ exitCode }) => {
-          if (exitCode !== 0) reject(new Error(`PTY smoke check failed (${exitCode}): ${output}`));
+          if (exitCode === 0 && output.includes('DELA_PTY_OK')) resolve();
+          else reject(new Error(`PTY smoke check failed (${exitCode}): ${output}`));
         });
       });
       console.log(
-        'Smoke check passed: SQLite, renderer, preload isolation, Agent runtime (ESM), Bash PTY.',
+        'Smoke check passed: SQLite, renderer, preload isolation, Agent runtime (ESM), QuickJS, Bash PTY.',
       );
     } finally {
       database.close();

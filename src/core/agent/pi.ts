@@ -1,8 +1,9 @@
-/** Pi Coding Agent 接线：内核就是 pi-coding-agent SDK；这里只做加载、提供商注册与按 cwd 建会话，工具与会话树仍归 Pi。 */
 import { isAbsolute, join, posix, relative, resolve } from 'node:path';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { z } from 'zod';
 import { toolFilePath } from './session-path';
+import { registerProgramTools } from './program-tools';
 import type {
   AgentSession,
   BashOperations,
@@ -42,6 +43,20 @@ let sdk: Promise<Sdk> | undefined;
 export function loadPi(): Promise<Sdk> {
   sdk ??= import('@earendil-works/pi-coding-agent');
   return sdk;
+}
+
+export async function checkPiRuntime() {
+  const pi = await loadPi();
+  if (typeof pi.createAgentSession !== 'function') throw new Error('Pi runtime smoke check failed');
+  const { CodemodeSandbox } = await import('@earendil-works/pi-codemode');
+  const sandbox = new CodemodeSandbox();
+  try {
+    const result = await sandbox.execute('return 6 * 7');
+    if (!result.ok || result.value !== 42)
+      throw new Error(`Pi code execution failed: ${JSON.stringify(result)}`);
+  } finally {
+    await sandbox.close();
+  }
 }
 
 /** Pi 会话与配置放应用数据下，搜索工具仍使用 Pi 自己的缓存目录。 */
@@ -292,24 +307,57 @@ export function localBashOperations(pi: Sdk, shellPath: string): BashOperations 
   };
 }
 
+const skillInput = z.strictObject({ names: z.array(z.string().min(1)).min(1) });
+const basicTools = new Set(['read', 'write', 'edit', 'bash', 'grep', 'find', 'ls']);
+
 export async function openPiSession(input: OpenSessionInput) {
   const pi = await loadPi();
   const runtime = await modelRuntime();
   const { model, thinking } = await resolveModel(input.selection);
   const agentDir = piAgentDir();
   const pendingUserMeta = new WeakMap<UserMessage, UserMessageMeta>();
+  const definitions: ToolDefinition[] = input.remoteContext
+    ? []
+    : ([
+        pi.createReadToolDefinition(input.cwd),
+        pi.createWriteToolDefinition(input.cwd),
+        pi.createEditToolDefinition(input.cwd),
+        pi.createGrepToolDefinition(input.cwd),
+        pi.createFindToolDefinition(input.cwd),
+        pi.createLsToolDefinition(input.cwd),
+        pi.createBashToolDefinition(input.cwd, {
+          commandPrefix: input.commandPrefix,
+          operations: localBashOperations(pi, input.shellPath),
+        }),
+      ] as ToolDefinition[]);
+  // 保留本地后台命令和 SSH 会话对同名工具的覆盖。
+  const byName = new Map([...definitions, ...input.customTools].map((tool) => [tool.name, tool]));
+  const customTools = [...byName.values()].map((tool): ToolDefinition => ({
+    ...tool,
+    exposure: tool.exposure ?? (basicTools.has(tool.name) ? 'codemode' : 'deferred'),
+  }));
+  const active = [
+    'run_code',
+    'read_skills',
+    'tool_search',
+    ...customTools
+      .filter((tool) => tool.exposure === 'model-only' || tool.exposure === 'direct')
+      .map((tool) => tool.name),
+  ].filter((name) => !input.disabledTools.includes(name));
   const settingsManager = pi.SettingsManager.inMemory({
     shellPath: input.shellPath,
     shellCommandPrefix: input.commandPrefix,
-    defaultTools: ['read', 'bash', 'edit', 'write', 'grep', 'find', 'ls'],
+    defaultTools: active,
   });
   let context: { skills: Skill[]; agentsFiles: { path: string; content: string }[] } = {
     skills: [],
     agentsFiles: [],
   };
   // 只从当前会话启用的技能中解析名称，输入框不指定要读取的文件路径。
-  const expandSkill = async (name: string) => {
-    const skill = context.skills.find((item) => item.name === name);
+  const expandSkill = async (name: string, explicit = false) => {
+    const skill = context.skills.find(
+      (item) => item.name === name && (explicit || !item.disableModelInvocation),
+    );
     const bytes =
       skill &&
       (await (
@@ -334,13 +382,35 @@ export async function openPiSession(input: OpenSessionInput) {
     // 内联扩展不受 noExtensions 限制，由 Dela 自己提供。
     extensionFactories: [
       mcpExtension,
-      (api) => {
+      async (api) => {
+        await registerProgramTools(api, pi.createCodemodeExtension({ models: false }), active);
+        api.registerTool({
+          name: 'read_skills',
+          label: 'read_skills',
+          exposure: 'model-only',
+          description:
+            'Read instructions for one or more exact skill names from available_skills. Resolve relative paths against each returned directory.',
+          parameters: z.toJSONSchema(skillInput, { io: 'input' }) as ToolDefinition['parameters'],
+          async execute(_id, input) {
+            const { names } = skillInput.parse(input);
+            const bodies = await Promise.all([...new Set(names)].map((name) => expandSkill(name)));
+            return { content: [{ type: 'text', text: bodies.join('') }], details: undefined };
+          },
+        });
+        api.on('before_agent_start', ({ systemPromptOptions }) => {
+          const skills = context.skills.filter((skill) => !skill.disableModelInvocation);
+          if (skills.length) {
+            systemPromptOptions.sections.available_skills = skills
+              .map(({ name, description }) => JSON.stringify({ name, description }))
+              .join('\n');
+          }
+        });
         api.on('message_end', async ({ message }) => {
           if (message.role !== 'user') return;
           const { meta } = splitMeta(textOf(message.content));
           let instructions = '';
           for (const mention of meta.capabilities ?? []) {
-            if (mention.kind === 'skill') instructions += await expandSkill(mention.name);
+            if (mention.kind === 'skill') instructions += await expandSkill(mention.name, true);
           }
           const clean = cleanUserMessage(message, instructions);
           if (clean === message) return;
@@ -354,14 +424,19 @@ export async function openPiSession(input: OpenSessionInput) {
         api.on('context_with_system', (event) => {
           return {
             messages: event.messages.map((message) =>
-              message.role === 'system' && message.sections
+              message.role === 'system'
                 ? {
                     ...message,
+                    toolsAdded: message.toolsAdded?.filter((tool) => active.includes(tool.name)),
+                    toolsRemoved: message.toolsRemoved?.filter((tool) =>
+                      active.includes(tool.name),
+                    ),
                     sections: {
                       ...message.sections,
                       docs: null,
+                      skills: null,
                       ...(!baseLoader.getSystemPrompt() &&
-                      typeof message.sections.preamble === 'string'
+                      typeof message.sections?.preamble === 'string'
                         ? { preamble: systemPrompt.trim() }
                         : {}),
                     },
@@ -428,16 +503,6 @@ export async function openPiSession(input: OpenSessionInput) {
           input.parentSession ? { parentSession: input.parentSession } : undefined,
         ));
   cleanSessionHistory(sessionManager);
-  const customTools = [...input.customTools];
-  // 主会话有后台 Bash，远端有 SSH Bash。旁问和子会话也要在每次执行时读取本机代理。
-  if (!input.remoteContext && !customTools.some((tool) => tool.name === 'bash')) {
-    customTools.push(
-      pi.createBashToolDefinition(input.cwd, {
-        commandPrefix: input.commandPrefix,
-        operations: localBashOperations(pi, input.shellPath),
-      }) as ToolDefinition,
-    );
-  }
   const { session } = await pi.createAgentSession({
     cwd: input.cwd,
     agentDir,
@@ -448,10 +513,9 @@ export async function openPiSession(input: OpenSessionInput) {
     resourceLoader,
     sessionManager,
     customTools,
-    // Pi 会沿用历史里移除过的工具。用本次登记的 Dela 工具补齐，禁用项仍由 excludeTools 剔除。
-    tools: customTools.length ? customTools.map(({ name }) => `+${name}`) : undefined,
     excludeTools: input.disabledTools,
   });
+  session.setActiveToolsByName(active);
   session.subscribe((event) => {
     if (event.type !== 'message_end' || event.message.role !== 'user') return;
     const meta = pendingUserMeta.get(event.message);
@@ -478,7 +542,8 @@ export async function openPiSession(input: OpenSessionInput) {
     );
   const refreshContext = async () => {
     context = await loadSessionContext(input);
-    session.setActiveToolsByName(session.getActiveToolNames());
+    // Pi 在设置工具时从资源加载器重建系统提示。名单未变也要刷新 AGENTS.md。
+    session.setActiveToolsByName(active);
   };
   return { session, refreshContext };
 }

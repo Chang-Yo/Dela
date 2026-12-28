@@ -2,6 +2,7 @@
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
+import type { JsonValue } from '@earendil-works/pi-ai';
 import { hostPorts } from '../ports';
 import { browserReadSchema } from '../protocol/agent';
 import { remoteBackend, remotePath } from '../remote/operations';
@@ -29,9 +30,6 @@ function projectContext(projectId: string | null): string | null {
   const project = hostPorts().projects.find(projectId);
   return `Project: ${project?.name ?? ''}\nUse project-relative paths for project files and absolute paths for external files and skill scripts.`;
 }
-
-/** 内置工具名：远程会话用同名自定义工具覆盖它们，所以绝不能进 excludeTools（会被一起过滤掉）。 */
-const BUILTIN_TOOL_NAMES = ['read', 'write', 'edit', 'bash', 'grep', 'find', 'ls'];
 
 export function sessionSkillOptions(target?: RemoteTarget): Omit<SessionContextOptions, 'cwd'> {
   ensureBuiltinSkills();
@@ -68,9 +66,7 @@ export function agentEnvironment() {
           shellPath: hostPorts().paths.bash(),
           mapToolPath: remotePath,
           ...sessionSkillOptions(target),
-          disabledTools: [...readDisabledTools()].filter(
-            (name) => !BUILTIN_TOOL_NAMES.includes(name),
-          ),
+          disabledTools: [...readDisabledTools()],
           customTools: [
             ...webTools,
             ...sessionTools(projectId),
@@ -111,6 +107,9 @@ const text = (value: unknown) => ({
   content: [{ type: 'text' as const, text: JSON.stringify(value) }],
   details: undefined,
 });
+const json = (value: unknown) => ({ ...text(value), structuredContent: value as JsonValue });
+
+const objectOutput = { type: 'object', additionalProperties: true } as ToolDefinition['parameters'];
 
 function moduleTools(): ToolDefinition[] {
   return builtinToolDefinitions().map((tool) => ({
@@ -118,16 +117,18 @@ function moduleTools(): ToolDefinition[] {
     label: tool.label,
     description: tool.description,
     parameters: z.toJSONSchema(tool.schema, { io: 'input' }) as ToolDefinition['parameters'],
+    outputSchema: objectOutput,
     async execute(_id, input) {
       const result = await tool.execute(input);
       const withImages = z
         .object({ images: z.array(z.object({ dataUrl: z.string() })) })
         .passthrough()
         .safeParse(result);
-      if (!withImages.success) return text(result);
+      if (!withImages.success) return json(result);
       const { images, ...details } = withImages.data;
       return {
-        ...text(details),
+        details: undefined,
+        structuredContent: result as JsonValue,
         content: [
           ...text(details).content,
           ...images.flatMap(({ dataUrl }) => {
@@ -144,6 +145,7 @@ const webTools: ToolDefinition[] = [
   {
     name: 'web_search',
     label: 'web_search',
+    outputSchema: objectOutput,
     description:
       'Search the web using the selected provider. Only Brave supports freshness: pd (day), pw (week), pm (month), py (year).',
     parameters: {
@@ -156,11 +158,12 @@ const webTools: ToolDefinition[] = [
       required: ['query'],
     } as unknown as ToolDefinition['parameters'],
     execute: async (_id, params: { query: string; count?: number; freshness?: string }) =>
-      text(await webSearch(params.query, params.count, params.freshness)),
+      json(await webSearch(params.query, params.count, params.freshness)),
   },
   {
     name: 'browser_read',
     label: 'browser_read',
+    exposure: 'model-only',
     description:
       'Read any open Dela browser tab, including background tabs. For questions about the current page prefer this over web_fetch and local files. Call with {} to list tabs most recently shown first. Pass the tab ID to read the rendered page. Add viewport=true for the current screen or an element ID to revisit a selection. Continue with nextOffset as offset.',
     parameters: z.toJSONSchema(browserReadSchema, { io: 'input' }) as ToolDefinition['parameters'],
@@ -179,6 +182,7 @@ const webTools: ToolDefinition[] = [
   {
     name: 'web_fetch',
     label: 'web_fetch',
+    outputSchema: objectOutput,
     description: 'Read a web page as Markdown. Pass nextOffset as offset to continue.',
     parameters: {
       type: 'object',
@@ -194,7 +198,7 @@ const webTools: ToolDefinition[] = [
         config?.provider === 'deepseek' && config.useForFetch
           ? { apiKey: config.apiKey }
           : undefined;
-      return text(await fetchWebPage(params.url, params.offset, deepseek));
+      return json(await fetchWebPage(params.url, params.offset, deepseek));
     },
   },
 ];
@@ -204,6 +208,7 @@ function documentTool(cwd: string): ToolDefinition {
   return {
     name: 'read_document',
     label: 'read_document',
+    exposure: 'model-only',
     description:
       'Upload a PDF, Word, PowerPoint, or Excel file to MinerU and return Markdown. Supply exactly one of path or ref. To continue, reuse the same source and pass nextOffset as offset.',
     parameters: z.toJSONSchema(documentInputSchema, {

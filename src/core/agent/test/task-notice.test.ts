@@ -55,22 +55,15 @@ import {
   reply,
   startMockModel,
   stopMockModel,
+  toolCall,
 } from '../../test/mock-model';
 
 provideTestHostPorts({ database: () => state.db!, paths: { bash: testBash } });
 
-const backgroundBash = (command: string) => ({
-  kind: 'sse' as const,
-  frames: [
-    mockFrames.toolCallDelta({
-      index: 0,
-      id: `call-${Date.now()}`,
-      name: 'bash',
-      arguments: JSON.stringify({ command, background: true }),
-    }),
-    mockFrames.finishFrame('tool_calls'),
-  ],
-});
+const backgroundBash = (command: string) =>
+  toolCall('run_code', {
+    code: `return await tools.bash(${JSON.stringify({ command, background: true })})`,
+  });
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const idle = (id: string) =>
   vi.waitFor(() => expect(sessionRunning(id)).toBe(false), { timeout: 10_000 });
@@ -89,6 +82,39 @@ afterAll(async () => {
   await shutdownSessions(1000);
   await stopMockModel({ server, db: state.db }, root);
 });
+
+it('同一个程序内启动后台命令，按编号查询、读取并停止，历史保留全部子调用', async () => {
+  const parent = newSession(null).sessionId!;
+  server.enqueue(
+    toolCall('run_code', {
+      code: `
+    const {taskId} = await tools.bash({command:'sleep 20',background:true});
+    const [task] = await tools.task_query({taskId,status:'running'});
+    const log = await tools.task_output({taskId});
+    const stop = await tools.task_stop({taskId});
+    return [task.kind,task.status,log.status,log.nextOffset,stop];
+  `,
+    }),
+  );
+  server.enqueue(reply('已请求停止'));
+  server.enqueue(reply('收到停止通知'));
+  await askSession(parent, input('确认后台命令状态后停止'));
+  await vi.waitFor(
+    () => expect(openSession(parent).messages.some((m) => m.task?.status === 'stopped')).toBe(true),
+    { timeout: 10000 },
+  );
+  await idle(parent);
+  const results = openSession(parent).messages.flatMap((m) => m.toolResults ?? []);
+  expect(results).toHaveLength(1);
+  expect(results[0]?.output?.text).toContain('["bash","running","running",0,"Stopped."]');
+  expect(results[0]?.output?.details).toMatchObject({
+    complete: true,
+    calls: ['bash', 'task_query', 'task_output', 'task_stop'].map((name) => ({
+      name,
+      status: 'ok',
+    })),
+  });
+}, 15000);
 
 it('父会话空闲时自动开一轮处理通知，界面显示运行中；只投递一次，会话读取里自成一轮', async () => {
   const parent = newSession(null).sessionId!;

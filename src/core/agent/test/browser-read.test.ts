@@ -5,12 +5,11 @@ import { expect, it, vi } from 'vitest';
 import { setBuiltinCapabilities } from '../../capabilities/tools';
 import { hostPorts } from '../../ports';
 import { provideTestHostPorts } from '../../test/host-mock';
-import { reply, startMockModel, stopMockModel } from '../../test/mock-model';
+import { reply, startMockModel, stopMockModel, toolCall } from '../../test/mock-model';
 import { agentEnvironment } from '../environment';
 import { loadPi, openPiSession } from '../pi';
-import { mockFrames } from './mock-openai-server';
 
-it('原会话可关闭再开启浏览器读取，无评注也能列出标签', async () => {
+it('原会话可关闭再开启浏览器和文档读取，无评注也能列出标签', async () => {
   const cwd = mkdtempSync(join(tmpdir(), 'dela-browser-read-'));
   const mock = await startMockModel();
   const { server, db, provider } = mock;
@@ -23,7 +22,7 @@ it('原会话可关闭再开启浏览器读取，无评注也能列出标签', a
   try {
     const history = (await loadPi()).SessionManager.inMemory(cwd);
     for (const enabled of [true, false, true]) {
-      setBuiltinCapabilities(['browser_read'], enabled);
+      setBuiltinCapabilities(['browser_read', 'read_document'], enabled);
       const { session, refreshContext } = await openPiSession({
         ...(await agentEnvironment().sessionOptions(null, cwd)),
         cwd,
@@ -32,20 +31,15 @@ it('原会话可关闭再开启浏览器读取，无评注也能列出标签', a
       });
       try {
         await refreshContext();
-        expect(session.getActiveToolNames().includes('browser_read')).toBe(enabled);
-        if (enabled)
-          server.enqueue({
-            kind: 'sse',
-            frames: [
-              mockFrames.toolCallDelta({
-                index: 0,
-                id: 'list-' + server.requests.length,
-                name: 'browser_read',
-                arguments: '{}',
-              }),
-              mockFrames.finishFrame('tool_calls'),
-            ],
-          });
+        expect(session.getActiveToolNames().sort()).toEqual(
+          [
+            'read_skills',
+            'run_code',
+            'tool_search',
+            ...(enabled ? ['browser_read', 'read_document'] : []),
+          ].sort(),
+        );
+        if (enabled) server.enqueue(toolCall('browser_read', {}));
         server.enqueue(reply('完成'));
         await session.prompt('查看已打开的网页');
       } finally {

@@ -1,4 +1,4 @@
-// 用真实 Pi 验证远端工具和 Skills 接线，不调用模型或 SSH。
+// 用真实 Pi 验证远端工具和 Skills 接线，模型和 SSH 使用本地模拟。
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve as resolveLocal } from 'node:path';
@@ -8,6 +8,8 @@ const state = vi.hoisted(() => ({ root: '' }));
 vi.mock('electron', () => ({ app: { getPath: () => state.root, isPackaged: false } }));
 
 import { openPiSession, piAgentDir } from '../../../../core/agent/pi';
+import { MockOpenAiServer } from '../../../../core/agent/test/mock-openai-server';
+import { reply, toolCall } from '../../../../core/test/mock-model';
 import { remoteTools } from '../../../../core/agent/remote-tools';
 import { remoteBackend } from '../../../../core/remote/operations';
 import type { StoredLlmProvider } from '../../../../core/agent/llm-config';
@@ -31,6 +33,62 @@ beforeEach(() => {
 afterEach(() => rmSync(state.root, { force: true, recursive: true }));
 
 describe('远程会话接线', () => {
+  it('程序读文件和按需读取技能都只访问远端', async ({ onTestFinished }) => {
+    const server = await MockOpenAiServer.start();
+    onTestFinished(() => server.close());
+    const backend = remoteBackend({ host: 'root@127.0.0.1', keyPath: null });
+    backend.read.access = vi.fn(async () => {});
+    backend.read.readFile = vi.fn(async () => Buffer.from('REMOTE_TEXT'));
+    const path = '/root/proj/.agents/skills/review/SKILL.md';
+    const content = '---\nname: review\ndescription: review skill\n---\n';
+    const readFile = vi.fn(async () => Buffer.from(content + 'REMOTE_SKILL'));
+    const { session, refreshContext } = await openPiSession({
+      cwd: remotePath,
+      selection: {
+        provider: { ...provider, baseUrl: server.baseUrl },
+        model: 'test-model',
+        effort: null,
+      },
+      appendSystemPrompt: [],
+      customTools: await remoteTools(remotePath, backend),
+      shellPath: 'bash',
+      noDefaultSkills: true,
+      skillPaths: [],
+      globalSkillDirs: [],
+      remoteContext: () => ({
+        readFile,
+        readContext: async () => ({ agentsFiles: [], skills: [{ path, content }] }),
+      }),
+      disabledSkills: new Set(),
+      disabledTools: ['grep'],
+    });
+    onTestFinished(() => session.dispose());
+    await refreshContext();
+    expect(readFile).not.toHaveBeenCalled();
+    server.enqueue(toolCall('read_skills', { names: ['review'] }));
+    server.enqueue(
+      toolCall('run_code', {
+        code: `
+      const note = await tools.read({path:'note.txt'});
+      return [note,ALL_TOOLS.some(t=>t.name==='grep')];
+    `,
+      }),
+    );
+    server.enqueue(reply('读完了'));
+    await session.prompt('读远端');
+    expect(readFile).toHaveBeenCalledWith(path);
+    expect(backend.read.readFile).toHaveBeenCalledOnce();
+    expect(JSON.stringify(server.requests[0]?.body)).not.toContain('REMOTE_SKILL');
+    const results = session.messages.filter((m) => m.role === 'toolResult');
+    expect(JSON.stringify(results[0]!.content)).toContain('REMOTE_SKILL');
+    expect(results[1]).toMatchObject({
+      isError: false,
+      nestedCalls: { calls: [{ name: 'read', status: 'ok' }] },
+    });
+    expect(JSON.stringify(results[1]?.content)).toContain('REMOTE_TEXT');
+    expect(JSON.stringify(results[1]?.content)).toContain('false');
+  });
+
   it('cwd 用远端路径建会话，七个工具是 Dela 的远程版本且不在本地建目录', async () => {
     const directory = join(piAgentDir(), 'skills', 'sample');
     mkdirSync(directory, { recursive: true });
@@ -82,11 +140,15 @@ describe('远程会话接线', () => {
     await refreshContext();
     const tools = session.getAllTools();
     for (const name of ['read', 'write', 'edit', 'bash', 'ls', 'find', 'grep']) {
-      expect(tools.find((tool) => tool.name === name)?.sourceInfo.source, name).toBe('sdk');
+      expect(
+        tools.find((tool) => tool.name === name),
+        name,
+      ).toMatchObject({
+        sourceInfo: { source: 'sdk' },
+        exposure: 'codemode',
+      });
     }
-    expect(session.getActiveToolNames()).toEqual(
-      expect.arrayContaining(['read', 'write', 'edit', 'bash', 'ls', 'find', 'grep']),
-    );
+    expect(session.getActiveToolNames().sort()).toEqual(['read_skills', 'run_code', 'tool_search']);
     expect(existsSync(resolveLocal(remotePath))).toBe(false);
     expect(session.resourceLoader.getSkills().skills.map((skill) => skill.filePath)).toEqual([
       '/root/proj/.agents/skills/sample/SKILL.md',

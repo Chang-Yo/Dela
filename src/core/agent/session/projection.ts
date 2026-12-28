@@ -113,6 +113,13 @@ export function projectMessages(
       const step = results.get(message.toolCallId);
       if (step) {
         step.output = { ...toolOutput(message), ...(message.isError ? { isError: true } : {}) };
+        if (message.nestedCalls) {
+          step.output.details = {
+            ...(typeof message.details === 'object' && message.details),
+            calls: message.nestedCalls.calls,
+            complete: message.nestedCalls.complete,
+          };
+        }
         step.finishedAt = message.timestamp;
       }
       if (entryId && reply) reply.entryId = entryId;
