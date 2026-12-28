@@ -16,6 +16,7 @@ import {
   searchEngineSchema,
   webUrlSchema,
 } from './contract';
+import { downloadAction, listDownloads, watchBrowserDownloads } from './main/downloads';
 import { inspectElement, syncTab } from './main/pages';
 import {
   browserSession,
@@ -80,6 +81,7 @@ function applyUserAgent(language: BrowserLanguage) {
 
 export async function configureBrowserSession() {
   watchBrowserCookies();
+  watchBrowserDownloads();
   applyUserAgent(savedLanguage());
   browserSession().setDownloadPath(downloads());
   await applyProxy(savedProxy());
@@ -106,6 +108,8 @@ export const browserModule = defineModule({
     }),
     setOpenLinksInBrowser: (enabled) => writeSetting(openLinksKey, enabled ? '1' : '0'),
     openExternal: (url) => shell.openExternal(url),
+    downloads: listDownloads,
+    downloadAction,
     setLanguage: (language) => {
       writeSetting('browser-language', language);
       applyUserAgent(language);
