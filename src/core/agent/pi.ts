@@ -14,6 +14,7 @@ import type {
   ToolDefinition,
 } from '@earendil-works/pi-coding-agent';
 import type { Api, Model, UserMessage } from '@earendil-works/pi-ai';
+import { diffStatOf, type DiffStat } from '../protocol/diff';
 import type { LlmCatalogProvider } from '../protocol/llm';
 import type { StoredLlmProvider } from './llm-config';
 import {
@@ -457,10 +458,28 @@ export async function openPiSession(input: OpenSessionInput) {
           ),
         }));
         const readOrWrittenFiles = new Set<string>();
+        // Pi 只保存子调用的参数和状态。让重开的会话也能显示实际补丁的行数。
+        const edits = new Map<string, Record<string, { path: string; stat: DiffStat }>>();
         const fileKey = (path: string, cwd: string) => toolFilePath(path, cwd, input.mapToolPath);
         api.on('session_compact', () => readOrWrittenFiles.clear());
         api.on('session_tree', () => readOrWrittenFiles.clear());
         api.on('tool_result', (event, ctx) => {
+          if (event.parentToolCallId && pi.isEditToolResult(event) && !event.isError) {
+            const stat = diffStatOf(event.details?.patch ?? null);
+            if (stat && typeof event.input.path === 'string') {
+              const byCall = edits.get(event.parentToolCallId) ?? {};
+              byCall[event.toolCallId] = { path: event.input.path, stat };
+              edits.set(event.parentToolCallId, byCall);
+            }
+          }
+          if (event.toolName === 'run_code') {
+            const byCall = edits.get(event.toolCallId);
+            edits.delete(event.toolCallId);
+            if (byCall)
+              return {
+                details: { ...(typeof event.details === 'object' && event.details), edits: byCall },
+              };
+          }
           if (event.toolName !== 'read' && event.toolName !== 'write') return;
           if (!event.isError && typeof event.input.path === 'string')
             readOrWrittenFiles.add(fileKey(event.input.path, ctx.cwd));

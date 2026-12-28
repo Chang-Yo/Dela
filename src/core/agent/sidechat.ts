@@ -109,8 +109,8 @@ function publish(parentId: string, side: Side) {
   emit(agentContract, 'sidechat-update', view(parentId, side));
 }
 
-function stream(parentId: string, side: Side) {
-  const message = side.run?.reply.update();
+function stream(parentId: string, side: Side, immediate = false) {
+  const message = side.run?.reply.update(immediate);
   if (message)
     emit(agentContract, 'sidechat-stream', {
       sessionId: parentId,
@@ -120,14 +120,15 @@ function stream(parentId: string, side: Side) {
 }
 
 function onEvent(parentId: string, side: Side, event: AgentSessionEvent) {
-  if ('parentToolCallId' in event && event.parentToolCallId) return;
   switch (event.type) {
     case 'tool_execution_start':
     case 'tool_execution_end':
       side.run?.reply.trackTool(event);
-      publish(parentId, side);
+      if (event.parentToolCallId) stream(parentId, side, true);
+      else publish(parentId, side);
       break;
     case 'tool_execution_update':
+      if (event.parentToolCallId || event.toolName === 'run_code') break;
       side.run?.reply.trackTool(event);
       stream(parentId, side);
       break;

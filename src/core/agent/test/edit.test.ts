@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { reply } from '../../test/mock-model';
 import { loadPi, openPiSession, rewindLastUser } from '../pi';
+import { createReplyStream, projectMessages } from '../session/projection';
 import { MockOpenAiServer, mockFrames } from './mock-openai-server';
 
 it('edit 可连续编辑当前上下文中成功 read 或 write 过的文件', async () => {
@@ -91,6 +92,14 @@ it('edit 可连续编辑当前上下文中成功 read 或 write 过的文件', a
     expect(await edit('first', 'edited')).toMatchObject(blocked);
     expect(readFileSync(path, 'utf8')).toBe('first\nsecond');
 
+    const stream = createReplyStream(session, () => session.messages);
+    const progress: string[][] = [];
+    const unsubscribe = session.subscribe((event) => {
+      stream.trackTool(event);
+      if (event.type !== 'tool_execution_start' || !event.parentToolCallId) return;
+      const part = stream.update(true)?.parts?.at(-1);
+      if (part?.type === 'tools') progress.push(part.results.map((result) => result.name));
+    });
     expect(
       await run(`
       await tools.read({ path: './note.txt', limit: 1 });
@@ -105,8 +114,22 @@ it('edit 可连续编辑当前上下文中成功 read 或 write 过的文件', a
         ],
       },
     });
+    unsubscribe();
+    expect(progress).toEqual([['read'], ['read', 'edit']]);
     session.dispose();
     ({ session, refreshContext } = await open());
+    const projected = projectMessages(session.messages).at(-1)!;
+    expect(projected.parts?.find((part) => part.type === 'tools')).toMatchObject({
+      results: [
+        { name: 'read' },
+        {
+          name: 'edit',
+          input: { path: 'note.txt' },
+          output: { details: { stat: { added: 1, deleted: 1 } } },
+        },
+      ],
+    });
+    expect(projected.toolResults?.[0]?.name).toBe('run_code');
     expect(await edit('second', 'reopened')).toMatchObject(blocked);
     await call('read', { path });
     expect(await edit('second', 'reopened')).toMatchObject({ isError: false });
