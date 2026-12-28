@@ -2,10 +2,9 @@ import type { ComponentProps, ReactNode } from 'react';
 import { ArrowUp, Check, CircleAlert, Settings, Square, X } from 'lucide-react';
 import { Button } from '../button';
 import { cn } from '../lib/cn';
-import { menuRow } from '../lib/menu-styles';
+import { menuItem, menuSurface } from '../lib/menu-styles';
 import { Chip } from './chip';
 
-const compactRow = menuRow({ size: 'sm' });
 const scrollRowIntoView = (node: HTMLLIElement | null) =>
   node?.scrollIntoView({ block: 'nearest' });
 
@@ -166,10 +165,7 @@ function PromptInputMenu({
 }: ComponentProps<'ul'> & { status?: string | null; actions?: ReactNode }) {
   return (
     <div
-      className={cn(
-        'fixed z-overlay my-2 flex w-full min-w-0 flex-col rounded-card bg-raised p-1 shadow-raised',
-        className,
-      )}
+      className={cn(menuSurface, 'fixed my-2 flex w-full min-w-0 flex-col', className)}
       data-slot="prompt-input-menu"
       ref={actions ? alignMenuActions : undefined}
       onMouseDown={(event) => event.preventDefault()}
@@ -214,11 +210,7 @@ function PromptInputMenuItem({
   return (
     <li
       aria-selected={selected}
-      className={cn(
-        compactRow,
-        'w-full cursor-default text-left aria-selected:bg-hover',
-        className,
-      )}
+      className={cn(menuItem, 'w-full text-left aria-selected:bg-hover', className)}
       data-slot="prompt-input-menu-item"
       id={id}
       onClick={onSelect}

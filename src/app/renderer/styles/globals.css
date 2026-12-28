@@ -205,7 +205,6 @@
 
     :is(
       .floating-panel,
-      [data-slot='prompt-input-menu'],
       [data-slot='prompt-input-notice'],
       [data-slot='comment-float'],
       [data-slot='selection-float'],
