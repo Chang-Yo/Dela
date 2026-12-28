@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { browserReadResultSchema } from '../../../core/protocol/agent';
 
 // 工具输出的解析：Pi 内置工具把提示拼在文本尾部，web_search 返回 JSON；格式见各函数注释。
 
@@ -62,6 +63,14 @@ export function listingCount(text: string) {
 export function bashExitCode(text: string) {
   const code = /Command exited with code (\d+)\s*$/.exec(text)?.[1];
   return code === undefined ? undefined : Number(code);
+}
+
+export function parseBrowserRead(text: string) {
+  try {
+    return browserReadResultSchema.parse(JSON.parse(text));
+  } catch {
+    return null;
+  }
 }
 
 const webSearchSchema = z.object({

@@ -1,8 +1,9 @@
-export { settingsClient, useFontPreferences } from './client';
+export { settingsClient, useFontPreferences, useWallpaper } from './client';
 export { FeedbackDialog, useFeedbackUpdates } from './FeedbackDialog';
 export { CredentialDialog } from './CredentialDialog';
 export { CredentialRow, DisconnectButton } from './CredentialRow';
 export { DelaBrand } from './dela-brand';
+export { ProxySetting } from './AgentProxySetting';
 export { SectionHeader } from './SectionHeader';
 export { SettingRow } from './SettingRow';
 export { SettingsGroup, SettingsGroupLabel } from './SettingsGroup';

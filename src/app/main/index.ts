@@ -26,6 +26,12 @@ import {
   registerPreviewScheme,
 } from '../../modules/workspace';
 import { closeAllTerminals, locateBash, prependRuntimePath } from '../../modules/terminal';
+import {
+  attachBrowserPages,
+  configureBrowserSession,
+  flushBrowserSession,
+  hardwareAccelerationEnabled,
+} from '../../modules/browser';
 import { closeHelper } from '../../core/remote/helper';
 import { closeAllPortTunnels, closeRemoteOpens } from '../../modules/remotes';
 import { closeRemoteWatch } from '../../core/remote/watch';
@@ -67,6 +73,7 @@ if (smokeTest && !terminalSmokeTest) {
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) app.quit();
 
+if (!hardwareAccelerationEnabled()) app.disableHardwareAcceleration();
 app.commandLine.appendSwitch('enable-smooth-scrolling');
 // 默认 en-US 会让原生日期控件显示 AM/PM；强制与全中文界面一致。
 app.commandLine.appendSwitch('lang', 'zh-CN');
@@ -200,6 +207,7 @@ const initialized = app
       },
     });
     openDatabase(modules);
+    await configureBrowserSession();
     // 随包 MinGit 与 rg/fd 前插 PATH，终端与 Agent 子进程开箱可用。
     prependRuntimePath();
     registerPreviewProtocol();
@@ -261,7 +269,7 @@ async function createWindow(): Promise<void> {
     return;
   }
   // Windows 恢复窗口时可能先显示原生底色，需与 tokens.css 的 --surface 一致。
-  const windowBackground = () => (nativeTheme.shouldUseDarkColors ? '#202124' : '#ffffff');
+  const windowBackground = () => (nativeTheme.shouldUseDarkColors ? '#171818' : '#ffffff');
   const window = new BrowserWindow({
     width: 1100,
     height: 760,
@@ -280,6 +288,7 @@ async function createWindow(): Promise<void> {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      webviewTag: true,
       additionalArguments: [
         ...(app.isPackaged && process.argv.includes('--updated') ? ['--dela-updated'] : []),
       ],
@@ -287,6 +296,7 @@ async function createWindow(): Promise<void> {
   });
   mainWindow = window;
   attachContextMenu(window.webContents);
+  attachBrowserPages(window.webContents);
   const syncBackground = () => window.setBackgroundColor(windowBackground());
   nativeTheme.on('updated', syncBackground);
   window.on('closed', () => {
@@ -466,16 +476,20 @@ initialized.then(createWindow).catch((error: unknown) => {
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
-// 退出前停掉后台任务并结束会话，最多等 2 秒。拦在 before-quit：
-// will-quit 被拦下后 Electron 不再响应之后的 app.quit()。
-let sessionsClosed = false;
+// 退出前结束会话并写入网站允许保留的数据，共用 2 秒上限。
+// 拦在 before-quit，will-quit 被拦下后 Electron 不再响应之后的 app.quit()。
+let preparingQuit = false;
 app.on('before-quit', (event) => {
   quitting = true;
-  if (!sessionsClosed && hasLiveSessions()) {
-    event.preventDefault();
-    sessionsClosed = true;
-    void shutdownSessions(2000).finally(() => app.quit());
-  }
+  if (preparingQuit || !hasSingleInstanceLock || !app.isReady()) return;
+  event.preventDefault();
+  preparingQuit = true;
+  const pending = [flushBrowserSession()];
+  if (hasLiveSessions()) pending.push(shutdownSessions(2000));
+  void Promise.race([
+    Promise.allSettled(pending),
+    new Promise((resolve) => setTimeout(resolve, 2000)),
+  ]).then(() => app.quit());
 });
 app.on('will-quit', () => {
   tray?.destroy();

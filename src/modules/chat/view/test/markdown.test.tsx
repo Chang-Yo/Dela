@@ -48,6 +48,46 @@ it('static 模式保留未闭合尖括号之后的正文', async () => {
   expect(host.textContent).toBe('a <b dsadas');
 });
 
+it('外链等待用户选择打开方式，内置浏览器与系统浏览器只调用选中的一个', async () => {
+  const openBrowser = vi.fn();
+  const system = vi.fn();
+  vi.stubGlobal('open', system);
+  const url = 'https://example.org/course?week=3#homework';
+  await act(async () =>
+    root.render(
+      <ChatTabSourceProvider
+        source={{
+          navigate: () => false,
+          workbench: { open: vi.fn(), openDocument: vi.fn(), close: vi.fn() },
+          opensLink: () => false,
+          openBrowser,
+          replyActions: [],
+        }}
+      >
+        <ChatMarkdown>{`[课程](${url})`}</ChatMarkdown>
+      </ChatTabSourceProvider>,
+    ),
+  );
+  const click = (label: string) =>
+    act(async () => {
+      Array.from(document.querySelectorAll('button'))
+        .find((button) => button.textContent === label)!
+        .click();
+    });
+  await click('课程');
+  await click('取消');
+  expect(system).not.toHaveBeenCalled();
+  expect(openBrowser).not.toHaveBeenCalled();
+  await click('课程');
+  await click('内置浏览器');
+  expect(openBrowser).toHaveBeenCalledExactlyOnceWith(url);
+  expect(system).not.toHaveBeenCalled();
+  await click('课程');
+  await click('系统浏览器');
+  expect(system.mock.calls.map(([href]) => href)).toEqual([url]);
+  expect(openBrowser).toHaveBeenCalledOnce();
+});
+
 it.each(['static', 'streaming'] as const)(
   '%s 回答在含 @ 引用的历史消息后仍显示短文件名，点击按各自会话定位',
   async (mode) => {

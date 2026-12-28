@@ -182,7 +182,7 @@ export function ChatHistory({
           variant="surface"
           aria-hidden
           style={{ positionAnchor: '--chat-tick', top: 'anchor(center)' }}
-          className="absolute left-full z-20 ml-2 grid w-72 -translate-y-1/2 gap-1.5 border-0 p-3 text-sm text-ink shadow-raised wrap-anywhere"
+          className="floating-panel absolute left-full z-20 ml-2 grid w-72 -translate-y-1/2 gap-1.5 border-0 p-3 text-sm text-ink shadow-raised wrap-anywhere"
         >
           <p className="line-clamp-2 font-medium">{selected.title}</p>
           {selected.reply && (

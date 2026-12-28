@@ -16,6 +16,7 @@ import {
   CodeXml,
   Copy,
   FolderOpen,
+  Globe,
   Menu,
   MessageCirclePlus,
   Minus,
@@ -36,7 +37,7 @@ import {
 } from 'lucide-react';
 import { Resizable } from '../../../ui/resizable';
 import { useEditorSettings } from '../../../modules/document/view';
-import { FeedbackDialog, useFeedbackUpdates } from '../../../modules/settings/view';
+import { FeedbackDialog, useFeedbackUpdates, useWallpaper } from '../../../modules/settings/view';
 import { usePreferences } from './preferences';
 import { showToast, Toaster } from '../../../ui/toast';
 import { Lightbox } from '../../../ui/lightbox';
@@ -44,6 +45,7 @@ import { cn } from '../../../ui/lib/cn';
 import { useMediaQuery } from '../../../ui/hooks/use-media-query';
 import type { NavTarget } from '../../module';
 import { useNavigationStore, type AppView, type ShellView } from '../navigation/view';
+import { SettingsNav } from '../settings/SettingsNav';
 import type { MobileDrawer } from './mobile-drawer';
 import { useShortcuts } from './shortcuts';
 import { useViewportWidth } from '../../../ui/hooks/use-viewport-width';
@@ -55,6 +57,7 @@ import {
 } from '../navigation/ProjectSessionNav';
 import {
   zoomLevels,
+  type SettingsSectionId,
   type ZoomPreference,
   type ThemePreference,
 } from '../../../modules/settings/contract';
@@ -166,7 +169,8 @@ function WindowControls() {
 
 type AppShellProps = {
   view: AppView;
-  onNavigate: (next: ShellView | 'settings' | NavTarget) => void;
+  settingsSection: SettingsSectionId | null;
+  onNavigate: (next: ShellView | NavTarget) => void;
   theme: ThemePreference;
   onThemeChange: (theme: ThemePreference) => void;
   mobileDrawer?: MobileDrawer | null;
@@ -198,6 +202,7 @@ type AppShellProps = {
 
 export function AppShell({
   view,
+  settingsSection,
   onNavigate,
   theme,
   onThemeChange,
@@ -228,18 +233,19 @@ export function AppShell({
   onNavigateBusiness,
 }: AppShellProps) {
   const [sidebarWidth, setSidebarWidth] = useState(200);
+  const wallpaper = useWallpaper();
   const [quickPanel, setQuickPanel] = useState<'hover' | 'keyboard' | 'feedback' | null>(null);
   useFeedbackUpdates();
+  const navButton = useRef<HTMLButtonElement>(null);
   const settingsButton = useRef<HTMLButtonElement>(null);
-  const settingsOpen = useNavigationStore((state) => state.settingsOpen);
   const bindings = useShortcuts((state) => state.bindings);
-  const sidebarCollapsed = usePreferences((state) => state.shellSidebarCollapsed);
+  const sidebarCollapsed =
+    usePreferences((state) => state.shellSidebarCollapsed) && !settingsSection;
   const projectOpenTarget = usePreferences((state) => state.projectOpenTarget);
   const setPreference = usePreferences((state) => state.setPreference);
   const [sidebarResizing, setSidebarResizing] = useState(false);
   const narrow = useMediaQuery('(max-width: 767px)');
   const sidebarDocked = !narrow && !sidebarCollapsed;
-  const canShowQuickSettings = sidebarDocked && !settingsOpen;
   const drawer = mobileDrawer ?? null;
   const navDrawerOpen = drawer === 'nav' || drawer === 'page';
   const [helpOpen, setHelpOpen] = useState(false);
@@ -261,6 +267,25 @@ export function AppShell({
   const visibleEntries = useVisibleNavEntries();
   const sourcesActive = view === 'workbench' && projectId === null && !activeTabIsChat;
 
+  // 图片载入时取一次平均色，覆盖在不透明文档上的菜单也能跟随自定义壁纸。
+  useEffect(() => {
+    if (typeof wallpaper === 'string') return;
+    const image = new Image();
+    image.onload = () => {
+      const sample = new OffscreenCanvas(1, 1).getContext('2d');
+      if (!sample) return;
+      sample.imageSmoothingQuality = 'high';
+      sample.drawImage(image, 0, 0, 1, 1);
+      const [r, g, b] = sample.getImageData(0, 0, 1, 1).data;
+      document.body.style.setProperty('--wallpaper-photo', `rgb(${r} ${g} ${b})`);
+    };
+    image.src = wallpaper.src;
+    return () => {
+      image.onload = null;
+      document.body.style.removeProperty('--wallpaper-photo');
+    };
+  }, [wallpaper]);
+
   const openProjectDirectory = (target: 'vscode' | 'explorer') => {
     if (view !== 'workbench' || !projectId || !window.dela) return;
     const effective: 'vscode' | 'explorer' = projectIsRemote ? 'vscode' : target;
@@ -276,12 +301,18 @@ export function AppShell({
       });
   };
 
-  const navigate = (next: ShellView | 'settings' | NavTarget) => {
+  const navigate = (next: ShellView | NavTarget) => {
+    setQuickPanel(null);
     onNavigate(next);
     if (narrow)
       onMobileDrawerChange?.(
         typeof next !== 'string' && pages.of(next.page)?.drawer ? 'page' : null,
       );
+  };
+
+  const leaveSettings = () => {
+    if (canBack) onBack();
+    else navigate('home');
   };
 
   const stepZoom = (direction: 1 | -1 | 0) => {
@@ -293,7 +324,18 @@ export function AppShell({
     onZoomChange(zoomLevels[Math.max(0, Math.min(index + direction, zoomLevels.length - 1))]!);
   };
 
-  const runShortcut = useEffectEvent((action: NonNullable<ReturnType<typeof matchShortcut>>) => {
+  const runShortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (event.isComposing) return;
+    const action = matchShortcut(bindings, event, 'global', platform);
+    if (!action) {
+      if (!settingsSection || event.key !== 'Escape' || event.defaultPrevented) return;
+      if (narrow && navDrawerOpen) {
+        onMobileDrawerChange?.(null);
+        navButton.current?.focus();
+      } else leaveSettings();
+      return;
+    }
+    event.preventDefault();
     switch (action) {
       case 'global-search':
         onSearch();
@@ -319,13 +361,7 @@ export function AppShell({
     }
   });
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.isComposing) return;
-      const action = matchShortcut(useShortcuts.getState().bindings, event, 'global', platform);
-      if (!action) return;
-      event.preventDefault();
-      runShortcut(action);
-    };
+    const onKeyDown = (event: KeyboardEvent) => runShortcut(event);
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
@@ -333,18 +369,23 @@ export function AppShell({
   return (
     <div
       className={cn(
-        'relative grid h-dvh grid-cols-[var(--sidebar-width)_0px_auto_minmax(0,1fr)] grid-rows-[env(titlebar-area-height,2.5rem)_minmax(0,1fr)] bg-page text-ink transition-[grid-template-columns] duration-slow ease-(--ease-out-strong)',
-        sidebarResizing && 'transition-none',
+        'app-shell relative grid h-dvh grid-cols-[var(--sidebar-width)_0px_auto_minmax(0,1fr)] grid-rows-[env(titlebar-area-height,2.25rem)_minmax(0,1fr)] bg-page text-ink transition-[grid-template-columns] duration-slow ease-(--ease-out-strong)',
+        (sidebarResizing || settingsSection) && 'transition-none',
       )}
+      data-wallpaper={
+        wallpaper === 'plain' ? undefined : typeof wallpaper === 'string' ? wallpaper : 'custom'
+      }
       style={
         {
           '--sidebar-width': sidebarDocked ? `${effectiveSidebarWidth}px` : '0px',
+          '--wallpaper-image':
+            typeof wallpaper === 'string' ? undefined : `url("${wallpaper.src}")`,
         } as CSSProperties
       }
     >
       <header
         className={cn(
-          'col-span-full flex items-center justify-between bg-page',
+          'col-span-full flex items-center justify-between',
           'select-none [-webkit-app-region:drag]',
           'pl-[env(titlebar-area-x,0px)] [&_button]:max-h-[env(titlebar-area-height,none)] [&_div]:max-h-[env(titlebar-area-height,none)]',
         )}
@@ -354,10 +395,12 @@ export function AppShell({
             variant="ghost"
             size="icon-sm"
             aria-controls="main-nav"
+            ref={navButton}
             aria-expanded={!navHidden}
             aria-label={navHidden ? '展开侧边栏' : '收起侧边栏'}
             className={cn(
               '[-webkit-app-region:no-drag] ml-2 aria-expanded:bg-transparent',
+              settingsSection && !narrow && 'hidden',
               !navHidden && 'opacity-70 hover:opacity-100',
             )}
             onClick={() =>
@@ -379,17 +422,30 @@ export function AppShell({
               <PanelLeft strokeWidth={1.8} />
             )}
           </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="后退"
-            className="[-webkit-app-region:no-drag] ml-1.5"
-            disabled={!canBack}
-            onClick={onBack}
-            title="后退"
-          >
-            <ArrowLeft strokeWidth={1.8} />
-          </Button>
+          {settingsSection ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="[-webkit-app-region:no-drag] ml-2"
+              onClick={leaveSettings}
+              title="返回 (Esc)"
+            >
+              <ArrowLeft strokeWidth={1.8} />
+              返回
+            </Button>
+          ) : (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="后退"
+              className="[-webkit-app-region:no-drag] ml-1.5"
+              disabled={!canBack}
+              onClick={onBack}
+              title="后退"
+            >
+              <ArrowLeft strokeWidth={1.8} />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon-sm"
@@ -437,7 +493,6 @@ export function AppShell({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-haspopup="dialog"
                 aria-label="设置"
 
                 onClick={() => navigate('settings')}
@@ -447,7 +502,7 @@ export function AppShell({
               </Button>
             </div>
           )}
-          <UpdateBadge onOpen={() => useNavigationStore.getState().openSettings('general')} />
+          <UpdateBadge onOpen={() => navigate('settings')} />
         </div>
         <div className="flex h-full items-center">
           {!narrow && sidebarCollapsed && (
@@ -537,11 +592,19 @@ export function AppShell({
                 variant="ghost"
                 size="icon-sm"
                 aria-label="新建终端"
-
                 onClick={() => projectId && useNavigationStore.getState().newTerminal(projectId)}
                 title="新建终端"
               >
                 <SquareTerminal strokeWidth={1.8} />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="新建浏览器标签"
+                onClick={() => useNavigationStore.getState().newBrowser(projectId)}
+                title="新建浏览器标签"
+              >
+                <Globe strokeWidth={1.8} />
               </Button>
             </div>
           )}
@@ -599,18 +662,18 @@ export function AppShell({
       {narrow && navDrawerOpen && (
         <div
           aria-hidden="true"
-          className={cn(overlayFade, 'absolute inset-x-0 bottom-0 top-10 z-scrim bg-scrim')}
+          className={cn(overlayFade, 'absolute inset-0 row-start-2 z-scrim bg-scrim')}
           onMouseDown={() => onMobileDrawerChange?.(null)}
         />
       )}
       <aside
         aria-label="主导航"
         className={cn(
-          'flex min-h-0 flex-col overflow-hidden bg-page pb-3 text-ink',
+          'flex min-h-0 flex-col overflow-hidden pb-3 text-ink',
           narrow
             ? cn(
-                drawerFromLeft,
-                'absolute bottom-0 left-0 top-10 z-overlay w-70 max-w-[85vw] px-2 shadow-overlay',
+                wallpaper === 'plain' ? drawerFromLeft : fadeIn,
+                'nav-drawer absolute inset-y-0 left-0 row-start-2 z-overlay w-70 max-w-[85vw] bg-page px-2 shadow-overlay',
                 !navDrawerOpen && 'hidden',
               )
             : cn(
@@ -636,40 +699,44 @@ export function AppShell({
                 sidebarCollapsed && 'opacity-0',
               )}
             >
-              Dela
+              {settingsSection ? '设置' : 'Dela'}
             </span>
             <div className="flex-1" />
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-current={view === 'todo' ? 'page' : undefined}
-              aria-label={todoUnreadCount > 0 ? `TODO，${todoUnreadCount} 条新消息` : 'TODO'}
+            {!settingsSection && (
+              <>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-current={view === 'todo' ? 'page' : undefined}
+                  aria-label={todoUnreadCount > 0 ? `TODO，${todoUnreadCount} 条新消息` : 'TODO'}
 
-              onClick={() => navigate({ page: 'todo' })}
-              title="TODO"
-            >
-              <SquareCheckBig
-                className={cn('size-4', todoUnreadCount > 0 && 'text-accent')}
-                strokeWidth={1.8}
-              />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={notificationCount > 0 ? `通知，${notificationCount} 条未读` : '通知'}
-              aria-current={view === 'notifications' ? 'page' : undefined}
-              className={cn('relative', view === 'notifications' && 'bg-selected text-ink')}
-              onClick={() => navigate({ page: 'notifications' })}
-              title="通知"
-            >
-              <Bell strokeWidth={1.8} />
-              {notificationCount > 0 && (
-                <span
-                  aria-hidden="true"
-                  className="absolute right-1 top-1 size-1.5 rounded-full bg-accent ring-2 ring-page"
-                />
-              )}
-            </Button>
+                  onClick={() => navigate({ page: 'todo' })}
+                  title="TODO"
+                >
+                  <SquareCheckBig
+                    className={cn('size-4', todoUnreadCount > 0 && 'text-accent')}
+                    strokeWidth={1.8}
+                  />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={notificationCount > 0 ? `通知，${notificationCount} 条未读` : '通知'}
+                  aria-current={view === 'notifications' ? 'page' : undefined}
+                  className={cn('relative', view === 'notifications' && 'bg-selected text-ink')}
+                  onClick={() => navigate({ page: 'notifications' })}
+                  title="通知"
+                >
+                  <Bell strokeWidth={1.8} />
+                  {notificationCount > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute right-1 top-1 size-1.5 rounded-full bg-accent ring-2 ring-page"
+                    />
+                  )}
+                </Button>
+              </>
+            )}
             <Button
               variant="ghost"
               size="icon-sm"
@@ -684,171 +751,177 @@ export function AppShell({
               <Search strokeWidth={1.8} />
             </Button>
           </div>
-          <ProjectSessionNav
-            activeBusinessId={visibleEntries.find((entry) => entry.id === view)?.id ?? null}
-            activeProjectId={view === 'workbench' ? projectId : null}
-            activeSessionId={activeSessionId}
-            collapsed={!narrow && sidebarCollapsed}
-            generalChatActive={view === 'home' && activeSessionId === null}
-            onDeleteSession={onDeleteSession}
-            onNewChat={(projectId) => navigate({ page: 'chat', projectId })}
-            onNavigateBusiness={onNavigateBusiness}
-            onNewProject={() => {
-              onNewProject();
-              if (narrow) onMobileDrawerChange?.(null);
-            }}
-            onOpenGeneralChat={() => {
-              onOpenGeneralChat();
-              if (narrow) onMobileDrawerChange?.(null);
-            }}
-            onOpenProject={(id) => {
-              onOpenProject(id);
-              if (narrow) onMobileDrawerChange?.(null);
-            }}
-            onOpenSession={onOpenSession}
-            onOpenSources={() => {
-              onOpenSources();
-              if (narrow) onMobileDrawerChange?.(null);
-            }}
-            runBadge={runBadge}
-            sessionsByProject={sessionsByProject}
-            sourcesActive={sourcesActive}
-          />
-          <div
-            className="grid shrink-0 gap-0.5 pt-2"
-            onPointerEnter={(event) => {
-              if (event.pointerType === 'mouse' && canShowQuickSettings)
-                setQuickPanel((current) => current ?? 'hover');
-            }}
-            onPointerLeave={() => {
-              setQuickPanel((current) => (current === 'hover' ? null : current));
-            }}
-          >
-            <Popover
-              open={canShowQuickSettings && (quickPanel === 'hover' || quickPanel === 'keyboard')}
-              onOpenChange={(open) => {
-                if (!open) setQuickPanel(null);
-              }}
-            >
-              <PopoverAnchor asChild>
-                <button
-                  ref={settingsButton}
-                  aria-haspopup="dialog"
-                  className={navRow(settingsOpen)}
-                  onClick={() => {
-                    setQuickPanel(null);
-                    navigate('settings');
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === 'ArrowUp' && canShowQuickSettings) {
-                      event.preventDefault();
-                      setQuickPanel('keyboard');
-                    }
-                  }}
-                  type="button"
-                >
-                  <Settings className={navIcon(settingsOpen)} strokeWidth={1.8} />
-                  <span
-                    className={cn(
-                      'truncate',
-                      labelFade,
-                      !narrow && sidebarCollapsed && 'opacity-0',
-                    )}
-                  >
-                    设置
-                  </span>
-                </button>
-              </PopoverAnchor>
-              <PopoverContent
-                side="top"
-                align="start"
-                className="grid w-48 gap-2 p-2.5 shadow-btn"
-                aria-label="快捷设置"
-                onOpenAutoFocus={(event) => {
-                  if (quickPanel !== 'keyboard') event.preventDefault();
+          {settingsSection ? (
+            !navHidden && (
+              <SettingsNav
+                value={settingsSection}
+                onSectionChange={(section) => navigate({ page: 'settings', section })}
+              />
+            )
+          ) : (
+            <>
+              <ProjectSessionNav
+                activeBusinessId={visibleEntries.find((entry) => entry.id === view)?.id ?? null}
+                activeProjectId={view === 'workbench' ? projectId : null}
+                activeSessionId={activeSessionId}
+                collapsed={!narrow && sidebarCollapsed}
+                generalChatActive={view === 'home' && activeSessionId === null}
+                onDeleteSession={onDeleteSession}
+                onNewChat={(projectId) => navigate({ page: 'chat', projectId })}
+                onNavigateBusiness={onNavigateBusiness}
+                onNewProject={() => {
+                  onNewProject();
+                  if (narrow) onMobileDrawerChange?.(null);
                 }}
-                onCloseAutoFocus={(event) => event.preventDefault()}
-                onEscapeKeyDown={() => {
-                  if (quickPanel === 'keyboard') settingsButton.current?.focus();
+                onOpenGeneralChat={() => {
+                  onOpenGeneralChat();
+                  if (narrow) onMobileDrawerChange?.(null);
+                }}
+                onOpenProject={(id) => {
+                  onOpenProject(id);
+                  if (narrow) onMobileDrawerChange?.(null);
+                }}
+                onOpenSession={onOpenSession}
+                onOpenSources={() => {
+                  onOpenSources();
+                  if (narrow) onMobileDrawerChange?.(null);
+                }}
+                runBadge={runBadge}
+                sessionsByProject={sessionsByProject}
+                sourcesActive={sourcesActive}
+              />
+              <div
+                className="grid shrink-0 gap-0.5 pt-2"
+                onPointerEnter={(event) => {
+                  if (event.pointerType === 'mouse' && sidebarDocked)
+                    setQuickPanel((current) => current ?? 'hover');
+                }}
+                onPointerLeave={() => {
+                  setQuickPanel((current) => (current === 'hover' ? null : current));
                 }}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-ink-3">主题</span>
-                  <SegmentedControl<ThemePreference>
-                    aria-label="主题"
-                    className="w-28"
-                    options={['light', 'system', 'dark']}
-                    labels={{ light: '浅色', system: '跟随系统', dark: '深色' }}
-                    icons={{ light: Sun, system: Monitor, dark: Moon }}
-                    iconOnly
-                    value={theme}
-                    onValueChange={onThemeChange}
-                  />
-                </div>
-                <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
-                  <span className="text-xs font-medium text-ink-3">界面缩放</span>
-                  <div className="flex items-center gap-1" role="group" aria-label="界面缩放">
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="缩小界面"
-                      disabled={zoom === zoomLevels[0]}
-                      onClick={() => stepZoom(-1)}
+                <Popover
+                  open={sidebarDocked && (quickPanel === 'hover' || quickPanel === 'keyboard')}
+                  onOpenChange={(open) => {
+                    if (!open) setQuickPanel(null);
+                  }}
+                >
+                  <PopoverAnchor asChild>
+                    <button
+                      ref={settingsButton}
+                      className={navRow(false)}
+                      onClick={() => navigate('settings')}
+                      onKeyDown={(event) => {
+                        if (event.key === 'ArrowUp' && sidebarDocked) {
+                          event.preventDefault();
+                          setQuickPanel('keyboard');
+                        }
+                      }}
+                      type="button"
                     >
-                      <Minus />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="w-12 px-1 tabular-nums"
-                      aria-label="恢复默认缩放"
-                      title="恢复默认缩放"
-                      onClick={() => stepZoom(0)}
-                    >
-                      {Math.round(zoom * 100)}%
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="放大界面"
-                      disabled={zoom === zoomLevels.at(-1)}
-                      onClick={() => stepZoom(1)}
-                    >
-                      <Plus />
-                    </Button>
-                  </div>
-                </div>
-                <div className="grid gap-1 border-t border-line pt-2">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="-mx-1.5 justify-between px-1.5 text-ink-3"
-                    onClick={() => {
-                      setQuickPanel(null);
-                      navigate('settings');
-                      void runUpdateAction('check');
+                      <Settings className={navIcon(false)} strokeWidth={1.8} />
+                      <span
+                        className={cn(
+                          'truncate',
+                          labelFade,
+                          !narrow && sidebarCollapsed && 'opacity-0',
+                        )}
+                      >
+                        设置
+                      </span>
+                    </button>
+                  </PopoverAnchor>
+                  <PopoverContent
+                    side="top"
+                    align="start"
+                    className="grid w-48 gap-2 p-2.5 shadow-btn"
+                    aria-label="快捷设置"
+                    onOpenAutoFocus={(event) => {
+                      if (quickPanel !== 'keyboard') event.preventDefault();
+                    }}
+                    onCloseAutoFocus={(event) => event.preventDefault()}
+                    onEscapeKeyDown={() => {
+                      if (quickPanel === 'keyboard') settingsButton.current?.focus();
                     }}
                   >
-                    检查更新
-                    <span className="grid size-7 place-items-center">
-                      <RefreshCw aria-hidden="true" />
-                    </span>
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="-mx-1.5 justify-between px-1.5 text-ink-3"
-                    onClick={() => setQuickPanel('feedback')}
-                  >
-                    反馈建议
-                    <span className="grid size-7 place-items-center">
-                      <Send aria-hidden="true" />
-                    </span>
-                  </Button>
-                </div>
-              </PopoverContent>
-            </Popover>
-          </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-ink-3">主题</span>
+                      <SegmentedControl<ThemePreference>
+                        aria-label="主题"
+                        className="w-28"
+                        options={['light', 'system', 'dark']}
+                        labels={{ light: '浅色', system: '跟随系统', dark: '深色' }}
+                        icons={{ light: Sun, system: Monitor, dark: Moon }}
+                        iconOnly
+                        value={theme}
+                        onValueChange={onThemeChange}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
+                      <span className="text-xs font-medium text-ink-3">界面缩放</span>
+                      <div className="flex items-center gap-1" role="group" aria-label="界面缩放">
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="缩小界面"
+                          disabled={zoom === zoomLevels[0]}
+                          onClick={() => stepZoom(-1)}
+                        >
+                          <Minus />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="w-12 px-1 tabular-nums"
+                          aria-label="恢复默认缩放"
+                          title="恢复默认缩放"
+                          onClick={() => stepZoom(0)}
+                        >
+                          {Math.round(zoom * 100)}%
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="放大界面"
+                          disabled={zoom === zoomLevels.at(-1)}
+                          onClick={() => stepZoom(1)}
+                        >
+                          <Plus />
+                        </Button>
+                      </div>
+                    </div>
+                    <div className="grid gap-1 border-t border-line pt-2">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="-mx-1.5 justify-between px-1.5 text-ink-3"
+                        onClick={() => {
+                          navigate('settings');
+                          void runUpdateAction('check');
+                        }}
+                      >
+                        检查更新
+                        <span className="grid size-7 place-items-center">
+                          <RefreshCw aria-hidden="true" />
+                        </span>
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="-mx-1.5 justify-between px-1.5 text-ink-3"
+                        onClick={() => setQuickPanel('feedback')}
+                      >
+                        反馈建议
+                        <span className="grid size-7 place-items-center">
+                          <Send aria-hidden="true" />
+                        </span>
+                      </Button>
+                    </div>
+                  </PopoverContent>
+                </Popover>
+              </div>
+            </>
+          )}
         </div>
         <div
           className={cn(
@@ -884,11 +957,12 @@ export function AppShell({
       />
       <main
         className={cn(
-          'relative col-start-3 col-end-5 row-start-2 mt-1 flex min-w-0 flex-col overflow-hidden rounded-tl-window border-l border-t border-line bg-surface',
+          'relative col-start-3 col-end-5 row-start-2 flex min-w-0 flex-col overflow-hidden rounded-tl-window border-l border-t border-line bg-surface',
           sidebarDocked && 'pl-1',
-          'max-md:mt-0 max-md:rounded-none max-md:border-0',
+          'max-md:rounded-none max-md:border-0 inert:isolate',
         )}
         id="app-main"
+        inert={narrow && navDrawerOpen}
       >
         {children}
         {quickPanel === 'feedback' && <FeedbackDialog onClose={() => setQuickPanel(null)} />}

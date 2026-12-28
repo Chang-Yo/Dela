@@ -121,6 +121,171 @@
   }
 }
 
+.wallpaper-preview:not([data-wallpaper='plain']) {
+  background-image: var(--wallpaper-image, none);
+}
+
+@utility bg-floating-panel {
+  background-color: var(--panel-background, var(--surface));
+  backdrop-filter: var(--panel-filter, none);
+}
+
+/* 吸顶标题和吸底输入区复用同一张固定壁纸，挡住滚过的文字。 */
+.app-shell[data-wallpaper] {
+  --wallpaper-background:
+    linear-gradient(var(--wallpaper-tint, transparent), var(--wallpaper-tint, transparent)),
+    var(--wallpaper-image);
+}
+
+.app-shell[data-wallpaper],
+.app-shell[data-wallpaper] .nav-drawer,
+.app-shell[data-wallpaper] .nav-section {
+  background-color: var(--page);
+  background-image: var(--wallpaper-background);
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+}
+
+.app-shell[data-wallpaper] > :is(header, #main-nav),
+.app-shell[data-wallpaper] .nav-drawer {
+  --ink-2: var(--wallpaper-chrome-ink);
+  --ink-3: var(--wallpaper-chrome-muted);
+  --line: color-mix(in srgb, var(--ink) 14%, transparent);
+  --hover: color-mix(in srgb, var(--ink) 7%, transparent);
+  --hover-strong: color-mix(in srgb, var(--ink) 13%, transparent);
+}
+
+@media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
+  .app-shell[data-wallpaper] > #app-main {
+    --ink-3: var(--wallpaper-content-muted);
+    background-color: var(--wallpaper-content);
+  }
+
+  .app-shell[data-wallpaper] .settings-view {
+    --inset: light-dark(
+      color-mix(in srgb, var(--surface) 45%, transparent),
+      color-mix(in srgb, var(--ink) 4%, transparent)
+    );
+    --line: color-mix(in srgb, var(--ink) 10%, transparent);
+    --hover: color-mix(in srgb, var(--ink) 5%, transparent);
+    --hover-strong: color-mix(in srgb, var(--ink) 8%, transparent);
+  }
+
+  .app-shell[data-wallpaper] .settings-font-preview {
+    background-color: var(--wallpaper-content);
+  }
+
+  /* 菜单可挂在 body 下，也可留在视图内。只看主窗口的壁纸，避免设置里的预览图触发。 */
+  body:has(> #root > .app-shell[data-wallpaper]) {
+    /* PDF 和网页会挡住壁纸，浮层底色也取一部分壁纸色。 */
+    --panel-tint: color-mix(in srgb, var(--raised) 72%, var(--wallpaper-color, var(--raised)));
+    --panel-background: color-mix(in srgb, var(--panel-tint) 82%, transparent);
+    --panel-filter: blur(var(--blur-xl)) saturate(175%);
+
+    :is(
+      .settings-view,
+      .floating-panel,
+      [data-slot='sheet-content'],
+      [data-slot='dialog-content']
+    ) {
+      --field: color-mix(in srgb, var(--ink) 6%, transparent);
+      --line-strong: color-mix(in srgb, var(--ink) 18%, transparent);
+
+      :is(
+        input,
+        textarea,
+        [data-slot='select-trigger'],
+        [data-slot='segmented-control'],
+        button.bg-surface
+      ) {
+        --surface: color-mix(in srgb, var(--raised) 65%, transparent);
+      }
+    }
+
+    :is(
+      .floating-panel,
+      [data-slot='prompt-input-menu'],
+      [data-slot='prompt-input-notice'],
+      [data-slot='comment-float'],
+      [data-slot='selection-float'],
+      [data-slot='float-window-pill'],
+      [data-slot='float-window'],
+      [data-slot='toast'],
+      [data-slot='sheet-content'],
+      [data-slot='dialog-content'],
+      .cm-tooltip-autocomplete
+    ) {
+      --ink-2: var(--wallpaper-chrome-ink);
+      --ink-3: var(--wallpaper-chrome-muted);
+      --inset: color-mix(in srgb, var(--ink) 6%, transparent);
+      --line: color-mix(in srgb, var(--ink) 14%, transparent);
+      --hover: color-mix(in srgb, var(--ink) 7%, transparent);
+      --hover-strong: color-mix(in srgb, var(--ink) 13%, transparent);
+      @apply bg-floating-panel;
+    }
+
+    [data-slot='float-window-pill']:hover {
+      background-color: color-mix(in srgb, var(--ink) 8%, var(--panel-background));
+    }
+
+    [data-slot='prompt-input-menu-item'][aria-selected='true'] {
+      --accent-ink: var(--ink);
+    }
+
+    [data-slot='prompt-input-notice'] {
+      --danger-tint: color-mix(in srgb, var(--danger) 12%, transparent);
+    }
+
+    .floating-panel[data-tone='danger'] {
+      background-color: color-mix(in srgb, var(--danger) 10%, var(--panel-background));
+    }
+
+    :is([data-slot='float-window'], [data-slot='sheet-content'], [data-slot='dialog-content']) {
+      background-color: color-mix(in srgb, var(--surface) 30%, var(--panel-background));
+    }
+
+    :is([data-slot='tooltip-content'], [data-slot='media-notice']) {
+      background-color: color-mix(in srgb, var(--tooltip-bg) 80%, var(--panel-background));
+      backdrop-filter: var(--panel-filter);
+    }
+  }
+
+  /* 输入、消息和选中项沿用壁纸的色相。 */
+  .dark .app-shell[data-wallpaper] > #app-main {
+    --field: var(--wallpaper-field);
+    --line: rgb(255 255 255 / 9%);
+    --line-strong: rgb(255 255 255 / 20%);
+    --composer-background:
+      linear-gradient(var(--wallpaper-content), var(--wallpaper-content)),
+      var(--wallpaper-background);
+  }
+}
+
+@media (prefers-reduced-transparency), (prefers-contrast) {
+  .app-shell[data-wallpaper] .nav-drawer {
+    --wallpaper-background: none;
+  }
+}
+
+.dark .chat-composer-footer {
+  background-image: none;
+}
+
+/* 只淡出背景，输入区及上方展开的候选菜单保持清晰。左右多遮住消息卡片的描边。 */
+.dark .chat-composer-footer::before {
+  content: '';
+  position: absolute;
+  inset: 0 calc(-1 * var(--spacing));
+  z-index: -1;
+  background-color: var(--surface);
+  background-image: var(--composer-background, none);
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+  mask-image: linear-gradient(to bottom, transparent, black calc(var(--spacing) * 4));
+}
+
 .sidebar-title {
   overflow: hidden;
   white-space: nowrap;

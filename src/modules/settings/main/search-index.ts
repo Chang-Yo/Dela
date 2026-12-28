@@ -41,6 +41,63 @@ const settingsSearchItems: SettingsSearchItem[] = [
     keywords: ['隐私', '活跃设备', '日活', '数据收集', '上报', 'Cloudflare', 'analytics'],
   },
   {
+    id: 'browser-search-engine',
+    section: 'browser',
+    title: '搜索引擎',
+    keywords: ['网页', '搜索', '必应', '百度', 'bing', 'baidu', 'google', 'browser'],
+  },
+  {
+    id: 'browser-language',
+    section: 'browser',
+    title: '网页首选语言',
+    keywords: ['中文', '英文', '网页', 'language', 'Accept-Language'],
+  },
+  {
+    id: 'browser-downloads',
+    section: 'browser',
+    title: '下载文件夹',
+    keywords: ['浏览器', '下载位置', '保存路径', '文件夹', 'download'],
+  },
+  {
+    id: 'browser-acceleration',
+    section: 'browser',
+    title: '图形硬件加速',
+    keywords: ['图像加速', '显卡', '渲染', 'GPU'],
+  },
+  {
+    id: 'browser-proxy',
+    section: 'browser',
+    title: '浏览器代理',
+    keywords: ['网络', '系统代理', '直连', '手动', 'HTTP', 'HTTPS', 'proxy'],
+  },
+  {
+    id: 'browser-cache',
+    section: 'browser',
+    title: '网页缓存',
+    keywords: ['浏览器', '清除', '清理缓存', 'cache'],
+  },
+  {
+    id: 'browser-sites',
+    section: 'browser',
+    title: '网站数据',
+    keywords: [
+      '登录状态',
+      '保持登录',
+      '重启',
+      '按站点清理',
+      '清除网站数据',
+      '域名',
+      'Cookie',
+      '本地存储',
+    ],
+  },
+  {
+    id: 'browser-data',
+    section: 'browser',
+    title: '全部浏览数据',
+    keywords: ['网页', '清除', 'Cookie', '登录状态', '缓存', 'browser'],
+  },
+  {
     id: 'message-alerts',
     section: 'notifications',
     title: '新消息提醒',
@@ -87,6 +144,12 @@ const settingsSearchItems: SettingsSearchItem[] = [
     section: 'appearance',
     title: '主题',
     keywords: ['外观', '深色', '浅色', '暗色', '夜间', 'dark', 'light'],
+  },
+  {
+    id: 'wallpaper',
+    section: 'appearance',
+    title: '壁纸',
+    keywords: ['外观', '背景', '渐变', '自定义图片', 'wallpaper', 'background'],
   },
   {
     id: 'zoom',
@@ -154,6 +217,18 @@ const settingsSearchItems: SettingsSearchItem[] = [
     title: '模型服务',
     keywords: ['模型', 'llm', 'ai', 'api', '提供商', '供应商', '密钥', 'key', '推理'],
   },
+  {
+    id: 'capability-browser_read',
+    section: 'capabilities',
+    title: '读取浏览器标签',
+    keywords: ['网页', '内置浏览器', '网页元素', '读取权限', 'browser_read'],
+  },
+  {
+    id: 'agent-proxy',
+    section: 'capabilities',
+    title: 'Agent 代理',
+    keywords: ['代理', '网络', '自动检测', 'proxy', 'http', 'https'],
+  },
   // 这些能力已并入 Agent 分组；「插件」仍作为搜索同义词保留
   {
     id: 'capabilities',
@@ -218,6 +293,7 @@ export function registerSettingsSearch(item: SettingsSearchItem): void {
 
 export const settingsSectionSummaries: Record<SettingsSectionId, string> = {
   general: '开机自启动、右键菜单、使用统计、导航入口与软件更新',
+  browser: '搜索引擎、语言、下载、图形加速、代理与浏览数据',
   appearance: '主题、缩放、字体、字号与图标',
   shortcuts: '查看与修改快捷键',
   notifications: '系统通知、新消息与任务提醒',

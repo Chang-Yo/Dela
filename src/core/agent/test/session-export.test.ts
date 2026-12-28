@@ -31,6 +31,7 @@ beforeEach(async () => {
         prepare: () => ({ get: () => ({ file: boundary.file, title: '项目/会话' }) }),
       }) as never,
     desktop: {
+      readBrowser: vi.fn(async () => ({ tabs: [] })),
       pickFiles: vi.fn(async () => []),
       pickSavePath: boundary.save,
       reveal: vi.fn(),

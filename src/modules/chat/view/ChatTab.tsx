@@ -17,6 +17,7 @@ import { cn } from '../../../ui/lib/cn';
 import { PanelHeader } from '../../../ui/panel-header';
 import { SubagentBanner, type SubagentStatus } from '../../../ui/agent/subagent-banner';
 import { ChatComposer } from './ChatComposer';
+import { ChatDropArea } from './ChatDropArea';
 import { composerContext } from './composer-context';
 import { ChatThread } from './ChatThread';
 import {
@@ -209,7 +210,7 @@ function ChatComposerArea({
   );
   if (sticky)
     return (
-      <div className="pointer-events-none sticky bottom-0 z-10 w-full bg-gradient-to-t from-surface from-65% via-surface/90 to-transparent px-3 pt-5 pb-3">
+      <div className="chat-composer-footer pointer-events-none sticky bottom-0 z-10 w-full bg-gradient-to-t from-surface from-65% via-surface/90 to-transparent px-3 pt-5 pb-3">
         <div className="pointer-events-auto">{composer}</div>
       </div>
     );
@@ -312,9 +313,11 @@ function ChatSessionView({
     (conversation && !sidechatOpen && !subagent) || Boolean(chat && chat.messages.length > 0);
 
   return (
-    <div
+    <ChatDropArea
       aria-label="对话"
-      className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-surface @container"
+      className="@container"
+      projectId={projectId}
+      disabled={!chat || !!subagent}
     >
       <PanelHeader size="sm">
         <div className="flex items-center gap-1">
@@ -400,13 +403,14 @@ function ChatSessionView({
           chat={chat}
           footer={
             conversation && !subagent
-              ? withReferences((files) => (
+              ? withReferences((files, searchReferences) => (
                   <ChatComposerArea
                     sticky
                     chat={chat}
                     chatState={chatState}
                     error={chatState.error}
                     files={files}
+                    searchReferences={searchReferences}
                     sessionId={active}
                   />
                 ))
@@ -438,6 +442,6 @@ function ChatSessionView({
             flushReference={referenceSource?.flushReference}
           />
         ))}
-    </div>
+    </ChatDropArea>
   );
 }

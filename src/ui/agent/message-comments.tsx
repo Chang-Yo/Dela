@@ -1,4 +1,4 @@
-import { useState, type ComponentProps } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import { cn } from '../lib/cn';
 import { MessageSquareText, X } from 'lucide-react';
 import { HoverCard, HoverCardTrigger, HoverCardContent } from '../hover-card';
@@ -10,24 +10,33 @@ import { QuoteBlock } from './quote-block';
 
 type Comment = { quote: string; comment: string };
 
-function MessageComments({
+function MessageComments<T extends Comment>({
   comments,
+  label,
+  include,
+  renderQuote,
   onChange,
   className,
   ...props
 }: Omit<ComponentProps<'div'>, 'onChange'> & {
-  comments: Comment[];
-  onChange?: (comments: Comment[]) => void;
+  comments: T[];
+  label?: ReactNode;
+  include?: (item: T) => boolean;
+  renderQuote?: (item: T) => ReactNode;
+  onChange?: (comments: T[]) => void;
 }) {
   const [peek, setPeek] = useState(false);
   const [pinned, setPinned] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
   const list = (
     <ol className="grid list-decimal gap-1 ps-4 marker:text-ink-3">
-      {comments.map(({ quote, comment }, index) => {
+      {comments.map((item, index) => {
+        if (include && !include(item)) return null;
+        const { comment } = item;
+        const excerpt = renderQuote?.(item) ?? <QuoteBlock>{item.quote}</QuoteBlock>;
         const summary = (
           <>
-            <QuoteBlock>{quote}</QuoteBlock>
+            {excerpt}
             {comment && <span className="block whitespace-pre-wrap text-ink">{comment}</span>}
           </>
         );
@@ -35,7 +44,7 @@ function MessageComments({
           <li key={index} className="group/row text-sm wrap-anywhere">
             {onChange && editing === index ? (
               <div className="space-y-1 p-1">
-                <QuoteBlock>{quote}</QuoteBlock>
+                {excerpt}
                 <CommentInput
                   initial={comment}
                   onCancel={() => setEditing(null)}
@@ -99,8 +108,12 @@ function MessageComments({
                 className="gap-1.5 px-2 transition-colors hover:bg-hover-strong hover:text-ink aria-expanded:bg-hover-strong"
               >
                 <button type="button">
-                  <MessageSquareText className="size-3.5 shrink-0 text-ink-3" />
-                  {comments.length} 条批注
+                  {label ?? (
+                    <>
+                      <MessageSquareText className="size-3.5 shrink-0 text-ink-3" />
+                      {comments.length} 条批注
+                    </>
+                  )}
                 </button>
               </Chip>
             </PopoverTrigger>

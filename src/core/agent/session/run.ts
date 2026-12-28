@@ -146,7 +146,12 @@ async function generateSessionTitle(
         { role: 'user', content: Array.from(text).slice(0, 1000).join(''), timestamp: Date.now() },
       ],
     },
-    { maxTokens: 256, maxRetries: 0, signal: AbortSignal.timeout(30_000) },
+    {
+      fetch: hostPorts().network.fetch,
+      maxTokens: 256,
+      maxRetries: 0,
+      signal: AbortSignal.timeout(30_000),
+    },
   );
   if (reply.stopReason !== 'stop') return;
   const json = reply.content

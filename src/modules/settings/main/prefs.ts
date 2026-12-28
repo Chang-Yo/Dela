@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { hostPorts } from '../../../core/ports';
 import { isAccelerator, isShortcutActionId, type KeybindingOverrides } from '../keybindings';
 import {
+  customWallpaperSchema,
+  proxySchema,
   editorFontSizeDefault,
   editorFontSizeSchema,
   fontFamilySchema,
@@ -12,10 +14,13 @@ import {
   iconSchema,
   taskNotificationsSchema,
   themeSchema,
+  wallpaperSchema,
   zoomSchema,
+  type ProxySettings,
   type IconPreference,
   type TaskNotificationPrefs,
   type ThemePreference,
+  type Wallpaper,
   type ZoomPreference,
 } from '../contract';
 
@@ -41,6 +46,48 @@ export function writeSetting(key: string, value: string): void {
 
 export function savedTheme(): ThemePreference {
   return themeSchema.catch('system').parse(readSetting('theme'));
+}
+
+export function savedWallpaper(): Wallpaper {
+  const raw = readSetting('wallpaper');
+  if (!raw) return 'plain';
+  try {
+    return wallpaperSchema.parse(JSON.parse(raw));
+  } catch {
+    return 'plain';
+  }
+}
+
+export function savedCustomWallpaper() {
+  const current = savedWallpaper();
+  if (typeof current !== 'string') return current;
+  const image = customWallpaperSchema.safeParse({ src: readSetting('custom-wallpaper') });
+  return image.success ? image.data : null;
+}
+
+export function setWallpaper(next: Wallpaper): void {
+  // 仅在使用内置壁纸时另存图片。切走时也能保留旧版本正在使用的自定义壁纸。
+  hostPorts()
+    .database()
+    .transaction(() => {
+      if (typeof next === 'string') {
+        const current = savedWallpaper();
+        if (typeof current !== 'string') writeSetting('custom-wallpaper', current.src);
+      } else {
+        writeSetting('custom-wallpaper', '');
+      }
+      writeSetting('wallpaper', JSON.stringify(next));
+    })();
+}
+
+export function savedAgentProxy(): ProxySettings {
+  const raw = readSetting('agent-proxy');
+  if (!raw) return { mode: 'off', url: '' };
+  try {
+    return proxySchema.parse(JSON.parse(raw));
+  } catch {
+    return { mode: 'off', url: '' };
+  }
 }
 
 export function savedIcon(): IconPreference {

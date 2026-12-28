@@ -51,11 +51,6 @@ globalThis.fetch = async (input, init) => {
     new Response(JSON.stringify(body), {
       headers: { 'Content-Type': 'application/json', ...headers },
     });
-  if (url.hostname === 'models.sjtu.edu.cn') {
-    if (url.pathname === '/api/v1/models')
-      return json({ data: [{ id: 'qwen' }, { id: 'minimax' }] });
-    throw new Error(`意外的模型请求：${url.pathname}`);
-  }
   if (url.hostname === 's3.jcloud.sjtu.edu.cn') {
     assert.equal(new Headers(init?.headers).has('Authorization'), false);
     storageGets += 1;
@@ -125,7 +120,17 @@ globalThis.fetch = async (input, init) => {
 app
   .whenReady()
   .then(async () => {
-    provideHostPorts(electronPorts);
+    provideHostPorts({
+      ...electronPorts,
+      network: {
+        ...electronPorts.network,
+        async fetch(input, init) {
+          assert.equal(String(input), 'https://models.invalid/api/v1/models');
+          assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer test-model-key');
+          return Response.json({ data: [{ id: 'qwen' }, { id: 'minimax' }] });
+        },
+      },
+    });
     openDatabase(modules);
     electronPorts.paths.setStorage(join(profile, 'notes'));
     await configureCanvas('fixture-token');
@@ -327,7 +332,7 @@ app
       `await window.dela.bridge.invoke('workspace:saveLayout', { projectId: ${JSON.stringify(promoted.id)}, layout: ${JSON.stringify(layout)} });`,
     );
     const provider = await invoke(
-      `return await window.dela.bridge.invoke('llm:save', { name: '致远一号', baseUrl: 'https://models.sjtu.edu.cn/api/v1', apiKey: 'test-model-key', models: ['qwen', 'deepseek-chat', 'minimax'] });`,
+      `return await window.dela.bridge.invoke('llm:save', { name: '致远一号', baseUrl: 'https://models.invalid/api/v1', apiKey: 'test-model-key', models: ['qwen', 'deepseek-chat', 'minimax'] });`,
     );
     const providers = await invoke(`return await window.dela.bridge.invoke('llm:list');`);
     assert.equal(providers.length, 1);

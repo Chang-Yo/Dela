@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { hostPorts } from '../ports';
 import type {
   McpOAuthServerStore,
   McpOAuthState,
@@ -95,7 +96,9 @@ export async function loginWithBrowser(
   });
   try {
     const signIn = { ...options, redirectUrl };
-    const authorization = await oauth.startMcpSignIn(signIn);
+    const authorization = await hostPorts().network.withAgentFetch(() =>
+      oauth.startMcpSignIn(signIn),
+    );
     if (authorization.kind === 'redirect') {
       if (!allowed(new URL(authorization.authorizationUrl)))
         throw new Error('授权页面地址不安全。');
@@ -104,7 +107,9 @@ export async function loginWithBrowser(
         oauth.waitForLoopbackSignIn({ callback, authorization, signal }),
         openBrowser(authorization.authorizationUrl),
       ]);
-      await oauth.completeMcpSignIn({ ...signIn, authorization, response });
+      await hostPorts().network.withAgentFetch(() =>
+        oauth.completeMcpSignIn({ ...signIn, authorization, response }),
+      );
     }
     const result = await options.store.load();
     signal.throwIfAborted();

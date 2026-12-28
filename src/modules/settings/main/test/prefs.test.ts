@@ -11,9 +11,14 @@ import {
   getKeybindingOverrides,
   getTaskNotificationPrefs,
   normalizeFontSize,
+  savedAgentProxy,
+  savedCustomWallpaper,
   savedEditorFontSize,
   savedFontFamily,
   savedFontSize,
+  savedWallpaper,
+  setWallpaper,
+  writeSetting,
 } from '../prefs';
 
 provideTestHostPorts({ database: () => database });
@@ -28,6 +33,46 @@ beforeEach(() => {
 });
 
 afterEach(() => database.close());
+
+it('壁纸只接受内置选项或本地图片，缺失和损坏的设置回退到纯色', () => {
+  const input = settingsContract.procedures.setWallpaper.input;
+  expect(savedWallpaper()).toBe('plain');
+  for (const choice of ['tide', { src: 'data:image/webp;base64,UklGRg==' }]) {
+    writeSetting('wallpaper', JSON.stringify(input.parse(choice)));
+    expect(savedWallpaper()).toEqual(choice);
+  }
+  for (const invalid of ['other', { src: 'https://example.org/image.webp' }]) {
+    expect(input.safeParse(invalid).success).toBe(false);
+    writeSetting('wallpaper', JSON.stringify(invalid));
+    expect(savedWallpaper()).toBe('plain');
+  }
+  writeSetting('wallpaper', '{');
+  expect(savedWallpaper()).toBe('plain');
+  writeSetting('custom-wallpaper', 'https://example.org/image.webp');
+  expect(savedCustomWallpaper()).toBeNull();
+});
+
+it('切换内置壁纸保留最近一张自定义图片，兼容旧版正在使用的图片', () => {
+  const first = { src: 'data:image/webp;base64,UklGRg==' };
+  const replacement = { src: 'data:image/webp;base64,UklGRw==' };
+  expect(savedCustomWallpaper()).toBeNull();
+  writeSetting('wallpaper', JSON.stringify(first));
+  setWallpaper('dusk');
+  setWallpaper('plain');
+  const saved = database.serialize();
+  database.close();
+  database = new Database(saved);
+  expect(savedWallpaper()).toBe('plain');
+  expect(savedCustomWallpaper()).toEqual(first);
+
+  setWallpaper(first);
+  expect(savedWallpaper()).toEqual(first);
+  setWallpaper(replacement);
+  expect(savedCustomWallpaper()).toEqual(replacement);
+  setWallpaper('grove');
+  expect(savedWallpaper()).toBe('grove');
+  expect(savedCustomWallpaper()).toEqual(replacement);
+});
 
 describe('font size', () => {
   it('回复字体、代码字体与编辑器字号独立保存，非法配置回退', () => {
@@ -101,6 +146,25 @@ describe('keybinding overrides', () => {
     expect(() => input.parse({ 'zoom-in': 'Nope' })).toThrow();
     expect(getKeybindingOverrides()).toEqual({});
   });
+});
+
+it('代理默认关闭，保留手动地址，拒绝夹带凭据、路径或无效端口', () => {
+  expect(savedAgentProxy()).toEqual({ mode: 'off', url: '' });
+  const input = settingsContract.procedures.setAgentProxy.input;
+  const proxy = input.parse({ mode: 'manual', url: ' 127.0.0.1:7890 ' });
+  insert("INSERT INTO workspace_settings VALUES ('agent-proxy', ?)", JSON.stringify(proxy));
+  expect(savedAgentProxy()).toEqual({ mode: 'manual', url: 'http://127.0.0.1:7890' });
+  for (const url of [
+    '',
+    'invalid',
+    'http://proxy:',
+    'https://name:password@proxy',
+    'http://proxy/path',
+    'http://proxy:99999',
+    'socks5://proxy',
+  ]) {
+    expect(input.safeParse({ mode: 'manual', url }).success).toBe(false);
+  }
 });
 
 describe('agent instruction', () => {

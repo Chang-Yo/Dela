@@ -1,5 +1,6 @@
 // 主进程与桌面宿主之间的端口：agent 只依赖这些接口，Electron 实现在 app 中注入。
 import type { Contract, EventPayload } from './protocol/contract';
+import type { BrowserReadInput, BrowserReadResult } from './protocol/agent';
 import type { RemoteTarget } from './remote/transport';
 
 /** 渲染进程的窗口或 WebContents 句柄；core 不解释它，原样交还给桌面实现。 */
@@ -70,7 +71,20 @@ export interface Projects {
 }
 
 export interface Network {
-  fetch(url: string, init?: RequestInit): Promise<Response>;
+  fetch: typeof fetch;
+  withAgentFetch<T>(operation: () => T): T;
+  proxyEnv(): Promise<Record<string, string>>;
+}
+
+export const proxyEnvironmentKey = /^(?:https?_proxy|all_proxy|no_proxy|node_use_env_proxy)$/i;
+
+/** 只给 Agent 新启动的程序换代理，保留 Git Bash 的路径、Pi 会话信息等原有环境。 */
+export async function agentProcessEnv(base: NodeJS.ProcessEnv): Promise<Record<string, string>> {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(base)) {
+    if (value !== undefined && !proxyEnvironmentKey.test(key)) env[key] = value;
+  }
+  return { ...env, ...(await hostPorts().network.proxyEnv()) };
 }
 
 /** 加密保存的凭据，每一类一个命名空间，互不覆盖；模块的命名空间经 registerSecretLabel 登记。 */
@@ -103,6 +117,7 @@ export interface SavePathOptions {
 }
 
 export interface Desktop {
+  readBrowser(input: BrowserReadInput): Promise<BrowserReadResult>;
   pickFiles(owner: ClientHandle): Promise<string[]>;
   pickSavePath(owner: ClientHandle | null, options: SavePathOptions): Promise<string | null>;
   reveal(path: string): void;

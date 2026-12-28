@@ -1,14 +1,17 @@
-import { useState, type ComponentProps } from 'react';
+import { useRef, useState, type ComponentProps } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check } from 'lucide-react';
+import { Check, ImagePlus } from 'lucide-react';
 import {
   editorFontSizeMax,
   editorFontSizeMin,
   fontSizeMax,
   fontSizeMin,
+  wallpaperMaxLength,
+  wallpaperPresets,
   zoomLevels,
   type IconPreference,
   type ThemePreference,
+  type Wallpaper,
   type ZoomPreference,
 } from '../contract';
 import { cn } from '../../../ui/lib/cn';
@@ -19,7 +22,7 @@ import whiteLogo from '../../../../assets/Dela_white_bg.svg';
 import { SectionHeader } from './SectionHeader';
 import { SettingRow } from './SettingRow';
 import { SettingsGroup } from './SettingsGroup';
-import { settingsClient, useFontPreferences } from './client';
+import { settingsClient, useFontPreferences, useWallpaper } from './client';
 import { showToast } from '../../../ui/toast';
 import { errorMessage } from '../../../core/protocol/contract';
 
@@ -35,6 +38,35 @@ const icons: Array<{ id: IconPreference; label: string; src: string }> = [
 ];
 
 const zoomLabel = (zoom: ZoomPreference) => `${Math.round(zoom * 100)}%`;
+
+function AppearanceChoice({
+  children,
+  label,
+  selected,
+  ...props
+}: ComponentProps<'button'> & { label: string; selected: boolean }) {
+  return (
+    <button
+      aria-pressed={selected}
+      className={cn(
+        'relative grid min-w-0 content-start gap-2 rounded-card border p-2 transition-colors',
+        selected ? 'border-ink' : 'border-line hover:border-line-strong',
+      )}
+      type="button"
+      {...props}
+    >
+      {children}
+      {selected && (
+        <span className="absolute right-1 top-1 grid size-4 place-items-center rounded-full bg-ink text-surface">
+          <Check className="size-2.5" strokeWidth={2.5} />
+        </span>
+      )}
+      <span className={cn('text-center text-xs', selected ? 'font-medium text-ink' : 'text-ink-3')}>
+        {label}
+      </span>
+    </button>
+  );
+}
 
 /** 主题卡片缩略图：靠 `theme-light` / `dark` 把卡片单独切到对应主题；「跟随系统」左右各半。 */
 function ThemePreview({ mode }: { mode: ThemePreference }) {
@@ -78,6 +110,122 @@ function useOptionSave() {
     setBusy(false);
   };
   return { busy, save };
+}
+
+const wallpaperLabels = {
+  plain: '纯色',
+  dawn: '晨曦',
+  tide: '潮汐',
+  grove: '林间',
+  dusk: '暮色',
+};
+const wallpaperTypes = ['image/jpeg', 'image/png', 'image/webp'];
+
+async function prepareWallpaper(file: File) {
+  if (!wallpaperTypes.includes(file.type)) throw new Error('请选择 JPG、PNG 或 WebP 图片。');
+  const bitmap = await createImageBitmap(file).catch(() => {
+    throw new Error('无法读取图片，请换一张重试。');
+  });
+  try {
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('无法处理壁纸。');
+    for (const edge of [2560, 1920, 1280]) {
+      const scale = Math.min(1, edge / Math.max(bitmap.width, bitmap.height));
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const src = canvas.toDataURL('image/webp', 0.88);
+      if (src.length <= wallpaperMaxLength) return { src };
+    }
+    throw new Error('图片过大，请裁剪后重试。');
+  } finally {
+    bitmap.close();
+  }
+}
+
+function WallpaperPicker() {
+  const wallpaper = useWallpaper();
+  const queryClient = useQueryClient();
+  const custom = typeof wallpaper !== 'string';
+  const customKey = ['settings', 'customWallpaper'];
+  const { data: previous, isLoading } = useQuery({
+    queryKey: customKey,
+    queryFn: () => settingsClient.customWallpaper(),
+    enabled: Boolean(window.dela) && !custom,
+    networkMode: 'always',
+    staleTime: Infinity,
+  });
+  const image = custom ? wallpaper : previous;
+  const picker = useRef<HTMLInputElement>(null);
+  const { busy, save } = useOptionSave();
+  const select = (value: Wallpaper | File) => {
+    if (value === wallpaper) return;
+    void save(async () => {
+      const next = value instanceof File ? await prepareWallpaper(value) : value;
+      if (window.dela) await settingsClient.setWallpaper(next);
+      const latest = typeof next === 'string' ? wallpaper : next;
+      if (typeof latest !== 'string') queryClient.setQueryData(customKey, latest);
+      queryClient.setQueryData(['settings', 'wallpaper'], next);
+    });
+  };
+  return (
+    <div className="@container grid gap-3 border-b border-line py-3.5" data-setting-id="wallpaper">
+      <h3 className="text-sm font-medium text-ink">壁纸</h3>
+      <div
+        aria-label="壁纸"
+        aria-busy={busy}
+        className="grid grid-cols-3 gap-2 @xl:grid-cols-6"
+        role="group"
+      >
+        {wallpaperPresets.map((id) => (
+          <AppearanceChoice
+            key={id}
+            disabled={busy}
+            label={wallpaperLabels[id]}
+            onClick={() => select(id)}
+            selected={wallpaper === id}
+          >
+            <span
+              className="wallpaper-preview h-14 rounded-control bg-page shadow-hairline"
+              data-wallpaper={id}
+            />
+          </AppearanceChoice>
+        ))}
+        <AppearanceChoice
+          disabled={busy || isLoading}
+          label={busy ? '处理中…' : custom ? '更换图片' : '自定义'}
+          onClick={() => (image && !custom ? select(image) : picker.current?.click())}
+          selected={custom}
+          title={image && !custom ? '使用上次的自定义壁纸' : '选择本地 JPG、PNG 或 WebP 图片'}
+        >
+          {image ? (
+            <img
+              alt=""
+              className="h-14 w-full rounded-control object-cover shadow-hairline"
+              src={image.src}
+            />
+          ) : (
+            <span className="grid h-14 place-items-center rounded-control border border-dashed border-line-strong text-ink-2">
+              <ImagePlus className="size-5" />
+            </span>
+          )}
+        </AppearanceChoice>
+        <Input
+          hidden
+          className="hidden"
+          type="file"
+          ref={picker}
+          accept={wallpaperTypes.join(',')}
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = '';
+            if (file) select(file);
+          }}
+        />
+      </div>
+    </div>
+  );
 }
 
 function useFontInput(name: 'contentFont' | 'codeFont', family: string) {
@@ -189,35 +337,19 @@ export function AppearanceSection({
           <h3 className="text-sm font-medium text-ink">主题</h3>
           <div aria-label="主题" className="grid grid-cols-3 gap-2" role="group">
             {themes.map(({ id, label }) => (
-              <button
-                aria-pressed={theme === id}
-                className={cn(
-                  'relative grid content-start gap-2 rounded-card border p-2 transition-colors',
-                  theme === id ? 'border-ink' : 'border-line hover:border-line-strong',
-                )}
+              <AppearanceChoice
                 disabled={themeSave.busy}
                 key={id}
+                label={label}
                 onClick={() => selectTheme(id)}
-                type="button"
+                selected={theme === id}
               >
                 <ThemePreview mode={id} />
-                {theme === id ? (
-                  <span className="absolute right-1 top-1 grid size-4 place-items-center rounded-full bg-ink text-surface">
-                    <Check className="size-2.5" strokeWidth={2.5} />
-                  </span>
-                ) : null}
-                <span
-                  className={cn(
-                    'text-center text-xs',
-                    theme === id ? 'font-medium text-ink' : 'text-ink-3',
-                  )}
-                >
-                  {label}
-                </span>
-              </button>
+              </AppearanceChoice>
             ))}
           </div>
         </div>
+        <WallpaperPicker />
         <SettingRow settingId="zoom" title="页面缩放">
           <Stepper
             canDecrease={zoom > zoomLevels[0]}
@@ -296,7 +428,7 @@ export function AppearanceSection({
             onStep={(delta) => selectEditorSize(editorFontSize + delta)}
           />
         </SettingRow>
-        <div className="my-3.5 grid min-w-0 gap-2 rounded-control bg-surface px-3 py-2 text-ink">
+        <div className="settings-font-preview my-3.5 grid min-w-0 gap-2 rounded-control bg-surface px-3 py-2 text-ink">
           <p
             aria-label="回复预览"
             className="text-sm leading-7"

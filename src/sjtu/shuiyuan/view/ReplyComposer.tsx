@@ -175,6 +175,7 @@ export function ReplyComposer({
   return (
     <form
       aria-label="回复"
+      data-slot="sheet-content"
       className={cn(
         sheetUp,
         'z-drawer mx-auto flex w-full max-w-2xl flex-col rounded-t-window bg-surface shadow-overlay',

@@ -128,7 +128,7 @@ export function SessionRow({
           确认归档
         </Button>
       ) : (
-        <div className={cn(rowActions, active ? 'bg-selected' : 'bg-page group-hover:bg-hover')}>
+        <div className={rowActions}>
           {onDelete && (
             <Button
               variant="ghost"

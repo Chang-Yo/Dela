@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -29,6 +29,7 @@ import { useNavigationStore } from '../navigation/view';
 import { useWorkbenchLayout } from './layout-store';
 import { walkGroups } from './layout-schema';
 import { TabBar } from './TabBar';
+import { BrowserCommentTargets } from './BrowserLayer';
 import { toasts } from '../../../ui/toast';
 import {
   ChatHome,
@@ -63,8 +64,11 @@ vi.mock('../../../modules/chat/view/ChatComposer', () => ({
   ),
 }));
 vi.mock('../../../modules/chat/view/ChatThread', () => ({
-  ChatThread: ({ chat }: { chat: WorkspaceChat }) => (
-    <div aria-label="对话消息">{chat.messages.map((message) => message.content).join('\n')}</div>
+  ChatThread: ({ chat, footer }: { chat: WorkspaceChat; footer?: ReactNode }) => (
+    <>
+      <div aria-label="对话消息">{chat.messages.map((message) => message.content).join('\n')}</div>
+      {footer}
+    </>
   ),
 }));
 
@@ -203,6 +207,76 @@ async function renderChatTabs() {
   return { session, other };
 }
 
+it('网页评注只追加到选中的同名对话，保留原草稿且不发送', async () => {
+  const layout = useWorkbenchLayout.getState();
+  onTestFinished(() => useWorkbenchLayout.setState(layout));
+  const first = { id: 'first', title: '实验报告', createdAt: '', updatedAt: '' };
+  useSessions.setState({ lists: { general: [first, { ...first, id: 'second' }] } });
+  useWorkbenchLayout.setState({
+    root: {
+      type: 'group',
+      id: 'primary',
+      tabs: ['chat:first', 'chat:second', 'browser:general:page'],
+      active: 'browser:general:page',
+    },
+    focus: 'primary',
+  });
+  const earlier = { quote: '旧引用', comment: '待检查' };
+  const comment = { quote: '网页摘录 · https://example.com/', comment: '帮我分析这段' };
+  useChatDrafts.getState().update('second', { prompt: '原文', comments: [earlier] });
+  const ask = vi.spyOn(api, 'agent:ask');
+  const onDone = vi.fn();
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <BrowserCommentTargets comment={comment} onDone={onDone} />
+      </QueryClientProvider>,
+    ),
+  );
+  const choices = [...host.querySelectorAll('button')].filter((button) =>
+    button.textContent?.includes(first.title),
+  );
+  expect(choices).toHaveLength(2);
+  expect(choices[0]!.textContent).not.toEqual(choices[1]!.textContent);
+  await act(async () => choices[1]!.click());
+  expect(useChatDrafts.getState().drafts).toEqual({
+    second: { prompt: '原文', images: [], comments: [earlier, comment] },
+  });
+  expect(walkGroups(useWorkbenchLayout.getState().root)[0]?.active).toBe('chat:second');
+  expect(onDone).toHaveBeenCalledOnce();
+  expect(ask).not.toHaveBeenCalled();
+});
+
+it('网页评注选择新建对话时明确请求独立会话，不写入旧草稿', async () => {
+  const layout = useWorkbenchLayout.getState();
+  onTestFinished(() => useWorkbenchLayout.setState(layout));
+  useNavigationStore.setState({ view: 'workbench' });
+  useWorkbenchLayout.setState({ ready: true, projectId: null });
+  useChatDrafts.getState().update('first', { prompt: '未发送' });
+  const comment = { quote: '网页摘录', comment: '这里怎么改？' };
+  const create = vi.fn(async () => emptyChat('fresh'));
+  api['agent:create-session'] = create;
+  const onDone = vi.fn();
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <BrowserCommentTargets comment={comment} onDone={onDone} />
+      </QueryClientProvider>,
+    ),
+  );
+  await act(async () =>
+    [...host.querySelectorAll('button')]
+      .find((button) => button.textContent?.includes('新建对话'))!
+      .click(),
+  );
+  expect(create).toHaveBeenCalledExactlyOnceWith({ projectId: null, fresh: true });
+  expect(useChatDrafts.getState().drafts).toEqual({
+    first: { prompt: '未发送', images: [] },
+    fresh: { prompt: '', images: [], comments: [comment] },
+  });
+  expect(onDone).toHaveBeenCalledOnce();
+});
+
 it('标题晚于回答到达时，已打开的项目标签直接显示新标题', async () => {
   const { session, other } = await renderChatTabs();
   expect(host.querySelector('[role="tab"]')?.textContent).toBe(session.title);
@@ -275,25 +349,40 @@ it('右键改名只更新点中的会话，保留当前标签和目标会话的�
   expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
 
-it('回到首页接着上次会话，清空运行内存（重启）后才是新对话', async () => {
+it('点击新对话进入独立的空会话，原会话的草稿仍可继续编辑', async () => {
   await act(async () => root.render(<Home />));
-  await act(async () =>
+  await act(async () => {
     useSessions.getState().putChat('first', {
       ...emptyChat('first'),
       messages: [{ role: 'assistant' as const, content: '上次的回复' }],
-    }),
-  );
-  const create = vi.spyOn(api, 'agent:create-session');
-  // 切走再回首页（侧栏「首页」就是 openGeneralChat(false)）：接着上次的会话，不新建。
-  await act(async () => useNavigationStore.getState().openGeneralChat(false));
+    });
+    useChatDrafts.getState().update('first', { prompt: '待补充' });
+  });
+  const create = vi.fn(async () => emptyChat('fresh'));
+  api['agent:create-session'] = create;
+  await act(async () => useNavigationStore.getState().openGeneralChat());
+  expect(create).toHaveBeenCalledExactlyOnceWith({ projectId: null, fresh: true });
+  expect(useSessions.getState().homeSessionId).toBe('fresh');
+  const input = () => host.querySelector<HTMLInputElement>('[aria-label="消息输入"]')!;
+  expect(input().value).toBe('');
+
+  await act(async () => useNavigationStore.getState().openChat('first', null));
   expect(host.querySelector('[aria-label="对话消息"]')?.textContent).toBe('上次的回复');
-  expect(create).not.toHaveBeenCalled();
-  // 重启等于这块内存没了：首页回到新对话。
-  await act(async () => useSessions.setState({ homeSessionId: null }));
-  await act(async () => useNavigationStore.getState().openGeneralChat(false));
-  expect(create).toHaveBeenCalledTimes(1);
-  // 首页发起的通用会话落在随聊私有目录，不认资料页那一档。
-  expect(create).toHaveBeenCalledWith({ projectId: null });
+  expect(input().value).toBe('待补充');
+});
+
+it('从首页进入设置再返回时保留同一个输入框和会话', async () => {
+  const open = vi.fn(async () => emptyChat('history'));
+  api['agent:open-session'] = open;
+  const nav = useNavigationStore.getState();
+  nav.openChat('history', null);
+  await act(async () => root.render(<Home />));
+  const input = host.querySelector('[aria-label="消息输入"]');
+  expect(input).toBeInstanceOf(HTMLInputElement);
+  await act(async () => nav.navigate('settings'));
+  await act(async () => nav.goBack());
+  expect(host.querySelector('[aria-label="消息输入"]')).toBe(input);
+  expect(open).toHaveBeenCalledExactlyOnceWith({ sessionId: 'history' });
 });
 
 it('历史快速切换时延迟返回不能覆盖最新会话，项目历史仍进入项目工作台', async () => {

@@ -14,6 +14,7 @@ import {
   type JsonObject,
 } from '../config-files';
 import { loadLlmConfig } from '../agent/llm-config';
+import { hostPorts } from '../ports';
 import { readDisabledTools, setBuiltinCapabilities } from './tools';
 import { searchDeepSeek } from './deepseek';
 
@@ -257,10 +258,13 @@ async function searchBrave(
 ): Promise<WebSearchResult[]> {
   const params = new URLSearchParams({ q: query, count: String(count) });
   if (freshness) params.set('freshness', freshness);
-  const response = await fetch(`https://api.search.brave.com/res/v1/llm/context?${params}`, {
-    headers: { accept: 'application/json', 'x-subscription-token': apiKey },
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
+  const response = await hostPorts().network.fetch(
+    `https://api.search.brave.com/res/v1/llm/context?${params}`,
+    {
+      headers: { accept: 'application/json', 'x-subscription-token': apiKey },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    },
+  );
   if (!response.ok) throw searchError(response.status);
   const payload = (await response.json()) as {
     grounding?: {
@@ -294,10 +298,13 @@ async function searchGoogle(
   cx: string,
 ): Promise<WebSearchResult[]> {
   const params = new URLSearchParams({ key: apiKey, cx, q: query, num: String(count) });
-  const response = await fetch(`https://www.googleapis.com/customsearch/v1?${params}`, {
-    headers: { accept: 'application/json' },
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
+  const response = await hostPorts().network.fetch(
+    `https://www.googleapis.com/customsearch/v1?${params}`,
+    {
+      headers: { accept: 'application/json' },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    },
+  );
   if (!response.ok) throw searchError(response.status);
   const payload = (await response.json()) as {
     items?: { title?: string | null; link?: string | null; snippet?: string | null }[];
@@ -388,7 +395,7 @@ async function searchCustomEndpoint(
           .replaceAll('{query}', encodeURIComponent(query))
           .replaceAll('{count}', String(count))
       : `${endpoint}${endpoint.includes('?') ? '&' : '?'}${new URLSearchParams({ q: query, format: 'json' })}`;
-  const response = await fetch(url, {
+  const response = await hostPorts().network.fetch(url, {
     method: body ? 'POST' : 'GET',
     headers: {
       accept: 'application/json',

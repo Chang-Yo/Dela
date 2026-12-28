@@ -3,6 +3,7 @@ import { ipcMain, shell } from 'electron';
 import { dirname } from 'node:path';
 import { z } from 'zod';
 import { checkWorkspaceSender } from './window';
+import { installAgentFetch } from './agent-proxy';
 import { deleteLlmProvider } from '../../core/agent/llm-config';
 import {
   listLlmProviders,
@@ -198,6 +199,7 @@ function onConfigFileChanged(name: ConfigFileName) {
 }
 
 export function registerAgentIpc(): Contract[] {
+  installAgentFetch();
   void preloadPi();
   watchConfigFiles(onConfigFileChanged);
   // 调用过协议的窗口才收得到会话事件。

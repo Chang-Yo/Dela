@@ -6,9 +6,8 @@ import { useSessions } from './sessions';
 import { ChatTab } from './ChatTab';
 import { errorMessage } from '../../../core/protocol/contract';
 
-/** 首页聊天请求：sessionId 打开指定历史，否则 create 决定新建还是接着上次；seq 区分同内容的再次请求。 */
+/** 指定 sessionId 打开历史，省略则新建。seq 区分连续两次操作。 */
 export interface HomeChatRequest {
-  create: boolean;
   sessionId?: string;
   seq: number;
 }
@@ -17,7 +16,7 @@ export interface HomeChatRequest {
 // 「上次停留」只存内存，重启后是新对话；该会话已删除时落到新对话，不卡在错误提示上。
 async function resolveHomeChat(request: HomeChatRequest | null): Promise<WorkspaceChat> {
   if (request?.sessionId) return agentClient['open-session']({ sessionId: request.sessionId });
-  if (request?.create) return agentClient['create-session']({ projectId: null });
+  if (request) return agentClient['create-session']({ projectId: null, fresh: true });
   const remembered = useSessions.getState().homeSessionId;
   if (remembered) {
     const reopened = await agentClient['open-session']({ sessionId: remembered }).catch(() => null);

@@ -52,6 +52,7 @@ export function composePrompt(
     ...input.attachments.map((id) => ({ id, ...readChatAttachment(id) })),
   ];
   const { comments } = input;
+  const hasWeb = comments.some((item) => item.source);
   if (!userText && !images.length && !attachments.length && !comments.length)
     throw new Error('请输入内容或添加文件');
   const sources = input.context.map((key, index) => ({
@@ -107,14 +108,25 @@ export function composePrompt(
       ({ name, path, kind }) =>
         `Attachment (${kind === 'document' ? documentAction : 'read to load'}): ${JSON.stringify({ name, path: displayPath(path!) })}\n`,
     ),
-    comments.length
-      ? `User feedback on earlier replies:\n${comments
-          .map(
-            ({ quote, comment }) =>
-              `<comment>\n<quote>\n${quote}\n</quote>\n${comment}\n</comment>\n`,
-          )
-          .join('')}`
+    comments.some((item) => !item.source) ? 'Comments quote earlier conversation replies.\n' : '',
+    hasWeb
+      ? 'Dela internal browser. A web-element is a saved selection and a web-page identifies a tab. Answer the user-comment and question below.\n'
       : '',
+    hasWeb && readDisabledTools().has('browser_read')
+      ? 'Live reading is disabled. Use only the supplied snapshot for page state.\n'
+      : '',
+    ...comments.map(({ quote, comment, source }) => {
+      if (!source)
+        return `<comment>\n<quote>\n${quote.replace(/<(?=\/?(?:quote|comment|web-element|web-page|user-comment)\b)/gi, '&lt;')}\n</quote>\n${comment}\n</comment>\n`;
+      const data = JSON.stringify({
+        ...source,
+        ...(source.type === 'web-element' ? { excerpt: quote } : {}),
+      }).replaceAll('<', '\\u003c');
+      return (
+        `<${source.type}>\n${data}\n</${source.type}>\n` +
+        (comment ? `<user-comment>\n${comment}\n</user-comment>\n` : '')
+      );
+    }),
     userText,
   ].join('');
   return { prompt, userText, images, attachments, comments, turnId };

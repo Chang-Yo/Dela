@@ -8,6 +8,7 @@ import { GroupEmptyState } from './GroupEmptyState';
 import { openFiles } from '../navigation/view';
 import { explorerFileDragType, localPathsOf } from '../../../modules/workspace/view';
 import { useWorkbenchLayout } from './layout-store';
+import { draggedTabReference } from './open-target';
 import { kindOf, registry, useTabInfo } from './registry';
 import { TabBar } from './TabBar';
 import {
@@ -79,6 +80,16 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
     );
   };
 
+  const dropsInChat = (event: DragEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement;
+    if (!target.closest('[data-chat-drop]')) return false;
+    const data = event.dataTransfer;
+    if (data.types.includes('Files') || data.types.includes(explorerFileDragType)) return true;
+    // 标签靠外沿仍然分屏，输入框即使贴边也始终可接收引用。
+    return Boolean(
+      draggedTabReference(data) && (!zoneAt(event) || target.closest('[data-slot="prompt-input"]')),
+    );
+  };
   const opensFiles = (event: DragEvent<HTMLElement>) => {
     const data = event.dataTransfer;
     if (data.types.includes(explorerFileDragType)) return true;
@@ -95,6 +106,10 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
     );
   };
   const onDragOver = (event: DragEvent<HTMLElement>) => {
+    if (dropsInChat(event)) {
+      clearDropPreview();
+      return;
+    }
     if (opensFiles(event)) {
       event.preventDefault();
       event.stopPropagation();
@@ -112,7 +127,7 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
       return;
     }
     event.preventDefault();
-    event.stopPropagation();
+    if (!(event.target as HTMLElement).closest('[data-chat-drop]')) event.stopPropagation();
     event.dataTransfer.dropEffect = 'move';
     const zone = zoneAt(event);
     const sameGroup = getCurrentTabDrag()?.fromGroup === group.id;
@@ -133,6 +148,11 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
     }
   };
   const onDrop = (event: DragEvent<HTMLElement>) => {
+    if (dropsInChat(event)) {
+      clearDropPreview();
+      focusGroup(group.id);
+      return;
+    }
     if (opensFiles(event)) {
       event.preventDefault();
       event.stopPropagation();
@@ -195,7 +215,7 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
         >
           {dropPreview.files && (
             <div className="flex h-full items-center justify-center">
-              <span className="rounded-control bg-surface px-3 py-2 text-sm text-ink shadow-overlay">
+              <span className="floating-panel rounded-control bg-surface px-3 py-2 text-sm text-ink shadow-overlay">
                 打开原件
               </span>
             </div>
