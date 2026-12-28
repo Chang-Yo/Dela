@@ -135,7 +135,7 @@ Agent 内核不认识业务。模块通过 `registerBuiltinSkill` 交付 SKILL.m
 
 参考 `src/modules/todo/main/agent/`。脚本入口由 `scripts/build-skills.ts` 构建；模块登记 Skill 文件，运行时提供可执行文件、数据与依赖目录，不传凭据。
 
-工作区、资源读取等需要桌面状态的通用能力用 `registerBuiltinTool` 直接登记为工具，参考 `src/modules/workspace/main/agent/`。
+工作区、资源读取等需要桌面状态的通用能力用 `registerBuiltinTool` 登记，参考 `src/modules/workspace/main/agent/`。新工具会出现在 `tool_search` 的搜索范围里，模型在 `run_code` 内通过 `await tools.工具名(参数)` 取得返回对象。技能说明可以直接给出这种写法。详见[工具调用与配置](docs/agent-tools-plan.md)。
 
 ### 数据
 
