@@ -398,10 +398,10 @@ async function createWindow(): Promise<void> {
         let output = '';
         pty.onData((data) => {
           output += data;
-          if (output.includes('DELA_PTY_OK')) resolve();
         });
         pty.onExit(({ exitCode }) => {
-          if (exitCode !== 0) reject(new Error(`PTY smoke check failed (${exitCode}): ${output}`));
+          if (exitCode === 0 && output.includes('DELA_PTY_OK')) resolve();
+          else reject(new Error(`PTY smoke check failed (${exitCode}): ${output}`));
         });
       });
       console.log(
