@@ -9,6 +9,7 @@ import { provideTestHostPorts } from '../../test/host-mock';
 import { agentEnvironment } from '../environment';
 import { reply, startMockModel, stopMockModel, toolCall } from '../../test/mock-model';
 import { loadPi, openPiSession } from '../pi';
+import { projectMessages } from '../session/projection';
 
 it('旧会话恢复与搜索 200 个 MCP 工具均不扩大顶层声明，子调用可独立失败和取消', async () => {
   const cwd = mkdtempSync(join(tmpdir(), 'dela-program-'));
@@ -108,6 +109,14 @@ it('旧会话恢复与搜索 200 个 MCP 工具均不扩大顶层声明，子调
         ],
       },
     });
+    const displayed = projectMessages(session.messages)
+      .at(-1)
+      ?.parts?.flatMap((part) => (part.type === 'tools' ? part.results : []));
+    expect(displayed?.slice(-2)).toMatchObject([
+      { name: 'read', output: { isError: true } },
+      { name: 'mcp__notes__item_199', finishedAt: expect.any(Number) },
+    ]);
+    expect(JSON.stringify(displayed)).not.toContain('PRIVATE_PAYLOAD');
     for (const req of server.requests) {
       const body = req.body as { tools: { function: { name: string } }[] };
       expect(body.tools.map((t) => t.function.name).sort()).toEqual([

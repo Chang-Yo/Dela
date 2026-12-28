@@ -15,6 +15,7 @@ import type {
 } from '../../protocol/agent';
 import { emit } from '../../ports';
 import { agentContract } from '../../protocol/agent';
+import { diffStatOf, type DiffStat } from '../../protocol/diff';
 import { runningTasks } from '../tasks';
 import { live, visibleBranch, type Live } from './live';
 import {
@@ -36,6 +37,7 @@ import {
 export { encodeMeta, splitMeta, textOf } from './message-meta';
 
 type ChatMessage = WorkspaceChat['messages'][number];
+type PendingStep = AgentToolResult & { children?: AgentToolResult[] };
 
 export const TASK_NOTICE = 'dela-task';
 
@@ -54,7 +56,7 @@ function toolOutput(result: { content?: (TextContent | ImageContent)[]; details?
 /** running 时末条回复不写 finishedAt（renderer 据此合并流式增量）；已完成的回复带本轮最后条目作分支锚点。 */
 export function projectMessages(
   messages: AgentMessage[],
-  pending?: Map<string, AgentToolResult>,
+  pending?: Map<string, PendingStep>,
   running = false,
   entryIds?: (string | undefined)[],
 ): ChatMessage[] {
@@ -63,6 +65,7 @@ export function projectMessages(
   let lastUserAt = 0;
   let lastTurnId: string | undefined;
   const results = new Map<string, AgentToolResult>();
+  const actions = new Map<AgentToolResult, AgentToolResult[]>();
   for (const [index, message] of messages.entries()) {
     const entryId = entryIds?.[index];
     if (message.role === 'user') {
@@ -89,12 +92,13 @@ export function projectMessages(
         else if (block.type === 'text' && block.text)
           reply.parts!.push({ type: 'text', text: block.text });
         else if (block.type === 'toolCall') {
-          const step: AgentToolResult = pending?.get(block.id) ?? {
+          const { children, ...step }: PendingStep = pending?.get(block.id) ?? {
             id: block.id,
             name: block.name,
             input: block.arguments,
           };
           results.set(block.id, step);
+          if (children?.length) actions.set(step, children);
           const last = reply.parts!.at(-1);
           if (last?.type === 'tools') last.results.push(step);
           else reply.parts!.push({ type: 'tools', results: [step] });
@@ -119,6 +123,30 @@ export function projectMessages(
             calls: message.nestedCalls.calls,
             complete: message.nestedCalls.complete,
           };
+          if (step.name === 'run_code' && message.nestedCalls.calls.length) {
+            const { edits } = (message.details ?? {}) as {
+              edits?: Record<string, { path: string; stat: DiffStat }>;
+            };
+            actions.set(
+              step,
+              message.nestedCalls.calls.map((call) => {
+                const edit = edits?.[call.id];
+                return {
+                  id: call.id,
+                  name: call.name,
+                  input: call.arguments ?? (edit ? { path: edit.path } : {}),
+                  ...(call.status !== 'unfinished' && { finishedAt: message.timestamp }),
+                  ...(call.durationMs !== undefined && {
+                    startedAt: message.timestamp - call.durationMs,
+                  }),
+                  ...(call.status === 'error' && {
+                    output: { text: call.error ?? '', isError: true },
+                  }),
+                  ...(edit && { output: { text: '', details: { stat: edit.stat } } }),
+                };
+              }),
+            );
+          }
         }
         step.finishedAt = message.timestamp;
       }
@@ -166,10 +194,25 @@ export function projectMessages(
   }
   // 一轮可穿插多次工具调用，等所有片段归入回复后只拼接一次正文。
   for (const message of out) {
-    if (message.parts?.length)
+    if (message.parts?.length) {
+      // toolResults 保留原始结果供模块使用。正文中的工具组只展示实际动作。
+      for (const part of message.parts) {
+        if (part.type !== 'tools') continue;
+        part.results = part.results.flatMap((step) => {
+          const calls = actions.get(step);
+          if (!calls) return [step];
+          if (
+            step.output?.image ||
+            (step.output?.isError && !calls.some((call) => call.output?.isError))
+          )
+            return [...calls, step];
+          return calls;
+        });
+      }
       message.content = message.parts
         .flatMap((part) => (part.type === 'text' ? [part.text] : []))
         .join('\n\n');
+    }
   }
   const last = out.at(-1);
   if (running && last?.role === 'assistant') {
@@ -225,8 +268,7 @@ export function liveMessages(session: AgentSession, start?: string | null): Agen
 /** 主会话与旁问共用。完整快照记住最后一轮，流式更新只重新投影这一轮。
  * 一轮可能包含多次模型回复和工具结果，单独投影 streamingMessage 会丢掉前面的步骤。 */
 export function createReplyStream(session: AgentSession, read = () => liveMessages(session)) {
-  const steps = new Map<string, AgentToolResult>();
-  let activeTool: string | undefined;
+  const steps = new Map<string, PendingStep>();
   let streamedAt = 0;
   let leaf: string | null | undefined;
   let lastMessage: AgentMessage | undefined;
@@ -249,11 +291,36 @@ export function createReplyStream(session: AgentSession, read = () => liveMessag
 
   return {
     get activeTool() {
-      return activeTool;
+      const active = [...steps.values()].findLast((step) => step.finishedAt === undefined);
+      return (
+        active?.children?.findLast((call) => call.finishedAt === undefined)?.name ?? active?.name
+      );
     },
     trackTool(event: AgentSessionEvent) {
+      if ('parentToolCallId' in event && event.parentToolCallId) {
+        const parent = steps.get(event.parentToolCallId);
+        if (parent?.name !== 'run_code') return;
+        if (event.type === 'tool_execution_start') {
+          (parent.children ??= []).push({
+            id: event.toolCallId,
+            name: event.toolName,
+            input: event.args,
+            startedAt: Date.now(),
+          });
+        } else if (event.type === 'tool_execution_end') {
+          const call = parent.children?.find((child) => child.id === event.toolCallId);
+          if (!call) return;
+          call.finishedAt = Date.now();
+          if (event.isError)
+            call.output = { text: textOf(event.result.content).slice(0, 500), isError: true };
+          else if (call.name === 'edit') {
+            const stat = diffStatOf(event.result.details?.patch ?? null);
+            if (stat) call.output = { text: '', details: { stat } };
+          }
+        }
+        return;
+      }
       if (event.type === 'tool_execution_start') {
-        activeTool = event.toolName;
         steps.set(event.toolCallId, {
           id: event.toolCallId,
           name: event.toolName,
@@ -264,7 +331,6 @@ export function createReplyStream(session: AgentSession, read = () => liveMessag
         const step = steps.get(event.toolCallId);
         if (step) step.output = toolOutput(event.partialResult ?? {});
       } else if (event.type === 'tool_execution_end') {
-        activeTool = undefined;
         const step = steps.get(event.toolCallId);
         if (step) {
           step.output = {
@@ -276,9 +342,9 @@ export function createReplyStream(session: AgentSession, read = () => liveMessag
       }
     },
     snapshot: () => projectMessages(refresh(), steps, true),
-    update() {
+    update(immediate = false) {
       const now = Date.now();
-      if (now - streamedAt < 100) return;
+      if (!immediate && now - streamedAt < 100) return;
       streamedAt = now;
       // 切换分支、压缩或 Pi 尚未写入的消息变了时，重新读取当前分支。
       if (leaf !== session.sessionManager.getLeafId() || lastMessage !== session.messages.at(-1))

@@ -182,7 +182,6 @@ async function generateSessionTitle(
 }
 
 function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
-  if ('parentToolCallId' in event && event.parentToolCallId) return;
   const reply = entry.run?.reply;
   switch (event.type) {
     case 'message_start':
@@ -197,10 +196,15 @@ function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
     case 'tool_execution_start':
     case 'tool_execution_end':
       reply?.trackTool(event);
+      if (event.parentToolCallId) {
+        stream(id, entry, true);
+        break;
+      }
       runEvent(id, 'running', reply?.activeTool);
       publish(id);
       break;
     case 'tool_execution_update':
+      if (event.parentToolCallId || event.toolName === 'run_code') break;
       reply?.trackTool(event);
       if (event.toolName === 'task') publish(id);
       else stream(id, entry);
@@ -233,8 +237,8 @@ function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
   }
 }
 
-function stream(id: string, entry: Live) {
-  const message = entry.run?.reply.update();
+function stream(id: string, entry: Live, immediate = false) {
+  const message = entry.run?.reply.update(immediate);
   if (message)
     emit(agentContract, 'session-stream', {
       sessionId: id,
