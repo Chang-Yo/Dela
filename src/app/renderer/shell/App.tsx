@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { AppShell } from './AppShell';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -9,7 +9,6 @@ import {
   readOnboardingState,
 } from '../../../modules/onboarding/view';
 import { SettingsPage } from '../settings';
-import { Dialog, DialogContent, DialogTitle } from '../../../ui/dialog';
 import { ReleaseNotesDialog, UpdatePrompt } from '../../../modules/update/view';
 import { GlobalSearchDialog } from '../../../modules/search/view';
 import type { ChatSessionSummary } from '../../../core/protocol/agent';
@@ -29,6 +28,7 @@ import { walkGroups } from '../workbench/layout-schema';
 import { hasUnsavedText, useDocumentDrafts } from '../../../modules/document/view';
 import { useWorkspaceStore } from '../../../modules/workspace/view';
 import { showToast } from '../../../ui/toast';
+import { cn } from '../../../ui/lib/cn';
 import { useNavigationStore } from '../navigation/view';
 import { useMobileDrawer } from './mobile-drawer';
 import { useNotificationCounts } from '../../../modules/notifications/view';
@@ -81,7 +81,6 @@ function ModulePage({ target, drawer }: { target: NavTarget; drawer: PageDrawer 
 
 export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
-  const settingsReturnFocus = useRef<HTMLElement | null>(null);
   const [drawerSlot, setDrawerSlot] = useState<HTMLElement | null>(null);
   const mobileDrawer = useMobileDrawer((state) => state.drawer);
   const setMobileDrawer = useMobileDrawer((state) => state.setDrawer);
@@ -99,11 +98,12 @@ export default function App() {
   const appVisible = launchStage === 'app' || launchStage === 'completion';
 
   const view = useNavigationStore((state) => state.view);
-  const settingsOpen = useNavigationStore((state) => state.settingsOpen);
+  const homeBehindSettings = useNavigationStore((state) => state.homeBehindSettings);
   const projectId = useNavigationStore((state) => state.projectId);
   const canBack = useNavigationStore((state) => state.backStack.length > 0);
   const canForward = useNavigationStore((state) => state.forwardStack.length > 0);
   const target = useNavigationStore((state) => state.target);
+  const settingsSection = target?.page === 'settings' ? target.section : null;
 
   const { theme, zoom, fontSize, changeTheme, changeZoom, changeFontSize } = useAppearance();
   const notifications = useNotificationCounts();
@@ -157,7 +157,7 @@ export default function App() {
   useEffect(() => {
     return window.dela?.window.onTrayAction((action) => {
       const navigation = useNavigationStore.getState();
-      if (action === 'new-chat') navigation.openGeneralChat(true);
+      if (action === 'new-chat') navigation.openGeneralChat();
       else if (action === 'new-project') navigation.newProject();
       else if (action === 'open-settings') navigation.navigate('settings');
     });
@@ -213,6 +213,7 @@ export default function App() {
             )
           }
           view={view}
+          settingsSection={settingsSection}
           theme={theme}
           onThemeChange={(next) =>
             void changeTheme(next).catch((cause) =>
@@ -250,67 +251,58 @@ export default function App() {
             }
             void useNavigationStore.getState().openChat(sessionId, owner);
           }}
-          onOpenGeneralChat={() => void useNavigationStore.getState().openGeneralChat(false)}
+          onOpenGeneralChat={() => void useNavigationStore.getState().openGeneralChat()}
           onNavigateBusiness={(id) =>
             void useNavigationStore.getState().navigate({ page: id } as NavTarget)
           }
         >
-          <div
-            className="flex min-h-0 flex-1 animate-view-in flex-col motion-reduce:animate-none"
-            // home 与工作台共用装配壳和 key：打开项目或资料时复用宿主，避免整壳重挂。
-            key={view === 'home' || view === 'workbench' ? 'workspace' : view}
-          >
-            <ErrorBoundary title="此视图遇到错误">
-              {(view === 'workbench' || view === 'home') && (
-                <WorkbenchShell home={view === 'home'} />
+          {(view === 'home' || view === 'workbench' || homeBehindSettings) && (
+            <div
+              className={cn(
+                'flex min-h-0 flex-1 animate-view-in flex-col motion-reduce:animate-none',
+                homeBehindSettings && 'invisible absolute inset-0',
               )}
-              {target && (
-                <ModulePage
-                  drawer={
-                    mobileDrawer === 'page' && drawerSlot
-                      ? { container: drawerSlot, close: () => setMobileDrawer(null) }
-                      : null
-                  }
-                  target={target}
-                />
-              )}
-            </ErrorBoundary>
-          </div>
+              inert={homeBehindSettings}
+            >
+              <ErrorBoundary title="此视图遇到错误">
+                <WorkbenchShell home={view === 'home' || homeBehindSettings} />
+              </ErrorBoundary>
+            </div>
+          )}
+          {target && (
+            <div
+              className="flex min-h-0 flex-1 animate-view-in flex-col motion-reduce:animate-none"
+              key={view}
+            >
+              <ErrorBoundary
+                key={settingsSection}
+                title={settingsSection ? '设置遇到错误' : '此视图遇到错误'}
+              >
+                {target.page === 'settings' ? (
+                  <SettingsPage
+                    section={target.section}
+                    fontSize={fontSize}
+                    onFontSizeChange={changeFontSize}
+                    onThemeChange={changeTheme}
+                    onZoomChange={changeZoom}
+                    theme={theme}
+                    zoom={zoom}
+                  />
+                ) : (
+                  <ModulePage
+                    drawer={
+                      mobileDrawer === 'page' && drawerSlot
+                        ? { container: drawerSlot, close: () => setMobileDrawer(null) }
+                        : null
+                    }
+                    target={target}
+                  />
+                )}
+              </ErrorBoundary>
+            </div>
+          )}
           <BrowserLayer />
         </AppShell>
-      )}
-      {appVisible && (
-        <Dialog
-          open={settingsOpen}
-          onOpenChange={(open) => {
-            if (!open) useNavigationStore.getState().closeSettings();
-          }}
-        >
-          <DialogContent
-            className="flex h-180 max-h-9/10 w-11/12 max-w-5xl flex-col gap-0 overflow-hidden p-0 max-md:max-w-full"
-            aria-describedby={undefined}
-            onOpenAutoFocus={() => {
-              settingsReturnFocus.current =
-                document.activeElement instanceof HTMLElement ? document.activeElement : null;
-            }}
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
-              if (settingsReturnFocus.current?.isConnected) settingsReturnFocus.current.focus();
-            }}
-          >
-            <DialogTitle className="sr-only">设置</DialogTitle>
-            <ErrorBoundary title="设置遇到错误">
-              <SettingsPage
-                fontSize={fontSize}
-                onFontSizeChange={changeFontSize}
-                onThemeChange={changeTheme}
-                onZoomChange={changeZoom}
-                theme={theme}
-                zoom={zoom}
-              />
-            </ErrorBoundary>
-          </DialogContent>
-        </Dialog>
       )}
       {appVisible && (
         <GlobalSearchDialog

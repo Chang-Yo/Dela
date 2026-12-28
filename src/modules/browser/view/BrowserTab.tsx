@@ -328,7 +328,7 @@ export function BrowserTab({
               <Alert
                 role="status"
                 tone="neutral"
-                className="pointer-events-auto max-w-full gap-0.5 bg-surface py-1 pr-1 pl-2 shadow-raised @3xs:gap-1 @3xs:pl-3"
+                className="floating-panel pointer-events-auto max-w-full gap-0.5 bg-surface py-1 pr-1 pl-2 shadow-raised @3xs:gap-1 @3xs:pl-3"
                 action={
                   <>
                     <Button
@@ -362,7 +362,7 @@ export function BrowserTab({
         {live?.error && (
           <Alert
             role="alert"
-            className="absolute inset-x-2 top-2 mx-auto w-fit max-w-full"
+            className="floating-panel absolute inset-x-2 top-2 mx-auto w-fit max-w-full"
             action={
               <Button size="sm" variant="ghost" onClick={() => view?.reload()}>
                 重试

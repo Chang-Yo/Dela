@@ -251,7 +251,7 @@ export function DocumentFind({
           // 查找始终占用工具栏原位，窄栏仅让替换行浮在正文上。
           open &&
             canReplace &&
-            '@max-2xl:rounded-b-control @max-2xl:bg-surface @max-2xl:shadow-card',
+            '@max-2xl:rounded-b-control @max-2xl:bg-floating-panel @max-2xl:shadow-card',
         )}
       >
         {open && (

@@ -6,7 +6,6 @@ import { agentClient, type HomeChatRequest, useSessions } from '../../../modules
 import { useWorkbenchLayout } from '../workbench/layout-store';
 import { useEntryDialog } from '../workspace/entry-dialog-store';
 import { useMobileDrawer } from '../shell/mobile-drawer';
-import type { SettingsSectionId } from '../../../modules/settings/contract';
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import { terminalTabId } from '../../../modules/terminal/contract';
@@ -16,7 +15,7 @@ import { pages, views } from '../../views';
 import { errorMessage } from '../../../core/protocol/contract';
 import type { TabId } from '../../../core/protocol/workbench';
 
-export type ShellView = 'home' | 'workbench';
+export type ShellView = 'home' | 'workbench' | 'settings';
 
 type ShellTarget = 'projects' | 'chat' | 'sources' | 'settings';
 
@@ -30,15 +29,14 @@ interface NavigationState {
   projectId: string | null;
   backStack: NavigationRoute[];
   forwardStack: NavigationRoute[];
-  settingsSection: SettingsSectionId;
-  settingsOpen: boolean;
+  homeBehindSettings: boolean;
   generalChat: HomeChatRequest | null;
   homeSeq: number;
-  navigate(next: ShellView | 'settings' | NavTarget): boolean;
+  navigate(next: ShellView | NavTarget): boolean;
   goBack(): boolean;
   goForward(): boolean;
   openProject(id: string): boolean;
-  openGeneralChat(create: boolean): boolean;
+  openGeneralChat(): boolean;
   newChat(
     projectId: string | null,
     options?: { groupId?: string; fresh?: boolean },
@@ -47,8 +45,6 @@ interface NavigationState {
   openDocument(key: string, options?: { keep?: boolean }): boolean;
   newBrowser(projectId: string): boolean;
   newTerminal(projectId: string, groupId?: string): boolean;
-  openSettings(section?: SettingsSectionId): boolean;
-  closeSettings(): void;
   newProject(): boolean;
 }
 
@@ -149,6 +145,16 @@ export async function openFiles(paths: string[], groupId?: string): Promise<void
 }
 
 export const useNavigationStore = create<NavigationState>((set, get) => {
+  // 仅从正在显示的首页进入设置时保留它，避免从其他页面回到设置时在后台打开对话。
+  const enterView = (view: AppView) => {
+    const state = get();
+    const homeBehindSettings = view === 'settings' && state.view === 'home';
+    return {
+      view,
+      homeBehindSettings,
+      generalChat: view === 'home' || homeBehindSettings ? state.generalChat : null,
+    };
+  };
   const revealInProject = (tabId: TabId, projectId: string | null, keep = false): boolean => {
     if (projectId !== get().projectId) {
       if (!get().openProject(projectId ?? '')) return false;
@@ -162,47 +168,42 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
     projectId: null,
     backStack: [],
     forwardStack: [],
-    settingsSection: 'general',
-    settingsOpen: false,
+    homeBehindSettings: false,
     generalChat: null,
     homeSeq: 0,
 
     navigate: (next) => {
-      if (next === 'settings') return get().openSettings();
+      if (next === 'settings') return get().navigate({ page: 'settings', section: 'general' });
       if (typeof next !== 'string') {
         if (next.page === 'projects') return get().openProject(next.entryId);
         if (next.page === 'chat') {
           if (next.sessionId) return get().openChat(next.sessionId, next.projectId);
-          if (next.projectId === null && get().view === 'home') return get().openGeneralChat(true);
+          if (next.projectId === null && get().view === 'home') return get().openGeneralChat();
           void get().newChat(next.projectId);
           return true;
         }
         if (next.page === 'sources') return get().openDocument(`source:${next.sourceId}`);
-        if (next.page === 'settings') return get().openSettings(next.section);
       }
       const view = typeof next === 'string' ? next : next.page;
       const target = typeof next === 'string' ? null : next;
       const page = target && pages.of(target.page);
-      if (target && !page) {
+      if (target && target.page !== 'settings' && !page) {
         showToast({ variant: 'error', title: '该功能在当前版本中未启用' });
         return false;
       }
       const state = get();
       // 同一页内再次跳转只换参数、不压栈，页面据新的 target 重置。
       if (!leaveViews(() => get().navigate(next))) return false;
-      set({ settingsOpen: false });
       if (view === state.view) {
         if (target) set({ target });
       } else {
         useMobileDrawer.getState().setDrawer(null);
         set({
-          view,
+          ...enterView(view),
           target,
           ...(view === 'home' ? { projectId: null } : {}),
           backStack: [...state.backStack, routeOf(state)],
           forwardStack: [],
-          settingsSection: 'general',
-          generalChat: null,
         });
       }
       if (target) page?.open?.(target);
@@ -216,13 +217,11 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
       rememberProject(prev.projectId);
       useMobileDrawer.getState().setDrawer(null);
       set({
-        view: prev.view,
+        ...enterView(prev.view),
         target: prev.target,
         projectId: prev.projectId,
         backStack: state.backStack.slice(0, -1),
         forwardStack: [routeOf(state), ...state.forwardStack],
-        settingsSection: 'general',
-        generalChat: null,
       });
       return true;
     },
@@ -234,13 +233,11 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
       rememberProject(next.projectId);
       useMobileDrawer.getState().setDrawer(null);
       set({
-        view: next.view,
+        ...enterView(next.view),
         target: next.target,
         projectId: next.projectId,
         backStack: [...state.backStack, routeOf(state)],
         forwardStack: state.forwardStack.slice(1),
-        settingsSection: 'general',
-        generalChat: null,
       });
       return true;
     },
@@ -263,10 +260,10 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
       return true;
     },
 
-    openGeneralChat: (create) => {
+    openGeneralChat: () => {
       if (!get().navigate('home')) return false;
       const seq = get().homeSeq + 1;
-      set({ projectId: null, homeSeq: seq, generalChat: { create, seq } });
+      set({ projectId: null, homeSeq: seq, generalChat: { seq } });
       return true;
     },
 
@@ -301,7 +298,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
       if (projectId !== null) return revealInProject(`chat:${sessionId}`, projectId);
       if (!get().navigate('home')) return false;
       const seq = get().homeSeq + 1;
-      set({ projectId: null, homeSeq: seq, generalChat: { create: false, sessionId, seq } });
+      set({ projectId: null, homeSeq: seq, generalChat: { sessionId, seq } });
       return true;
     },
 
@@ -319,13 +316,6 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
       layout.openTab(tab, groupId);
       return true;
     },
-
-    openSettings: (section) => {
-      useMobileDrawer.getState().setDrawer(null);
-      set({ settingsOpen: true, settingsSection: section ?? 'general' });
-      return true;
-    },
-    closeSettings: () => set({ settingsOpen: false }),
 
     newProject: () => {
       if (!get().navigate('workbench')) return false;

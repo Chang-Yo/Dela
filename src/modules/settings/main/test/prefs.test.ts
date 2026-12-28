@@ -12,10 +12,12 @@ import {
   getTaskNotificationPrefs,
   normalizeFontSize,
   savedAgentProxy,
+  savedCustomWallpaper,
   savedEditorFontSize,
   savedFontFamily,
   savedFontSize,
   savedWallpaper,
+  setWallpaper,
   writeSetting,
 } from '../prefs';
 
@@ -46,6 +48,30 @@ it('壁纸只接受内置选项或本地图片，缺失和损坏的设置回退�
   }
   writeSetting('wallpaper', '{');
   expect(savedWallpaper()).toBe('plain');
+  writeSetting('custom-wallpaper', 'https://example.org/image.webp');
+  expect(savedCustomWallpaper()).toBeNull();
+});
+
+it('切换内置壁纸保留最近一张自定义图片，兼容旧版正在使用的图片', () => {
+  const first = { src: 'data:image/webp;base64,UklGRg==' };
+  const replacement = { src: 'data:image/webp;base64,UklGRw==' };
+  expect(savedCustomWallpaper()).toBeNull();
+  writeSetting('wallpaper', JSON.stringify(first));
+  setWallpaper('dusk');
+  setWallpaper('plain');
+  const saved = database.serialize();
+  database.close();
+  database = new Database(saved);
+  expect(savedWallpaper()).toBe('plain');
+  expect(savedCustomWallpaper()).toEqual(first);
+
+  setWallpaper(first);
+  expect(savedWallpaper()).toEqual(first);
+  setWallpaper(replacement);
+  expect(savedCustomWallpaper()).toEqual(replacement);
+  setWallpaper('grove');
+  expect(savedWallpaper()).toBe('grove');
+  expect(savedCustomWallpaper()).toEqual(replacement);
 });
 
 describe('font size', () => {

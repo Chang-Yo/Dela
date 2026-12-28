@@ -89,7 +89,7 @@ export function ChatDropArea({
       <ChatDropContext.Provider value={receive}>{children}</ChatDropContext.Provider>
       {hint && (
         <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center rounded-card bg-accent-tint ring-1 ring-inset ring-accent/30">
-          <span className="rounded-control bg-surface px-3 py-2 text-sm text-ink shadow-overlay">
+          <span className="floating-panel rounded-control bg-surface px-3 py-2 text-sm text-ink shadow-overlay">
             {hint}
           </span>
         </div>

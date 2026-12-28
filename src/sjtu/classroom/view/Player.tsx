@@ -369,6 +369,7 @@ export function Player({
         {resumeNotice !== null && active && !failed && (
           <div
             className="absolute bottom-3 left-3 z-10 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-x-2 gap-y-1 rounded-control bg-media/80 px-3 py-2 text-sm text-on-media shadow-overlay"
+            data-slot="media-notice"
             role="status"
           >
             <span className="tabular-nums">上次观看到 {formatTime(resumeNotice)}，已继续播放</span>
