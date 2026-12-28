@@ -109,7 +109,7 @@ function SidebarRow({
         aria-current={selected ? 'page' : undefined}
         aria-label={hasCount ? `${label}，${countLabel}` : label}
         className={cn(
-          'relative flex h-8 shrink-0 items-center rounded-control px-2 text-left text-sm transition-colors duration-base',
+          'relative flex h-8 shrink-0 items-center overflow-hidden rounded-control px-2 text-left text-sm transition-colors duration-base focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
           selected
             ? 'bg-selected font-medium text-ink'
             : 'text-ink-2 hover:bg-hover hover:text-ink',
@@ -130,7 +130,7 @@ function SidebarRow({
         {collapsed && hasCount && showDot && (
           <span
             aria-hidden="true"
-            className="absolute top-1 right-1 size-1.5 rounded-full bg-ink"
+            className="pointer-events-none absolute top-1 right-1 size-1.5 rounded-full bg-accent"
           />
         )}
       </button>
@@ -194,7 +194,7 @@ export function MailFolders({
       )}
     >
       {!hideHeader && (
-        <div className="flex h-11 shrink-0 items-center px-3">
+        <div className="flex h-11 shrink-0 items-center px-2.5">
           <PanelToggle
             collapsed={foldersCollapsed}
             controlsId="mail-folders"
@@ -275,7 +275,7 @@ export function MailFolders({
             aria-current={composing ? 'page' : undefined}
             aria-label="发送邮件"
             className={cn(
-              'flex h-8 shrink-0 items-center rounded-control px-2 text-left text-sm transition-colors duration-base',
+              'flex h-8 shrink-0 items-center overflow-hidden rounded-control px-2 text-left text-sm transition-colors duration-base focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
               composing
                 ? 'bg-selected font-medium text-ink'
                 : 'text-ink-2 hover:bg-hover hover:text-ink',
@@ -311,7 +311,7 @@ export function MailFolders({
           <button
             aria-label={confirmingDisconnect ? '再点一次确认退出' : '退出登录'}
             className={cn(
-              'flex h-8 shrink-0 items-center rounded-control px-2 text-left text-sm transition-colors duration-base',
+              'flex h-8 shrink-0 items-center overflow-hidden rounded-control px-2 text-left text-sm transition-colors duration-base focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
               confirmingDisconnect
                 ? 'bg-selected font-medium text-danger'
                 : 'text-ink-2 hover:bg-hover hover:text-danger',

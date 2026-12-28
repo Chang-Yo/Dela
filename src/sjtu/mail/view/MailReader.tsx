@@ -138,7 +138,7 @@ export function MailReader({
         <ArrowLeft strokeWidth={1.8} />
         返回列表
       </Button>
-      {detailLoading && <p className="m-auto text-sm text-ink-3">正在获取正文…</p>}
+      {!detail && detailLoading && <p className="m-auto text-sm text-ink-3">正在获取正文…</p>}
       {!detailLoading && !detail && !detailError && (
         <p className="m-auto text-sm text-ink-3">选择一封邮件查看正文</p>
       )}
@@ -156,8 +156,14 @@ export function MailReader({
           )}
         </div>
       )}
-      {!detailLoading && detail && (
-        <article className="min-h-0 flex-1 overflow-y-auto px-4 pt-6 pb-0 @min-[520px]:px-8 max-md:pt-2 max-md:pb-0">
+      {detail && (
+        <article
+          className={cn(
+            'min-h-0 flex-1 overflow-y-auto px-4 pt-6 pb-0 transition-opacity duration-base @min-[520px]:px-8 max-md:pt-2 max-md:pb-0',
+            detailLoading && 'opacity-60 delay-150',
+          )}
+          key={detail.id}
+        >
           <div className="mx-auto flex w-full max-w-190 flex-col">
             <div className="flex items-start gap-2">
               <h2 className="min-w-0 flex-1 break-words text-xl font-semibold leading-7 tracking-tight">

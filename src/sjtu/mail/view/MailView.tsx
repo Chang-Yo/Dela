@@ -286,7 +286,8 @@ function DesktopMailView({
       return loaded;
     },
     enabled: account !== null && reading !== null,
-    gcTime: 0,
+    gcTime: 60_000,
+    placeholderData: (previous) => (reading ? previous : undefined),
   });
 
   const draftsQuery = useQuery({
@@ -639,13 +640,13 @@ function DesktopMailView({
           narrow
             ? 'grid-cols-1 grid-rows-[auto_minmax(0,1fr)]'
             : stacked
-              ? 'grid-cols-[3rem_minmax(0,1fr)]'
+              ? 'grid-cols-[var(--folder-width)_minmax(0,1fr)]'
               : 'grid-cols-[var(--folder-width)_minmax(320px,var(--list-width))_auto_minmax(0,1fr)]',
           listResizing && 'transition-none',
         )}
         style={
           {
-            '--folder-width': effectiveFoldersCollapsed ? '48px' : '220px',
+            '--folder-width': effectiveFoldersCollapsed ? 'calc(3rem + 1px)' : '13.75rem',
             '--list-width': `${listWidth}px`,
           } as CSSProperties
         }
