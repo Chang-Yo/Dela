@@ -1,4 +1,8 @@
 import changelog from '../../../../CHANGELOG.md?raw';
+import mentions from '../../../../assets/release-notes/mentions.webm';
+import mentionsPoster from '../../../../assets/release-notes/mentions.webp';
+import sidechat from '../../../../assets/release-notes/sidechat.webm';
+import sidechatPoster from '../../../../assets/release-notes/sidechat.webp';
 import browser from '../../../../assets/release-notes/browser.webm';
 import browserPoster from '../../../../assets/release-notes/browser.webp';
 import wallpaper from '../../../../assets/release-notes/wallpaper.webm';
@@ -46,6 +50,22 @@ export interface Highlight {
 
 // 新介绍放在最前。afterVersion 填上一个已发布的版本，发版时无需提前猜测新版本号。
 export const highlights: readonly Highlight[] = [
+  {
+    afterVersion: '3.7.1',
+    video: mentions,
+    image: mentionsPoster,
+    title: '用 @ 引用多种资料',
+    description:
+      '在输入框键入 @，按来源查找文件、同项目会话、内置浏览器中的网页、技能和 MCP 服务。选中一项后，再输入 @ 就能继续添加。',
+  },
+  {
+    afterVersion: '3.7.1',
+    video: sidechat,
+    image: sidechatPoster,
+    title: '从「对话资料」重开旁问',
+    description:
+      '点击主对话右上角的「对话资料」，可查看引用的资料和后台任务。旁问随主对话保存，关闭标签后，点列表里的问题就能接着聊。',
+  },
   {
     afterVersion: '3.6.0',
     video: browser,

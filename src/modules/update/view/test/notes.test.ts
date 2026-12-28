@@ -74,6 +74,7 @@ it.each([
   ['3.5.2', '3.6.0', 1],
   ['3.6.0', '3.7.0', 2],
   ['3.7.0', '3.7.1', 0],
+  ['3.7.1', '3.7.2', 2],
 ] as const)('从 %s 升级到 %s 时每个新演示都有独立视频和封面', (previous, current, count) => {
   takePendingReleaseNotes(previous);
   const release = takePendingReleaseNotes(current);
