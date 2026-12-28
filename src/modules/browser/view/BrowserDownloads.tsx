@@ -2,7 +2,6 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Download, FolderOpen, Pause, Play, X } from 'lucide-react';
 import { errorMessage } from '../../../core/protocol/contract';
 import { Alert } from '../../../ui/alert';
-import { Badge } from '../../../ui/badge';
 import { Button } from '../../../ui/button';
 import { EmptyState } from '../../../ui/empty-state';
 import { FileIcon } from '../../../ui/file-icon';
@@ -10,6 +9,7 @@ import { cn } from '../../../ui/lib/cn';
 import { formatBytes } from '../../../ui/lib/format-bytes';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
 import { ProgressBar } from '../../../ui/progress-bar';
+import { StatusDot } from '../../../ui/status-dot';
 import { showToast } from '../../../ui/toast';
 import { Tooltip } from '../../../ui/tooltip';
 import type { BrowserDownload } from '../contract';
@@ -34,15 +34,8 @@ export function BrowserDownloads() {
       <Tooltip content={label}>
         <PopoverTrigger asChild>
           <Button aria-label={label} variant="ghost" size="icon-sm" className="relative">
-            <Download className={cn(count > 0 && 'text-accent-ink')} />
-            {count > 0 && (
-              <Badge
-                aria-hidden
-                variant="count"
-                count={count}
-                className="pointer-events-none absolute -right-1 -top-1 scale-90 bg-accent text-on-accent"
-              />
-            )}
+            <Download />
+            {count > 0 && <StatusDot className="absolute right-1 top-1" tone="accent" />}
           </Button>
         </PopoverTrigger>
       </Tooltip>
