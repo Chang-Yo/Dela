@@ -51,6 +51,7 @@ import { ProjectHoverCard } from './ProjectHoverCard';
 import { useRemoteConnections } from './remote-connections';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import {
+  ConfirmDialog,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -70,6 +71,93 @@ export type BusinessNavId = keyof NavTargets;
 const RECENT_SESSIONS = 10;
 
 const labelFade = 'transition-opacity duration-slow ease-out';
+
+type SectionRequest =
+  | { action: 'create'; projectId?: string }
+  | { action: 'rename'; name: string }
+  | { action: 'remove'; name: string };
+
+function ProjectSectionDialog({
+  request,
+  names,
+  onClose,
+}: {
+  request: SectionRequest;
+  names: string[];
+  onClose: () => void;
+}) {
+  const original = request.action === 'rename' ? request.name : '';
+  const [draft, setDraft] = useState(original);
+  const name = draft.trim();
+  const duplicate = name !== original && (name === '默认分组' || names.includes(name));
+  const canSave = name.length > 0 && name !== original && !duplicate;
+  const createSection = usePreferences((state) => state.createProjectSection);
+  const renameSection = usePreferences((state) => state.renameProjectSection);
+
+  if (request.action === 'remove') {
+    return (
+      <ConfirmDialog
+        open
+        onOpenChange={onClose}
+        title={<span className="wrap-anywhere">移除分组“{request.name}”？</span>}
+        description="组内项目将回到默认分组，项目文件和对话都会保留。"
+        confirmLabel="移除分组"
+        destructive
+        onConfirm={() => {
+          renameSection(request.name, '');
+          onClose();
+        }}
+      />
+    );
+  }
+
+  return (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent size="sm">
+        <DialogTitle>{request.action === 'rename' ? '重命名分组' : '新建项目分组'}</DialogTitle>
+        <DialogDescription>
+          {request.action === 'rename'
+            ? '输入新的分组名称。'
+            : request.projectId
+              ? '将当前项目放入此分组。'
+              : '创建后，可通过项目菜单将项目移入此分组。'}
+        </DialogDescription>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!canSave) return;
+            if (request.action === 'create') createSection(name, request.projectId);
+            else renameSection(original, name);
+            onClose();
+          }}
+        >
+          <Input
+            aria-label="分组名称"
+            aria-invalid={duplicate}
+            className="mt-4"
+            value={draft}
+            maxLength={80}
+            onChange={(event) => setDraft(event.target.value)}
+            autoFocus
+          />
+          {duplicate && (
+            <p role="alert" className="mt-1 text-xs text-danger">
+              该分组名称已存在。
+            </p>
+          )}
+          <DialogFooter>
+            <Button onClick={onClose} variant="ghost">
+              取消
+            </Button>
+            <Button type="submit" disabled={!canSave}>
+              {request.action === 'rename' ? '保存' : '创建'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 function NavEntriesCustomizer({ collapsed = false }: { collapsed?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -195,6 +283,7 @@ export function ProjectSessionNav({
   const generalFull = fullSessionLists.includes('general');
   const generalVisible = generalFull ? generalUnpinned : generalUnpinned.slice(0, RECENT_SESSIONS);
   const preferences = usePreferences((state) => state.projectNav);
+  const projectSections = usePreferences((state) => state.projectSections);
   const setProjectPreference = usePreferences((state) => state.patchProjectNav);
   const connections = useRemoteConnections();
   const projects = entries
@@ -212,20 +301,21 @@ export function ProjectSessionNav({
     automationState.data?.runs.map((run) => run.sessionId) ?? [],
   );
   const [entryRequest, setEntryRequest] = useState<EntryDialogRequest | null>(null);
-  const [sectionProjectId, setSectionProjectId] = useState<string | null>(null);
-  const [sectionName, setSectionName] = useState('');
+  const [sectionRequest, setSectionRequest] = useState<SectionRequest | null>(null);
   const [archiving, setArchiving] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState<string | null>(null);
   useDismissOnOutsidePointer(confirmArchive !== null, '[data-archive-confirm]', () =>
     setConfirmArchive(null),
   );
-  const sectionNames = [
-    ...new Set(
-      Object.values(preferences)
-        .map((pref) => pref.section)
-        .filter((name): name is string => Boolean(name)),
-    ),
-  ];
+  // 旧版只在项目上记录分组，按原顺序保留仍在使用的分组。
+  const projectIds = new Set(projects.map((project) => project.id));
+  const legacySections = new Set<string>();
+  for (const [id, { section }] of Object.entries(preferences)) {
+    if (section && projectIds.has(id) && !projectSections.includes(section)) {
+      legacySections.add(section);
+    }
+  }
+  const sectionNames = [...legacySections, ...projectSections];
   const runAction = async (title: string, action: () => Promise<unknown>) => {
     try {
       await action();
@@ -334,10 +424,7 @@ export function ProjectSessionNav({
                       ))}
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
-                        onSelect={() => {
-                          setSectionProjectId(key);
-                          setSectionName('');
-                        }}
+                        onSelect={() => setSectionRequest({ action: 'create', projectId: key })}
                       >
                         <Plus />
                         新建分组
@@ -565,12 +652,51 @@ export function ProjectSessionNav({
           {projectsOpen &&
             ['', ...sectionNames].map((section) => (
               <div key={section} className="min-w-0">
-                {section &&
-                  projects.some(
-                    (project) =>
-                      !preferences[project.id]?.pinned &&
-                      preferences[project.id]?.section === section,
-                  ) && <p className={cn(navSectionTitle, 'pt-3 font-normal')}>{section}</p>}
+                {section && (
+                  <div
+                    className={cn(navSectionTitle, 'flex items-center gap-1 pt-2 pr-1 font-normal')}
+                  >
+                    <span className={cn('flex-1', hidden)} title={section}>
+                      {section}
+                    </span>
+                    {!collapsed && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon-xs"
+                            aria-label={`${section} 的分组菜单`}
+                            title="分组菜单"
+                          >
+                            <MoreHorizontal />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="start" side="right" className="w-40">
+                          <DropdownMenuItem
+                            onSelect={() => setSectionRequest({ action: 'rename', name: section })}
+                          >
+                            <Pencil />
+                            重命名
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => setSectionRequest({ action: 'create' })}
+                          >
+                            <Plus />
+                            新建分组
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            variant="destructive"
+                            onSelect={() => setSectionRequest({ action: 'remove', name: section })}
+                          >
+                            <Trash2 />
+                            移除分组
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                  </div>
+                )}
                 {projects
                   .filter(
                     (project) =>
@@ -629,44 +755,13 @@ export function ProjectSessionNav({
         onClose={() => setEntryRequest(null)}
         onRemoved={purgeRemovedEntries}
       />
-      <Dialog
-        open={sectionProjectId !== null}
-        onOpenChange={(open) => {
-          if (!open) setSectionProjectId(null);
-        }}
-      >
-        <DialogContent size="sm">
-          <DialogTitle>新建项目分组</DialogTitle>
-          <DialogDescription>将当前项目放入此分组。</DialogDescription>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              const name = sectionName.trim();
-              if (sectionProjectId && name) {
-                setProjectPreference(sectionProjectId, { section: name });
-                setSectionProjectId(null);
-              }
-            }}
-          >
-            <Input
-              aria-label="分组名称"
-              className="my-4"
-              value={sectionName}
-              maxLength={80}
-              onChange={(event) => setSectionName(event.target.value)}
-              autoFocus
-            />
-            <DialogFooter className="mt-0">
-              <Button onClick={() => setSectionProjectId(null)} variant="ghost">
-                取消
-              </Button>
-              <Button type="submit" disabled={!sectionName.trim()}>
-                创建
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {sectionRequest && (
+        <ProjectSectionDialog
+          request={sectionRequest}
+          names={sectionNames}
+          onClose={() => setSectionRequest(null)}
+        />
+      )}
     </div>
   );
 }
