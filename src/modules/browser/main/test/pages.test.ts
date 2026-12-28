@@ -14,6 +14,9 @@ const electron = vi.hoisted(() => ({
       flushStore: vi.fn(),
     },
     flushStorageData: vi.fn(),
+    getUserAgent: vi.fn(),
+    setUserAgent: vi.fn(),
+    setDownloadPath: vi.fn(),
     setProxy: vi.fn(),
     closeAllConnections: vi.fn(),
     clearCache: vi.fn(),
@@ -25,6 +28,7 @@ const electron = vi.hoisted(() => ({
   emit: vi.fn(),
 }));
 vi.mock('electron', () => ({
+  app: { getPreferredSystemLanguages: () => ['zh-CN', 'en-US'], getPath: () => 'downloads' },
   session: { fromPartition: () => electron.pages },
   webContents: {
     fromId: (id: number) => electron.contents.get(id),
@@ -44,7 +48,12 @@ vi.mock('../../../workspace', () => ({
   attachContextMenu: () => {},
   registerPreviewHost: electron.registerPreviewHost,
 }));
-import { attachBrowserPages, browserModule, readBrowser } from '../../index';
+import {
+  attachBrowserPages,
+  browserModule,
+  configureBrowserSession,
+  readBrowser,
+} from '../../index';
 import { watchBrowserCookies } from '../site-data';
 
 function attachPage() {
@@ -101,6 +110,21 @@ it('只列出工作台的内置网页，同网址也按标签读取，关闭后�
   electron.contents.delete(1);
   await expect(readBrowser({ tab: first })).rejects.toThrow();
   expect(await readBrowser({ tab: second })).toMatchObject({ text: '页面2' });
+});
+
+it('内置网页使用实际 Chromium 版本，切换网页语言时保留平台和版本', async () => {
+  const platform = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36';
+  const agent = platform + ' Chrome/152.0.7977.169 Safari/537.36';
+  const { getUserAgent, setUserAgent } = electron.pages;
+  getUserAgent.mockReturnValueOnce(
+    platform + ' dela/3.7.0 Chrome/152.0.7977.169 Electron/44.13.3 Safari/537.36',
+  );
+  await configureBrowserSession();
+  expect(setUserAgent).toHaveBeenLastCalledWith(agent, 'zh-CN,en-US');
+
+  getUserAgent.mockReturnValueOnce(agent);
+  await browserModule.ipc!.call('setLanguage', 'fr-FR');
+  expect(setUserAgent).toHaveBeenLastCalledWith(agent, 'fr-FR');
 });
 
 it('内置网页默认跟随系统，保存代理后切断旧连接并保留 Agent 的独立配置', async () => {

@@ -215,7 +215,7 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
         >
           {dropPreview.files && (
             <div className="flex h-full items-center justify-center">
-              <span className="rounded-control bg-surface px-3 py-2 text-sm text-ink shadow-overlay">
+              <span className="floating-panel rounded-control bg-surface px-3 py-2 text-sm text-ink shadow-overlay">
                 打开原件
               </span>
             </div>

@@ -161,6 +161,19 @@ export function BrowserTab({
     </div>
   );
   const copy = url && <CopyAction text={url} label="复制网址" size="icon-xs" />;
+  const isWebPage = /^https?:\/\//i.test(url);
+  const openExternal = () => window.open(url, '_blank', 'noopener,noreferrer');
+  const external = isWebPage && (
+    <Button
+      size="icon-xs"
+      variant="ghost"
+      aria-label="在系统浏览器中打开"
+      title="在系统浏览器中打开"
+      onClick={openExternal}
+    >
+      <ExternalLink />
+    </Button>
+  );
   const pick = (
     <Button
       size="icon-xs"
@@ -169,7 +182,7 @@ export function BrowserTab({
       title={picking ? '退出选取（Esc）' : '选取网页元素并添加评注'}
       aria-pressed={picking}
       className="aria-pressed:bg-accent-tint aria-pressed:text-accent-ink"
-      disabled={!ready || !/^https?:\/\//i.test(url)}
+      disabled={!ready || !isWebPage}
       onClick={() => {
         setFinding(false);
         setPicking(!picking);
@@ -229,7 +242,7 @@ export function BrowserTab({
     <div className="flex min-h-0 flex-1 flex-col">
       <PanelHeader size="sm" className="gap-0.5 @xs:gap-1">
         <div className={searching ? 'hidden @xl:contents' : 'contents'}>
-          <div className="hidden @2xs:contents">{navigation}</div>
+          <div className="hidden @sm:contents">{navigation}</div>
           <form
             className="min-w-0 flex-1"
             onSubmit={(event) => {
@@ -261,9 +274,10 @@ export function BrowserTab({
           <BrowserFind view={view} input={search} onClose={() => setFinding(false)} />
         ) : (
           <>
-            <div className="hidden @2xs:contents">
+            <div className="hidden @sm:contents">
               {pick}
               {copy}
+              {external}
               {find}
               <Popover>
                 <PopoverTrigger asChild>
@@ -286,7 +300,7 @@ export function BrowserTab({
                 <Button
                   size="icon-xs"
                   variant="ghost"
-                  className="@2xs:hidden"
+                  className="@sm:hidden"
                   aria-label="网页工具"
                   title="网页工具"
                 >
@@ -298,6 +312,7 @@ export function BrowserTab({
                   {navigation}
                   <PopoverClose asChild>{pick}</PopoverClose>
                   {copy}
+                  {external && <PopoverClose asChild>{external}</PopoverClose>}
                   <PopoverClose asChild>{find}</PopoverClose>
                 </div>
                 {ready && zoomControls}
@@ -323,12 +338,12 @@ export function BrowserTab({
         {ready &&
           !picking &&
           (live.responseCode === 429 || live.responseCode === 403) &&
-          /^https?:\/\//i.test(url) && (
+          isWebPage && (
             <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex justify-center">
               <Alert
                 role="status"
                 tone="neutral"
-                className="pointer-events-auto max-w-full gap-0.5 bg-surface py-1 pr-1 pl-2 shadow-raised @3xs:gap-1 @3xs:pl-3"
+                className="floating-panel pointer-events-auto max-w-full gap-0.5 bg-surface py-1 pr-1 pl-2 shadow-raised @3xs:gap-1 @3xs:pl-3"
                 action={
                   <>
                     <Button
@@ -336,7 +351,7 @@ export function BrowserTab({
                       variant="ghost"
                       aria-label="在系统浏览器中打开"
                       title="在系统浏览器中打开"
-                      onClick={() => window.open(url, '_blank', 'noopener,noreferrer')}
+                      onClick={openExternal}
                     >
                       <ExternalLink />
                       <span className="hidden @xs:inline">用系统浏览器打开</span>
@@ -362,7 +377,7 @@ export function BrowserTab({
         {live?.error && (
           <Alert
             role="alert"
-            className="absolute inset-x-2 top-2 mx-auto w-fit max-w-full"
+            className="floating-panel absolute inset-x-2 top-2 mx-auto w-fit max-w-full"
             action={
               <Button size="sm" variant="ghost" onClick={() => view?.reload()}>
                 重试

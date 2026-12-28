@@ -152,7 +152,7 @@ export function FloorCapsule({ current, highest, onJump, reply }: TopicTimelineP
       <div className="mx-auto flex max-w-2xl justify-end px-5 max-md:px-4">
         <nav
           aria-label="楼层进度"
-          className="pointer-events-auto flex items-center gap-0.5 rounded-control bg-surface/95 p-0.5 shadow-card backdrop-blur"
+          className="floating-panel pointer-events-auto flex items-center gap-0.5 rounded-control bg-surface/95 p-0.5 shadow-card backdrop-blur"
         >
           {progress ? (
             <>
