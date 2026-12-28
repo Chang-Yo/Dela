@@ -72,6 +72,7 @@ export const browserLanguageSchema = z.enum(
 export type BrowserLanguage = z.infer<typeof browserLanguageSchema>;
 
 const browserPreferences = z.object({
+  openLinksInBrowser: z.boolean(),
   language: browserLanguageSchema,
   downloadFolder: z.string(),
   defaultFolder: z.boolean(),
@@ -88,6 +89,8 @@ const browserSite = z.object({
   openTabs: z.int().nonnegative(),
 });
 export type BrowserSite = z.infer<typeof browserSite>;
+
+export const webUrlSchema = z.url({ protocol: /^https?$/, normalize: true });
 
 export const browserContract = defineContract(
   'browser',
@@ -112,6 +115,8 @@ export const browserContract = defineContract(
     searchEngine: { input: z.undefined(), output: searchEngineSchema },
     setSearchEngine: { input: searchEngineSchema, output: searchEngineSchema },
     preferences: { input: z.undefined(), output: browserPreferences },
+    setOpenLinksInBrowser: { input: z.boolean(), output: z.void() },
+    openExternal: { input: webUrlSchema, output: z.void() },
     setLanguage: { input: browserLanguageSchema, output: z.void() },
     changeDownloadFolder: { input: z.enum(['choose', 'reset']), output: z.void() },
     setAcceleration: { input: z.boolean(), output: z.void() },
@@ -124,7 +129,7 @@ export const browserContract = defineContract(
     clearData: { input: z.undefined(), output: z.void() },
   },
   {
-    /** 网页要开新窗口，改为在工作台开新标签。 */
+    /** 应用链接或网页新窗口在工作台开新标签。 */
     openPage: z.string(),
     /** 焦点在网页里时，工作台快捷键由主进程截下后转交界面。 */
     shortcut: z.object({ contentsId: z.number(), key: z.custom<KeyEventLike>() }),

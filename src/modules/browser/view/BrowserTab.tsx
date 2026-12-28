@@ -28,7 +28,7 @@ import { addressToUrl } from './address';
 import { BrowserFind } from './BrowserFind';
 import { BrowserPicker, type CommentTargetsProps } from './BrowserPicker';
 import { pageAnchor } from './BrowserPages';
-import { searchEngineQuery } from './client';
+import { browserClient, searchEngineQuery } from './client';
 import { useBrowserStore } from './store';
 
 const zoomSteps = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500];
@@ -162,7 +162,7 @@ export function BrowserTab({
   );
   const copy = url && <CopyAction text={url} label="复制网址" size="icon-xs" />;
   const isWebPage = /^https?:\/\//i.test(url);
-  const openExternal = () => window.open(url, '_blank', 'noopener,noreferrer');
+  const openExternal = () => void browserClient.openExternal(url);
   const external = isWebPage && (
     <Button
       size="icon-xs"

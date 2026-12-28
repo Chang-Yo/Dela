@@ -12,7 +12,6 @@ import { Button } from '../../../ui/button';
 import { useNavigationStore } from '../navigation/view';
 import { walkGroups } from './layout-schema';
 import { useWorkbenchLayout } from './layout-store';
-import { openBrowserTab } from './open-target';
 
 export function BrowserCommentTargets({ comment, onDone }: CommentTargetsProps) {
   const root = useWorkbenchLayout((state) => state.root);
@@ -110,8 +109,6 @@ export function BrowserLayer() {
       window.removeEventListener('drop', finish, true);
     };
   }, []);
-
-  useEffect(() => onBrowserEvent('openPage', openBrowserTab), []);
 
   // 网页焦点事件可能晚于按键，用实际发出按键的页面定位分栏。
   useEffect(

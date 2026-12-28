@@ -26,9 +26,15 @@ const electron = vi.hoisted(() => ({
     setPermissionCheckHandler: vi.fn(),
   },
   emit: vi.fn(),
+  openExternal: vi.fn(),
 }));
 vi.mock('electron', () => ({
-  app: { getPreferredSystemLanguages: () => ['zh-CN', 'en-US'], getPath: () => 'downloads' },
+  app: {
+    getPreferredSystemLanguages: () => ['zh-CN', 'en-US'],
+    getPath: () => 'downloads',
+    isHardwareAccelerationEnabled: () => true,
+  },
+  shell: { openExternal: electron.openExternal },
   session: { fromPartition: () => electron.pages },
   webContents: {
     fromId: (id: number) => electron.contents.get(id),
@@ -52,6 +58,7 @@ import {
   attachBrowserPages,
   browserModule,
   configureBrowserSession,
+  openWebLink,
   readBrowser,
 } from '../../index';
 import { watchBrowserCookies } from '../site-data';
@@ -69,12 +76,38 @@ beforeEach(() => {
   vi.useFakeTimers();
   electron.contents.clear();
   electron.emit.mockClear();
+  electron.openExternal.mockClear();
   electron.settings.clear();
   electron.pages.cookies.get.mockResolvedValue([]);
   electron.pages.cookies.flushStore.mockClear();
   electron.pages.clearData.mockClear();
 });
 afterEach(() => vi.useRealTimers());
+
+it('网页链接默认在内置标签打开，修改偏好立即生效，明确外开时始终走系统浏览器', async () => {
+  const ipc = browserModule.ipc!;
+  const url = 'http://localhost:3000/course?week=3#homework';
+  expect(await ipc.call('preferences', undefined)).toMatchObject({ openLinksInBrowser: true });
+  openWebLink(url);
+  expect(electron.emit).toHaveBeenCalledExactlyOnceWith(ipc.contract, 'openPage', url);
+  expect(electron.openExternal).not.toHaveBeenCalled();
+
+  await ipc.call('openExternal', url);
+  expect(electron.openExternal).toHaveBeenCalledExactlyOnceWith(url);
+  await ipc.call('setOpenLinksInBrowser', false);
+  expect(await ipc.call('preferences', undefined)).toMatchObject({ openLinksInBrowser: false });
+  openWebLink(url);
+  expect(electron.openExternal).toHaveBeenCalledTimes(2);
+  expect(electron.emit).toHaveBeenCalledOnce();
+});
+
+it('应用链接和显式外开都只接受网页地址', () => {
+  const url = 'file:///tmp/example.txt';
+  openWebLink(url);
+  expect(() => browserModule.ipc!.call('openExternal', url)).toThrow();
+  expect(electron.emit).not.toHaveBeenCalled();
+  expect(electron.openExternal).not.toHaveBeenCalled();
+});
 
 it('只列出工作台的内置网页，同网址也按标签读取，关闭后不能串到另一个页面', async () => {
   const first = '889012b3-fc20-43d5-8ea9-c738c0c3384e';
