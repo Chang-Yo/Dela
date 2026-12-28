@@ -246,7 +246,7 @@ export function BrowserTab({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PanelHeader size="sm" className="gap-0.5 @xs:gap-1">
+      <PanelHeader size="sm" className="relative gap-0.5 @xs:gap-1">
         <div className={searching ? 'hidden @xl:contents' : 'contents'}>
           <div className="hidden @sm:contents">{navigation}</div>
           <form
@@ -328,13 +328,14 @@ export function BrowserTab({
             </Popover>
           </>
         )}
+        {/* 跳转时改变 webview 高度会让旧页面短暂恢复到 100% 缩放。 */}
+        {live?.loading && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 animate-pulse bg-accent/70 motion-reduce:animate-none"
+          />
+        )}
       </PanelHeader>
-      {live?.loading && (
-        <div
-          aria-hidden="true"
-          className="h-0.5 w-full shrink-0 animate-pulse bg-accent/70 motion-reduce:animate-none"
-        />
-      )}
       {picking && ready && (
         <BrowserPicker
           tabId={tabId}
