@@ -14,19 +14,20 @@ import {
   Search,
   X,
 } from 'lucide-react';
-import { CopyAction } from '../../../ui/agent/copy-action';
 import { Alert } from '../../../ui/alert';
 import { Button } from '../../../ui/button';
 import { Tooltip } from '../../../ui/tooltip';
 import { DesktopOnlyNotice } from '../../../ui/desktop-only-notice';
 import { EmptyState } from '../../../ui/empty-state';
 import { Input } from '../../../ui/input';
+import { cn } from '../../../ui/lib/cn';
 import { friendlyBrowserError } from '../../../ui/lib/friendly-error';
 import { PanelHeader } from '../../../ui/panel-header';
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '../../../ui/popover';
 import { matchShortcut, type KeybindingMap } from '../../settings/contract';
 import { searchEngineDefault, searchEngines } from '../contract';
 import { addressToUrl } from './address';
+import { BrowserDownloads } from './BrowserDownloads';
 import { BrowserFind } from './BrowserFind';
 import { BrowserPicker, type CommentTargetsProps } from './BrowserPicker';
 import { pageAnchor } from './BrowserPages';
@@ -165,16 +166,8 @@ export function BrowserTab({
       </Tooltip>
     </div>
   );
-  const copy = url && <CopyAction text={url} label="复制网址" size="icon-sm" />;
   const isWebPage = /^https?:\/\//i.test(url);
   const openExternal = () => void browserClient.openExternal(url);
-  const external = isWebPage && (
-    <Tooltip content="在系统浏览器中打开">
-      <Button size="icon-sm" variant="ghost" aria-label="在系统浏览器中打开" onClick={openExternal}>
-        <ExternalLink />
-      </Button>
-    </Tooltip>
-  );
   const pick = (
     <Tooltip content={picking ? '退出选取（Esc）' : '选取网页元素并添加评注'}>
       <Button
@@ -246,11 +239,11 @@ export function BrowserTab({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PanelHeader size="sm" className="gap-0.5 @xs:gap-1">
+      <PanelHeader size="sm" className="relative gap-0.5 @xs:gap-1">
         <div className={searching ? 'hidden @xl:contents' : 'contents'}>
           <div className="hidden @sm:contents">{navigation}</div>
           <form
-            className="min-w-0 flex-1"
+            className="relative min-w-0 flex-1"
             onSubmit={(event) => {
               event.preventDefault();
               if (!draft?.trim()) return;
@@ -263,7 +256,10 @@ export function BrowserTab({
               ref={address}
               aria-label="网址或搜索内容"
               autoFocus={!url}
-              className="h-7 bg-field focus-visible:bg-surface/80 dark:focus-visible:bg-field"
+              className={cn(
+                'h-7 bg-field focus-visible:bg-surface/80 dark:focus-visible:bg-field',
+                isWebPage && 'pr-8',
+              )}
               placeholder={`输入网址，或用${searchEngines[engine].label}搜索`}
               spellCheck={false}
               value={draft ?? url}
@@ -274,16 +270,28 @@ export function BrowserTab({
                 if (event.key === 'Escape') setDraft(null);
               }}
             />
+            {isWebPage && (
+              <Tooltip content="在系统浏览器中打开">
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  className="absolute right-0.5 top-1/2 -translate-y-1/2"
+                  aria-label="在系统浏览器中打开"
+                  onClick={openExternal}
+                >
+                  <ExternalLink />
+                </Button>
+              </Tooltip>
+            )}
           </form>
         </div>
         {searching ? (
           <BrowserFind view={view} input={search} onClose={() => setFinding(false)} />
         ) : (
           <>
+            <div className="hidden @sm:contents">{pick}</div>
+            <BrowserDownloads />
             <div className="hidden @sm:contents">
-              {pick}
-              {copy}
-              {external}
               {find}
               <Popover>
                 <Tooltip content="网页缩放">
@@ -319,8 +327,6 @@ export function BrowserTab({
                 <div className="flex items-center gap-1">
                   {navigation}
                   <PopoverClose asChild>{pick}</PopoverClose>
-                  {copy}
-                  {external && <PopoverClose asChild>{external}</PopoverClose>}
                   <PopoverClose asChild>{find}</PopoverClose>
                 </div>
                 {ready && zoomControls}
@@ -328,13 +334,14 @@ export function BrowserTab({
             </Popover>
           </>
         )}
+        {/* 跳转时改变 webview 高度会让旧页面短暂恢复到 100% 缩放。 */}
+        {live?.loading && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 animate-pulse bg-accent/70 motion-reduce:animate-none"
+          />
+        )}
       </PanelHeader>
-      {live?.loading && (
-        <div
-          aria-hidden="true"
-          className="h-0.5 w-full shrink-0 animate-pulse bg-accent/70 motion-reduce:animate-none"
-        />
-      )}
       {picking && ready && (
         <BrowserPicker
           tabId={tabId}

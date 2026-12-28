@@ -90,6 +90,16 @@ const browserSite = z.object({
 });
 export type BrowserSite = z.infer<typeof browserSite>;
 
+export interface BrowserDownload {
+  id: string;
+  name: string;
+  received: number;
+  total: number;
+  state: 'progressing' | 'paused' | 'completed' | 'cancelled' | 'interrupted';
+}
+
+const downloads = z.custom<BrowserDownload[]>();
+
 export const webUrlSchema = z.url({ protocol: /^https?$/, normalize: true });
 
 export const browserContract = defineContract(
@@ -117,6 +127,11 @@ export const browserContract = defineContract(
     preferences: { input: z.undefined(), output: browserPreferences },
     setOpenLinksInBrowser: { input: z.boolean(), output: z.void() },
     openExternal: { input: webUrlSchema, output: z.void() },
+    downloads: { input: z.undefined(), output: downloads },
+    downloadAction: {
+      input: z.object({ id: z.uuid(), action: z.enum(['pause', 'resume', 'cancel', 'reveal']) }),
+      output: z.void(),
+    },
     setLanguage: { input: browserLanguageSchema, output: z.void() },
     changeDownloadFolder: { input: z.enum(['choose', 'reset']), output: z.void() },
     setAcceleration: { input: z.boolean(), output: z.void() },
@@ -129,6 +144,7 @@ export const browserContract = defineContract(
     clearData: { input: z.undefined(), output: z.void() },
   },
   {
+    downloads,
     /** 应用链接或网页新窗口在工作台开新标签。 */
     openPage: z.string(),
     /** 焦点在网页里时，工作台快捷键由主进程截下后转交界面。 */
