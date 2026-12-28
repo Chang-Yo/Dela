@@ -80,7 +80,7 @@ export function RemoteSection({
                       {target} · {connection.keyPath ?? 'ssh 默认'}
                     </span>
                     {channel?.state === 'unavailable' && (
-                      <span className="block [overflow-wrap:anywhere] text-danger" role="alert">
+                      <span className="block wrap-anywhere text-danger" role="alert">
                         {channel.reason}
                       </span>
                     )}

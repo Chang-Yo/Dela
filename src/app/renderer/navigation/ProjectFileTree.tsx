@@ -398,13 +398,13 @@ export function ProjectFileTree({
         </p>
       )}
       {remote.degraded && (
-        <p className="flex items-start gap-1.5 px-3 py-2 text-xs [overflow-wrap:anywhere] text-ink-3">
+        <p className="flex items-start gap-1.5 px-3 py-2 text-xs wrap-anywhere text-ink-3">
           <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
           <span>{remote.degraded}</span>
         </p>
       )}
       {remote.status && (
-        <p className="px-3 py-2 text-xs [overflow-wrap:anywhere] text-ink-3" role="status">
+        <p className="px-3 py-2 text-xs wrap-anywhere text-ink-3" role="status">
           {remote.status}
         </p>
       )}

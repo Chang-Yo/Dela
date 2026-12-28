@@ -157,17 +157,27 @@
   --hover-strong: color-mix(in srgb, var(--ink) 13%, transparent);
 }
 
+.sticky-bar {
+  background-color: color-mix(in srgb, var(--surface) 95%, transparent);
+  backdrop-filter: blur(var(--blur-sm));
+}
+
 @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
   .app-shell[data-wallpaper] > #app-main {
     --ink-3: var(--wallpaper-content-muted);
-    background-color: var(--wallpaper-content);
-  }
-
-  .app-shell[data-wallpaper] .settings-view {
     --inset: light-dark(
       color-mix(in srgb, var(--surface) 45%, transparent),
       color-mix(in srgb, var(--ink) 4%, transparent)
     );
+    background-color: var(--wallpaper-content);
+  }
+
+  .app-shell[data-wallpaper] .sticky-bar {
+    background-color: var(--wallpaper-content);
+    backdrop-filter: blur(var(--blur-lg));
+  }
+
+  .app-shell[data-wallpaper] .settings-view {
     --line: color-mix(in srgb, var(--ink) 10%, transparent);
     --hover: color-mix(in srgb, var(--ink) 5%, transparent);
     --hover-strong: color-mix(in srgb, var(--ink) 8%, transparent);

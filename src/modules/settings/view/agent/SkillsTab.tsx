@@ -293,7 +293,7 @@ function SkillContentView({
               正在读取…
             </p>
           ) : (
-            <pre className="font-mono text-xs leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap text-ink-2">
+            <pre className="font-mono text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap text-ink-2">
               {content}
             </pre>
           )}
@@ -352,7 +352,7 @@ function SkillUploadDialog({ onClose, skill }: { onClose: () => void; skill: Ski
           /，远端会话即可使用。
         </DialogDescription>
         {uploaded ? (
-          <p className="mt-4 text-xs [overflow-wrap:anywhere] text-ink-2" role="status">
+          <p className="mt-4 text-xs wrap-anywhere text-ink-2" role="status">
             已上传 {uploaded.files} 个文件到 {uploaded.path}
           </p>
         ) : projects.length === 0 ? (

@@ -66,7 +66,7 @@ export function BrowserFind({
     <div
       role="search"
       aria-label="网页内查找"
-      className="flex h-7 min-w-0 flex-1 items-center rounded-control bg-ink/5 px-0.5 shadow-hairline focus-within:bg-surface/80 focus-within:shadow-focus @3xs:gap-0.5 @3xs:px-1 @xl:w-80 @xl:flex-none dark:bg-field dark:focus-within:bg-field"
+      className="flex h-7 min-w-0 flex-1 items-center rounded-control bg-field px-0.5 shadow-hairline focus-within:bg-surface/80 focus-within:shadow-focus @3xs:gap-0.5 @3xs:px-1 @xl:w-80 @xl:flex-none dark:focus-within:bg-field"
       onMouseDown={(event) => {
         if (event.target instanceof Element && event.target.closest('button'))
           event.preventDefault();

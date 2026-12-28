@@ -120,7 +120,7 @@ export function TopicReaderHeader({ reading }: { reading: Reading }) {
   const fromTopic = useShuiyuan((state) => state.trail.length > 0);
 
   return (
-    <header className="flex items-center gap-2 border-b border-line bg-surface/95 px-3 py-2 backdrop-blur max-md:px-2">
+    <header className="sticky-bar flex items-center gap-2 border-b border-line px-3 py-2 max-md:px-2">
       <Tooltip content={fromTopic ? '返回上一帖' : '返回信息流'}>
         <Button
           aria-label={fromTopic ? '返回上一帖' : '返回信息流'}
@@ -391,7 +391,7 @@ export function TopicReader({ reading }: { reading: Reading }) {
 
   return (
     // relative 是回复器全屏书写态的定位锚点：铺满阅读区、不遮全局外壳。
-    <div className="relative flex h-full min-h-0 flex-col bg-surface @container">
+    <div className="relative flex h-full min-h-0 flex-col @container">
       <div className="relative min-h-0 flex-1">
         <div
           className="h-full overflow-y-auto [scrollbar-gutter:stable]"

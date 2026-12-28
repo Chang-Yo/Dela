@@ -334,7 +334,7 @@ export function DirectoryBrowser({
           </li>
         )}
         {error && (
-          <li className="px-3 py-2 text-xs [overflow-wrap:anywhere] text-danger" role="alert">
+          <li className="px-3 py-2 text-xs wrap-anywhere text-danger" role="alert">
             {error}
           </li>
         )}

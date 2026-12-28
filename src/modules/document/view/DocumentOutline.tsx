@@ -65,7 +65,7 @@ export function DocumentOutline({ read }: { read: () => Promise<OutlineItem[]> }
                   setOpen(false);
                 }}
               >
-                <span aria-hidden className="shrink-0 text-[0.625rem] leading-none text-ink-3">
+                <span aria-hidden className="shrink-0 text-xs leading-none text-ink-3">
                   {item.level === 0 ? '●' : item.level === 1 ? '○' : '·'}
                 </span>
                 <span className="min-w-0 flex-1 truncate">{item.title}</span>

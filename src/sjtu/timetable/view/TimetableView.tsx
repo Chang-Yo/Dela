@@ -153,8 +153,8 @@ function DesktopTimetableView() {
   };
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col bg-surface">
-      <header className="border-b border-line bg-surface/95 px-4 py-2 backdrop-blur max-md:px-3">
+    <div className="relative flex h-full min-h-0 flex-col">
+      <header className="sticky-bar border-b border-line px-4 py-2 max-md:px-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="mr-1 min-w-0">
             <h1 className="truncate text-lg font-semibold tracking-tight">{headerTitle}</h1>
