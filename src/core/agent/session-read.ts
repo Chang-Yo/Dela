@@ -153,7 +153,9 @@ export function pageTurns(
 function readableSession(id: string, projectId: string | null) {
   const found = hostPorts()
     .database()
-    .prepare('SELECT title FROM sessions WHERE id=? AND project_id IS ? AND archived = 0')
+    .prepare(
+      'SELECT title FROM sessions WHERE id=? AND project_id IS ? AND archived = 0 AND sidechat_start IS NULL',
+    )
     .get(id, projectId) as { title: string } | undefined;
   if (!found) throw new Error('Conversation unavailable in this project. Use session_search.');
   return found;

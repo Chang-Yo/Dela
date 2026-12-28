@@ -7,6 +7,7 @@ import {
   GitCompare,
   Globe,
   MessageSquare,
+  MessageSquareDot,
   SquareTerminal,
 } from 'lucide-react';
 import { ChatTab, ReviewTab, reviewTabTitle, useSessionTabs } from '../../../modules/chat/view';
@@ -19,7 +20,7 @@ import { useWorkbenchLayout } from './layout-store';
 import { BrowserCommentTargets } from './BrowserLayer';
 import { cn } from '../../../ui/lib/cn';
 import { fileIconUrl } from '../../../modules/workspace/view';
-import type { TabId, TabKind } from '../../../core/protocol/workbench';
+import { parseChatTabId, type TabId, type TabKind } from '../../../core/protocol/workbench';
 
 export interface TabComponentProps {
   tabId: TabId;
@@ -39,6 +40,9 @@ type TabIconProps = { className?: string; tabId?: TabId };
 
 function ChatTabIcon({ className }: TabIconProps) {
   return <MessageSquare className={className} />;
+}
+function SidechatTabIcon({ className }: TabIconProps) {
+  return <MessageSquareDot aria-label="旁问" className={className} />;
 }
 function SubagentTabIcon({ className }: TabIconProps) {
   return <BotMessageSquare aria-label="子会话" className={className} />;
@@ -95,6 +99,12 @@ export const registry: Record<TabKind, TabDescriptor> = {
     icon: ChatTabIcon,
     title: (tabId, _client, chats) => chats[payloadOf(tabId)]?.title || '对话',
   },
+  sidechat: {
+    component: ChatTab,
+    icon: SidechatTabIcon,
+    title: (tabId, _client, chats) =>
+      chats[parseChatTabId(tabId)?.sessionId ?? '']?.title || '旁问',
+  },
   document: {
     component: DocumentTab,
     icon: DocumentTabIcon,
@@ -115,7 +125,7 @@ export function kindOf(tabId: TabId): TabKind {
 
 export function useTabInfo(tabs: TabId[]) {
   const client = useQueryClient();
-  const chats = useSessionTabs(tabs.filter((tab) => kindOf(tab) === 'chat').map(payloadOf));
+  const chats = useSessionTabs(tabs.flatMap((tab) => parseChatTabId(tab)?.sessionId ?? []));
   const pages = useBrowserStore((state) => state.pages);
   return {
     titleOf: (tab: TabId) => registry[kindOf(tab)].title(tab, client, chats, pages),

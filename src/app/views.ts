@@ -1,6 +1,7 @@
 // 渲染端清单：外壳据此渲染模块的页面；去掉一行，对应页面随之消失。
 import type { DocumentContent } from '../core/protocol/workbench';
 import type { WorkspaceEntry } from '../modules/workspace/contract';
+import { chatImageSource } from '../modules/chat/view';
 import { canvasLibrary } from '../sjtu/canvas/view';
 import type { QueryClient } from '@tanstack/react-query';
 import type { ComponentType } from 'react';
@@ -70,10 +71,10 @@ export const pages = {
 
 type Library = SourceDefinition & {
   read(id: string): Promise<DocumentContent>;
-  exportToProject(id: string, parentId: string): Promise<WorkspaceEntry>;
+  exportToProject?(id: string, parentId: string): Promise<WorkspaceEntry>;
 };
 
-const sourceList: Library[] = [canvasLibrary];
+const sourceList: Library[] = [canvasLibrary, chatImageSource];
 function libraryFor(id: string) {
   const library = sourceList.find((item) => id.startsWith(item.prefix));
   if (!library) throw new Error('无法打开这条资料引用，请从项目文件或资料库中重新选择');
@@ -83,7 +84,9 @@ export function readLibrarySource(id: string) {
   return libraryFor(id).read(id);
 }
 export function exportLibrarySource(id: string, parentId: string) {
-  return libraryFor(id).exportToProject(id, parentId);
+  const library = libraryFor(id);
+  if (!library.exportToProject) throw new Error('这条资料仅支持预览');
+  return library.exportToProject(id, parentId);
 }
 export const sources = {
   of: (sourceId: string): SourceDefinition | undefined =>

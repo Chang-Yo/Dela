@@ -4,12 +4,15 @@ import {
   Globe,
   Lock,
   LockOpen,
+  MessageSquareDot,
   Rows2,
   SquarePen,
   SquareTerminal,
   X,
 } from 'lucide-react';
 import { browserTabId } from '../../../modules/browser/contract';
+import { parseChatTabId } from '../../../core/protocol/workbench';
+import { openSidechat, useSessions } from '../../../modules/chat/view';
 import type { GroupNode } from '../../../modules/workspace/contract';
 import { Button } from '../../../ui/button';
 import { Tooltip } from '../../../ui/tooltip';
@@ -31,6 +34,9 @@ export function GroupToolbar({ group }: { group: GroupNode }) {
   const toggleGroupLock = useWorkbenchLayout((s) => s.toggleGroupLock);
   const openTab = useWorkbenchLayout((s) => s.openTab);
   const afterMenuClose = useAfterMenuClose();
+  const chat = parseChatTabId(group.active);
+  const subagent = useSessions((state) => chat && state.chats[chat.sessionId]?.subagent);
+  const parentId = !subagent && chat ? (chat.parentId ?? chat.sessionId) : null;
   const toggleLock = () => toggleGroupLock(group.id);
   const newSession = () => {
     void useNavigationStore.getState().newChat(projectId, { groupId: group.id });
@@ -95,6 +101,19 @@ export function GroupToolbar({ group }: { group: GroupNode }) {
           <DropdownMenuItem onSelect={newSession}>
             <SquarePen />
             新建对话
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={!parentId}
+            title={parentId ? undefined : '请先打开主对话'}
+            onSelect={() => {
+              if (parentId)
+                afterMenuClose.defer(
+                  () => void openSidechat(useNavigationStore.getState().navigate, parentId),
+                );
+            }}
+          >
+            <MessageSquareDot />
+            新建旁问
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={!projectId}

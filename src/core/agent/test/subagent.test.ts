@@ -141,6 +141,7 @@ it('子 Agent 历史为空、没有 task 工具，只把最终回复交回父会
   resumed.stop();
   expect(JSON.stringify(resumed.requests[1]!.body)).toContain('要点：极限、连续');
   expect(children(parent)).toEqual([child]);
+  expect(openSession(parent).subagents).toEqual([{ id: child, title: '整理笔记' }]);
 
   const foreign = recordRequests(server);
   server.enqueue(taskCalls({ description: '乱续', prompt: '…', taskId: 'not-a-task' }));
@@ -163,8 +164,11 @@ it('父会话停止时连带中止子 Agent，子会话保留并记为停止', a
   const turn = askSession(parent, input('派个慢任务'));
   await asked;
   stop();
+  const agents = openSession(parent).subagents;
+  expect(agents).toEqual([{ id: children(parent)[0], title: '慢任务' }]);
   cancelRun(parent);
   await turn;
+  expect(openSession(parent).subagents).toEqual(agents);
 
   const [child] = children(parent);
   const view = openSession(child!);

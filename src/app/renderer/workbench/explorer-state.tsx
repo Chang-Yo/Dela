@@ -9,10 +9,12 @@ const NARROW_QUERY = '(max-width: 767px)';
 
 type Store = {
   narrow: boolean;
+  compactSplit: boolean;
 };
 
 export const useExplorerState = create<Store>(() => ({
   narrow: typeof window !== 'undefined' && window.matchMedia(NARROW_QUERY).matches,
+  compactSplit: false,
 }));
 
 if (typeof window !== 'undefined') {
@@ -24,16 +26,18 @@ if (typeof window !== 'undefined') {
   });
 }
 
+export const useExplorerDrawer = () => useExplorerState((s) => s.narrow || s.compactSplit);
+
 /** 目录是否收起：收起时切换按钮浮在工作区左上角，标签栏要让出位置。 */
 export function useExplorerHidden() {
-  const narrow = useExplorerState((s) => s.narrow);
+  const narrow = useExplorerDrawer();
   const mobileOpen = useMobileDrawer((s) => s.drawer === 'explorer');
   const collapsed = usePreferences((s) => s.workspaceSidebarCollapsed);
   return narrow ? !mobileOpen : collapsed;
 }
 
 export function ExplorerToggleButton({ className }: { className?: string }) {
-  const narrow = useExplorerState((s) => s.narrow);
+  const narrow = useExplorerDrawer();
   const mobileOpen = useMobileDrawer((s) => s.drawer === 'explorer');
   const collapsed = usePreferences((s) => s.workspaceSidebarCollapsed);
   const hidden = useExplorerHidden();

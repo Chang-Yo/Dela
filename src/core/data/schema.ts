@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { hostPorts, type Schema } from '../ports';
 
 // 会话索引：完整记录在 file 指向的 Pi JSONL 里；cwd 为 NULL 时按项目目录解析。
-// parent_id 非空的是子 Agent 会话：不进会话列表与搜索，随父会话归档、删除。
+// 子会话随主会话归档和删除。旁问用起点条目区分借来的上下文与自己的消息。
 export const coreSchema: Schema = {
   tables: [
     `CREATE TABLE IF NOT EXISTS sessions (
@@ -20,9 +20,11 @@ export const coreSchema: Schema = {
       provider_id TEXT,
       model TEXT,
       effort TEXT,
-      parent_id TEXT
+      parent_id TEXT,
+      sidechat_start TEXT
     )`,
     `CREATE INDEX IF NOT EXISTS idx_sessions_visibility ON sessions(project_id, archived, pinned, updated_at DESC)`,
+    `CREATE INDEX IF NOT EXISTS idx_sessions_parent ON sessions(parent_id) WHERE parent_id IS NOT NULL`,
   ],
   migrations: {
     // core 不指向模块的表：项目移除或降为文件夹时，由 workspace 处理名下会话。
@@ -62,6 +64,12 @@ export const coreSchema: Schema = {
       );
       db.exec(
         `UPDATE workspace_settings SET value=(SELECT json_group_array(value) FROM json_each(workspace_settings.value) WHERE value != 'document-reading') WHERE key='skills-disabled'`,
+      );
+    },
+    '20261228-sidechat-start': (db) => {
+      db.exec('ALTER TABLE sessions ADD COLUMN sidechat_start TEXT');
+      db.exec(
+        'CREATE INDEX idx_sessions_parent ON sessions(parent_id) WHERE parent_id IS NOT NULL',
       );
     },
   },

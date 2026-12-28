@@ -7,7 +7,7 @@ import { z } from 'zod';
 import type { TaskStatus, SubagentDetails } from '../protocol/agent';
 import { hostPorts } from '../ports';
 import { sessionRunning } from './session/live';
-import { insertSubagentSession, row } from './session/store';
+import { insertChildSession, row } from './session/store';
 import { taskRunning, trackTask, type TaskParent } from './tasks';
 
 const LIMIT_KEY = 'subagent-limit';
@@ -97,7 +97,8 @@ export function taskTool(
       if (params.taskId) {
         let owner: string | null = null;
         try {
-          owner = row(params.taskId).parent_id;
+          const task = row(params.taskId);
+          if (!task.sidechat_start) owner = task.parent_id;
         } catch {
           // 不存在的 taskId 与别人的子 Agent 一样报错。
         }
@@ -105,7 +106,7 @@ export function taskTool(
         if (taskRunning(params.taskId) || sessionRunning(params.taskId))
           throw new Error('Subagent is still running.');
       }
-      const taskId = params.taskId ?? insertSubagentSession(parent.id, params.description, cwd);
+      const taskId = params.taskId ?? insertChildSession(row(parent.id), params.description, cwd);
       running += 1;
       if (params.background) {
         const abort = new AbortController();

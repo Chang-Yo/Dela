@@ -45,7 +45,7 @@ beforeEach(async () => {
   db.exec(
     `CREATE TABLE sessions (
        id TEXT, project_id TEXT, provider_id TEXT, model TEXT, effort TEXT,
-       message_count INTEGER, updated_at TEXT
+       message_count INTEGER, updated_at TEXT, sidechat_start TEXT
      );
      CREATE TABLE workspace_entries (
        id TEXT, parent_id TEXT, name TEXT, kind TEXT, remote_id TEXT,

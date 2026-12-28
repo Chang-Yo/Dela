@@ -36,7 +36,7 @@ import { ancestorChainOf, useTreeState } from '../navigation/store';
 import { useLocalReferences } from '../navigation/remote-references';
 import { documentTabId, useNavigationStore } from '../navigation/view';
 import { currentContainerOf, WorkbenchExplorer } from './WorkbenchExplorer';
-import { draggedTabReference, openTarget } from './open-target';
+import { draggedTabReference, openBrowserTab, openTarget } from './open-target';
 import { ErrorText } from '../../../ui/error-text';
 import { chatReplyActions, chatSuggestions, sources } from '../../views';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
@@ -118,6 +118,24 @@ function openDocumentTab(entryId: string) {
 
 const referenceSource: ReferenceSource = {
   Entries: ReferenceEntries,
+  openResource: (sessionId, resource) => {
+    const nav = useNavigationStore.getState();
+    if (!nav.navigate('workbench')) return;
+    if (nav.view === 'home') openTarget(`chat:${sessionId}`);
+    if (resource.kind === 'web') {
+      openBrowserTab(resource.key);
+    } else {
+      const project = useWorkspaceStore
+        .getState()
+        .workspace.entries.find((item) => item.id === nav.projectId);
+      const key =
+        project?.remoteId && resource.key.startsWith('/')
+          ? remoteNodeId(project.id, resource.key)
+          : resource.key;
+      const group = openDocumentTab(key);
+      if (group) useWorkbenchLayout.getState().keepTab(documentTabId(key), group);
+    }
+  },
   openFile: async (sessionId, path, line) => {
     const chat = useSessions.getState().chats[sessionId];
     if (!chat) throw new Error('找不到文件所属的对话');

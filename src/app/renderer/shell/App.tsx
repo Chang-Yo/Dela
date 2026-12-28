@@ -24,7 +24,8 @@ import {
   updateSession,
   onAgentEvent,
 } from '../../../modules/chat/view';
-import { closeTabEverywhere, useWorkbenchLayout } from '../workbench/layout-store';
+import { closeSessionTabs, useWorkbenchLayout } from '../workbench/layout-store';
+import { parseChatTabId } from '../../../core/protocol/workbench';
 import { walkGroups } from '../workbench/layout-schema';
 import { hasUnsavedText, useDocumentDrafts } from '../../../modules/document/view';
 import { useWorkspaceStore } from '../../../modules/workspace/view';
@@ -114,16 +115,13 @@ export default function App() {
   const homeSessionId = useNavigationStore((state) => state.generalChat?.sessionId ?? null);
   const workbenchSessionId = useWorkbenchLayout((state) => {
     const group = walkGroups(state.root).find((node) => node.id === state.focus);
-    const active = group?.active;
-    return active?.startsWith('chat:') ? active.slice('chat:'.length) : null;
+    const chat = parseChatTabId(group?.active ?? null);
+    return chat?.parentId ?? chat?.sessionId ?? null;
   });
   const activeSessionId =
     view === 'home' ? homeSessionId : view === 'workbench' ? workbenchSessionId : null;
   // 通用池里据此互斥高亮「通用聊天」与「资料」。
-  const activeTabIsChat = useWorkbenchLayout((state) => {
-    const group = walkGroups(state.root).find((node) => node.id === state.focus);
-    return group?.active?.startsWith('chat:') ?? false;
-  });
+  const activeTabIsChat = workbenchSessionId !== null;
 
   useEffect(
     () =>
@@ -254,7 +252,7 @@ export default function App() {
           activeSessionId={activeSessionId}
           onDeleteSession={async (sessionId) => {
             await updateSession(sessionId, { archived: true });
-            closeTabEverywhere(`chat:${sessionId}`);
+            closeSessionTabs(sessionId);
           }}
           onOpenSession={(sessionId) => {
             const lists = useSessions.getState().lists;

@@ -20,10 +20,11 @@ import { loadSessionContext, openPiSession, rewindLastUser } from '../pi';
 import titlePrompt from '../prompts/title.md?raw';
 import { taskTool, type SubagentResult } from '../subagent';
 import { backgroundTools, stopAllTasks, type TaskNotice, type TaskParent } from '../tasks';
-import { live, type Live, type Run } from './live';
+import { live, visibleBranch, type Live, type Run } from './live';
 import {
   encodeMeta,
   createReplyStream,
+  liveMessages,
   publish,
   queuedTexts,
   snapshot,
@@ -56,6 +57,7 @@ export async function ensureLive(id: string): Promise<Live> {
   if (existing) return existing;
   const meta = row(id);
   const choice = readySelection(meta);
+  if (meta.sidechat_start && !existsSync(meta.file)) throw new Error('找不到旁问记录');
   const { selection } = choice;
   // 沿用来的选择在会话开始使用时写下，之后别的会话换模型不再影响它。
   if (!choice.stored) storeModel(id, selection.provider.id, selection.model, selection.effort);
@@ -98,6 +100,7 @@ export async function ensureLive(id: string): Promise<Live> {
     refreshContext,
     cwd,
     providerId: selection.provider.id,
+    sidechatStart: meta.sidechat_start,
     unsubscribe: () => {},
   };
   entry.unsubscribe = session.subscribe((event) => onEvent(id, entry, event));
@@ -232,7 +235,12 @@ function stream(id: string, entry: Live) {
 }
 
 function touch(id: string, entry: Live) {
-  storeActivity(id, entry.session.messages.filter((m) => m.role === 'user').length);
+  const count = entry.sidechatStart
+    ? visibleBranch(entry.session.sessionManager.getBranch(), entry.sidechatStart).filter(
+        (item) => item.type === 'message' && item.message.role === 'user',
+      ).length
+    : entry.session.messages.filter((m) => m.role === 'user').length;
+  storeActivity(id, count);
 }
 
 function runEvent(
@@ -385,7 +393,8 @@ export async function askSession(
   input: ChatAskInput,
   onFinish?: (status: TurnStatus) => void,
 ): Promise<WorkspaceChat> {
-  if (row(id).parent_id) throw new Error('子 Agent 的会话只读');
+  const meta = row(id);
+  if (meta.parent_id && !meta.sidechat_start) throw new Error('子 Agent 的会话只读');
   const entry = await ensureLive(id);
   const current = entry.run;
   if (current && !input.replaceLastUser) {
@@ -397,9 +406,9 @@ export async function askSession(
   if (entry.run) throw new Error('请等待当前回答完成');
   if (entry.session.isCompacting) throw new Error('正在压缩上下文，请稍候');
   const lastUser = input.replaceLastUser
-    ? entry.session.sessionManager
-        .getBranch()
-        .findLast((item) => item.type === 'message' && item.message.role === 'user')
+    ? visibleBranch(entry.session.sessionManager.getBranch(), meta.sidechat_start).findLast(
+        (item) => item.type === 'message' && item.message.role === 'user',
+      )
     : undefined;
   if (input.replaceLastUser && !lastUser) throw new Error('没有可编辑的消息');
   const previous =
@@ -411,19 +420,25 @@ export async function askSession(
       : undefined;
   const { prompt, userText, images, attachments, comments, turnId } = composePrompt(
     { ...input, materials: previous?.materials ?? input.materials },
-    row(id).project_id,
+    meta.project_id,
     entry.cwd,
     undefined,
     previous?.attachments,
   );
-  const firstMessage = !input.replaceLastUser && entry.session.messages.length === 0;
+  const firstMessage =
+    !input.replaceLastUser &&
+    (meta.sidechat_start ? meta.message_count === 0 : entry.session.messages.length === 0);
   const result = await runTurn(
     id,
     entry,
     turnId,
     input.attachments,
     (run) => {
-      if (firstMessage && !onFinish && row(id).title === '新对话') {
+      if (
+        firstMessage &&
+        !onFinish &&
+        row(id).title === (meta.sidechat_start ? '新旁问' : '新对话')
+      ) {
         const label =
           userText ||
           comments[0]?.comment ||
@@ -431,7 +446,7 @@ export async function askSession(
           attachments[0]?.name ||
           '图片请求';
         const fallback = storeTitle(id, label.replace(/\s+/g, ' '));
-        if (userText) run.pendingTitle = { text: userText, fallback };
+        if (userText && !meta.sidechat_start) run.pendingTitle = { text: userText, fallback };
       }
       return entry.session.prompt(prompt, images.length ? { images } : undefined);
     },
@@ -457,7 +472,7 @@ async function runTurn(
   const child = meta.parent_id !== null;
   let finishRun!: () => void;
   const run: Run = {
-    reply: createReplyStream(entry.session),
+    reply: createReplyStream(entry.session, () => liveMessages(entry.session, meta.sidechat_start)),
     id: turnId,
     cancelled: false,
     steers: [],

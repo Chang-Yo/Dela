@@ -60,7 +60,7 @@ function MessageComments<T extends Comment>({
               <div className="flex items-start gap-1 rounded-control p-1 transition-colors hover:bg-hover">
                 <button
                   type="button"
-                  aria-label={`编辑第 ${index + 1} 条批注`}
+                  aria-label={`编辑第 ${index + 1} 条评注`}
                   className="min-w-0 flex-1 space-y-1 px-1 text-left"
                   onClick={() => {
                     setPeek(false);
@@ -75,7 +75,7 @@ function MessageComments<T extends Comment>({
                   disabled={editing !== null}
                   size="icon-xs"
                   variant="ghost"
-                  aria-label={`移除第 ${index + 1} 条批注`}
+                  aria-label={`移除第 ${index + 1} 条评注`}
                   onClick={() => onChange(comments.filter((_, i) => i !== index))}
                 >
                   <X strokeWidth={2.2} />
@@ -111,7 +111,7 @@ function MessageComments<T extends Comment>({
                   {label ?? (
                     <>
                       <MessageSquareText className="size-3.5 shrink-0 text-ink-3" />
-                      {comments.length} 条批注
+                      {comments.length} 条评注
                     </>
                   )}
                 </button>

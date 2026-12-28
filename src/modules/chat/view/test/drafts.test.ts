@@ -14,7 +14,7 @@ describe('useChatDrafts 启动加载', () => {
     vi.resetModules();
   });
 
-  it('合法 prompt 保留，未知字段忽略，形状损坏的条目与旁问草稿丢弃', async () => {
+  it('合法 prompt 保留，未知字段忽略，形状损坏的条目与旧版临时旁问草稿丢弃', async () => {
     localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({

@@ -55,7 +55,7 @@ export const chatModule = defineModule({
     remove: withPi(async (id) => {
       if (!archivedSessions().some((session) => session.id === id))
         throw new Error('请先归档，再从设置中永久删除');
-      await deleteSession(id);
+      return deleteSession(id);
     }),
     readOriginalImageBase64: (id) => readChatMediaBytes(id).toString('base64'),
     attachFile: stageChatAttachmentPath,

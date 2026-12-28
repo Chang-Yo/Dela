@@ -2,7 +2,7 @@
 import { useNavigationStore } from '../navigation/view';
 import { useWorkbenchLayout } from './layout-store';
 import { walkGroups } from './layout-schema';
-import type { TabId } from '../../../core/protocol/workbench';
+import { parseChatTabId, type TabId } from '../../../core/protocol/workbench';
 import { parseRemoteNodeId } from '../../../modules/workspace/contract';
 import { parseTerminalTabId } from '../../../modules/terminal/contract';
 import { browserTabProject } from '../../../modules/browser/contract';
@@ -25,7 +25,7 @@ export function purgeRemovedEntries(liveIds: Set<string>): void {
       if (remote) return liveIds.has(remote.projectId);
       if (/^(?:[a-z]:[\\/]|\\\\|\/)/i.test(key)) return true;
     }
-    return tabId.startsWith('chat:') || tabId.startsWith('document:source:') || liveIds.has(key);
+    return !!parseChatTabId(tabId) || tabId.startsWith('document:source:') || liveIds.has(key);
   };
   for (const group of walkGroups(layout.root))
     for (const tab of group.tabs) if (!keep(tab)) layout.closeTab(tab, group.id);

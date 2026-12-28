@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { useWorkspaceStore } from '../../workspace/view';
 import { showToast } from '../../../ui/toast';
 import { refreshSessionLists, useSessions, updateSession } from './sessions';
+import { useChatDrafts } from './drafts';
 import { SectionHeader, SettingsGroup } from '../../settings/view';
 import { ConfirmDialog } from '../../../ui/dialog';
 import { ErrorText } from '../../../ui/error-text';
@@ -21,6 +22,13 @@ const allProjects = '__all__';
 const generalProject = '__general__';
 
 type Group = { id: string | null; name: string; sessions: ChatSessionSummary[] };
+
+async function removeSession(id: string) {
+  for (const deleted of await chatClient.remove(id)) {
+    useSessions.getState().forgetSession(deleted);
+    useChatDrafts.getState().clear(deleted);
+  }
+}
 
 export function ArchivedSection({ navigate }: { navigate: Navigate }) {
   const queryClient = useQueryClient();
@@ -62,10 +70,8 @@ export function ArchivedSection({ navigate }: { navigate: Navigate }) {
     if (busy || !window.dela) return;
     setBusy(true);
     try {
-      if (remove) {
-        await chatClient.remove(id);
-        useSessions.getState().forgetSession(id);
-      } else await updateSession(id, { archived: false });
+      if (remove) await removeSession(id);
+      else await updateSession(id, { archived: false });
       await reload();
       await refreshSessionLists();
       setConfirm(null);
@@ -84,10 +90,7 @@ export function ArchivedSection({ navigate }: { navigate: Navigate }) {
     setBusy(true);
     // 逐条永久删除：主进程拒绝未归档会话，这里的数据本就全部已归档。
     const removeEach = async () => {
-      for (const session of sessions) {
-        await chatClient.remove(session.id);
-        useSessions.getState().forgetSession(session.id);
-      }
+      for (const session of sessions) await removeSession(session.id);
     };
     try {
       await removeEach();
@@ -151,12 +154,12 @@ export function ArchivedSection({ navigate }: { navigate: Navigate }) {
               </Button>
             </div>
             <p className="text-xs text-ink-3">
-              恢复后重新出现在历史列表；永久删除无法撤销。共 {sessions?.length ?? 0} 条。
+              共 {sessions?.length ?? 0} 条。旁问随主对话一起恢复或永久删除。永久删除无法撤销。
             </p>
             <ConfirmDialog
               busy={busy}
               confirmLabel="永久删除全部"
-              description={`全部 ${sessions?.length ?? 0} 条已归档对话将被永久删除，此操作无法撤销。`}
+              description={`全部 ${sessions?.length ?? 0} 条已归档对话及其旁问将被永久删除，此操作无法撤销。`}
               destructive
               onConfirm={() => void removeAll()}
               onOpenChange={(open) => {

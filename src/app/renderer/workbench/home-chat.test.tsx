@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import type { WorkspaceChat } from '../../../core/protocol/agent';
 
 // 契约客户端在模块加载时取 bridge，须先于导入装好；各用例按通道替换或监视 handler。
-const { api, dela, listeners } = vi.hoisted(() => {
+const { api, dela, listeners, matchMedia } = vi.hoisted(() => {
   const api: Record<string, (input: never) => unknown> = {};
   const listeners: Record<string, (payload: unknown) => void> = {};
   const dela = {
@@ -21,18 +21,22 @@ const { api, dela, listeners } = vi.hoisted(() => {
     },
   } as unknown as NonNullable<typeof window.dela>;
   window.dela = dela;
-  // 标签栏跟随目录和分栏宽度变化，jsdom 没有这两个浏览器 API。
-  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {} }));
-  return { api, dela, listeners };
+  // 目录在导入时查询宽度，折叠面板在挂载时订阅减少动态效果的偏好。
+  const matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+  vi.stubGlobal('matchMedia', matchMedia);
+  return { api, dela, listeners, matchMedia };
 });
 import { useNavigationStore } from '../navigation/view';
 import { useWorkbenchLayout } from './layout-store';
 import { walkGroups } from './layout-schema';
 import { TabBar } from './TabBar';
 import { BrowserCommentTargets } from './BrowserLayer';
+import { workbenchChatSource } from './WorkbenchShell';
+import { useBrowserStore } from '../../../modules/browser/view';
 import { toasts } from '../../../ui/toast';
 import {
   ChatHome,
+  ChatTab,
   ChatTabSourceProvider,
   useChatDrafts,
   useSessions,
@@ -119,6 +123,14 @@ function emptyChat(sessionId: string): WorkspaceChat {
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('matchMedia', matchMedia);
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
   useNavigationStore.setState({
     view: 'home',
     projectId: null,
@@ -172,14 +184,273 @@ it('随聊发送首条消息后保持首页聊天，继续显示同一会话的�
   expect(noChatTab()).toBe(true);
 });
 
-async function renderChatTabs() {
+it('对话资料只操作当前主对话的后台任务，并能从首页重开指定旁问', async () => {
+  const layout = useWorkbenchLayout.getState();
+  onTestFinished(() => useWorkbenchLayout.setState(layout));
+  const sidechat = { parentId: 'first', title: '栈和堆' };
+  const stop = vi.fn();
+  const list = vi.fn(async () => [{ id: 'side', title: sidechat.title }]);
+  api['agent:create-session'] = async () => ({
+    ...emptyChat('first'),
+    tasks: [{ id: 'job', kind: 'bash', label: 'sleep 30', startedAt: Date.now() }],
+  });
+  api['agent:list-sidechats'] = list;
+  api['agent:open-session'] = async () => ({ ...emptyChat('side'), sidechat });
+  api['agent:stop-task'] = stop;
+  await act(async () => root.render(<Home />));
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('button[aria-label="对话资料"]')!.click(),
+  );
+  expect(list).toHaveBeenCalledWith({ parentId: 'first' });
+  const panel = document.querySelector('[role="dialog"][aria-label="对话资料"]')!;
+  await act(async () =>
+    panel.querySelector<HTMLButtonElement>('button[aria-label^="停止后台任务"]')!.click(),
+  );
+  expect(stop).toHaveBeenCalledWith({ sessionId: 'first', taskId: 'job' });
+  await act(async () =>
+    panel.querySelector<HTMLButtonElement>('li button[title="栈和堆"]')!.click(),
+  );
+  expect(useNavigationStore.getState().view).toBe('workbench');
+  expect(useWorkbenchLayout.getState().pendingReveal?.tabs).toEqual(['sidechat:first:side']);
+});
+
+it('旁问列表读取失败时说明原因，重试后显示当前对话的旁问', async () => {
+  const list = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('ETIMEDOUT'))
+    .mockResolvedValue([{ id: 'side', title: '栈和堆' }]);
+  api['agent:list-sidechats'] = list;
+  await act(async () => root.render(<Home />));
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('button[aria-label="对话资料"]')!.click(),
+  );
+  const section = document.querySelector('section[aria-label="旁问"]')!;
+  expect(section.querySelector('[role="alert"]')?.textContent).toContain('请求超时');
+  await act(async () => section.querySelector<HTMLButtonElement>('[role="alert"] button')!.click());
+  expect(list).toHaveBeenCalledTimes(2);
+  expect(list).toHaveBeenLastCalledWith({ parentId: 'first' });
+  expect(section.querySelector('li button')?.textContent).toBe('栈和堆');
+});
+
+it('恢复旁问标签失败时可重新读取原记录，保留未发送的草稿', async () => {
+  const open = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('ECONNRESET'))
+    .mockResolvedValue({
+      ...emptyChat('side'),
+      sidechat: { parentId: 'first', title: '时间片' },
+      messages: [{ role: 'user', content: '为什么要轮转？' }],
+    });
+  api['agent:open-session'] = open;
+  useChatDrafts.getState().update('side', { prompt: '继续追问' });
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <ChatTabSourceProvider source={workbenchChatSource}>
+          <ChatTab tabId="sidechat:first:side" />
+        </ChatTabSourceProvider>
+      </QueryClientProvider>,
+    ),
+  );
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('网络连接中断');
+  await act(async () => host.querySelector<HTMLButtonElement>('[role="alert"] button')!.click());
+  expect(open).toHaveBeenCalledTimes(2);
+  expect(open).toHaveBeenLastCalledWith({ sessionId: 'side' });
+  expect(host.querySelector('[aria-label="对话消息"]')?.textContent).toBe('为什么要轮转？');
+  expect(host.querySelector<HTMLInputElement>('[aria-label="消息输入"]')?.value).toBe('继续追问');
+});
+
+it('从随聊的资料中打开附件和网页，保留原会话和已打开的预览，只汇总用户发过的资源', async () => {
+  const layout = useWorkbenchLayout.getState();
+  const pages = useBrowserStore.getState().pages;
+  onTestFinished(() => {
+    const timer = useWorkbenchLayout.getState().persistTimer;
+    if (timer) clearTimeout(timer);
+    useWorkbenchLayout.setState(layout);
+    useBrowserStore.setState({ pages });
+  });
+  layout.openTab('document:other.md', undefined, { preview: true });
+  const url = 'https://example.org/notes?week=2#review';
+  const path = 'C:/course/notes.md';
+  const source = {
+    title: '课程网页',
+    url,
+    type: 'web-page',
+    tab: crypto.randomUUID(),
+    capturedAt: new Date().toISOString(),
+  };
+  api['agent:list-sidechats'] = async () => [];
+  api['agent:create-session'] = async () => ({
+    ...emptyChat('first'),
+    messages: [
+      {
+        role: 'user',
+        content:
+          '对比这两份笔记和 http://localhost:5173/lab，参考 HTTPS://校园.中国/课程。\n```\nhttps://example.org/code\n```',
+        attachments: [
+          { name: 'notes.md', path },
+          { name: 'notes.md', path: 'C:/other/notes.md' },
+        ],
+        comments: [{ quote: source.title, comment: '', source }],
+      },
+      { role: 'assistant', content: 'https://example.org/unrelated' },
+      {
+        role: 'user',
+        content: `看一下 ${url}。还有 [课程表](https://example.org/schedule)`,
+        sources: [{ key: path, title: 'notes.md' }],
+        comments: [{ quote: '重点', comment: '', source: { ...source, type: 'web-element' } }],
+      },
+    ],
+  });
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <ChatTabSourceProvider source={workbenchChatSource}>
+          <ChatHome request={null} />
+        </ChatTabSourceProvider>
+      </QueryClientProvider>,
+    ),
+  );
+  const open = async (target: string) => {
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('button[aria-label="对话资料"]')!.click(),
+    );
+    const list = document.querySelector('section[aria-label="资源"]')!;
+    const rows = [...list.querySelectorAll<HTMLButtonElement>('li button')];
+    expect(rows.map((row) => row.title).sort()).toEqual(
+      [
+        path,
+        'C:/other/notes.md',
+        url,
+        'https://example.org/schedule',
+        'http://localhost:5173/lab',
+        new URL('https://校园.中国/课程').href,
+      ].sort(),
+    );
+    expect(rows.find((row) => row.title === path)?.textContent).toContain('course');
+    await act(async () => rows.find((row) => row.title === target)!.click());
+    await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+  };
+  await open(path);
+  expect(useNavigationStore.getState().view).toBe('workbench');
+  const group = () => walkGroups(useWorkbenchLayout.getState().root)[0]!;
+  expect(group().tabs).toEqual(['document:other.md', 'chat:first', `document:${path}`]);
+  expect(group().preview).toBe('document:other.md');
+  await open(url);
+  expect(group().active).toMatch(/^browser:/);
+  expect(useBrowserStore.getState().pages[group().active!]?.url).toBe(url);
+});
+
+it('主对话窄到隐藏资料入口时关闭浮层，重新变宽后要主动打开', async () => {
+  const watchers = new Map<ResizeObserver, (width: number) => void>();
   vi.stubGlobal(
     'ResizeObserver',
     class {
-      observe() {}
-      disconnect() {}
+      readonly callback: ResizeObserverCallback;
+      constructor(callback: ResizeObserverCallback) {
+        this.callback = callback;
+      }
+      observe(target: Element) {
+        if (!target.matches('button[aria-label="对话资料"]')) return;
+        watchers.set(this, (width) => {
+          const contentRect = new DOMRect(0, 0, width, width);
+          this.callback([{ target, contentRect } as ResizeObserverEntry], this);
+        });
+      }
+      unobserve() {
+        watchers.delete(this);
+      }
+      disconnect() {
+        watchers.delete(this);
+      }
     },
   );
+  api['agent:list-sidechats'] = async () => [];
+  await act(async () => root.render(<Home />));
+  const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="对话资料"]')!;
+  const panel = () => document.querySelector('[role="dialog"][aria-label="对话资料"]');
+  const resize = (width: number) =>
+    act(async () => {
+      for (const watch of watchers.values()) watch(width);
+    });
+  await act(async () => trigger.click());
+  expect(panel()).toBeTruthy();
+  await resize(0);
+  expect(panel()).toBeNull();
+  await resize(28);
+  expect(panel()).toBeNull();
+  await act(async () => trigger.click());
+  expect(panel()).toBeTruthy();
+});
+
+it('对话资料列出前台、后台与历史子 Agent，续接后只显示一次，点击进入对应子会话', async () => {
+  const subagents = [
+    { id: 'now', title: '核对引用' },
+    { id: 'bg', title: '检查文件' },
+    { id: 'old', title: '整理论文' },
+  ];
+  const parent: WorkspaceChat = {
+    ...emptyChat('first'),
+    running: true,
+    subagents,
+    tasks: [{ id: 'bg', kind: 'subagent', label: '检查文件', startedAt: Date.now() }],
+    messages: [
+      {
+        role: 'assistant',
+        content: '',
+        toolResults: [
+          {
+            id: 'one',
+            name: 'task',
+            input: {},
+            finishedAt: 1,
+            output: { text: '', details: { taskId: 'old', status: 'completed' } },
+          },
+          {
+            id: 'two',
+            name: 'task',
+            input: {},
+            finishedAt: 2,
+            output: { text: '', details: { taskId: 'old', status: 'stopped' } },
+          },
+          {
+            id: 'three',
+            name: 'task',
+            input: {},
+            output: { text: '', details: { taskId: 'now', status: 'running' } },
+          },
+        ],
+      },
+    ],
+  };
+  api['agent:create-session'] = async () => parent;
+  api['agent:list-sidechats'] = async () => [];
+  api['agent:open-session'] = async () => ({
+    ...emptyChat('old'),
+    subagent: { parentId: 'first', description: '整理论文' },
+  });
+  const stop = vi.fn();
+  api['agent:stop-task'] = stop;
+  await act(async () => root.render(<Home />));
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('button[aria-label="对话资料"]')!.click(),
+  );
+  const panel = document.querySelector('[role="dialog"][aria-label="对话资料"]')!;
+  const group = panel.querySelector('section[aria-label="子 Agent"]')!;
+  expect(group.querySelectorAll('li')).toHaveLength(3);
+  expect(group.querySelector('button[title="核对引用"]')).toBeTruthy();
+  const history = group.querySelector<HTMLButtonElement>('button[title="整理论文"]')!;
+  expect(group.querySelectorAll('button[aria-label^="停止后台任务"]')).toHaveLength(1);
+  await act(async () =>
+    group.querySelector<HTMLButtonElement>('button[aria-label^="停止后台任务"]')!.click(),
+  );
+  expect(stop).toHaveBeenCalledWith({ sessionId: 'first', taskId: 'bg' });
+  await act(async () => history.click());
+  expect(useNavigationStore.getState().generalChat?.sessionId).toBe('old');
+  expect(panel.isConnected).toBe(false);
+});
+
+async function renderChatTabs() {
   const scrollIntoView = Element.prototype.scrollIntoView;
   Element.prototype.scrollIntoView = () => {};
   onTestFinished(() => {
@@ -321,7 +592,7 @@ it('右键改名只更新点中的会话，保留当前标签和目标会话的�
     );
   });
   const rename = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-    (item) => item.textContent === '重命名会话',
+    (item) => item.textContent === '重命名对话',
   );
   await act(async () => rename!.click());
   await act(async () => {
