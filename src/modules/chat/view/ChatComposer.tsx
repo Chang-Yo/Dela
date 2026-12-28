@@ -229,7 +229,7 @@ export function ChatComposer({
   const providers = providerQuery.data?.filter((view) => view.enabled) ?? null;
   const providersFailed = providerQuery.isError;
   const [effortPickerOpen, setEffortPickerOpen] = useState(false);
-  // 搜索服务选择器：选中态是持久数据，挂载即读（发送首轮会重挂 composer）；配置的增删改在设置弹窗。
+  // 首轮发送后输入框会重新挂载，需读回上次选择的搜索服务。服务配置由设置页管理。
   const [searchPickerOpen, setSearchPickerOpen] = useState(false);
   const searchQuery = useQuery({
     queryKey: webSearchOptionsKey,

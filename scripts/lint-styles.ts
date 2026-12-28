@@ -3,6 +3,7 @@ import { compile } from '@tailwindcss/node';
 import { Scanner } from '@tailwindcss/oxide';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
+import { unresolvedClasses } from './style-candidates.ts';
 
 const root = resolve(import.meta.dirname, '..');
 
@@ -64,12 +65,13 @@ const compiler = await compile(readFileSync(entry, 'utf8'), {
   base: dirname(entry),
   onDependency: () => {},
 });
-const candidates = new Scanner({
+const scanner = new Scanner({
   sources: [
     { base: resolve(root, 'src/app/renderer'), pattern: '**/*', negated: false },
     ...compiler.sources,
   ],
-}).scan();
+});
+const candidates = scanner.scan();
 
 // 只查引用 token 的工具类族；扫描器会把内联样式里的 CSS 属性名也当成候选。
 const families =
@@ -96,15 +98,16 @@ const checked = candidates
   .sort();
 
 let size = compiler.build([]).length;
-const unknown: string[] = [];
+const missing: string[] = [];
 for (const candidate of checked) {
   const next = compiler.build([candidate]).length;
-  if (next === size) unknown.push(`  ${candidate}`);
+  if (next === size) missing.push(candidate);
   size = next;
 }
+const unknown = unresolvedClasses(scanner, missing);
 
 if (forbidden.length > 0)
   console.log(`token 体系之外的写法 ${forbidden.length} 处：\n${forbidden.join('\n')}`);
 if (unknown.length > 0)
-  console.log(`不生成 CSS 的类名 ${unknown.length} 个：\n${unknown.join('\n')}`);
+  console.log(`不生成 CSS 的类名 ${unknown.length} 个：\n  ${unknown.join('\n  ')}`);
 if (forbidden.length + unknown.length > 0) process.exit(1);

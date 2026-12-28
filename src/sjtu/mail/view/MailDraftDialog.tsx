@@ -39,6 +39,7 @@ export function MailDraftDialog({
         <Dialog.Overlay className={dialogOverlay} />
         <Dialog.Content
           aria-describedby={undefined}
+          data-slot="dialog-content"
           className={cn(
             dialogIn,
             'fixed inset-4 z-overlay flex flex-col overflow-hidden rounded-window bg-surface shadow-overlay',

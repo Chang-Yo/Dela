@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { hostPorts } from '../../../core/ports';
 import { isAccelerator, isShortcutActionId, type KeybindingOverrides } from '../keybindings';
 import {
+  customWallpaperSchema,
   proxySchema,
   editorFontSizeDefault,
   editorFontSizeSchema,
@@ -55,6 +56,28 @@ export function savedWallpaper(): Wallpaper {
   } catch {
     return 'plain';
   }
+}
+
+export function savedCustomWallpaper() {
+  const current = savedWallpaper();
+  if (typeof current !== 'string') return current;
+  const image = customWallpaperSchema.safeParse({ src: readSetting('custom-wallpaper') });
+  return image.success ? image.data : null;
+}
+
+export function setWallpaper(next: Wallpaper): void {
+  // 仅在使用内置壁纸时另存图片。切走时也能保留旧版本正在使用的自定义壁纸。
+  hostPorts()
+    .database()
+    .transaction(() => {
+      if (typeof next === 'string') {
+        const current = savedWallpaper();
+        if (typeof current !== 'string') writeSetting('custom-wallpaper', current.src);
+      } else {
+        writeSetting('custom-wallpaper', '');
+      }
+      writeSetting('wallpaper', JSON.stringify(next));
+    })();
 }
 
 export function savedAgentProxy(): ProxySettings {

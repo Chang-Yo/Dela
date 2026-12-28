@@ -24,7 +24,6 @@ function seed(view: 'home' | 'workbench', projectId: string | null): void {
     projectId,
     backStack: [],
     forwardStack: [],
-    settingsOpen: false,
   });
   localStorage.clear();
 }
@@ -80,40 +79,36 @@ describe('导航历史', () => {
     expect(useNavigationStore.getState().projectId).toBeNull();
   });
 
-  it('打开和关闭设置保留当前页面、项目与前进后退历史', () => {
+  it('切换设置分区后一次后退回原项目，前进回到最后查看的分区', () => {
     seed('workbench', 'p1');
-    useNavigationStore.getState().navigate('home');
-    useNavigationStore.getState().goBack();
-    const { backStack, forwardStack } = useNavigationStore.getState();
     useNavigationStore.getState().navigate('settings');
     expect(useNavigationStore.getState()).toMatchObject({
-      view: 'workbench',
-      projectId: 'p1',
-      settingsOpen: true,
-      backStack,
-      forwardStack,
+      view: 'settings',
+      target: { page: 'settings', section: 'general' },
     });
-    useNavigationStore.getState().closeSettings();
+    useNavigationStore.getState().navigate({ page: 'settings', section: 'appearance' });
+    useNavigationStore.getState().goBack();
+    expect(useNavigationStore.getState()).toMatchObject({ view: 'workbench', projectId: 'p1' });
+    useNavigationStore.getState().goForward();
     expect(useNavigationStore.getState()).toMatchObject({
-      view: 'workbench',
-      projectId: 'p1',
-      settingsOpen: false,
-      backStack,
-      forwardStack,
+      view: 'settings',
+      target: { page: 'settings', section: 'appearance' },
     });
   });
 
-  it('设置深链接打开指定分区，从设置跳转业务页面后关闭弹窗', () => {
+  it('直接跳到指定设置分区，后退时恢复原页面参数', () => {
     seed('home', null);
-    useNavigationStore.getState().navigate({ page: 'settings', section: 'appearance' });
+    useNavigationStore.getState().navigate({ page: 'todo', todoId: 't1' });
+    useNavigationStore.getState().navigate({ page: 'settings', section: 'providers' });
     expect(useNavigationStore.getState()).toMatchObject({
-      view: 'home',
-      settingsOpen: true,
-      settingsSection: 'appearance',
-      backStack: [],
+      view: 'settings',
+      target: { page: 'settings', section: 'providers' },
     });
-    useNavigationStore.getState().navigate({ page: 'todo' });
-    expect(useNavigationStore.getState()).toMatchObject({ view: 'todo', settingsOpen: false });
+    useNavigationStore.getState().goBack();
+    expect(useNavigationStore.getState()).toMatchObject({
+      view: 'todo',
+      target: { page: 'todo', todoId: 't1' },
+    });
   });
 });
 
