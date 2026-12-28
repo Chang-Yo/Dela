@@ -56,18 +56,20 @@ function applyProxy({ mode, url }: ProxySettings) {
   );
 }
 
-function applyLanguage(language: BrowserLanguage) {
+function applyUserAgent(language: BrowserLanguage) {
   const pages = browserSession();
   const languages =
     language === 'system'
       ? app.getPreferredSystemLanguages().join(',') || app.getLocale()
       : language;
-  pages.setUserAgent(pages.getUserAgent(), languages);
+  // 网站可能把应用版本当作浏览器版本。网页分区沿用当前 Chromium 的平台和版本。
+  const userAgent = pages.getUserAgent().replace(/ (?:Dela|Electron)\/\S+/gi, '');
+  pages.setUserAgent(userAgent, languages);
 }
 
 export async function configureBrowserSession() {
   watchBrowserCookies();
-  applyLanguage(savedLanguage());
+  applyUserAgent(savedLanguage());
   browserSession().setDownloadPath(downloads());
   await applyProxy(savedProxy());
 }
@@ -92,7 +94,7 @@ export const browserModule = defineModule({
     }),
     setLanguage: (language) => {
       writeSetting('browser-language', language);
-      applyLanguage(language);
+      applyUserAgent(language);
     },
     changeDownloadFolder: async (action) => {
       let folder = '';
