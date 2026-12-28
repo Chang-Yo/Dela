@@ -96,8 +96,6 @@ export interface ViewDefinition {
   onboarding?: OnboardingStep;
   /** 每次跳转前调用；要先确认（例如写信未保存）时返回 false，确认后由本模块调用 proceed 重试。 */
   leaveGuard?(proceed: () => void): boolean;
-  /** 本模块会在应用内打开的链接，聊天里点击时免去外链确认。 */
-  opensLink?(url: string): boolean;
   /** 渲染在每条助手回复下方的操作，例如邮件的「检查并发送邮件」。 */
   chatReplyActions?: ChatReplyActions;
 }

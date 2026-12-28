@@ -29,9 +29,6 @@ export interface ReferenceSource {
 export interface ChatTabSource {
   navigate: Navigate;
   workbench: Workbench;
-  /** 应用内会打开的链接，点击时免去外链确认。 */
-  opensLink(url: string): boolean;
-  openBrowser?(url: string): void;
   draggedTab?(data: DataTransfer): { entryId: string } | { web: ChatComment } | null;
   suggestions?: { icon: LucideIcon; prompt: string }[];
   /** 各模块登记的回复操作，渲染在每条助手回复的正文之后。 */
@@ -53,7 +50,6 @@ export function NoReferenceEntries({
 const detached: ChatTabSource = {
   navigate: () => false,
   workbench: { open: () => {}, openDocument: () => {}, close: () => {} },
-  opensLink: () => false,
   replyActions: [],
 };
 

@@ -37,6 +37,7 @@ export function Markdown({ mode = 'static', ...props }: ComponentProps<typeof St
       mode={mode}
       plugins={plugins}
       remend={{ katex: false }}
+      linkSafety={{ enabled: false }}
       controls={false}
       codeBlockMaxHeight={0}
       mermaid={{ config: mermaidConfig() }}

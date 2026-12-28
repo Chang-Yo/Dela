@@ -41,6 +41,12 @@ const settingsSearchItems: SettingsSearchItem[] = [
     keywords: ['隐私', '活跃设备', '日活', '数据收集', '上报', 'Cloudflare', 'analytics'],
   },
   {
+    id: 'browser-open-links',
+    section: 'browser',
+    title: '默认在内置浏览器打开链接',
+    keywords: ['系统浏览器', '网页', '外链', '网址', 'browser'],
+  },
+  {
     id: 'browser-search-engine',
     section: 'browser',
     title: '搜索引擎',

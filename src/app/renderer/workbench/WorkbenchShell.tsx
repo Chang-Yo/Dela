@@ -36,9 +36,9 @@ import { ancestorChainOf, useTreeState } from '../navigation/store';
 import { useLocalReferences } from '../navigation/remote-references';
 import { documentTabId, useNavigationStore } from '../navigation/view';
 import { currentContainerOf, WorkbenchExplorer } from './WorkbenchExplorer';
-import { draggedTabReference, openBrowserTab, openTarget } from './open-target';
+import { draggedTabReference, openTarget } from './open-target';
 import { ErrorText } from '../../../ui/error-text';
-import { chatReplyActions, chatSuggestions, opensInApp, sources } from '../../views';
+import { chatReplyActions, chatSuggestions, sources } from '../../views';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 
 function tabDocumentKey(tabId: TabId | null): string | null {
@@ -157,7 +157,6 @@ export const workbenchChatSource: ChatTabSource = {
         : void useNavigationStore.getState().openDocument(key),
     close: closeTabEverywhere,
   },
-  opensLink: opensInApp,
 };
 
 export function WorkbenchShell({ home }: { home?: boolean }) {
@@ -215,16 +214,6 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
 
   const chatSource: ChatTabSource = {
     ...workbenchChatSource,
-    openBrowser: window.dela
-      ? (url) => {
-          if (home) {
-            const sessionId = useSessions.getState().homeSessionId;
-            if (!sessionId || !useNavigationStore.getState().navigate('workbench')) return;
-            openTarget(`chat:${sessionId}`);
-          }
-          openBrowserTab(url, { aside: true });
-        }
-      : undefined,
     onSaveNote: (text) =>
       openDialog(
         'note',
