@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { finished } from 'node:stream/promises';
 import { z } from 'zod';
+import { readConfigFile, sectionOf } from '../config-files';
 import type { BashOperations, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type {
   BackgroundBashDetails,
@@ -56,6 +57,7 @@ interface BackgroundTask {
   stoppedBy?: 'user' | 'model' | 'session';
   stop: () => void;
   settled: Promise<void>;
+  pendingInstructions?: string[];
   log?: string;
   tail: string;
 }
@@ -112,6 +114,22 @@ export function trackTask(
 }
 
 export const taskRunning = (id: string) => tasks.get(id)?.status === 'running';
+
+// 后台任务先返回编号，子会话可能还在加载。首条请求发出后由 Pi 接管追加指令。
+export function appendBeforeStart(id: string, content: string) {
+  const task = tasks.get(id);
+  if (task?.status !== 'running' || task.stoppedBy || !task.pendingInstructions) return false;
+  task.pendingInstructions.push(content);
+  return true;
+}
+
+export function takeInitialPrompt(id: string, prompt: string) {
+  const task = tasks.get(id);
+  if (!task?.pendingInstructions) return prompt;
+  const parts = [prompt, ...task.pendingInstructions];
+  delete task.pendingInstructions;
+  return parts.join('\n\n');
+}
 
 export function runningTasks(parentId: string): BackgroundTaskView[] {
   return [...tasks.values()]
@@ -223,7 +241,7 @@ function startBash(
 ): string {
   const id = randomUUID();
   const log = join(logDir(), `${id}.log`);
-  const file = createWriteStream(log);
+  const file = createWriteStream(log, { fd: openSync(log, 'w') });
   const abort = new AbortController();
   const onData = (chunk: Buffer) => {
     file.write(chunk);
@@ -273,6 +291,7 @@ const text = (value: string) => ({
 
 const schema = (value: z.ZodType) =>
   z.toJSONSchema(value, { io: 'input' }) as ToolDefinition['parameters'];
+const statusSchema = z.enum(['running', 'completed', 'failed', 'stopped']);
 
 export async function backgroundTools(
   parent: TaskParent,
@@ -282,6 +301,7 @@ export async function backgroundTools(
   remote: RemoteBackend | null,
 ): Promise<ToolDefinition[]> {
   const pi = await loadPi();
+  const exposure = sectionOf(readConfigFile('config.json'), 'toolExposure');
   const operations = remote?.bash ?? localBashOperations(pi, shellPath);
   const bash = pi.createBashToolDefinition(cwd, {
     operations,
@@ -335,42 +355,99 @@ export async function backgroundTools(
       },
     } as ToolDefinition,
     {
+      name: 'task_query',
+      label: 'task_query',
+      exposure: exposure.task_query === 'direct' ? 'direct' : 'deferred',
+      description:
+        'List background tasks in this session, optionally filtered by status, or look up one by taskId. Read results with task_output. Completion is reported automatically.',
+      parameters: schema(
+        z.strictObject({ taskId: z.string().min(1).optional(), status: statusSchema.optional() }),
+      ),
+      outputSchema: schema(
+        z.array(
+          z.object({
+            taskId: z.string(),
+            kind: z.enum(['bash', 'subagent']),
+            label: z.string(),
+            status: statusSchema,
+            startedAt: z.number(),
+            finishedAt: z.number().optional(),
+          }),
+        ),
+      ),
+      async execute(_id, params: { taskId?: string; status?: TaskStatus }) {
+        const owned = params.taskId
+          ? [ownTask(parent.id, params.taskId)]
+          : [...tasks.values()].filter((task) => task.parent.id === parent.id);
+        const results = owned
+          .filter((task) => !params.status || task.status === params.status)
+          .map(({ id, kind, label, status, startedAt, finishedAt }) => ({
+            taskId: id,
+            kind,
+            label,
+            status,
+            startedAt,
+            ...(finishedAt === undefined ? {} : { finishedAt }),
+          }));
+        return { ...text(JSON.stringify(results)), structuredContent: results };
+      },
+    },
+    {
       name: 'task_output',
       label: 'task_output',
+      exposure: exposure.task_output === 'direct' ? 'direct' : 'deferred',
       description:
         'Read a background task status and command output or subagent reply. Pass nextOffset as offset to read new command output.',
-      parameters: {
-        type: 'object',
-        properties: {
-          taskId: { type: 'string' },
-          offset: { type: 'number', description: 'Starting byte offset.' },
-        },
-        required: ['taskId'],
-      } as unknown as ToolDefinition['parameters'],
+      parameters: schema(
+        z.strictObject({
+          taskId: z.string().min(1),
+          offset: z.number().int().nonnegative().describe('Starting byte offset.').optional(),
+        }),
+      ),
+      outputSchema: schema(
+        z.object({
+          status: statusSchema,
+          output: z.string(),
+          nextOffset: z.number().int().optional(),
+          exitCode: z.number().int().optional(),
+          error: z.string().optional(),
+        }),
+      ),
       async execute(_id, params: { taskId: string; offset?: number }) {
         const task = ownTask(parent.id, params.taskId);
         const status = task.outcome ? statusText(task.outcome) : 'Running';
-        if (task.kind === 'subagent')
-          return text(
+        const log = task.log ? readLog(task.log, params.offset) : undefined;
+        const output = log?.text ?? task.outcome?.reply ?? '';
+        return {
+          ...text(
             [
               `Status: ${status}`,
-              ...(task.outcome?.reply ? [`Final reply:\n${task.outcome.reply}`] : []),
+              ...(log
+                ? [
+                    `Output (bytes ${log.start}–${log.end} of ${log.size}):`,
+                    output || '(No output.)',
+                    `nextOffset: ${log.end}`,
+                  ]
+                : output
+                  ? ['Final reply:', output]
+                  : []),
             ].join('\n'),
-          );
-        const output = readLog(task.log!, params.offset);
-        return text(
-          [
-            `Status: ${status}`,
-            `Output (bytes ${output.start}–${output.end} of ${output.size}):`,
-            output.text || '(No output.)',
-            `nextOffset: ${output.end}`,
-          ].join('\n'),
-        );
+          ),
+          structuredContent: {
+            status: task.status,
+            output,
+            ...(log && { nextOffset: log.end }),
+            ...(task.outcome?.exitCode != null && { exitCode: task.outcome.exitCode }),
+            ...(task.outcome?.error && { error: task.outcome.error }),
+          },
+        };
       },
     },
     {
       name: 'task_stop',
       label: 'task_stop',
+      exposure: exposure.task_stop === 'direct' ? 'direct' : 'deferred',
+      executionMode: 'sequential',
       description:
         'Terminate a background command and its child processes, or abort a subagent turn.',
       parameters: {

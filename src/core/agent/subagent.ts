@@ -1,14 +1,11 @@
-/**
- * 子 Agent（task 工具）：在父会话的目录下另开一个历史为空的会话，工具与父会话相同（不含 task），
- * 只把最终回复交回父会话。同时运行的子 Agent 数全应用合计，超出直接报错，不排队。
- */
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { z } from 'zod';
 import type { TaskStatus, SubagentDetails } from '../protocol/agent';
 import { hostPorts } from '../ports';
-import { sessionRunning } from './session/live';
+import { live } from './session/live';
+import { encodeMeta } from './session/message-meta';
 import { insertChildSession, row } from './session/store';
-import { taskRunning, trackTask, type TaskParent } from './tasks';
+import { appendBeforeStart, taskRunning, trackTask, type TaskParent } from './tasks';
 
 const LIMIT_KEY = 'subagent-limit';
 const SUBAGENT_LIMIT = { min: 1, max: 16, default: 4 };
@@ -46,121 +43,142 @@ export type RunSubagent = (
 
 let running = 0;
 
-const DESCRIPTION = `Delegate a task to an agent with its own conversation and the same working directory.
-Provide context, deliverables, and editable files. Assign separate files to parallel tasks.
-Pass taskId to resume a task or background to receive its result later. Use session_read to retrieve referenced conversations.`;
+function checkLimit() {
+  const limit = readSubagentLimit();
+  if (running >= limit)
+    throw new Error(
+      `Concurrent subagent limit reached (${limit}). Wait for a running task to finish.`,
+    );
+}
 
-export function taskTool(
+const appendInput = z.strictObject({
+  taskId: z.string().min(1),
+  content: z.string().trim().min(1),
+});
+
+export function subagentTools(
   parent: TaskParent,
   cwd: string,
   runSubagent: RunSubagent,
-): ToolDefinition {
-  return {
-    name: 'task',
-    label: 'task',
-    exposure: 'model-only',
-    description: DESCRIPTION,
-    parameters: {
-      type: 'object',
-      properties: {
-        description: {
-          type: 'string',
-          description: 'Short task title shown to the user.',
-        },
-        prompt: { type: 'string', description: 'Task instructions.' },
-        taskId: {
-          type: 'string',
-          description: 'ID of a subagent to resume.',
-        },
-        background: {
-          type: 'boolean',
-          description: 'Return before the task finishes.',
-        },
+): ToolDefinition[] {
+  function startBackground(taskId: string, label: string, prompt: string) {
+    running += 1;
+    const abort = new AbortController();
+    trackTask(
+      {
+        id: taskId,
+        parent,
+        kind: 'subagent',
+        label,
+        stop: () => abort.abort(),
+        pendingInstructions: [],
       },
-      required: ['description', 'prompt'],
-    } as unknown as ToolDefinition['parameters'],
-    async execute(
-      _id,
-      params: {
-        description: string;
-        prompt: string;
-        taskId?: string;
-        background?: boolean;
-      },
-      signal,
-      onUpdate,
-    ) {
-      const limit = readSubagentLimit();
-      if (running >= limit)
-        throw new Error(
-          `Concurrent subagent limit reached (${limit}). Wait for a running task to finish.`,
-        );
-      if (params.taskId) {
-        let owner: string | null = null;
-        try {
-          const task = row(params.taskId);
-          if (!task.sidechat_start) owner = task.parent_id;
-        } catch {
-          // 不存在的 taskId 与别人的子 Agent 一样报错。
-        }
-        if (owner !== parent.id) throw new Error(`Subagent not found: ${params.taskId}`);
-        if (taskRunning(params.taskId) || sessionRunning(params.taskId))
-          throw new Error('Subagent is still running.');
-      }
-      const taskId = params.taskId ?? insertChildSession(row(parent.id), params.description, cwd);
-      running += 1;
-      if (params.background) {
-        const abort = new AbortController();
-        trackTask(
-          {
-            id: taskId,
-            parent,
-            kind: 'subagent',
-            label: params.description,
-            stop: () => abort.abort(),
+      runSubagent(taskId, prompt, abort.signal).finally(() => (running -= 1)),
+    );
+  }
+
+  function receipt(taskId: string, mode: 'activated' | 'steered') {
+    return {
+      content: [
+        {
+          type: 'text' as const,
+          text: `taskId: ${taskId}\n\n${mode === 'steered' ? 'Added to the current turn.' : 'Running in the background.'} Completion will be reported.`,
+        },
+      ],
+      details: { taskId, status: 'running', background: true } satisfies SubagentDetails,
+    };
+  }
+
+  return [
+    {
+      name: 'task',
+      label: 'task',
+      exposure: 'model-only',
+      description: `Delegate a new task to an agent with its own conversation and the same working directory.
+Provide context, deliverables, and editable files. Assign separate files to parallel tasks.
+Set background to return early. Use task_append with the returned taskId to continue or steer this child.`,
+      parameters: {
+        type: 'object',
+        properties: {
+          description: {
+            type: 'string',
+            minLength: 1,
+            description: 'Short task title shown to the user.',
           },
-          runSubagent(taskId, params.prompt, abort.signal).finally(() => (running -= 1)),
-        );
-        return {
-          content: [
-            {
-              type: 'text',
-              text: `taskId: ${taskId}\n\nRunning in the background. Completion will be reported.`,
-            },
-          ],
-          details: {
-            taskId,
-            status: 'running',
-            background: true,
-          } satisfies SubagentDetails,
-        };
-      }
-      try {
-        // 先交出 taskId：运行中的子 Agent 也能从父会话打开。
-        onUpdate?.({
-          content: [],
-          details: { taskId, status: 'running' } satisfies SubagentDetails,
-        });
-        const result = await runSubagent(taskId, params.prompt, signal);
-        const final: SubagentDetails = {
-          taskId,
-          status: result.status,
-          reply: result.reply,
-        };
-        const text =
-          result.status === 'completed'
-            ? (result.reply ?? 'No final reply.')
-            : result.status === 'stopped'
-              ? `Subagent stopped.${result.reply ? ` Last reply:\n${result.reply}` : ''}`
-              : `Subagent failed: ${result.error ?? 'Unknown error'}`;
-        return {
-          content: [{ type: 'text', text: `taskId: ${taskId}\n\n${text}` }],
-          details: final,
-          ...(result.status === 'completed' ? {} : { isError: true }),
-        };
-      } finally {
-        running -= 1;
-      }
+          prompt: { type: 'string', minLength: 1, description: 'Task instructions.' },
+          background: { type: 'boolean', description: 'Return before the task finishes.' },
+        },
+        required: ['description', 'prompt'],
+        additionalProperties: false,
+      } as unknown as ToolDefinition['parameters'],
+      async execute(
+        _id,
+        params: { description: string; prompt: string; background?: boolean },
+        signal,
+        onUpdate,
+      ) {
+        signal?.throwIfAborted();
+        checkLimit();
+        const taskId = insertChildSession(row(parent.id), params.description, cwd);
+        if (params.background) {
+          startBackground(taskId, params.description, params.prompt);
+          return receipt(taskId, 'activated');
+        }
+        running += 1;
+        try {
+          onUpdate?.({
+            content: [],
+            details: { taskId, status: 'running' } satisfies SubagentDetails,
+          });
+          const result = await runSubagent(taskId, params.prompt, signal);
+          const final: SubagentDetails = { taskId, status: result.status, reply: result.reply };
+          const text =
+            result.status === 'completed'
+              ? (result.reply ?? 'No final reply.')
+              : result.status === 'stopped'
+                ? `Subagent stopped.${result.reply ? ` Last reply:\n${result.reply}` : ''}`
+                : `Subagent failed: ${result.error ?? 'Unknown error'}`;
+          return {
+            content: [{ type: 'text', text: `taskId: ${taskId}\n\n${text}` }],
+            details: final,
+            ...(result.status === 'completed' ? {} : { isError: true }),
+          };
+        } finally {
+          running -= 1;
+        }
+      },
     },
-  };
+    {
+      name: 'task_append',
+      label: 'task_append',
+      exposure: 'model-only',
+      executionMode: 'sequential',
+      description:
+        'Send content to your existing subagent by taskId. A running child incorporates it in the current turn. An idle child resumes in the background with its own history and the same taskId. Returns an acknowledgement. The final reply arrives separately.',
+      parameters: z.toJSONSchema(appendInput, { io: 'input' }) as ToolDefinition['parameters'],
+      async execute(_id, input, signal) {
+        signal?.throwIfAborted();
+        const { taskId, content } = appendInput.parse(input);
+        let child;
+        try {
+          child = row(taskId);
+        } catch {
+          throw new Error(`Subagent not found: ${taskId}`);
+        }
+        if (child.parent_id !== parent.id || child.sidechat_start || child.archived)
+          throw new Error(`Subagent not found: ${taskId}`);
+        if (appendBeforeStart(taskId, content)) return receipt(taskId, 'steered');
+        const entry = live.get(taskId);
+        if (entry?.run || taskRunning(taskId)) {
+          if (!entry?.run || entry.run.finishing || entry.run.cancelled)
+            throw new Error('The subagent is finishing. Retry after it settles.');
+          await entry.session.steer(encodeMeta({ turnId: entry.run.id, body: content }) + content);
+          return receipt(taskId, 'steered');
+        }
+        checkLimit();
+        startBackground(taskId, child.title, content);
+        return receipt(taskId, 'activated');
+      },
+    },
+  ];
 }

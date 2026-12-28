@@ -112,7 +112,7 @@ vi.mock('../pi', () => ({
 }));
 vi.mock('../environment', () => ({
   agentEnvironment: () => ({
-    sessionOptions: async () => ({ customTools: [] }),
+    sessionOptions: async () => ({ customTools: [], disabledTools: [] }),
   }),
 }));
 // 假会话不跑工具：后台任务的工具与登记换成空壳（真实行为见 tasks.test / task-notice.test）。
