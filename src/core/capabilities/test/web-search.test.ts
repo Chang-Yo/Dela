@@ -182,15 +182,16 @@ it('自定义端点不含 {query} 时仍按 SearXNG 追加参数', async () => {
 
 it('Keenable 按 X-API-Key POST 搜索并映射 title/url/snippet', async () => {
   saveWebSearchEntry({ name: 'Keenable', provider: 'keenable', apiKey: 'kn_test_key' });
-  const fetchMock = vi.fn(async () =>
-    new Response(
-      JSON.stringify({
-        results: [
-          { title: '  Example  ', url: 'https://example.com', snippet: '  Clean snippet  ' },
-        ],
-      }),
-      { status: 200, headers: { 'content-type': 'application/json' } },
-    ),
+  const fetchMock = vi.fn(
+    async () =>
+      new Response(
+        JSON.stringify({
+          results: [
+            { title: '  Example  ', url: 'https://example.com', snippet: '  Clean snippet  ' },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
   );
   vi.stubGlobal('fetch', fetchMock);
   try {

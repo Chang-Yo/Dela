@@ -469,9 +469,9 @@ export async function webSearch(query: string, count = 5, freshness?: string) {
       : config.provider === 'keenable'
         ? await searchKeenable(query, count, config.apiKey)
         : config.provider === 'google'
-        ? await searchGoogle(query, count, config.apiKey, config.cx)
-        : config.provider === 'deepseek'
-          ? await searchDeepSeek(query, count, config.apiKey)
-          : await searchCustomEndpoint(query, count, config.url, config.body, config.headers);
+          ? await searchGoogle(query, count, config.apiKey, config.cx)
+          : config.provider === 'deepseek'
+            ? await searchDeepSeek(query, count, config.apiKey)
+            : await searchCustomEndpoint(query, count, config.url, config.body, config.headers);
   return { query, provider: config.provider, results: results.slice(0, count) };
 }
