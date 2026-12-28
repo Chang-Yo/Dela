@@ -1,6 +1,6 @@
 {
   "name": "dela",
-  "version": "3.7.0",
+  "version": "3.7.1",
   "private": true,
   "description": "A local-first campus project workspace",
   "author": "Dela contributors",
@@ -102,7 +102,7 @@
     "clsx": "2.1.1",
     "diff": "9.0.0",
     "dompurify": "3.5.2",
-    "electron": "44.13.3",
+    "electron": "45.8.2",
     "electron-builder": "26.18.0",
     "file-type": "22.4.0",
     "gemoji": "8.1.0",
