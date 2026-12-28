@@ -2,18 +2,16 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type Database from 'better-sqlite3';
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { StoredLlmProvider } from '../llm-config';
 import { mockFrames, type MockOpenAiServer, type RecordedRequest } from './mock-openai-server';
 
-const root = mkdtempSync(join(tmpdir(), 'dela-task-notice-'));
 const state = vi.hoisted(() => ({
-  db: null as Database.Database | null,
+  root: '',
   provider: null as StoredLlmProvider | null,
 }));
 vi.mock('electron', () => ({
-  app: { getPath: () => root, isPackaged: false, getAppPath: () => root },
+  app: { getPath: () => state.root, isPackaged: false, getAppPath: () => state.root },
 }));
 vi.mock('../providers', () => ({
   llmProviders: () => (state.provider ? [state.provider] : []),
@@ -58,8 +56,6 @@ import {
   toolCall,
 } from '../../test/mock-model';
 
-provideTestHostPorts({ database: () => state.db!, paths: { bash: testBash } });
-
 const backgroundBash = (command: string) =>
   toolCall('run_code', {
     code: `return await tools.bash(${JSON.stringify({ command, background: true })})`,
@@ -70,17 +66,19 @@ const idle = (id: string) =>
 let server: MockOpenAiServer;
 const recorded = () => recordRequests(server);
 
-beforeAll(async () => {
+beforeAll(preloadPi);
+
+beforeEach(async () => {
+  const root = mkdtempSync(join(tmpdir(), 'dela-task-notice-'));
   const mock = await startMockModel();
   server = mock.server;
+  state.root = root;
   state.provider = mock.provider;
-  state.db = mock.db;
-  await preloadPi();
-});
-
-afterAll(async () => {
-  await shutdownSessions(1000);
-  await stopMockModel({ server, db: state.db }, root);
+  provideTestHostPorts({ database: () => mock.db, paths: { storage: () => root, bash: testBash } });
+  return async () => {
+    await shutdownSessions(1000);
+    await stopMockModel(mock, root);
+  };
 });
 
 it('同一个程序内启动后台命令，按编号查询、读取并停止，历史保留全部子调用', async () => {
