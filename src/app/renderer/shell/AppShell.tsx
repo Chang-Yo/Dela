@@ -17,6 +17,8 @@ import {
   Copy,
   FolderOpen,
   Globe,
+  Keyboard,
+  LayoutGrid,
   Menu,
   MessageCirclePlus,
   Minus,
@@ -38,7 +40,7 @@ import {
 import { Resizable } from '../../../ui/resizable';
 import { useEditorSettings } from '../../../modules/document/view';
 import { FeedbackDialog, useFeedbackUpdates, useWallpaper } from '../../../modules/settings/view';
-import { usePreferences } from './preferences';
+import { usePreferenceWidth, usePreferences } from './preferences';
 import { showToast, Toaster } from '../../../ui/toast';
 import { Lightbox } from '../../../ui/lightbox';
 import { cn } from '../../../ui/lib/cn';
@@ -64,7 +66,12 @@ import {
 import { Popover, PopoverAnchor, PopoverContent } from '../../../ui/popover';
 import { SegmentedControl } from '../../../ui/segmented-control';
 import { acceleratorKeys, matchShortcut, shortcutGroups } from '../../../modules/settings/contract';
-import { DropdownMenuItem } from '../../../ui/dropdown-menu';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../../../ui/dropdown-menu';
 import { SplitButton, SplitButtonAction, SplitButtonMenu } from '../../../ui/split-button';
 import { drawerFromLeft, fadeIn, overlayFade } from '../../../ui/lib/motion';
 import { navIcon, navRow } from '../navigation/nav-styles';
@@ -239,7 +246,12 @@ export function AppShell({
   activeTabIsChat,
   onNavigateBusiness,
 }: AppShellProps) {
-  const [sidebarWidth, setSidebarWidth] = useState(200);
+  const {
+    width: sidebarWidth,
+    resizing: sidebarResizing,
+    onValueChange: setSidebarWidth,
+    onResizingChange: setSidebarResizing,
+  } = usePreferenceWidth('shellSidebarWidth');
   const wallpaper = useWallpaper();
   const [quickPanel, setQuickPanel] = useState<'hover' | 'keyboard' | 'feedback' | null>(null);
   useFeedbackUpdates();
@@ -256,7 +268,6 @@ export function AppShell({
     usePreferences((state) => state.shellSidebarCollapsed) && !settingsSection;
   const projectOpenTarget = usePreferences((state) => state.projectOpenTarget);
   const setPreference = usePreferences((state) => state.setPreference);
-  const [sidebarResizing, setSidebarResizing] = useState(false);
   const narrow = useMediaQuery('(max-width: 767px)');
   const sidebarDocked = !narrow && !sidebarCollapsed;
   const drawer = mobileDrawer ?? null;
@@ -382,7 +393,7 @@ export function AppShell({
   return (
     <div
       className={cn(
-        'app-shell relative grid h-dvh grid-cols-[var(--sidebar-width)_0px_auto_minmax(0,1fr)] grid-rows-[env(titlebar-area-height,2.25rem)_minmax(0,1fr)] bg-page text-ink transition-[grid-template-columns] duration-slow ease-(--ease-out-strong)',
+        'app-shell relative grid h-dvh grid-cols-[var(--sidebar-width)_0px_auto_minmax(0,1fr)] grid-rows-[env(titlebar-area-height,2.25rem)_minmax(0,1fr)] bg-page text-ink transition-[grid-template-columns] duration-slow ease-(--ease-out-strong) motion-reduce:transition-none',
         (sidebarResizing || settingsSection) && 'transition-none',
       )}
       data-wallpaper={
@@ -403,7 +414,7 @@ export function AppShell({
           'pl-[env(titlebar-area-x,0px)] [&_button]:max-h-[env(titlebar-area-height,none)] [&_div]:max-h-[env(titlebar-area-height,none)]',
         )}
       >
-        <div className="flex h-full items-center">
+        <div className="flex h-full min-w-0 items-center">
           <Tooltip content={navHidden ? '展开侧边栏' : '收起侧边栏'}>
             <Button
               variant="ghost"
@@ -475,7 +486,8 @@ export function AppShell({
             </Button>
           </Tooltip>
           {!narrow && sidebarCollapsed && (
-            <div className="[-webkit-app-region:no-drag] ml-2 flex h-full items-center gap-1">
+            <div className="[-webkit-app-region:no-drag] ml-1 flex h-full min-w-0 items-center gap-0.5">
+              <span aria-hidden="true" className="mx-1 h-3.5 w-px shrink-0 bg-line" />
               <Tooltip content="新对话">
                 <Button
                   variant="ghost"
@@ -487,25 +499,56 @@ export function AppShell({
                   <MessageCirclePlus strokeWidth={1.8} />
                 </Button>
               </Tooltip>
-              {[sourcesEntry, ...visibleEntries].map((item) => {
-                const Icon = item.icon;
-                const active = item.id === 'sources' ? sourcesActive : view === item.id;
-                return (
-                  <Tooltip content={item.label} key={item.id}>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-current={active ? 'page' : undefined}
-                      aria-label={item.label}
-                      onClick={() =>
-                        item.id === 'sources' ? onOpenSources() : onNavigateBusiness(item.id)
-                      }
-                    >
-                      <Icon strokeWidth={1.8} />
-                    </Button>
+              <div className="hidden items-center gap-0.5 lg:flex">
+                {[sourcesEntry, ...visibleEntries].map((item) => {
+                  const Icon = item.icon;
+                  const active = item.id === 'sources' ? sourcesActive : view === item.id;
+                  return (
+                    <Tooltip content={item.label} key={item.id}>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-current={active ? 'page' : undefined}
+                        aria-label={item.label}
+                        onClick={() =>
+                          item.id === 'sources' ? onOpenSources() : onNavigateBusiness(item.id)
+                        }
+                      >
+                        <Icon strokeWidth={1.8} />
+                      </Button>
+                    </Tooltip>
+                  );
+                })}
+              </div>
+              <div className="flex items-center lg:hidden">
+                <DropdownMenu>
+                  <Tooltip content="切换模块">
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon-sm" aria-label="切换模块">
+                        <LayoutGrid strokeWidth={1.8} />
+                      </Button>
+                    </DropdownMenuTrigger>
                   </Tooltip>
-                );
-              })}
+                  <DropdownMenuContent align="start">
+                    {[sourcesEntry, ...visibleEntries].map((item) => {
+                      const Icon = item.icon;
+                      const active = item.id === 'sources' ? sourcesActive : view === item.id;
+                      return (
+                        <DropdownMenuItem
+                          key={item.id}
+                          onSelect={() =>
+                            item.id === 'sources' ? onOpenSources() : onNavigateBusiness(item.id)
+                          }
+                        >
+                          <Icon strokeWidth={1.8} />
+                          {item.label}
+                          {active && <Check className="ml-auto" />}
+                        </DropdownMenuItem>
+                      );
+                    })}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
               <Tooltip content="设置" shortcut={settingsShortcut}>
                 <Button
                   variant="ghost"
@@ -520,9 +563,10 @@ export function AppShell({
           )}
           <UpdateBadge onOpen={() => navigate('settings')} />
         </div>
-        <div className="flex h-full items-center">
+        <div aria-hidden="true" className="min-w-8 flex-1" />
+        <div className="flex h-full shrink-0 items-center">
           {!narrow && sidebarCollapsed && (
-            <div className="[-webkit-app-region:no-drag] flex h-full items-center gap-1 pr-1">
+            <div className="[-webkit-app-region:no-drag] flex h-full items-center gap-0.5 pr-1">
               <Tooltip content="TODO">
                 <Button
                   variant="ghost"
@@ -550,7 +594,7 @@ export function AppShell({
                   {notificationCount > 0 && (
                     <span
                       aria-hidden="true"
-                      className="absolute right-1 top-1 size-1.5 rounded-full bg-accent ring-2 ring-page"
+                      className="absolute right-1 top-1 size-1.5 rounded-full bg-accent"
                     />
                   )}
                 </Button>
@@ -560,6 +604,9 @@ export function AppShell({
                   <Search strokeWidth={1.8} />
                 </Button>
               </Tooltip>
+              {view === 'workbench' && window.dela && (
+                <span aria-hidden="true" className="mx-1 h-3.5 w-px shrink-0 bg-line" />
+              )}
             </div>
           )}
           {view === 'workbench' && projectId && window.dela && (
@@ -686,6 +733,7 @@ export function AppShell({
       )}
       <aside
         aria-label="主导航"
+        inert={navHidden}
         className={cn(
           'flex min-h-0 flex-col overflow-hidden pb-3 text-ink',
           narrow
@@ -696,7 +744,7 @@ export function AppShell({
               )
             : cn(
                 // 收起时延后 invisible,让文字先随宽度动画淡出;w-0 会让内容立即消失。
-                'col-start-1 row-start-2 transition-[visibility] duration-0',
+                'col-start-1 row-start-2 transition-[visibility] duration-0 motion-reduce:delay-0 motion-reduce:transition-none',
                 sidebarCollapsed && 'invisible delay-200',
               ),
         )}
@@ -751,7 +799,7 @@ export function AppShell({
                     {notificationCount > 0 && (
                       <span
                         aria-hidden="true"
-                        className="absolute right-1 top-1 size-1.5 rounded-full bg-accent ring-2 ring-page"
+                        className="absolute right-1 top-1 size-1.5 rounded-full bg-accent"
                       />
                     )}
                   </Button>
@@ -918,6 +966,20 @@ export function AppShell({
                         size="sm"
                         className="-mx-1.5 justify-between px-1.5 text-ink-3"
                         onClick={() => {
+                          setQuickPanel(null);
+                          setHelpOpen(true);
+                        }}
+                      >
+                        快捷键
+                        <span className="grid size-7 place-items-center">
+                          <Keyboard aria-hidden="true" />
+                        </span>
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="-mx-1.5 justify-between px-1.5 text-ink-3"
+                        onClick={() => {
                           navigate('settings');
                           void runUpdateAction('check');
                         }}
@@ -979,7 +1041,8 @@ export function AppShell({
       />
       <main
         className={cn(
-          'relative col-start-3 col-end-5 row-start-2 flex min-w-0 flex-col overflow-hidden rounded-tl-window border-l border-t border-line bg-surface',
+          'relative col-start-3 col-end-5 row-start-2 flex min-w-0 flex-col overflow-hidden rounded-tl-window border-l border-t border-line bg-surface transition-[padding] duration-slow ease-(--ease-out-strong) motion-reduce:transition-none',
+          (sidebarResizing || settingsSection) && 'transition-none',
           sidebarDocked && 'pl-1',
           'max-md:rounded-none max-md:border-0 inert:isolate',
         )}

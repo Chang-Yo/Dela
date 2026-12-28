@@ -128,7 +128,7 @@ function SectionHeader({
     <div
       className={cn(
         navSectionTitle,
-        'nav-section sticky top-0 z-10 flex items-center gap-1 bg-page pr-1',
+        'nav-section sticky top-0 z-10 flex h-7 items-center gap-1 bg-page py-0 pr-1',
       )}
     >
       <button

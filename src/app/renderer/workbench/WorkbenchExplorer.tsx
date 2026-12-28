@@ -56,20 +56,21 @@ import { useMobileDrawer } from '../shell/mobile-drawer';
 import { RemotePortsDialog } from '../workspace/remote-ports-dialog';
 import { ExplorerToggleButton, useExplorerState } from './explorer-state';
 import { cn } from '../../../ui/lib/cn';
-import { overlayFade } from '../../../ui/lib/motion';
+import { drawerFromLeft, overlayFade } from '../../../ui/lib/motion';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import { errorMessage } from '../../../core/protocol/contract';
 
 const SIDEBAR_MIN_WIDTH = 160;
-const DRAWER_WIDTH = 280;
 
 function ExplorerHeader({
   label,
   placeholder,
+  onCloseDrawer,
   children,
 }: {
   label: string;
   placeholder: string;
+  onCloseDrawer?: () => void;
   children: ReactNode;
 }) {
   const query = useTreeState((s) => s.query);
@@ -138,6 +139,19 @@ function ExplorerHeader({
           {open ? <X /> : <Search />}
         </Button>
       </Tooltip>
+      {onCloseDrawer && !open && (
+        <Tooltip content="关闭目录">
+          <Button
+            aria-label="关闭目录"
+            className="hover:bg-hover-strong"
+            onClick={onCloseDrawer}
+            size="icon-xs"
+            variant="ghost"
+          >
+            <X />
+          </Button>
+        </Tooltip>
+      )}
     </PanelHeader>
   );
 }
@@ -394,10 +408,11 @@ export function WorkbenchExplorer({
       <div
         ref={observeWorkbench}
         className={cn(
-          'relative min-h-0 shrink-0 overflow-clip transition-[width] duration-base ease-out motion-reduce:transition-none max-md:max-w-[85vw]',
+          'relative min-h-0 shrink-0 transition-[width] duration-base ease-out motion-reduce:transition-none',
+          !narrow && 'overflow-clip',
           resizing && 'transition-none',
         )}
-        style={{ width: narrow ? (mobileOpen ? DRAWER_WIDTH : 0) : visible ? effectiveWidth : 0 }}
+        style={{ width: narrow ? 0 : visible ? effectiveWidth : 0 }}
       >
         <aside
           ref={drawerRef}
@@ -405,14 +420,22 @@ export function WorkbenchExplorer({
           inert={!visible}
           tabIndex={-1}
           className={cn(
-            '@container/explorer absolute inset-y-0 left-0 flex min-h-0 flex-col transition-opacity duration-base motion-reduce:transition-none max-md:z-drawer max-md:bg-surface max-md:shadow-overlay',
-            narrow && 'nav-drawer',
-            !visible && 'pointer-events-none opacity-0',
+            '@container/explorer flex min-h-0 flex-col',
+            narrow
+              ? cn(
+                  'nav-drawer absolute inset-y-0 left-0 z-drawer w-70 max-w-[85vw] bg-surface shadow-overlay',
+                  mobileOpen ? drawerFromLeft : 'hidden',
+                )
+              : cn(
+                  'absolute inset-y-0 left-0 transition-opacity duration-base motion-reduce:transition-none',
+                  !visible && 'pointer-events-none opacity-0',
+                ),
           )}
-          style={{ width: narrow ? DRAWER_WIDTH : effectiveWidth }}
+          style={narrow ? undefined : { width: effectiveWidth }}
         >
           <ExplorerHeader
             label={searchLabel}
+            onCloseDrawer={narrow ? () => useMobileDrawer.getState().setDrawer(null) : undefined}
             placeholder={remoteRoot ? '按文件名或路径查找…' : searchLabel + '…'}
           >
             <ProjectHoverCard
@@ -578,7 +601,7 @@ export function WorkbenchExplorer({
             {drop && (
               <div
                 role="status"
-                className="floating-panel pointer-events-none absolute inset-x-2 bottom-2 z-10 rounded-control bg-surface px-3 py-2 text-xs text-ink shadow-overlay [overflow-wrap:anywhere]"
+                className="floating-panel pointer-events-none absolute inset-x-2 bottom-2 z-10 rounded-control bg-surface px-3 py-2 text-xs text-ink shadow-overlay wrap-anywhere"
               >
                 {drop.label}
               </div>

@@ -550,7 +550,12 @@ export function Explorer({
                   />
                 ))}
               <span
-                className={cn('min-w-0 flex-1 truncate', item.gitIgnored && 'text-ink-3')}
+                className={cn(
+                  'min-w-0 flex-1 truncate',
+                  item.gitIgnored && 'text-ink-3',
+                  actions &&
+                    'group-hover:pr-6 group-focus-within:pr-6 group-has-[[data-state=open]]:pr-6 max-md:pr-6',
+                )}
                 title={item.title ?? item.name}
               >
                 {item.name}
@@ -564,7 +569,6 @@ export function Explorer({
                     'group-focus-within:pointer-events-auto group-focus-within:opacity-100',
                     'has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100',
                     'max-md:pointer-events-auto max-md:opacity-100',
-                    marked ? 'bg-selected' : 'bg-hover-strong',
                   )}
                   onClick={(event) => event.stopPropagation()}
                 >
