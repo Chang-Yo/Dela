@@ -41,6 +41,7 @@ import { showToast } from '../../../ui/toast';
 import { errorMessage, subscribe } from '../../../core/protocol/contract';
 import { Alert } from '../../../ui/alert';
 import { ErrorText } from '../../../ui/error-text';
+import { friendlyError } from '../../../ui/lib/friendly-error';
 
 const MESSAGE_LIMIT = 200;
 
@@ -84,7 +85,7 @@ function MailUnavailable() {
         <p className="text-xs font-medium text-ink-3">浏览器预览</p>
         <h2 className="text-lg font-semibold tracking-tight">邮箱仅在 Dela 桌面端可用</h2>
         <p className="text-sm leading-relaxed text-ink-3">
-          邮件账户、凭据与本地缓存不会暴露给浏览器。请通过 Electron 窗口测试同步和阅读。
+          邮件账户、凭据与本地缓存不会暴露给浏览器。请在 Dela 桌面端中使用同步和阅读功能。
         </p>
       </div>
     </div>
@@ -589,7 +590,9 @@ function DesktopMailView({
   const detail = detailQuery.data ?? null;
   const detailLoading = detailQuery.isFetching;
   const trashLoading = trashQuery.isFetching;
-  const detailError = detailQuery.error ? errorMessage(detailQuery.error) : targetFailure;
+  const detailError = detailQuery.error
+    ? friendlyError(errorMessage(detailQuery.error))
+    : targetFailure;
   const draftError = draftsQuery.error ? errorMessage(draftsQuery.error) : null;
   const trashError = trashQuery.error ? errorMessage(trashQuery.error) : null;
 
@@ -622,8 +625,20 @@ function DesktopMailView({
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       {sync?.phase === 'error' && sync.error && (
-        <Alert className="mx-4 mt-3" role="alert">
-          同步出现问题：{sync.error}
+        <Alert
+          action={
+            <Button
+              onClick={() => void mailClient.sync().catch(() => {})}
+              size="sm"
+              variant="outline"
+            >
+              重试
+            </Button>
+          }
+          className="mx-4 mt-3"
+          role="alert"
+        >
+          同步出现问题：{friendlyError(sync.error)}
         </Alert>
       )}
       <div
