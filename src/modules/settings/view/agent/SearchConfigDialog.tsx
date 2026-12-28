@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { Button } from '../../../../ui/button';
+import { Tooltip } from '../../../../ui/tooltip';
+import { InlineConfirm } from '../../../../ui/inline-confirm';
 import { EmptyState } from '../../../../ui/empty-state';
 import { Input } from '../../../../ui/input';
 import {
@@ -27,6 +29,7 @@ import { errorMessage } from '../../../../core/protocol/contract';
 const webSearchProviderLabels: Record<WebSearchEntry['provider'], string> = {
   deepseek: 'DeepSeek',
   brave: 'Brave Search API',
+  keenable: 'Keenable',
   google: 'Google 搜索',
   custom: '自定义端点',
 };
@@ -104,9 +107,7 @@ export function SearchConfigDialog({ onClose }: { onClose: () => void }) {
         ) : (
           <>
             <DialogTitle>搜索服务</DialogTitle>
-            <DialogDescription>
-              管理搜索服务配置；当前使用哪一条在聊天输入框左下角选择。
-            </DialogDescription>
+            <DialogDescription>在聊天输入框左下角切换当前使用的搜索服务。</DialogDescription>
             <ul className="mt-4 flex flex-col gap-2">
               {(entries ?? []).map((entry) => (
                 <li
@@ -121,39 +122,39 @@ export function SearchConfigDialog({ onClose }: { onClose: () => void }) {
                     </span>
                   </div>
                   {confirmDeleteId === entry.id ? (
-                    <Button
-                      disabled={busy}
-                      onClick={() => void remove(entry.id)}
-                      size="sm"
-                      variant="destructive"
-                    >
-                      确认删除
-                    </Button>
+                    <InlineConfirm
+                      busy={busy}
+                      confirmLabel="确认删除"
+                      onCancel={() => setConfirmDeleteId(null)}
+                      onConfirm={() => void remove(entry.id)}
+                    />
                   ) : (
                     <>
-                      <Button
-                        aria-label={`编辑 ${entry.name}`}
-                        disabled={busy}
-                        onClick={() => {
-                          setConfirmDeleteId(null);
-                          setDraft(entry);
-                        }}
-                        size="icon-xs"
-                        title="编辑"
-                        variant="ghost"
-                      >
-                        <Pencil />
-                      </Button>
-                      <Button
-                        aria-label={`删除 ${entry.name}`}
-                        disabled={busy}
-                        onClick={() => setConfirmDeleteId(entry.id)}
-                        size="icon-xs"
-                        title="删除（含密钥，需二次确认）"
-                        variant="ghost"
-                      >
-                        <Trash2 />
-                      </Button>
+                      <Tooltip content="编辑">
+                        <Button
+                          aria-label={`编辑 ${entry.name}`}
+                          disabled={busy}
+                          onClick={() => {
+                            setConfirmDeleteId(null);
+                            setDraft(entry);
+                          }}
+                          size="icon-xs"
+                          variant="ghost"
+                        >
+                          <Pencil />
+                        </Button>
+                      </Tooltip>
+                      <Tooltip content="删除">
+                        <Button
+                          aria-label={`删除 ${entry.name}`}
+                          disabled={busy}
+                          onClick={() => setConfirmDeleteId(entry.id)}
+                          size="icon-xs"
+                          variant="ghost"
+                        >
+                          <Trash2 />
+                        </Button>
+                      </Tooltip>
                     </>
                   )}
                 </li>
@@ -227,6 +228,14 @@ function EntryForm({
           await capabilitiesClient.saveWebSearchEntry({
             ...base,
             provider: 'brave',
+            apiKey: apiKey.trim(),
+          }),
+        );
+      else if (provider === 'keenable')
+        onSaved(
+          await capabilitiesClient.saveWebSearchEntry({
+            ...base,
+            provider: 'keenable',
             apiKey: apiKey.trim(),
           }),
         );
@@ -356,6 +365,22 @@ function EntryForm({
             />
           </Field>
         )}
+        {provider === 'keenable' && (
+          <Field
+            label="API Key"
+            hint="使用 Keenable Search API（POST https://api.keenable.ai/v1/search），需配置 KEENABLE_API_KEY。"
+          >
+            <Input
+              autoComplete="off"
+              onChange={(event) => setApiKey(event.target.value)}
+              placeholder="kn_…"
+              required
+              spellCheck={false}
+              type="password"
+              value={apiKey}
+            />
+          </Field>
+        )}
         {provider === 'google' && (
           <>
             <Field label="API Key">
@@ -425,7 +450,7 @@ function EntryForm({
               <div className="grid gap-0.5">
                 <span className="text-sm font-medium">网页读取也使用 DeepSeek</span>
                 <span className="text-xs leading-relaxed text-ink-3">
-                  web_fetch 改走官方接口，取不到正文或 PDF 时回退本地抓取；同样按次计费。
+                  网页读取改走官方接口，取不到正文或 PDF 时回退本地抓取；同样按次计费。
                 </span>
               </div>
               <Switch

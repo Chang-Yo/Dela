@@ -29,12 +29,14 @@ export function semesterLabel(semester: string): string {
   return `${start}-${end} ${names[term ?? ''] ?? `第 ${term} 学期`}`;
 }
 
-export function semesterOptions(current: string): string[] {
-  const [startText, , termText] = current.split('-');
+export function semesterOptions(anchor: string, selected?: string): string[] {
+  const [startText, , termText] = anchor.split('-');
   const start = Number(startText);
   const term = Number(termText);
-  if (!Number.isInteger(start) || !Number.isInteger(term)) return [current];
-  const options = [current];
+  if (!Number.isInteger(start) || !Number.isInteger(term)) {
+    return selected && selected !== anchor ? [anchor, selected] : [anchor];
+  }
+  const options = [anchor];
   let year = start;
   let semester = term;
   while (options.length < 6) {
@@ -45,6 +47,7 @@ export function semesterOptions(current: string): string[] {
     }
     options.push(`${year}-${year + 1}-${semester}`);
   }
+  if (selected && !options.includes(selected)) options.push(selected);
   return options;
 }
 

@@ -4,6 +4,7 @@ import { Check, Lock, Pencil, PlugZap, Plus, Search, Trash2 } from 'lucide-react
 import { Badge } from '../../../../ui/badge';
 import { Switch } from '../../../../ui/switch';
 import { Button } from '../../../../ui/button';
+import { Tooltip } from '../../../../ui/tooltip';
 import { Card } from '../../../../ui/card';
 import { Input } from '../../../../ui/input';
 import {
@@ -34,8 +35,10 @@ import { SectionHeader } from '../SectionHeader';
 import { SettingsGroup } from '../SettingsGroup';
 import { showToast } from '../../../../ui/toast';
 import { ErrorText } from '../../../../ui/error-text';
+import { EmptyState } from '../../../../ui/empty-state';
 import { Spinner } from '../../../../ui/spinner';
 import {
+  ConfirmDialog,
   Dialog,
   DialogClose,
   DialogContent,
@@ -43,6 +46,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../../../ui/dialog';
+import { StatusDot } from '../../../../ui/status-dot';
 import { Field } from '../../../../ui/field';
 import { llmClient } from '../../../chat/view';
 import { errorMessage } from '../../../../core/protocol/contract';
@@ -327,7 +331,7 @@ function CatalogModelDialog({
         <DialogDescription>
           上下文 {compactTokens(model.contextWindow)} · 最大输出{' '}
           {compactTokens(model.maxOutputTokens)}
-          {model.vision ? ' · 支持图片' : ''}。参数来自 Pi 模型目录，留空时跟随目录。
+          {model.vision ? ' · 支持图片' : ''}。参数来自内置模型目录，留空时跟随默认。
         </DialogDescription>
         <form
           className="mt-4 grid gap-4"
@@ -360,7 +364,7 @@ function CatalogModelDialog({
           </Field>
           {overCatalog && (
             <p className="text-xs text-warning">
-              超过厂商标注值：模型实际不支持时，请求会被服务拒绝，而不是自动压缩上下文。
+              超过服务商标注值：模型实际不支持时，请求会被服务拒绝，而不是自动压缩上下文。
             </p>
           )}
           {levels.length > 0 ? (
@@ -426,7 +430,7 @@ export function LlmSection() {
       await operation();
       void queryClient.invalidateQueries({ queryKey: ['llm', 'list'] });
     } catch (cause) {
-      showToast({ variant: 'error', title: '供应商操作失败', description: errorMessage(cause) });
+      showToast({ variant: 'error', title: '服务商操作失败', description: errorMessage(cause) });
     }
     setBusy(false);
   };
@@ -445,7 +449,7 @@ export function LlmSection() {
   const detailProvider = detail?.mode === 'create' ? null : selected;
   const detailOpen = detail?.mode === 'create' || selected !== null;
   const groups = [
-    { label: '内置厂商', items: (providers ?? []).filter(({ piProvider }) => piProvider) },
+    { label: '内置服务商', items: (providers ?? []).filter(({ piProvider }) => piProvider) },
     { label: '自定义', items: (providers ?? []).filter(({ piProvider }) => !piProvider) },
   ];
 
@@ -461,17 +465,17 @@ export function LlmSection() {
   };
 
   return (
-    <div className="grid gap-10" data-setting-id="providers">
+    <div className="@container grid gap-10" data-setting-id="providers">
       <SectionHeader
         action={
           <Button onClick={() => setSelection({ mode: 'create' })} size="sm">
             <Plus />
-            添加提供商
+            添加服务商
           </Button>
         }
         title="模型服务"
       />
-      <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6">
+      <div className="grid gap-4 @3xl:grid-cols-[15rem_minmax(0,1fr)] @3xl:gap-6">
         <div className="grid content-start gap-1">
           {groups.map(({ label, items }) =>
             items.length ? (
@@ -495,12 +499,9 @@ export function LlmSection() {
                         >
                           <ProviderMonogram name={provider.name} size="sm" />
                           <span className="truncate">{provider.name}</span>
-                          <span
-                            aria-hidden="true"
-                            className={cn(
-                              'ms-auto size-1.5 shrink-0 rounded-full',
-                              provider.enabled ? 'bg-success' : 'bg-line-strong',
-                            )}
+                          <StatusDot
+                            className="ms-auto"
+                            tone={provider.enabled ? 'success' : 'neutral'}
                           />
                         </button>
                       </li>
@@ -530,7 +531,17 @@ export function LlmSection() {
           </SettingsGroup>
         ) : providers?.length === 0 ? (
           <SettingsGroup>
-            <p className="py-3.5 text-sm text-ink-3">还没有配置提供商。添加一个以启用对话助手。</p>
+            <EmptyState
+              action={
+                <Button onClick={() => setSelection({ mode: 'create' })} size="sm">
+                  <Plus />
+                  添加服务商
+                </Button>
+              }
+              className="py-8"
+              description="添加一个模型服务商即可开始对话。"
+              title="还没有配置服务商"
+            />
           </SettingsGroup>
         ) : null}
       </div>
@@ -766,7 +777,7 @@ function ProviderDetail({
         <div className="flex min-w-0 items-center gap-3">
           <ProviderMonogram name={provider?.name ?? name} size="md" />
           <strong className="truncate text-base font-semibold">
-            {provider?.name ?? '新建提供商'}
+            {provider?.name ?? '新建服务商'}
           </strong>
         </div>
         {provider && (
@@ -777,36 +788,27 @@ function ProviderDetail({
               aria-label={provider.enabled ? `停用 ${provider.name}` : `启用 ${provider.name}`}
               onCheckedChange={(enabled) => onSetEnabled(provider.id, enabled)}
             />
-            {confirmDelete ? (
-              <>
-                <Button
-                  disabled={busy}
-                  onClick={() => onRemove(provider.id)}
-                  size="sm"
-                  variant="destructive"
-                >
-                  确认删除
-                </Button>
-                <Button
-                  aria-label="取消删除"
-                  onClick={() => setConfirmDelete(false)}
-                  size="sm"
-                  variant="ghost"
-                >
-                  取消
-                </Button>
-              </>
-            ) : (
-              <Button
-                aria-label={`删除 ${provider.name}`}
-                disabled={busy}
-                onClick={() => setConfirmDelete(true)}
-                size="icon-sm"
-                variant="ghost"
-              >
-                <Trash2 />
-              </Button>
-            )}
+            <Button
+              aria-label={`删除 ${provider.name}`}
+              disabled={busy}
+              onClick={() => setConfirmDelete(true)}
+              size="icon-sm"
+              variant="ghost"
+            >
+              <Trash2 />
+            </Button>
+            <ConfirmDialog
+              busy={busy}
+              confirmLabel="删除服务商"
+              description="将删除此服务商及其 API Key 与模型配置，此操作无法撤销。"
+              destructive
+              onConfirm={() => onRemove(provider.id)}
+              onOpenChange={(open) => {
+                if (!open && !busy) setConfirmDelete(false);
+              }}
+              open={confirmDelete}
+              title={`删除「${provider.name}」？`}
+            />
           </div>
         )}
       </div>
@@ -820,9 +822,9 @@ function ProviderDetail({
       >
         {creating ? (
           <div className="grid gap-2 text-sm">
-            厂商
+            服务商
             <Select onValueChange={chooseVendor} value={piProvider ?? CUSTOM}>
-              <SelectTrigger aria-label="厂商">
+              <SelectTrigger aria-label="服务商">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -835,12 +837,11 @@ function ProviderDetail({
               </SelectContent>
             </Select>
             <p className="text-xs leading-relaxed text-ink-3">
-              内置厂商的协议与模型参数由 Pi 识别，目录定期从 pi.dev
-              更新；列表里没有的服务选「自定义」。
+              内置服务商的协议与模型参数由内置模型目录定期更新；列表里没有的服务选「自定义」。
             </p>
           </div>
         ) : piProvider ? (
-          <p className="text-xs text-ink-3 [overflow-wrap:anywhere]">
+          <p className="text-xs text-ink-3 wrap-anywhere">
             {vendor?.name ?? piProvider} · {provider.baseUrl}
           </p>
         ) : null}
@@ -886,7 +887,9 @@ function ProviderDetail({
             value={apiKey}
           />
           <p className="text-xs leading-relaxed text-ink-3">
-            密钥以明文保存在本机的 ~/.dela/config.json 中。留空即沿用已保存的密钥。
+            {creating
+              ? '密钥以明文保存在本机的 ~/.dela/config.json 中。'
+              : '密钥以明文保存在本机的 ~/.dela/config.json 中，留空即沿用已保存的密钥。'}
           </p>
         </div>
         <div className="grid gap-2 text-sm">
@@ -927,7 +930,7 @@ function ProviderDetail({
           {verifyResult && (
             <p
               className={cn(
-                'flex flex-wrap items-center gap-1.5 text-xs [overflow-wrap:anywhere]',
+                'flex flex-wrap items-center gap-1.5 text-xs wrap-anywhere',
                 verifyResult.ok ? 'text-success' : 'text-danger',
               )}
               role="status"
@@ -978,35 +981,38 @@ function ProviderDetail({
                       </Badge>
                     )}
                     <div className="flex shrink-0 items-center">
-                      <Button
-                        aria-label={`检测模型 ${id}`}
-                        disabled={(!piProvider && !baseUrl) || result === 'pending'}
-                        onClick={() => void verifyModel(id)}
-                        size="icon-xs"
-                        title="检测可用性"
-                        variant="ghost"
-                      >
-                        {result === 'pending' ? <Spinner size="sm" /> : <PlugZap />}
-                      </Button>
-                      <Button
-                        aria-label={`编辑模型 ${id}`}
-                        disabled={piProvider !== null && !catalogModel}
-                        onClick={() => setEditingModel(id)}
-                        size="icon-xs"
-                        title="编辑模型"
-                        variant="ghost"
-                      >
-                        <Pencil />
-                      </Button>
-                      <Button
-                        aria-label={`移除模型 ${id}`}
-                        onClick={() => removeModel(id)}
-                        size="icon-xs"
-                        title="移除模型"
-                        variant="ghost"
-                      >
-                        <Trash2 />
-                      </Button>
+                      <Tooltip content="检测可用性">
+                        <Button
+                          aria-label={`检测模型 ${id}`}
+                          disabled={(!piProvider && !baseUrl) || result === 'pending'}
+                          onClick={() => void verifyModel(id)}
+                          size="icon-xs"
+                          variant="ghost"
+                        >
+                          {result === 'pending' ? <Spinner size="sm" /> : <PlugZap />}
+                        </Button>
+                      </Tooltip>
+                      <Tooltip content="编辑模型">
+                        <Button
+                          aria-label={`编辑模型 ${id}`}
+                          disabled={piProvider !== null && !catalogModel}
+                          onClick={() => setEditingModel(id)}
+                          size="icon-xs"
+                          variant="ghost"
+                        >
+                          <Pencil />
+                        </Button>
+                      </Tooltip>
+                      <Tooltip content="移除模型">
+                        <Button
+                          aria-label={`移除模型 ${id}`}
+                          onClick={() => removeModel(id)}
+                          size="icon-xs"
+                          variant="ghost"
+                        >
+                          <Trash2 />
+                        </Button>
+                      </Tooltip>
                     </div>
                   </div>
                   {settings?.effortLevels?.length ? (
@@ -1018,7 +1024,7 @@ function ProviderDetail({
                   {result && result !== 'pending' && (
                     <p
                       className={cn(
-                        'text-xs [overflow-wrap:anywhere]',
+                        'text-xs wrap-anywhere',
                         result.ok ? 'text-success' : 'text-danger',
                       )}
                       role="status"
@@ -1037,7 +1043,7 @@ function ProviderDetail({
           )}
           <p className="text-xs leading-relaxed text-ink-3">
             {piProvider
-              ? '模型目录随 Pi 更新；目录里没有的模型请改用「自定义」服务接入。'
+              ? '模型目录会自动更新；目录里没有的模型请改用「自定义」服务接入。'
               : '列表结果不代表模型可调用，可用性请用模型行的检测按钮确认。'}
           </p>
         </div>
@@ -1048,7 +1054,7 @@ function ProviderDetail({
               取消
             </Button>
             <Button disabled={saving || !models.length} type="submit">
-              {saving ? '处理中…' : '保存'}
+              {saving ? '保存中…' : '保存'}
             </Button>
           </div>
         )}

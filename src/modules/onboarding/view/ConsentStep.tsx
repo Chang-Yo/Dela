@@ -91,7 +91,7 @@ export function ConsentStep({ canBackup, onAgree }: ConsentStepProps) {
       // 只报事实，不猜原因：复制失败可能来自占用，也可能来自权限、磁盘空间或符号链接，
       // 主进程一律按「这个条目没复制成功」回报。
       const skipped = backup.skipped.length
-        ? `；以下条目没有复制成功：${backup.skipped.join('、')}，导出内容可能不完整`
+        ? `；以下数据没有复制成功：${backup.skipped.join('、')}，导出内容可能不完整`
         : '';
       return `已导出到 ${backup.path}${skipped}`;
     }

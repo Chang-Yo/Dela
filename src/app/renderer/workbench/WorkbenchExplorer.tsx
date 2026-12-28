@@ -19,6 +19,7 @@ import {
 import type { WorkspaceEntry } from '../../../modules/workspace/contract';
 import { parseRemoteNodeId, remoteNodeId } from '../../../modules/remotes/contract';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { PanelHeader } from '../../../ui/panel-header';
 import { CollapsibleChevron } from '../../../ui/collapsible';
 import { SearchInput } from '../../../ui/search-input';
@@ -53,22 +54,26 @@ import {
 import { usePreferenceWidth, usePreferences } from '../shell/preferences';
 import { useMobileDrawer } from '../shell/mobile-drawer';
 import { RemotePortsDialog } from '../workspace/remote-ports-dialog';
-import { ExplorerToggleButton, useExplorerState } from './explorer-state';
+import { ExplorerToggleButton, useExplorerDrawer, useExplorerState } from './explorer-state';
+import { useWorkbenchLayout } from './layout-store';
+import { walkGroups } from './layout-schema';
 import { cn } from '../../../ui/lib/cn';
-import { overlayFade } from '../../../ui/lib/motion';
+import { drawerFromLeft, overlayFade } from '../../../ui/lib/motion';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import { errorMessage } from '../../../core/protocol/contract';
 
 const SIDEBAR_MIN_WIDTH = 160;
-const DRAWER_WIDTH = 280;
+const CHAT_COLUMN_WIDTH = 300;
 
 function ExplorerHeader({
   label,
   placeholder,
+  onCloseDrawer,
   children,
 }: {
   label: string;
   placeholder: string;
+  onCloseDrawer?: () => void;
   children: ReactNode;
 }) {
   const query = useTreeState((s) => s.query);
@@ -123,19 +128,33 @@ function ExplorerHeader({
           )}
         </div>
       </div>
-      <Button
-        ref={searchButton}
-        aria-controls="workspace-explorer-search"
-        aria-expanded={open}
-        aria-label={action}
-        className="relative hover:bg-hover-strong"
-        onClick={() => (open ? close() : setQuery(''))}
-        size="icon-xs"
-        title={action}
-        variant="ghost"
-      >
-        {open ? <X /> : <Search />}
-      </Button>
+      <Tooltip content={action}>
+        <Button
+          ref={searchButton}
+          aria-controls="workspace-explorer-search"
+          aria-expanded={open}
+          aria-label={action}
+          className="relative hover:bg-hover-strong"
+          onClick={() => (open ? close() : setQuery(''))}
+          size="icon-xs"
+          variant="ghost"
+        >
+          {open ? <X /> : <Search />}
+        </Button>
+      </Tooltip>
+      {onCloseDrawer && !open && (
+        <Tooltip content="关闭目录">
+          <Button
+            aria-label="关闭目录"
+            className="hover:bg-hover-strong"
+            onClick={onCloseDrawer}
+            size="icon-xs"
+            variant="ghost"
+          >
+            <X />
+          </Button>
+        </Tooltip>
+      )}
     </PanelHeader>
   );
 }
@@ -194,14 +213,29 @@ export function WorkbenchExplorer({
     usePreferenceWidth('workspaceSidebarWidth');
   const collapsed = usePreferences((s) => s.workspaceSidebarCollapsed);
   const mobileOpen = useMobileDrawer((s) => s.drawer === 'explorer');
-  const narrow = useExplorerState((s) => s.narrow);
+  const narrow = useExplorerDrawer();
+  const sideBySide = useWorkbenchLayout(
+    (s) =>
+      s.root.type === 'split' && walkGroups(s.root).some((g) => g.active?.startsWith('sidechat:')),
+  );
   const [maxWidth, setMaxWidth] = useState(() => Math.floor(window.innerWidth / 2));
   const drawerRef = useRef<HTMLElement>(null);
 
   // 左侧导航也能伸缩，只按文件树和编辑区共用的空间计算上限。
   const observeWorkbench = (panel: HTMLDivElement) => {
     const workbench = panel.parentElement!;
-    const update = () => setMaxWidth(Math.floor(workbench.clientWidth / 2));
+    const update = () => {
+      const available = workbench.clientWidth;
+      // 给主会话和旁问各留一列。放不下目录时沿用窄屏抽屉，保留用户原来的目录宽度。
+      const remaining = sideBySide ? available - 2 * CHAT_COLUMN_WIDTH : available;
+      const compactSplit = sideBySide && remaining < SIDEBAR_MIN_WIDTH;
+      setMaxWidth(Math.min(Math.floor(available / 2), Math.max(SIDEBAR_MIN_WIDTH, remaining)));
+      if (compactSplit !== useExplorerState.getState().compactSplit) {
+        useExplorerState.setState({ compactSplit });
+        if (!compactSplit && useMobileDrawer.getState().drawer === 'explorer')
+          useMobileDrawer.getState().setDrawer(null);
+      }
+    };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(workbench);
@@ -338,7 +372,7 @@ export function WorkbenchExplorer({
   const effectiveWidth = Math.min(maxWidth, Math.max(minWidth, width));
   const personalOpen = expanded.includes(personalLibraryId) || Boolean(query.trim());
   const searchLabel = remoteRoot
-    ? '查找远端文件'
+    ? '查找远程文件'
     : projectId === null
       ? '筛选资料'
       : '筛选项目文件';
@@ -392,10 +426,11 @@ export function WorkbenchExplorer({
       <div
         ref={observeWorkbench}
         className={cn(
-          'relative min-h-0 shrink-0 overflow-clip transition-[width] duration-base ease-out motion-reduce:transition-none max-md:max-w-[85vw]',
+          'relative min-h-0 shrink-0 transition-[width] duration-base ease-out motion-reduce:transition-none',
+          !narrow && 'overflow-clip',
           resizing && 'transition-none',
         )}
-        style={{ width: narrow ? (mobileOpen ? DRAWER_WIDTH : 0) : visible ? effectiveWidth : 0 }}
+        style={{ width: narrow ? 0 : visible ? effectiveWidth : 0 }}
       >
         <aside
           ref={drawerRef}
@@ -403,14 +438,22 @@ export function WorkbenchExplorer({
           inert={!visible}
           tabIndex={-1}
           className={cn(
-            '@container/explorer absolute inset-y-0 left-0 flex min-h-0 flex-col transition-opacity duration-base motion-reduce:transition-none max-md:z-drawer max-md:bg-surface max-md:shadow-overlay',
-            narrow && 'nav-drawer',
-            !visible && 'pointer-events-none opacity-0',
+            '@container/explorer flex min-h-0 flex-col',
+            narrow
+              ? cn(
+                  'nav-drawer absolute inset-y-0 left-0 z-drawer w-70 max-w-[85vw] bg-surface shadow-overlay',
+                  mobileOpen ? drawerFromLeft : 'hidden',
+                )
+              : cn(
+                  'absolute inset-y-0 left-0 transition-opacity duration-base motion-reduce:transition-none',
+                  !visible && 'pointer-events-none opacity-0',
+                ),
           )}
-          style={{ width: narrow ? DRAWER_WIDTH : effectiveWidth }}
+          style={narrow ? undefined : { width: effectiveWidth }}
         >
           <ExplorerHeader
             label={searchLabel}
+            onCloseDrawer={narrow ? () => useMobileDrawer.getState().setDrawer(null) : undefined}
             placeholder={remoteRoot ? '按文件名或路径查找…' : searchLabel + '…'}
           >
             <ProjectHoverCard
@@ -437,21 +480,22 @@ export function WorkbenchExplorer({
             >
               {!remoteRoot && root?.kind === 'project' && projectMenus.length > 0 && (
                 <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      aria-label="项目云盘"
-                      title="项目云盘"
-                      variant="ghost"
-                      size="icon-xs"
-                      className="hover:bg-hover-strong"
-                    >
-                      {projectMenuIcons.length > 0 ? (
-                        projectMenuIcons.map((Icon, index) => <Icon key={index} />)
-                      ) : (
-                        <Cloud strokeWidth={1.8} />
-                      )}
-                    </Button>
-                  </DropdownMenuTrigger>
+                  <Tooltip content="项目云盘">
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        aria-label="项目云盘"
+                        variant="ghost"
+                        size="icon-xs"
+                        className="hover:bg-hover-strong"
+                      >
+                        {projectMenuIcons.length > 0 ? (
+                          projectMenuIcons.map((Icon, index) => <Icon key={index} />)
+                        ) : (
+                          <Cloud strokeWidth={1.8} />
+                        )}
+                      </Button>
+                    </DropdownMenuTrigger>
+                  </Tooltip>
                   <DropdownMenuContent align="end">
                     {projectMenus.map((Menu, index) => (
                       <Menu key={index} projectId={root.id} />
@@ -461,28 +505,30 @@ export function WorkbenchExplorer({
               )}
               {remoteRoot && rootId && (
                 <>
-                  <Button
-                    aria-label="预览远端端口"
-                    className="hover:bg-hover-strong"
-                    onClick={() => setPortsForProject(rootId)}
-                    size="icon-xs"
-                    title="预览远端端口"
-                    variant="ghost"
-                  >
-                    <Globe />
-                  </Button>
+                  <Tooltip content="预览远程端口">
+                    <Button
+                      aria-label="预览远程端口"
+                      className="hover:bg-hover-strong"
+                      onClick={() => setPortsForProject(rootId)}
+                      size="icon-xs"
+                      variant="ghost"
+                    >
+                      <Globe />
+                    </Button>
+                  </Tooltip>
                   <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        aria-label="传输远端项目文件"
-                        className="hover:bg-hover-strong"
-                        size="icon-xs"
-                        title="传输远端项目文件"
-                        variant="ghost"
-                      >
-                        <ArrowDownUp />
-                      </Button>
-                    </DropdownMenuTrigger>
+                    <Tooltip content="传输远程项目文件">
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          aria-label="传输远程项目文件"
+                          className="hover:bg-hover-strong"
+                          size="icon-xs"
+                          variant="ghost"
+                        >
+                          <ArrowDownUp />
+                        </Button>
+                      </DropdownMenuTrigger>
+                    </Tooltip>
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem onSelect={() => importFromDialog(rootId, 'file')}>
                         <FileInput />
@@ -505,17 +551,18 @@ export function WorkbenchExplorer({
                 </>
               )}
               <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    aria-label="新建"
-                    className="hover:bg-hover-strong"
-                    size="icon-xs"
-                    title="新建"
-                    variant="ghost"
-                  >
-                    <Plus />
-                  </Button>
-                </DropdownMenuTrigger>
+                <Tooltip content="新建">
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      aria-label="新建"
+                      className="hover:bg-hover-strong"
+                      size="icon-xs"
+                      variant="ghost"
+                    >
+                      <Plus />
+                    </Button>
+                  </DropdownMenuTrigger>
+                </Tooltip>
                 <DropdownMenuContent align="end" onCloseAutoFocus={afterMenuClose.onCloseAutoFocus}>
                   {clipboard && (
                     <DropdownMenuItem onSelect={() => pasteEntries(rootId)}>
@@ -555,23 +602,24 @@ export function WorkbenchExplorer({
                   )}
                 </DropdownMenuContent>
               </DropdownMenu>
-              <Button
-                aria-label="全部收起"
-                className="hover:bg-hover-strong"
-                onClick={() => useTreeState.getState().collapseAll()}
-                size="icon-xs"
-                title="全部收起"
-                variant="ghost"
-              >
-                <ChevronsDownUp />
-              </Button>
+              <Tooltip content="全部收起">
+                <Button
+                  aria-label="全部收起"
+                  className="hover:bg-hover-strong"
+                  onClick={() => useTreeState.getState().collapseAll()}
+                  size="icon-xs"
+                  variant="ghost"
+                >
+                  <ChevronsDownUp />
+                </Button>
+              </Tooltip>
             </div>
           </ExplorerHeader>
           <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" id="workspace-explorer">
             {drop && (
               <div
                 role="status"
-                className="floating-panel pointer-events-none absolute inset-x-2 bottom-2 z-10 rounded-control bg-surface px-3 py-2 text-xs text-ink shadow-overlay [overflow-wrap:anywhere]"
+                className="floating-panel pointer-events-none absolute inset-x-2 bottom-2 z-10 rounded-control bg-surface px-3 py-2 text-xs text-ink shadow-overlay wrap-anywhere"
               >
                 {drop.label}
               </div>

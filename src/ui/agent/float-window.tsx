@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { Button } from '../button';
+import { Tooltip } from '../tooltip';
 import { cn } from '../lib/cn';
 
 type Motion = 'enter' | 'expand' | 'collapse' | 'close' | null;
@@ -37,7 +38,7 @@ function FloatWindow({
       aria-hidden={!collapsed || undefined}
       aria-label={`展开${label}`}
       className={cn(
-        'absolute right-3 top-12 z-drawer flex h-8 origin-top-right items-center gap-1.5 rounded-full border border-dashed border-line-strong bg-surface px-3 shadow-raised transition-colors hover:bg-hover',
+        'absolute right-3 top-12 z-drawer flex h-8 origin-top-right items-center gap-1.5 rounded-full bg-raised px-3 shadow-raised transition-colors duration-base hover:bg-hover',
         motion === 'collapse' && 'animate-pill-in',
         motion === 'expand' && 'pointer-events-none animate-pill-out',
       )}
@@ -55,11 +56,11 @@ function FloatWindow({
 
   if (collapsed && motion !== 'collapse') return pill;
 
-  const animation = {
-    enter: 'slide-in-right 260ms var(--ease-out-strong) both',
-    expand: 'panel-grow 220ms var(--ease-out-strong) both',
-    collapse: 'panel-shrink 180ms var(--ease-out-strong) both',
-    close: 'slide-out-right 180ms cubic-bezier(0.55, 0, 1, 0.45) both',
+  const motionClass: Record<Exclude<Motion, null>, string> = {
+    enter: 'animate-slide-in-right',
+    expand: 'animate-panel-grow',
+    collapse: 'animate-panel-shrink pointer-events-none',
+    close: 'animate-slide-out-right',
   };
 
   return (
@@ -69,42 +70,43 @@ function FloatWindow({
         aria-label={label}
         data-slot="float-window"
         className={cn(
-          '@container absolute right-3 top-12 z-drawer flex h-[min(36rem,calc(100%-4rem))] w-[min(26rem,calc(100%-1.5rem))] origin-top-right flex-col rounded-window border border-dashed border-line-strong bg-surface shadow-raised',
-          motion === 'collapse' && 'pointer-events-none',
+          '@container absolute right-3 top-12 z-drawer flex h-[min(36rem,calc(100%-4rem))] w-[min(26rem,calc(100%-1.5rem))] origin-top-right flex-col rounded-window bg-raised shadow-raised',
+          motion && motionClass[motion],
         )}
         onAnimationEnd={(event) => {
           if (event.target !== event.currentTarget) return;
-          onEntered?.();
+          if (motion === 'enter') onEntered?.();
           if (motion === 'collapse') onCollapsedChange?.(true);
           if (motion === 'close') onClose();
           setMotion(null);
         }}
-        style={motion ? { animation: animation[motion] } : undefined}
       >
         <header className="flex h-9 shrink-0 items-center gap-1 pl-3 pr-1.5">
           {title}
           {action}
           <div className="flex-1" />
           {collapsible && (
+            <Tooltip content="收起">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`收起${label}`}
+                onClick={() => setMotion('collapse')}
+              >
+                <ChevronUp />
+              </Button>
+            </Tooltip>
+          )}
+          <Tooltip content={closeTitle}>
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label={`收起${label}`}
-              onClick={() => setMotion('collapse')}
-              title="收起"
+              aria-label={`关闭${label}`}
+              onClick={() => setMotion('close')}
             >
-              <ChevronUp />
+              <X />
             </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`关闭${label}`}
-            onClick={() => setMotion('close')}
-            title={closeTitle}
-          >
-            <X />
-          </Button>
+          </Tooltip>
         </header>
         {children}
       </section>

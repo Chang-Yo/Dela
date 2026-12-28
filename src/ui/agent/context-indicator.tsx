@@ -1,7 +1,8 @@
 import { Button } from '../button';
-import { cn } from '../lib/cn';
 import { Popover, PopoverContent, PopoverTrigger } from '../popover';
+import { ProgressBar } from '../progress-bar';
 import { ProgressRing } from '../progress-ring';
+import { Tooltip } from '../tooltip';
 
 type ContextIndicatorUsage = {
   tokens: number | null;
@@ -21,8 +22,6 @@ function usageTone(percent: number | null): 'neutral' | 'warning' | 'danger' {
   return 'neutral';
 }
 
-const barColors = { neutral: 'bg-ink-2', warning: 'bg-warning', danger: 'bg-danger' };
-
 function ContextIndicator({
   usage,
   cacheHitLabel,
@@ -37,17 +36,18 @@ function ContextIndicator({
   const triggerLabel = percentText === null ? '上下文占用' : `上下文占用 ${percentText}%`;
   return (
     <Popover>
-      <PopoverTrigger asChild>
-        <Button
-          aria-label={triggerLabel}
-          data-slot="context-indicator"
-          size="icon-sm"
-          title={triggerLabel}
-          variant="ghost"
-        >
-          <ProgressRing progress={(usage.percent ?? 0) / 100} size={18} tone={tone} />
-        </Button>
-      </PopoverTrigger>
+      <Tooltip content={triggerLabel}>
+        <PopoverTrigger asChild>
+          <Button
+            aria-label={triggerLabel}
+            data-slot="context-indicator"
+            size="icon-sm"
+            variant="ghost"
+          >
+            <ProgressRing progress={(usage.percent ?? 0) / 100} size={18} tone={tone} />
+          </Button>
+        </PopoverTrigger>
+      </Tooltip>
       <PopoverContent
         align="center"
         aria-label="上下文占用"
@@ -64,15 +64,7 @@ function ContextIndicator({
             {percentText !== null && ` (${percentText}%)`}
           </span>
         </div>
-        <div className="mt-2 h-1 overflow-hidden rounded-full bg-field">
-          <div
-            className={cn(
-              'h-full rounded-full transition-[width] duration-slower ease-out-strong',
-              barColors[tone],
-            )}
-            style={{ width: `${Math.min(100, usage.percent ?? 0)}%` }}
-          />
-        </div>
+        <ProgressBar className="mt-2" label="上下文占用" tone={tone} value={usage.percent ?? 0} />
         <div className="mt-2 flex items-baseline justify-between gap-3">
           <span className="text-sm text-ink-2">{cacheHitLabel}</span>
           <span className="text-xs tabular-nums text-ink-3">{cacheHitRate}</span>

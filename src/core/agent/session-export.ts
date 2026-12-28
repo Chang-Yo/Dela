@@ -91,6 +91,7 @@ async function writeSessionArchive(
         sources: meta.sources,
         materials: meta.materials,
         sessions: meta.sessions,
+        capabilities: meta.capabilities,
       });
     } else if (message.role === 'assistant') {
       for (const block of message.content) {

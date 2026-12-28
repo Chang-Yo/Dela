@@ -21,10 +21,10 @@ import {
   type EdgeZone,
 } from './tab-dnd';
 import { formatByName } from '../../../core/protocol/files';
-import type { TabId } from '../../../core/protocol/workbench';
+import { parseChatTabId, type TabId } from '../../../core/protocol/workbench';
 
 function TabSuspenseFallback() {
-  return <div className="min-h-0 min-w-0 flex-1 bg-inset" />;
+  return <div className="min-h-0 min-w-0 flex-1" />;
 }
 
 function GroupTabContent({ groupId, tabId }: { groupId: string; tabId: TabId }) {
@@ -95,7 +95,7 @@ export function TabGroup({ group, onNewChat }: { group: GroupNode; onNewChat: ()
     if (data.types.includes(explorerFileDragType)) return true;
     if (!data.types.includes('Files')) return false;
     const target = event.target as HTMLElement;
-    if (group.active?.startsWith('chat:') && contentRef.current?.contains(target)) return false;
+    if (parseChatTabId(group.active) && contentRef.current?.contains(target)) return false;
     // Markdown 源码编辑器原有的图片拖入会插入图片引用。
     return !(
       target.closest('.cm-editor') &&

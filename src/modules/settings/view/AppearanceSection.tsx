@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentProps } from 'react';
+import { useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ImagePlus } from 'lucide-react';
 import {
@@ -25,6 +25,7 @@ import { SettingsGroup } from './SettingsGroup';
 import { settingsClient, useFontPreferences, useWallpaper } from './client';
 import { showToast } from '../../../ui/toast';
 import { errorMessage } from '../../../core/protocol/contract';
+import { Tooltip } from '../../../ui/tooltip';
 
 const themes: Array<{ id: ThemePreference; label: string }> = [
   { id: 'light', label: '浅色' },
@@ -194,7 +195,7 @@ function WallpaperPicker() {
         ))}
         <AppearanceChoice
           disabled={busy || isLoading}
-          label={busy ? '处理中…' : custom ? '更换图片' : '自定义'}
+          label={busy ? '导入中…' : custom ? '更换图片' : '自定义'}
           onClick={() => (image && !custom ? select(image) : picker.current?.click())}
           selected={custom}
           title={image && !custom ? '使用上次的自定义壁纸' : '选择本地 JPG、PNG 或 WebP 图片'}
@@ -264,6 +265,7 @@ function useFontInput(name: 'contentFont' | 'codeFont', family: string) {
 
 export function AppearanceSection({
   fontSize,
+  footer,
   onFontSizeChange,
   onThemeChange,
   onZoomChange,
@@ -271,6 +273,7 @@ export function AppearanceSection({
   zoom,
 }: {
   fontSize: number;
+  footer?: ReactNode;
   onFontSizeChange: (size: number) => Promise<void>;
   onThemeChange: (theme: ThemePreference) => Promise<void>;
   onZoomChange: (zoom: ZoomPreference) => Promise<void>;
@@ -381,26 +384,26 @@ export function AppearanceSection({
         <SettingRow description="重启应用后生效。" settingId="icon" title="应用图标">
           <div aria-label="应用图标" className="flex flex-wrap items-center gap-2" role="group">
             {icons.map(({ id, label, src }) => (
-              <button
-                aria-label={label}
-                aria-pressed={icon === id}
-                className={cn(
-                  'relative rounded-card border border-line p-2 transition-colors',
-                  icon === id ? 'border-ink bg-hover' : 'border-line hover:bg-hover',
-                )}
-                disabled={iconSave.busy}
-                key={id}
-                onClick={() => selectIcon(id)}
-                title={label}
-                type="button"
-              >
-                <img alt="" className="size-12 rounded-control border border-line" src={src} />
-                {icon === id ? (
-                  <span className="absolute -right-1.5 -top-1.5 grid size-4 place-items-center rounded-full bg-ink text-surface">
-                    <Check className="size-2.5" strokeWidth={2.5} />
-                  </span>
-                ) : null}
-              </button>
+              <Tooltip content={label} key={id}>
+                <button
+                  aria-label={label}
+                  aria-pressed={icon === id}
+                  className={cn(
+                    'relative rounded-card border border-line p-2 transition-colors',
+                    icon === id ? 'border-ink bg-hover' : 'border-line hover:bg-hover',
+                  )}
+                  disabled={iconSave.busy}
+                  onClick={() => selectIcon(id)}
+                  type="button"
+                >
+                  <img alt="" className="size-12 rounded-control border border-line" src={src} />
+                  {icon === id ? (
+                    <span className="absolute -right-1.5 -top-1.5 grid size-4 place-items-center rounded-full bg-ink text-surface">
+                      <Check className="size-2.5" strokeWidth={2.5} />
+                    </span>
+                  ) : null}
+                </button>
+              </Tooltip>
             ))}
           </div>
         </SettingRow>
@@ -455,6 +458,7 @@ export function AppearanceSection({
           </code>
         </div>
       </SettingsGroup>
+      {footer && <SettingsGroup>{footer}</SettingsGroup>}
     </div>
   );
 }

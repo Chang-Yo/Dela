@@ -137,7 +137,7 @@ export async function changeEntries(
 ) {
   const entries = useWorkspaceStore.getState().workspace.entries;
   if (action !== 'remove' && !ids.every((id) => canMoveEntry(entries, id, parentId)))
-    throw new Error('请选择同一台机器上的其他文件夹，跨本地与远端请使用上传或下载');
+    throw new Error('请选择同一台机器上的其他文件夹，跨本地与远程请使用上传或下载');
   let done = 0;
   try {
     for (const id of ids) {

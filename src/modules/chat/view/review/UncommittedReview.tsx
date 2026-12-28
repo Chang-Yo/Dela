@@ -9,8 +9,12 @@ import { DiffScroller, PatchDiffView } from './pierre-diff';
 import { FileIcon } from '../../../../ui/file-icon';
 import { Centered, STATUS_TEXT, basenameOf, dirnameOf } from './view-utils';
 import { Button } from '../../../../ui/button';
+import { Tooltip } from '../../../../ui/tooltip';
 import { PanelHeader } from '../../../../ui/panel-header';
+import { PanelToggle } from '../../../../ui/panel-toggle';
+import { Skeleton } from '../../../../ui/skeleton';
 import { errorMessage } from '../../../../core/protocol/contract';
+import { friendlyError } from '../../../../ui/lib/friendly-error';
 
 const REASON_TEXT = {
   'not-git': '此目录不是 Git 仓库',
@@ -25,6 +29,7 @@ const CACHE_BYTE_LIMIT = 16 * 1024 * 1024;
 export function UncommittedReview({ sessionId }: { sessionId: string }) {
   const queryClient = useQueryClient();
   const [picked, setPicked] = useState<string | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const changes = useQuery({
     queryKey: ['chat', 'uncommitted', sessionId],
     queryFn: () => {
@@ -77,11 +82,19 @@ export function UncommittedReview({ sessionId }: { sessionId: string }) {
     staleTime: Infinity,
   });
   const detail = detailRead.data;
-  const detailError = detailRead.error ? errorMessage(detailRead.error) : null;
+  const detailError = detailRead.error ? friendlyError(errorMessage(detailRead.error)) : null;
 
   const shell = (children: ReactNode) => (
-    <section aria-label="工作区改动" className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
-      <PanelHeader>
+    <section aria-label="工作区改动" className="@container flex min-h-0 min-w-0 flex-1 flex-col">
+      <PanelHeader size="sm">
+        {files.length > 0 && (
+          <PanelToggle
+            collapsed={!sidebarOpen}
+            controlsId="uncommitted-files"
+            label="改动文件列表"
+            onToggle={() => setSidebarOpen((open) => !open)}
+          />
+        )}
         <GitCompare aria-hidden className="size-4 shrink-0 text-ink-3" />
         <span className="shrink-0 text-sm font-medium">工作区改动</span>
         {summary?.branch && (
@@ -99,17 +112,18 @@ export function UncommittedReview({ sessionId }: { sessionId: string }) {
         >
           {summary?.available ? `${files.length} 个文件` : ''}
         </span>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="刷新改动"
-          className="ml-auto"
-          disabled={busy}
-          onClick={() => void changes.refetch()}
-          title="重新读取工作区改动"
-        >
-          <RefreshCw className={busy ? 'animate-spin' : undefined} />
-        </Button>
+        <Tooltip content="重新读取工作区改动">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="刷新改动"
+            className="ml-auto"
+            disabled={busy}
+            onClick={() => void changes.refetch()}
+          >
+            <RefreshCw className={busy ? 'animate-spin' : undefined} />
+          </Button>
+        </Tooltip>
       </PanelHeader>
       {summary && summary.warnings.length > 0 && (
         <div
@@ -131,10 +145,26 @@ export function UncommittedReview({ sessionId }: { sessionId: string }) {
     return shell(
       <Centered>
         <TriangleAlert aria-hidden className="size-4 text-ink-3" />
-        {errorMessage(changes.error)}
+        {friendlyError(errorMessage(changes.error))}
       </Centered>,
     );
-  if (!summary) return shell(<Centered role="status">正在读取改动…</Centered>);
+  if (!summary)
+    return shell(
+      <div aria-label="正在读取改动" className="flex min-h-0 flex-1" role="status">
+        <div className="flex w-60 max-w-1/2 shrink-0 flex-col gap-2 border-r border-line p-3 @max-lg:hidden">
+          {Array.from({ length: 5 }, (_, index) => (
+            <Skeleton className="h-6 w-full" key={index} />
+          ))}
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-2.5 p-4">
+          <Skeleton className="h-5 w-40" />
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-11/12" />
+          <Skeleton className="h-4 w-4/5" />
+          <Skeleton className="h-4 w-3/4" />
+        </div>
+      </div>,
+    );
   if (!summary.available)
     return shell(<Centered>{REASON_TEXT[summary.reason ?? 'not-git']}</Centered>);
   if (files.length === 0)
@@ -147,31 +177,41 @@ export function UncommittedReview({ sessionId }: { sessionId: string }) {
     );
 
   return shell(
-    <div className="flex min-h-0 flex-1">
-      <aside
-        aria-label="改动文件列表"
-        className="w-60 max-w-1/2 shrink-0 overflow-y-auto border-r border-line py-1"
-      >
-        {files.map((file) => (
-          <button
-            aria-current={selected === file.path ? 'true' : undefined}
-            className={`flex w-full min-w-0 items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors duration-fast hover:bg-hover ${
-              selected === file.path ? 'bg-hover' : ''
-            }`}
-            key={file.path}
-            onClick={() => setPicked(file.path)}
-            title={file.path}
-            type="button"
+    <div className="relative flex min-h-0 flex-1">
+      {sidebarOpen && (
+        <>
+          <div
+            aria-hidden="true"
+            className="hidden @max-lg:absolute @max-lg:inset-0 @max-lg:z-10 @max-lg:block @max-lg:bg-scrim"
+            onMouseDown={() => setSidebarOpen(false)}
+          />
+          <aside
+            aria-label="改动文件列表"
+            className="w-60 max-w-1/2 shrink-0 overflow-y-auto border-r border-line py-1 @max-lg:absolute @max-lg:inset-y-0 @max-lg:left-0 @max-lg:z-20 @max-lg:max-w-[85%] @max-lg:bg-surface @max-lg:shadow-overlay"
+            id="uncommitted-files"
           >
-            <FileIcon path={file.path} />
-            <span className="shrink-0 truncate">{basenameOf(file.path)}</span>
-            <span className="min-w-0 flex-1 truncate text-xs text-ink-3">
-              {dirnameOf(file.path)}
-            </span>
-            <span className="shrink-0 text-xs text-ink-3">{STATUS_TEXT[file.status]}</span>
-          </button>
-        ))}
-      </aside>
+            {files.map((file) => (
+              <button
+                aria-current={selected === file.path ? 'true' : undefined}
+                className={`flex w-full min-w-0 items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors duration-fast hover:bg-hover ${
+                  selected === file.path ? 'bg-hover' : ''
+                }`}
+                key={file.path}
+                onClick={() => setPicked(file.path)}
+                title={file.path}
+                type="button"
+              >
+                <FileIcon path={file.path} />
+                <span className="shrink-0 truncate">{basenameOf(file.path)}</span>
+                <span className="min-w-0 flex-1 truncate text-xs text-ink-3">
+                  {dirnameOf(file.path)}
+                </span>
+                <span className="shrink-0 text-xs text-ink-3">{STATUS_TEXT[file.status]}</span>
+              </button>
+            ))}
+          </aside>
+        </>
+      )}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {detailError ? (
           <Centered>{detailError}</Centered>
@@ -195,7 +235,12 @@ export function UncommittedReview({ sessionId }: { sessionId: string }) {
             )}
           </>
         ) : (
-          <Centered role="status">正在读取差异…</Centered>
+          <div aria-label="正在读取差异" className="flex flex-col gap-2.5 p-4" role="status">
+            <Skeleton className="h-5 w-40" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-11/12" />
+            <Skeleton className="h-4 w-4/5" />
+          </div>
         )}
       </div>
     </div>,

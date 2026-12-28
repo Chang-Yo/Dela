@@ -4,7 +4,8 @@ import { Button } from '../../../ui/button';
 import type { MailMessageDetail, MailAttachmentInfo, MailAddress } from '../contract';
 import { formatMailAddress, formatFullDate, formatSize } from './mail-format';
 import { MailHtmlBody } from './MailHtmlBody';
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip';
+import { Tooltip } from '../../../ui/tooltip';
+import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
 import { cn } from '../../../ui/lib/cn';
 import { showToast } from '../../../ui/toast';
 import { errorMessage } from '../../../core/protocol/contract';
@@ -47,19 +48,22 @@ function RecipientRow({
       <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-sm leading-5">
         <span className="break-all">{formatMailAddress(self.name, self.address)}</span>
         {foldedCount > 0 && (
-          <Tooltip>
-            <TooltipTrigger asChild>
+          <Popover>
+            <PopoverTrigger asChild>
               <button
                 className="inline-flex items-center rounded-control border border-line px-2 py-0.5 text-xs text-ink-3 transition-colors hover:bg-hover-strong"
                 type="button"
               >
                 +{foldedCount} 收件者
               </button>
-            </TooltipTrigger>
-            <TooltipContent className="max-h-64 max-w-80 overflow-y-auto">
+            </PopoverTrigger>
+            <PopoverContent
+              align="start"
+              className="max-h-64 w-80 overflow-y-auto p-3 text-xs select-text"
+            >
               <div className="space-y-2">
                 <div className="space-y-0.5">
-                  <p className="opacity-70">收件人</p>
+                  <p className="text-ink-3">收件人</p>
                   {to.map((item) => (
                     <p className="break-all" key={`${item.address}-${item.name}`}>
                       {formatMailAddress(item.name, item.address)}
@@ -68,7 +72,7 @@ function RecipientRow({
                 </div>
                 {cc.length > 0 && (
                   <div className="space-y-0.5">
-                    <p className="opacity-70">抄送</p>
+                    <p className="text-ink-3">抄送</p>
                     {cc.map((item) => (
                       <p className="break-all" key={`${item.address}-${item.name}`}>
                         {formatMailAddress(item.name, item.address)}
@@ -77,8 +81,8 @@ function RecipientRow({
                   </div>
                 )}
               </div>
-            </TooltipContent>
-          </Tooltip>
+            </PopoverContent>
+          </Popover>
         )}
       </span>
     </div>
@@ -138,7 +142,7 @@ export function MailReader({
         <ArrowLeft strokeWidth={1.8} />
         返回列表
       </Button>
-      {detailLoading && <p className="m-auto text-sm text-ink-3">正在获取正文…</p>}
+      {!detail && detailLoading && <p className="m-auto text-sm text-ink-3">正在获取正文…</p>}
       {!detailLoading && !detail && !detailError && (
         <p className="m-auto text-sm text-ink-3">选择一封邮件查看正文</p>
       )}
@@ -156,8 +160,14 @@ export function MailReader({
           )}
         </div>
       )}
-      {!detailLoading && detail && (
-        <article className="min-h-0 flex-1 overflow-y-auto px-4 pt-6 pb-0 @min-[520px]:px-8 max-md:pt-2 max-md:pb-0">
+      {detail && (
+        <article
+          className={cn(
+            'min-h-0 flex-1 overflow-y-auto px-4 pt-6 pb-0 transition-opacity duration-base @min-[520px]:px-8 max-md:pt-2 max-md:pb-0',
+            detailLoading && 'opacity-60 delay-150',
+          )}
+          key={detail.id}
+        >
           <div className="mx-auto flex w-full max-w-190 flex-col">
             <div className="flex items-start gap-2">
               <h2 className="min-w-0 flex-1 break-words text-xl font-semibold leading-7 tracking-tight">
@@ -165,24 +175,26 @@ export function MailReader({
               </h2>
               {!readOnly && (
                 <>
-                  <Button
-                    aria-label="回复"
-                    onClick={() => onReply(detail)}
-                    size="icon-sm"
-                    title="回复"
-                    variant="ghost"
-                  >
-                    <Reply className="size-4" strokeWidth={1.8} />
-                  </Button>
-                  <Button
-                    aria-label="删除"
-                    onClick={() => onDelete(detail)}
-                    size="icon-sm"
-                    title="删除"
-                    variant="ghost"
-                  >
-                    <Trash2 className="size-4" strokeWidth={1.8} />
-                  </Button>
+                  <Tooltip content="回复">
+                    <Button
+                      aria-label="回复"
+                      onClick={() => onReply(detail)}
+                      size="icon-sm"
+                      variant="ghost"
+                    >
+                      <Reply className="size-4" strokeWidth={1.8} />
+                    </Button>
+                  </Tooltip>
+                  <Tooltip content="删除">
+                    <Button
+                      aria-label="删除"
+                      onClick={() => onDelete(detail)}
+                      size="icon-sm"
+                      variant="ghost"
+                    >
+                      <Trash2 className="size-4" strokeWidth={1.8} />
+                    </Button>
+                  </Tooltip>
                 </>
               )}
             </div>

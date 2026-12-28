@@ -4,6 +4,7 @@ import {
   history,
   historyKeymap,
   insertNewlineAndIndent,
+  isolateHistory,
 } from '@codemirror/commands';
 import { insertNewlineContinueMarkup, markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { syntaxHighlighting } from '@codemirror/language';
@@ -25,18 +26,17 @@ import type { ChatReference } from './drafts';
 import { matchReferenceTokens, referenceLabel } from './reference-tokens';
 
 /** 容器注入的菜单键盘协议：返回 True 表示已消费该按键。 */
-type ComposerMenuApi = {
-  onKey: (key: 'down' | 'up' | 'select' | 'close') => boolean;
-};
+export type ComposerMenuKey = 'down' | 'up' | 'select' | 'close' | 'previous' | 'next';
+type ComposerMenuApi = { onKey: (key: ComposerMenuKey) => boolean };
 
 export type ComposerEditorHandle = {
-  focus: () => void;
+  focus: (position?: 'end') => void;
   insertAt: (pos: number, text: string) => void;
   replaceRange: (from: number, to: number, text: string) => void;
   selectionStart: () => number;
 };
 
-// 文档保留完整路径或会话标题，界面只显示图标和名称。
+// 文档保留完整引用，界面只显示图标和名称。
 // atomicRanges 让光标和退格一次跨过整段引用，包括引号。
 const setReferenceOptions = StateEffect.define<ChatReference[]>();
 const referenceField = StateField.define<ChatReference[]>({
@@ -47,38 +47,39 @@ const referenceField = StateField.define<ChatReference[]>({
   },
 });
 
-// 文件图标（lucide file-text 同形）：widget 里直接建 DOM，不经 React。
-const FILE_ICON_SVG =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
-  'stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>';
-
-const SESSION_ICON_SVG =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
-  'stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+// CodeMirror 的引用控件直接建 DOM，路径均为静态图标。
+const iconPaths = {
+  file: 'M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z M14 2v4a2 2 0 0 0 2 2h4 M10 9H8 M16 13H8 M16 17H8',
+  session: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
+  skill:
+    'M11 3L13.5 10.5L21 13L13.5 15.5L11 23L8.5 15.5L1 13L8.5 10.5Z M20 2v5 M17.5 4.5h5 M4 3v3 M2.5 4.5h3',
+  mcp: 'M9 2v6 M15 2v6 M6 8h12v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4Z M12 17v5',
+};
 
 class ReferenceWidget extends WidgetType {
   constructor(readonly ref: ChatReference) {
     super();
   }
   eq(other: ReferenceWidget) {
-    return other.ref.title === this.ref.title && other.ref.session === this.ref.session;
+    return other.ref.title === this.ref.title && other.ref.kind === this.ref.kind;
   }
   toDOM() {
-    const { title, session } = this.ref;
+    const { title, kind = 'file' } = this.ref;
     const label = document.createElement('span');
     label.className = 'font-semibold text-accent-ink';
-    label.title = title;
+    label.title = kind === 'skill' || kind === 'mcp' ? this.ref.key : title;
     const span = document.createElement('span');
     span.className = 'dela-ref-icon';
     span.setAttribute('aria-hidden', 'true');
-    const url = session ? null : fileIconUrl(title);
+    const url = kind === 'file' ? fileIconUrl(title) : null;
     if (url) {
       const image = document.createElement('img');
       image.src = url;
       image.alt = '';
       image.draggable = false;
       span.append(image);
-    } else span.innerHTML = session ? SESSION_ICON_SVG : FILE_ICON_SVG;
+    } else
+      span.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${iconPaths[kind]}"/></svg>`;
     label.append(span, referenceLabel(this.ref));
     return label;
   }
@@ -187,7 +188,7 @@ export function ComposerEditor({
   const emitSend = useEffectEvent(onSend);
   const emitCaret = useEffectEvent(onCaret);
   const emitFiles = useEffectEvent(onFiles);
-  const pressMenuKey = useEffectEvent((key: 'down' | 'up' | 'select' | 'close') => menu.onKey(key));
+  const pressMenuKey = useEffectEvent((key: ComposerMenuKey) => menu.onKey(key));
 
   useEffect(() => {
     const current = new EditorView({
@@ -208,6 +209,8 @@ export function ComposerEditor({
               // 候选菜单打开时接管方向键/Enter/Tab/Esc；返回 false 回落到默认行为。
               { key: 'ArrowDown', run: () => pressMenuKey('down') },
               { key: 'ArrowUp', run: () => pressMenuKey('up') },
+              { key: 'ArrowLeft', run: () => pressMenuKey('previous') },
+              { key: 'ArrowRight', run: () => pressMenuKey('next') },
               { key: 'Escape', run: () => pressMenuKey('close') },
               { key: 'Tab', run: () => pressMenuKey('select') },
               {
@@ -236,6 +239,9 @@ export function ComposerEditor({
               emitCaret(update.state.doc.toString(), update.state.selection.main.head);
           }),
           EditorView.domEventHandlers({
+            blur: () => {
+              pressMenuKey('close');
+            },
             paste: (event) => {
               const files = filesFromTransfer(event.clipboardData);
               if (!files.length) return false;
@@ -249,15 +255,24 @@ export function ComposerEditor({
     });
     view.current = current;
     handleRef.current = {
-      focus: () => current.focus(),
+      focus: (position) => {
+        if (position === 'end')
+          current.dispatch({
+            selection: { anchor: current.state.doc.length },
+            scrollIntoView: true,
+          });
+        current.focus();
+      },
       insertAt: (pos, text) =>
         current.dispatch({
+          annotations: isolateHistory.of('full'),
           changes: { from: pos, to: pos, insert: text },
           selection: { anchor: pos + text.length },
           scrollIntoView: true,
         }),
       replaceRange: (from, to, text) =>
         current.dispatch({
+          annotations: isolateHistory.of('full'),
           changes: { from, to, insert: text },
           selection: { anchor: from + text.length },
           scrollIntoView: true,

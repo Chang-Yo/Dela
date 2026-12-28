@@ -49,7 +49,7 @@ it('排队消息：有 onWithdraw 才出现撤回按钮', async () => {
   expect(onWithdraw).toHaveBeenCalledOnce();
 });
 
-it('批注气泡里可以逐条编辑和移除', async () => {
+it('评注气泡里可以逐条编辑和移除', async () => {
   const onChange = vi.fn();
   const items = [
     { quote: '第一段', comment: '原评论' },
@@ -59,7 +59,7 @@ it('批注气泡里可以逐条编辑和移除', async () => {
   await act(async () => host.querySelector<HTMLButtonElement>('button')!.click());
   const button = (label: string) =>
     document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
-  await act(async () => button('编辑第 1 条批注').click());
+  await act(async () => button('编辑第 1 条评注').click());
   const field = document.querySelector('textarea')!;
   expect(field.value).toBe('原评论');
   await act(async () => {
@@ -71,6 +71,6 @@ it('批注气泡里可以逐条编辑和移除', async () => {
   });
   await act(async () => button('确认').click());
   expect(onChange).toHaveBeenLastCalledWith([{ quote: '第一段', comment: '新评论' }, items[1]]);
-  await act(async () => button('移除第 2 条批注').click());
+  await act(async () => button('移除第 2 条评注').click());
   expect(onChange).toHaveBeenLastCalledWith([items[0]]);
 });

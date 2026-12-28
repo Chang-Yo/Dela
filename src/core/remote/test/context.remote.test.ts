@@ -7,6 +7,7 @@ import { remoteBackend } from '../operations';
 import { helperSession } from '../helper';
 import { probeRemote, shellQuote, type RemoteTarget } from '../transport';
 import { loadPi, openPiSession } from '../../agent/pi';
+import { encodeMeta } from '../../agent/session/message-meta';
 import { remoteTools } from '../../agent/remote-tools';
 import { reply } from '../../test/mock-model';
 import { MockOpenAiServer, mockFrames } from '../../agent/test/mock-openai-server';
@@ -142,7 +143,7 @@ describe('远端上下文发现（真机）', () => {
       globalSkillDirs: [],
       disabledSkills: new Set(),
       disabledTools: [],
-      loadRemoteContext: () => helperSession(target).readContext(cwd),
+      remoteContext: () => helperSession(target),
     });
     const turn = async () => {
       await refreshContext();
@@ -189,6 +190,22 @@ describe('远端上下文发现（真机）', () => {
       await session.prompt('读取技能');
       expect(JSON.stringify(server.requests.at(-1)!.body)).toContain('BODY_ON_DEMAND');
 
+      await ops.write.writeFile(
+        skillDir + '/SKILL.md',
+        skill('refresh-test', 'SECOND_REMOTE_SKILL', 'EXPLICIT_REMOTE_BODY'),
+      );
+      await refreshContext();
+      server.enqueue(reply('已使用指定技能'));
+      const body = '请使用 “skill:refresh-test”';
+      const meta = encodeMeta({
+        turnId: 'explicit',
+        body,
+        capabilities: [{ kind: 'skill', name: 'refresh-test' }],
+      });
+      await session.prompt(meta + body);
+      expect(JSON.stringify(server.requests.at(-1)!.body)).toContain('EXPLICIT_REMOTE_BODY');
+      expect(session.agent.state.systemPrompt).not.toContain('EXPLICIT_REMOTE_BODY');
+
       await ops.bash.exec(
         'rm -rf ' + shellQuote(skillDir) + ' ' + shellQuote(cwd + '/AGENTS.md'),
         '/',
@@ -197,7 +214,7 @@ describe('远端上下文发现（真机）', () => {
       const removed = await turn();
       expect(removed).not.toContain('SECOND_REMOTE_SKILL');
       expect(removed).not.toContain('SECOND_REMOTE_RULE');
-      expect(session.messages.filter((message) => message.role === 'user')).toHaveLength(5);
+      expect(session.messages.filter((message) => message.role === 'user')).toHaveLength(6);
       await ops.bash.exec(
         'rmdir ' +
           shellQuote(cwd + '/.agents/skills') +

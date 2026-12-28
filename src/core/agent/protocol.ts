@@ -18,8 +18,15 @@ import {
   readSessionTurnFileChange,
 } from './session/files';
 import { askSession, cancelRun, withdrawQueued } from './session/run';
-import { listSessions } from './session/store';
-import { askSidechat, cancelSidechat, closeSidechat, keepSidechat, openSidechat } from './sidechat';
+import { listChildSessions, listSessions } from './session/store';
+import {
+  askSidechat,
+  cancelSidechat,
+  closeSidechat,
+  createSidechat,
+  keepSidechat,
+  openSidechat,
+} from './sidechat';
 import { stopTask, stopUserTask, taskRunning } from './tasks';
 
 export const agentProtocol = implement(agentContract, {
@@ -48,6 +55,8 @@ export const agentProtocol = implement(agentContract, {
   'set-effort': ({ sessionId, level }) => setSessionEffort(sessionId, level),
   'list-commands': listChatCommands,
   'run-command': ({ sessionId, name, args }) => runSessionCommand(sessionId, name, args),
+  'create-sidechat': ({ parentId }) => createSidechat(parentId),
+  'list-sidechats': ({ parentId }) => listChildSessions(parentId, 'sidechat'),
   'open-sidechat': ({ parentId }) => openSidechat(parentId),
   'ask-sidechat': ({ parentId, ...input }) => askSidechat(parentId, input),
   'cancel-sidechat': ({ parentId }) => cancelSidechat(parentId),

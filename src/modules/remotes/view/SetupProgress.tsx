@@ -52,12 +52,12 @@ function failureTitle(step: RemoteSetupStep | undefined): string {
       return '无法通过 SSH 连上这台服务器';
     case 'verify':
     case 'upload':
-      return '无法把 helper 放到服务器上';
+      return '无法将远程服务部署到服务器';
     case 'start':
-      return '无法在这台服务器上启动 helper';
+      return '无法在这台服务器上启动远程服务';
     case 'tunnel':
     case 'handshake':
-      return '无法与服务器上的 helper 建立通道';
+      return '无法与服务器上的远程服务建立通道';
     default:
       return '连接失败';
   }
@@ -97,9 +97,7 @@ export function SetupProgress({
             <X className="size-4 shrink-0" />
             {failureTitle(failedLine?.step)}
           </p>
-          <p className="pl-5.5 text-xs leading-relaxed [overflow-wrap:anywhere] text-ink-2">
-            {failure}
-          </p>
+          <p className="pl-5.5 text-xs leading-relaxed wrap-anywhere text-ink-2">{failure}</p>
           <div className="flex gap-2 pt-1.5 pl-5.5">
             <Button onClick={onRetry} size="sm" type="button" variant="secondary">
               重试
@@ -120,7 +118,7 @@ export function SetupProgress({
           )}
           {running
             ? log.some((line) => line.step === 'upload')
-              ? '正在准备远端环境（仅首次）'
+              ? '正在准备远程环境（仅首次）'
               : '正在连接…'
             : '已连接'}
         </p>
@@ -166,7 +164,7 @@ export function SetupProgress({
       {uploading && upload.bytes && (
         <div className="grid gap-1">
           <div
-            aria-label="上传 helper"
+            aria-label="上传远程服务"
             aria-valuemax={upload.bytes.total}
             aria-valuemin={0}
             aria-valuenow={upload.bytes.sent}
@@ -208,7 +206,7 @@ export function SetupProgress({
                   key={`${index}-${line.step}`}
                 >
                   <span className="w-7 shrink-0 text-ink-3">{stepLabels[line.step]}</span>
-                  <span className="min-w-0 [overflow-wrap:anywhere] text-ink-2">
+                  <span className="min-w-0 wrap-anywhere text-ink-2">
                     {line.ok === false ? '✕ ' : line.ok ? '✓ ' : ''}
                     {line.detail}
                     {line.bytes && line.detail ? ` · ${formatBytes(line.bytes.total)}` : ''}

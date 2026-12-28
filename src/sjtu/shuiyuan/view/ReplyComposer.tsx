@@ -14,6 +14,7 @@ import { SHUIYUAN_HOST } from '../contract';
 import { rememberUpload, useShuiyuan } from './store';
 import { shuiyuanClient } from './use-shuiyuan';
 import { Spinner } from '../../../ui/spinner';
+import { Tooltip } from '../../../ui/tooltip';
 
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 
@@ -28,6 +29,7 @@ type ReplyComposerProps = {
   submitLabel: string;
   replyTarget: { postNumber: number; username: string } | null;
   onClearReplyTarget: () => void;
+  isPrivateMessage?: boolean;
 };
 
 function readAsBase64(file: File): Promise<string> {
@@ -62,6 +64,7 @@ export function ReplyComposer({
   submitLabel,
   replyTarget,
   onClearReplyTarget,
+  isPrivateMessage = false,
 }: ReplyComposerProps) {
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -195,54 +198,61 @@ export function ReplyComposer({
         <span className="min-w-0 truncate text-sm font-medium tabular-nums">
           {replyTarget
             ? `回复 @${replyTarget.username} · 第 ${replyTarget.postNumber} 楼`
-            : '回复帖子'}
+            : isPrivateMessage
+              ? '回复私信'
+              : '回复帖子'}
         </span>
         {replyTarget ? (
-          <Button
-            variant="ghost"
-            size="icon-2xs"
-            aria-label="改为回复帖子"
-
-            onClick={onClearReplyTarget}
-            title="改为回复帖子"
-          >
-            <X />
-          </Button>
+          <Tooltip content={isPrivateMessage ? '改为回复私信' : '改为回复帖子'}>
+            <Button
+              variant="ghost"
+              size="icon-2xs"
+              aria-label={isPrivateMessage ? '改为回复私信' : '改为回复帖子'}
+              onClick={onClearReplyTarget}
+            >
+              <X />
+            </Button>
+          </Tooltip>
         ) : null}
         <div className="flex-1" />
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label={preview ? '切换到代码' : '切换到只读预览'}
-          title={preview ? '切换到代码' : '切换到只读预览'}
-          aria-pressed={preview}
-          onClick={() => setPreview(!preview)}
-        >
-          {preview ? <Code /> : <Eye />}
-        </Button>
-        <Button
-          aria-label={maximized ? '退出全屏' : '全屏书写'}
-          onClick={() => setMaximized(!maximized)}
-          size="icon-sm"
-          title={maximized ? '退出全屏' : '全屏书写'}
-          variant="ghost"
-        >
-          {maximized ? (
-            <Minimize2 aria-hidden="true" className="size-4" strokeWidth={1.8} />
-          ) : (
-            <Maximize2 aria-hidden="true" className="size-4" strokeWidth={1.8} />
-          )}
-        </Button>
-        <Button
-          aria-label="收起回复"
-          disabled={uploading}
-          onClick={close}
-          size="icon-sm"
-          title={uploading ? '附件上传中' : '收起（Esc），草稿保留'}
-          variant="ghost"
-        >
-          <X aria-hidden="true" className="size-4" strokeWidth={1.8} />
-        </Button>
+        <Tooltip content={preview ? '编辑正文' : '预览'}>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label={preview ? '编辑正文' : '预览'}
+            aria-pressed={preview}
+            onClick={() => setPreview(!preview)}
+          >
+            {preview ? <Code /> : <Eye />}
+          </Button>
+        </Tooltip>
+        <Tooltip content={maximized ? '退出全屏' : '全屏书写'}>
+          <Button
+            aria-label={maximized ? '退出全屏' : '全屏书写'}
+            onClick={() => setMaximized(!maximized)}
+            size="icon-sm"
+            variant="ghost"
+          >
+            {maximized ? (
+              <Minimize2 aria-hidden="true" className="size-4" strokeWidth={1.8} />
+            ) : (
+              <Maximize2 aria-hidden="true" className="size-4" strokeWidth={1.8} />
+            )}
+          </Button>
+        </Tooltip>
+        <Tooltip content={uploading ? '附件上传中' : '收起（Esc），草稿保留'}>
+          <span className="inline-flex">
+            <Button
+              aria-label="收起回复"
+              disabled={uploading}
+              onClick={close}
+              size="icon-sm"
+              variant="ghost"
+            >
+              <X aria-hidden="true" className="size-4" strokeWidth={1.8} />
+            </Button>
+          </span>
+        </Tooltip>
       </div>
       {preview && (
         <MarkdownPreview
@@ -270,16 +280,19 @@ export function ReplyComposer({
         />
       </div>
       <div className="flex shrink-0 items-center gap-2 px-3 py-2">
-        <Button
-          aria-label="添加附件"
-          disabled={preview}
-          onClick={() => fileInputRef.current?.click()}
-          size="icon-sm"
-          title="添加附件（也可粘贴或拖入）"
-          variant="ghost"
-        >
-          <Paperclip aria-hidden="true" className="size-4" strokeWidth={1.8} />
-        </Button>
+        <Tooltip content="添加附件（也可粘贴或拖入）">
+          <span className="inline-flex">
+            <Button
+              aria-label="添加附件"
+              disabled={preview}
+              onClick={() => fileInputRef.current?.click()}
+              size="icon-sm"
+              variant="ghost"
+            >
+              <Paperclip aria-hidden="true" className="size-4" strokeWidth={1.8} />
+            </Button>
+          </span>
+        </Tooltip>
         <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto [scrollbar-width:none]">
           {uploads.map((item) => (
             <span
@@ -310,15 +323,14 @@ export function ReplyComposer({
             </span>
           ))}
         </div>
-        <Button
-          disabled={busy || uploading || !value.trim()}
-          size="sm"
-          title={uploading ? '附件上传中' : 'Ctrl/⌘ + Enter 发送'}
-          type="submit"
-        >
-          {busy ? <Spinner /> : <Send aria-hidden="true" className="size-4" />}
-          {busy ? '发送中…' : submitLabel}
-        </Button>
+        <Tooltip content={uploading ? '附件上传中' : 'Ctrl/⌘ + Enter 发送'}>
+          <span className="inline-flex">
+            <Button disabled={busy || uploading || !value.trim()} size="sm" type="submit">
+              {busy ? <Spinner /> : <Send aria-hidden="true" className="size-4" />}
+              {busy ? '发送中…' : submitLabel}
+            </Button>
+          </span>
+        </Tooltip>
       </div>
       <input
         aria-hidden="true"

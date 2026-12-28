@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
+  Bookmark,
   CornerUpLeft,
   ExternalLink,
   FolderPlus,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import { cn } from '../../../ui/lib/cn';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { ShuiyuanTitle } from './shuiyuan-emoji';
 import { followTopicLink, leaveTopic, saveDraft, useShuiyuan, type Reading } from './store';
 import { avatarUrl, categoryOf, formatCount, formatListDate, tagColor } from './shuiyuan-format';
@@ -35,6 +37,8 @@ import { FloorCapsule, TopicTimeline } from './TopicTimeline';
 import { errorMessage } from '../../../core/protocol/contract';
 import type { ShuiyuanPost } from '../contract';
 import { Alert } from '../../../ui/alert';
+import { Skeleton } from '../../../ui/skeleton';
+import { friendlyError } from '../../../ui/lib/friendly-error';
 
 function quoteText(cooked: string): string {
   const doc = new DOMParser().parseFromString(cooked, 'text/html');
@@ -62,35 +66,39 @@ function PostActions({ post, canReply, onLike, onQuote, onReply }: PostActionsPr
   const likeCount = post.likeCount ?? 0;
   return (
     <footer className="mt-2.5 flex items-center justify-end gap-1 opacity-60 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 max-md:opacity-100">
-      <button
-        aria-label={post.liked ? '已喜爱（取消需到水源网页端）' : '喜爱'}
-        className={cn(
-          'flex h-7 items-center gap-1 rounded-control px-1.5 text-xs tabular-nums transition-colors hover:bg-hover',
-          post.liked ? 'cursor-default text-danger' : 'text-ink-3 hover:text-ink',
-        )}
-        disabled={post.liked}
-        onClick={() => onLike(post.id, true)}
-        title={post.liked ? '已喜爱（站点限制：取消点赞需到水源网页端）' : '喜爱'}
-        type="button"
-      >
-        <Heart
-          aria-hidden="true"
-          className={cn('size-3.5', post.liked && 'fill-current')}
-          strokeWidth={1.8}
-        />
-        {likeCount > 0 ? likeCount : null}
-      </button>
+      <Tooltip content={post.liked ? '已喜爱（站点限制：取消点赞需到水源网页端）' : '喜爱'}>
+        <span className="inline-flex">
+          <button
+            aria-label={post.liked ? '已喜爱（取消需到水源网页端）' : '喜爱'}
+            className={cn(
+              'flex h-7 items-center gap-1 rounded-control px-1.5 text-xs tabular-nums transition-colors hover:bg-hover',
+              post.liked ? 'cursor-default text-danger' : 'text-ink-3 hover:text-ink',
+            )}
+            disabled={post.liked}
+            onClick={() => onLike(post.id, true)}
+            type="button"
+          >
+            <Heart
+              aria-hidden="true"
+              className={cn('size-3.5', post.liked && 'fill-current')}
+              strokeWidth={1.8}
+            />
+            {likeCount > 0 ? likeCount : null}
+          </button>
+        </span>
+      </Tooltip>
       {canReply ? (
         <>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`引用第 ${post.postNumber} 楼`}
-            onClick={() => onQuote(post)}
-            title="引用"
-          >
-            <Quote strokeWidth={1.8} />
-          </Button>
+          <Tooltip content="引用">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`引用第 ${post.postNumber} 楼`}
+              onClick={() => onQuote(post)}
+            >
+              <Quote strokeWidth={1.8} />
+            </Button>
+          </Tooltip>
           <Button
             className="font-normal text-ink-3"
             onClick={() => onReply(post)}
@@ -114,50 +122,58 @@ export function TopicReaderHeader({ reading }: { reading: Reading }) {
   const fromTopic = useShuiyuan((state) => state.trail.length > 0);
 
   return (
-    <header className="flex items-center gap-2 border-b border-line bg-surface/95 px-3 py-2 backdrop-blur max-md:px-2">
-      <Button
-        aria-label={fromTopic ? '返回上一帖' : '返回信息流'}
-        onClick={leaveTopic}
-        size="icon-sm"
-        variant="ghost"
-      >
-        <ArrowLeft className="size-4" strokeWidth={1.8} />
-      </Button>
+    <header className="sticky-bar flex items-center gap-2 border-b border-line px-3 py-2 max-md:px-2">
+      <Tooltip content={fromTopic ? '返回上一帖' : '返回信息流'}>
+        <Button
+          aria-label={fromTopic ? '返回上一帖' : '返回信息流'}
+          onClick={leaveTopic}
+          size="icon-sm"
+          variant="ghost"
+        >
+          <ArrowLeft className="size-4" strokeWidth={1.8} />
+        </Button>
+      </Tooltip>
       <h1 className="min-w-0 flex-1 truncate text-sm font-medium leading-tight">
         {detail ? <ShuiyuanTitle text={detail.title} /> : '正在加载…'}
       </h1>
       {detail && !isPM ? (
-        <Button
-          aria-label={detail.bookmarked ? '取消收藏' : '收藏'}
-          onClick={() => void toggleBookmark(detail.id, detail.bookmarked)}
-          size="icon-sm"
-          variant="ghost"
-        >
-          <Heart
-            className={cn('size-4', detail.bookmarked && 'fill-current text-ink')}
-            strokeWidth={1.8}
-          />
-        </Button>
+        <Tooltip content={detail.bookmarked ? '取消收藏' : '收藏'}>
+          <Button
+            aria-label={detail.bookmarked ? '取消收藏' : '收藏'}
+            onClick={() => void toggleBookmark(detail.id, detail.bookmarked)}
+            size="icon-sm"
+            variant="ghost"
+          >
+            <Bookmark
+              className={cn('size-4', detail.bookmarked && 'fill-current text-ink')}
+              strokeWidth={1.8}
+            />
+          </Button>
+        </Tooltip>
       ) : null}
       {detail && !isPM ? (
-        <Button
-          aria-label="添加到项目"
-          onClick={() => setAddOpen(true)}
-          size="icon-sm"
-          variant="ghost"
-        >
-          <FolderPlus className="size-4" strokeWidth={1.8} />
-        </Button>
+        <Tooltip content="添加到项目">
+          <Button
+            aria-label="添加到项目"
+            onClick={() => setAddOpen(true)}
+            size="icon-sm"
+            variant="ghost"
+          >
+            <FolderPlus className="size-4" strokeWidth={1.8} />
+          </Button>
+        </Tooltip>
       ) : null}
       {detail ? (
-        <Button
-          aria-label="打开原帖"
-          onClick={() => void shuiyuanClient.openInBrowser(detail.id)}
-          size="icon-sm"
-          variant="ghost"
-        >
-          <ExternalLink className="size-4" strokeWidth={1.8} />
-        </Button>
+        <Tooltip content="打开原帖">
+          <Button
+            aria-label="打开原帖"
+            onClick={() => void shuiyuanClient.openInBrowser(detail.id)}
+            size="icon-sm"
+            variant="ghost"
+          >
+            <ExternalLink className="size-4" strokeWidth={1.8} />
+          </Button>
+        </Tooltip>
       ) : null}
       <AddToProjectDialog
         onClose={() => setAddOpen(false)}
@@ -342,6 +358,7 @@ export function TopicReader({ reading }: { reading: Reading }) {
   const placeholder = replyTarget ? `回复 @${replyTarget.username}…` : isPM ? '回复私信…' : '回复…';
   const composer = (
     <ReplyComposer
+      isPrivateMessage={isPM}
       onChange={(text) => saveDraft(topicId, { text })}
       onClose={() => setComposerOpen(false)}
       onClearReplyTarget={() => saveDraft(topicId, { target: null })}
@@ -377,7 +394,7 @@ export function TopicReader({ reading }: { reading: Reading }) {
 
   return (
     // relative 是回复器全屏书写态的定位锚点：铺满阅读区、不遮全局外壳。
-    <div className="relative flex h-full min-h-0 flex-col bg-surface @container">
+    <div className="relative flex h-full min-h-0 flex-col @container">
       <div className="relative min-h-0 flex-1">
         <div
           className="h-full overflow-y-auto [scrollbar-gutter:stable]"
@@ -389,9 +406,35 @@ export function TopicReader({ reading }: { reading: Reading }) {
           ref={scrollRef}
         >
           <div className="mx-auto w-full max-w-2xl px-5 pt-5 pb-14 max-md:px-4 @min-[62rem]:pb-5">
-            {topic.error ? <Alert role="alert">{errorMessage(topic.error)}</Alert> : null}
+            {topic.error ? (
+              <Alert
+                action={
+                  <Button onClick={() => void topic.refetch()} size="sm" variant="outline">
+                    重试
+                  </Button>
+                }
+                role="alert"
+              >
+                {friendlyError(errorMessage(topic.error))}
+              </Alert>
+            ) : null}
             {!detail && !topic.error ? (
-              <p className="py-8 text-center text-sm text-ink-3">正在加载帖子…</p>
+              <div aria-label="正在加载帖子" className="grid gap-6 py-2" role="status">
+                <div className="grid gap-3 border-b border-line pb-4">
+                  <Skeleton className="h-6 w-3/4" />
+                  <Skeleton className="h-3.5 w-48" />
+                </div>
+                {Array.from({ length: 3 }, (_, index) => (
+                  <div className="flex gap-3" key={index}>
+                    <Skeleton className="size-9 shrink-0 rounded-full" />
+                    <div className="grid min-w-0 flex-1 gap-2">
+                      <Skeleton className="h-3.5 w-32" />
+                      <Skeleton className="h-4 w-full" />
+                      <Skeleton className="h-4 w-5/6" />
+                    </div>
+                  </div>
+                ))}
+              </div>
             ) : null}
             {detail ? (
               // 标题区与哨兵不参与滚动锚定，否则向上补楼时浏览器会以它们为锚、不回补。

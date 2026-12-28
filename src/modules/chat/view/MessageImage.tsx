@@ -10,6 +10,35 @@ async function readOriginalImageDataUrl(image: ChatImage): Promise<string> {
   return `data:${imageMimeOf(image.name) ?? 'image/png'};base64,${data}`;
 }
 
+// 图片按编号保存在会话媒体目录。标签只记录编号和显示名，恢复布局时再读取原图。
+const imagePrefix = 'chat-image:';
+function sourceImage(sourceId: string): ChatImage {
+  const [, id, ...name] = sourceId.split(':');
+  return { id: id ?? '', name: name.join(':') };
+}
+
+export const chatImageSource = {
+  prefix: imagePrefix,
+  key: ({ id, name }: ChatImage) => `source:${imagePrefix}${id}:${name.slice(-255)}`,
+  title: (sourceId: string) => sourceImage(sourceId).name,
+  async read(sourceId: string) {
+    const image = sourceImage(sourceId);
+    return {
+      title: image.name,
+      format: 'image' as const,
+      previewUrl: await readOriginalImageDataUrl(image),
+    };
+  },
+};
+
+export function useImagePreview(id: string) {
+  return useQuery({
+    queryKey: ['chat', 'media', id],
+    queryFn: () => agentClient['read-media-preview']({ id }),
+    staleTime: Infinity,
+  }).data;
+}
+
 export function MessageImage({
   image,
   number,
@@ -19,11 +48,7 @@ export function MessageImage({
   number: number;
   onRemove?: () => void;
 }) {
-  const { data: url } = useQuery({
-    queryKey: ['chat', 'media', image.id],
-    queryFn: () => agentClient['read-media-preview']({ id: image.id }),
-    staleTime: Infinity,
-  });
+  const url = useImagePreview(image.id);
   const label = `图 ${number}`;
   return (
     <div className="group relative shrink-0">

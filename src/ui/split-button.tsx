@@ -3,6 +3,7 @@ import type * as React from 'react';
 import { Button } from './button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './dropdown-menu';
 import { cn } from './lib/cn';
+import { Tooltip } from './tooltip';
 
 function SplitButton({ className, ...props }: React.ComponentProps<'div'>) {
   return (
@@ -15,14 +16,18 @@ function SplitButton({ className, ...props }: React.ComponentProps<'div'>) {
 }
 
 function SplitButtonAction({ className, ...props }: React.ComponentProps<typeof Button>) {
-  return (
-    <Button
-      className={cn('rounded-r-none active:scale-100', className)}
-      data-slot="split-button-action"
-      variant="ghost"
-      {...props}
-    />
-  );
+  const merged = cn('rounded-r-none active:scale-100', className);
+  if (props.size === undefined)
+    return (
+      <Button
+        {...props}
+        className={merged}
+        data-slot="split-button-action"
+        size="sm"
+        variant="ghost"
+      />
+    );
+  return <Button {...props} className={merged} data-slot="split-button-action" variant="ghost" />;
 }
 
 function SplitButtonMenu({
@@ -36,18 +41,19 @@ function SplitButtonMenu({
 }) {
   return (
     <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
-        <button
-          aria-label={label}
-          className="grid h-full w-5 place-items-center rounded-r-control border-l border-line text-ink-3 outline-none transition-colors duration-base hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-selected"
-          data-slot="split-button-menu"
-          disabled={disabled}
-          title={label}
-          type="button"
-        >
-          <ChevronDown className="size-3" />
-        </button>
-      </DropdownMenuTrigger>
+      <Tooltip content={label}>
+        <DropdownMenuTrigger asChild>
+          <button
+            aria-label={label}
+            className="grid h-full w-5 place-items-center rounded-r-control border-l border-line text-ink-3 outline-none transition-colors duration-base hover:bg-hover hover:text-ink focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-selected"
+            data-slot="split-button-menu"
+            disabled={disabled}
+            type="button"
+          >
+            <ChevronDown className="size-3" />
+          </button>
+        </DropdownMenuTrigger>
+      </Tooltip>
       <DropdownMenuContent align="end">{children}</DropdownMenuContent>
     </DropdownMenu>
   );

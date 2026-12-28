@@ -1,12 +1,11 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { ArrowUp, Check, CircleAlert, Settings, Square, X } from 'lucide-react';
 import { Button } from '../button';
+import { Tooltip } from '../tooltip';
 import { cn } from '../lib/cn';
-import { menuRow } from '../lib/menu-styles';
+import { menuItem, menuSurface } from '../lib/menu-styles';
 import { Chip } from './chip';
 
-// 底色与候选行共用高度，移动一项就是自身高度的 100%。
-const compactRow = menuRow({ size: 'sm' });
 const scrollRowIntoView = (node: HTMLLIElement | null) =>
   node?.scrollIntoView({ block: 'nearest' });
 
@@ -95,6 +94,7 @@ function PromptInputTrigger({ className, ...props }: ComponentProps<'button'>) {
 
 function PromptInputSubmit({
   stoppable,
+  canStop,
   sendable,
   sendTitle,
   onSend,
@@ -103,6 +103,7 @@ function PromptInputSubmit({
   ...props
 }: Omit<ComponentProps<'button'>, 'onClick' | 'title' | 'disabled' | 'children'> & {
   stoppable: boolean;
+  canStop?: boolean;
   sendable: boolean;
   sendTitle: string;
   onSend: () => void;
@@ -110,69 +111,104 @@ function PromptInputSubmit({
 }) {
   if (stoppable)
     return (
-      <Button
-        aria-label="停止执行"
-        className={className}
-        data-slot="prompt-input-submit"
-        onClick={onStop}
-        size="icon-sm"
-        title="停止执行"
-        {...props}
-      >
-        <Square className="size-3 fill-current" />
-      </Button>
+      <Tooltip content="停止执行">
+        <Button
+          aria-label="停止执行"
+          className={className}
+          data-slot="prompt-input-submit"
+          onClick={onStop}
+          size="icon-sm"
+          {...props}
+        >
+          <Square className="size-3 fill-current" />
+        </Button>
+      </Tooltip>
     );
-  return (
-    <button
+  const sendButton = (
+    <Button
       aria-label="发送"
       className={cn(
-        'flex size-7 shrink-0 items-center justify-center rounded-control transition-[background-color,color,transform] duration-slow enabled:active:scale-94',
-        sendable ? 'bg-ink text-surface' : 'bg-fill text-ink-3 dark:shadow-hairline',
+        !sendable &&
+          'bg-fill text-ink-3 opacity-100 hover:bg-fill hover:opacity-100 dark:shadow-hairline',
         className,
       )}
       data-slot="prompt-input-submit"
       disabled={!sendable}
       onClick={onSend}
-      title={sendTitle}
-      type="button"
+      size="icon-sm"
       {...props}
     >
-      <ArrowUp className="size-4" strokeWidth={2.4} />
-    </button>
+      <ArrowUp strokeWidth={2.4} />
+    </Button>
+  );
+  const submit = sendable ? (
+    <Tooltip content={sendTitle}>{sendButton}</Tooltip>
+  ) : (
+    <Tooltip content={sendTitle}>
+      <span className="inline-flex">{sendButton}</span>
+    </Tooltip>
+  );
+  if (!canStop) return submit;
+  return (
+    <div className="flex items-center gap-1">
+      <Tooltip content="停止执行">
+        <Button aria-label="停止执行" onClick={onStop} size="icon-sm" variant="secondary">
+          <Square className="size-3 fill-current" />
+        </Button>
+      </Tooltip>
+      {submit}
+    </div>
   );
 }
 
+// 浏览器按可用空间选择展开方向。把操作栏留在靠近输入框的一侧。
+function alignMenuActions(menu: HTMLDivElement | null) {
+  const input = menu?.parentElement;
+  if (!menu || !input) return;
+  const observer = new ResizeObserver(() => {
+    menu.toggleAttribute(
+      'data-below',
+      menu.getBoundingClientRect().top >= input.getBoundingClientRect().bottom,
+    );
+  });
+  observer.observe(input);
+  observer.observe(menu);
+  observer.observe(document.documentElement);
+  return () => observer.disconnect();
+}
+
 function PromptInputMenu({
-  activeIndex,
-  itemCount,
+  status,
+  actions,
   className,
   children,
   ...props
-}: ComponentProps<'ul'> & { activeIndex: number; itemCount: number }) {
+}: ComponentProps<'ul'> & { status?: string | null; actions?: ReactNode }) {
   return (
-    <ul
-      // 只保留 absolute：与 relative 同写时生成 CSS 谁生效不确定，实测会掉回文档流。
-      className={cn(
-        'absolute bottom-full left-0 z-20 mb-2 max-h-64 w-full min-w-56 overflow-auto rounded-card bg-raised p-1 shadow-raised @max-[260px]:min-w-0',
-        className,
-      )}
+    <div
+      className={cn(menuSurface, 'fixed my-2 flex w-full min-w-0 flex-col', className)}
       data-slot="prompt-input-menu"
-      role="listbox"
-      {...props}
+      ref={actions ? alignMenuActions : undefined}
+      onMouseDown={(event) => event.preventDefault()}
     >
-      <span
-        aria-hidden
-        className={cn(
-          compactRow,
-          'pointer-events-none absolute inset-x-1 top-1 bg-hover transition duration-slow ease-(--ease-out-strong) motion-reduce:transition-none',
-        )}
-        style={{
-          transform: `translateY(${activeIndex * 100}%)`,
-          opacity: activeIndex < itemCount ? 1 : 0,
-        }}
-      />
-      {children}
-    </ul>
+      <ul
+        className="-mr-1 grid min-h-0 grid-cols-1 overflow-y-auto overscroll-contain pr-1"
+        role="listbox"
+        {...props}
+      >
+        {children}
+      </ul>
+      {status && (
+        <div className="flex min-h-7 items-center px-2 text-xs text-ink-3" role="status">
+          {status}
+        </div>
+      )}
+      {actions && (
+        <div data-slot="prompt-input-menu-actions" className="shrink-0">
+          {actions}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -195,12 +231,11 @@ function PromptInputMenuItem({
   return (
     <li
       aria-selected={selected}
-      className={cn(compactRow, 'relative z-10 w-full text-left', className)}
+      className={cn(menuItem, 'w-full text-left aria-selected:bg-hover', className)}
       data-slot="prompt-input-menu-item"
       id={id}
       onClick={onSelect}
-      onMouseDown={(event) => event.preventDefault()}
-      onMouseEnter={onHover}
+      onMouseMove={onHover}
       ref={selected ? scrollRowIntoView : undefined}
       role="option"
       {...props}
@@ -223,7 +258,7 @@ function PromptInputNotice({
   return (
     <div
       className={cn(
-        'absolute inset-x-0 bottom-full z-10 mb-2 animate-pop-in rounded-card bg-raised shadow-hairline',
+        'absolute inset-x-0 bottom-full z-10 mb-2 animate-pop-in rounded-card bg-raised',
         className,
       )}
       data-slot="prompt-input-notice"
@@ -232,7 +267,7 @@ function PromptInputNotice({
     >
       <div className="flex items-start gap-2 rounded-card border border-danger/20 bg-danger-tint px-3 py-1.5 text-sm leading-6 text-ink">
         <CircleAlert aria-hidden className="mt-1 size-3.5 shrink-0 text-danger" />
-        <p className="min-w-0 flex-1 break-words">{message}</p>
+        <p className="min-w-0 flex-1 wrap-anywhere">{message}</p>
         {onDismiss && (
           <Button
             aria-label="关闭提示"

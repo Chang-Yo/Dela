@@ -5,6 +5,7 @@ import { cn } from '../../../ui/lib/cn';
 import { PanelHeader } from '../../../ui/panel-header';
 import { ErrorText } from '../../../ui/error-text';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 
 type Props = {
   className?: string;
@@ -37,22 +38,25 @@ export function MailTrashList({
           <small className="shrink-0 text-xs text-ink-3">{items.length} 封</small>
         </div>
         <div className="flex-1" />
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="清空已删除邮件"
-          className="hover:text-danger disabled:cursor-wait"
-          disabled={items.length === 0}
-          onClick={onEmpty}
-          title="清空已删除邮件"
-        >
-          <Trash2 strokeWidth={1.8} />
-        </Button>
+        <Tooltip content="清空已删除邮件">
+          <span className="inline-flex">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="清空已删除邮件"
+              className="hover:text-danger disabled:cursor-wait"
+              disabled={items.length === 0}
+              onClick={onEmpty}
+            >
+              <Trash2 strokeWidth={1.8} />
+            </Button>
+          </span>
+        </Tooltip>
       </PanelHeader>
       {error && <ErrorText className="px-4 py-2">{error}</ErrorText>}
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-1.5 py-1">
         {loading && <p className="p-4 text-xs text-ink-3">加载中…</p>}
-        {!loading && items.length === 0 && <p className="p-4 text-xs text-ink-3">回收站为空</p>}
+        {!loading && items.length === 0 && <p className="p-4 text-xs text-ink-3">已删除邮件为空</p>}
         {!loading &&
           items.map((item) => {
             const selected = item.id === selectedMessageId;
@@ -99,26 +103,27 @@ export function MailTrashList({
                   </span>
                 </button>
                 <span className="flex shrink-0 items-center gap-1 pt-0.5">
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`恢复到 ${item.folderName ?? '原文件夹'}`}
-
-                    onClick={() => onRestore(item)}
-                    title={`恢复到 ${item.folderName ?? '原文件夹'}`}
-                  >
-                    <RotateCcw strokeWidth={1.8} />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="彻底删除"
-                    className="hover:text-danger"
-                    onClick={() => onPurge(item)}
-                    title="彻底删除"
-                  >
-                    <Trash2 strokeWidth={1.8} />
-                  </Button>
+                  <Tooltip content={`恢复到 ${item.folderName ?? '原文件夹'}`}>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`恢复到 ${item.folderName ?? '原文件夹'}`}
+                      onClick={() => onRestore(item)}
+                    >
+                      <RotateCcw strokeWidth={1.8} />
+                    </Button>
+                  </Tooltip>
+                  <Tooltip content="彻底删除">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="彻底删除"
+                      className="hover:text-danger"
+                      onClick={() => onPurge(item)}
+                    >
+                      <Trash2 strokeWidth={1.8} />
+                    </Button>
+                  </Tooltip>
                 </span>
               </div>
             );

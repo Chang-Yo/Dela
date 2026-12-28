@@ -7,6 +7,7 @@ import type { ChatComment } from '../../../core/protocol/agent';
 import { CommentInput } from '../../../ui/agent/comment-input';
 import { QuoteBlock } from '../../../ui/agent/quote-block';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { Popover, PopoverAnchor, PopoverContent } from '../../../ui/popover';
 import { showToast } from '../../../ui/toast';
 import { pageAnchor } from './BrowserPages';
@@ -199,16 +200,17 @@ export function BrowserPicker({
                     >
                       {expanded ? `网页元素 · ${source?.url}\n${excerpt}` : summary}
                     </QuoteBlock>
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label="预览网页摘录"
-                      title={expanded ? '收起摘录' : '预览网页摘录'}
-                      aria-expanded={expanded}
-                      onClick={() => setExpanded(!expanded)}
-                    >
-                      <ChevronDown className={expanded ? 'rotate-180' : undefined} />
-                    </Button>
+                    <Tooltip content={expanded ? '收起摘录' : '预览网页摘录'}>
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label="预览网页摘录"
+                        aria-expanded={expanded}
+                        onClick={() => setExpanded(!expanded)}
+                      >
+                        <ChevronDown className={expanded ? 'rotate-180' : undefined} />
+                      </Button>
+                    </Tooltip>
                   </div>
                   <CommentInput
                     className="shrink-0"

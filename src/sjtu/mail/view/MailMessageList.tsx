@@ -1,12 +1,13 @@
-import { Paperclip, RefreshCw } from 'lucide-react';
-import { useState } from 'react';
+import { Paperclip, RefreshCw, Search, X } from 'lucide-react';
+import { useRef, useState } from 'react';
 import type { MailFolderInfo, MailMessageSummary } from '../contract';
 import { senderLabel, formatMailDate } from './mail-format';
 import { cn } from '../../../ui/lib/cn';
 import { PanelHeader } from '../../../ui/panel-header';
-import { Shimmer } from '../../../ui/shimmer';
-import { Input } from '../../../ui/input';
+import { Skeleton } from '../../../ui/skeleton';
+import { SearchInput } from '../../../ui/search-input';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 
 type Props = {
   className?: string;
@@ -36,7 +37,17 @@ export function MailMessageList({
   onSelect,
 }: Props) {
   const [refreshRequested, setRefreshRequested] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchButton = useRef<HTMLButtonElement>(null);
   const spinning = syncBusy || refreshRequested;
+  const open = searchOpen || Boolean(search);
+  const searchAction = open ? '关闭搜索' : '搜索邮件';
+
+  const closeSearch = () => {
+    setSearch('');
+    setSearchOpen(false);
+    searchButton.current?.focus();
+  };
 
   const refresh = () => {
     setRefreshRequested(true);
@@ -46,41 +57,101 @@ export function MailMessageList({
 
   return (
     <section className={cn('flex min-h-0 flex-col', className)}>
-      <PanelHeader size="lg">
-        <div className="flex min-w-0 items-baseline gap-1.5">
-          <strong className="truncate text-sm font-semibold text-ink">
-            {selectedFolder?.name ?? '邮件'}
-          </strong>
-          <small className="shrink-0 truncate text-xs tabular-nums text-ink-3">
-            {`${filteredMessages.length} 封`}
-          </small>
-        </div>
-        <div className="flex-1" />
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="同步邮件"
-          className="disabled:cursor-wait"
-          disabled={spinning}
-          onClick={refresh}
-          title={syncLabel || '同步邮件'}
+      <PanelHeader
+        className="relative gap-1"
+        size="lg"
+        onKeyDown={(event) => {
+          if (!open || event.key !== 'Escape') return;
+          event.stopPropagation();
+          if (event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          closeSearch();
+        }}
+      >
+        <div
+          inert={open}
+          className={cn(
+            'flex min-w-0 flex-1 items-center gap-1 transition-[opacity,translate] duration-slow ease-out-strong motion-reduce:transition-none',
+            open && '-translate-x-1 opacity-0',
+          )}
         >
-          <RefreshCw className={cn(spinning && 'animate-spin')} strokeWidth={1.8} />
-        </Button>
-        <Input
-          aria-label="搜索邮件"
-          className="h-7 w-32 shrink-0 text-xs max-[1080px]:w-24"
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="搜索"
-          type="search"
-          value={search}
-        />
+          <div className="flex min-w-0 items-baseline gap-1.5">
+            <strong className="truncate text-sm font-semibold text-ink">
+              {selectedFolder?.name ?? '邮件'}
+            </strong>
+            <small className="shrink-0 truncate text-xs tabular-nums text-ink-3">
+              {`${filteredMessages.length} 封`}
+            </small>
+          </div>
+          <div className="flex-1" />
+          <Tooltip content={syncLabel || '同步邮件'}>
+            <span className="inline-flex">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="同步邮件"
+                className="disabled:cursor-wait"
+                disabled={spinning}
+                onClick={refresh}
+              >
+                <RefreshCw className={cn(spinning && 'animate-spin')} strokeWidth={1.8} />
+              </Button>
+            </span>
+          </Tooltip>
+        </div>
+        <div className="pointer-events-none absolute inset-x-2 top-1/2 -translate-y-1/2">
+          <div
+            id="mail-message-search"
+            className={cn(
+              'ml-auto h-8 overflow-hidden rounded-control bg-field shadow-hairline transition-[width,opacity] duration-slow ease-out-strong motion-reduce:transition-none focus-within:shadow-focus',
+              open ? 'pointer-events-auto w-full' : 'w-8 opacity-0',
+            )}
+          >
+            {open && (
+              <SearchInput
+                autoFocus
+                aria-label="搜索邮件"
+                className="pe-9 [&_input]:placeholder:text-ellipsis"
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="搜索邮件…"
+                value={search}
+                variant="ghost"
+              />
+            )}
+          </div>
+        </div>
+        <Tooltip content={searchAction}>
+          <Button
+            ref={searchButton}
+            aria-controls="mail-message-search"
+            aria-expanded={open}
+            aria-label={searchAction}
+            className="relative"
+            onClick={() => (open ? closeSearch() : setSearchOpen(true))}
+            size="icon-sm"
+            variant="ghost"
+          >
+            {open ? <X strokeWidth={1.8} /> : <Search strokeWidth={1.8} />}
+          </Button>
+        </Tooltip>
       </PanelHeader>
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-1.5 py-1">
-        {listLoading && (
-          <p className="p-4 text-xs">
-            <Shimmer>加载中</Shimmer>
-          </p>
+        {listLoading && filteredMessages.length === 0 && (
+          <div aria-label="正在加载邮件" className="grid gap-1 py-1" role="status">
+            {Array.from({ length: 5 }, (_, index) => (
+              <div className="flex gap-2.5 px-2.5 py-2" key={index}>
+                <Skeleton className="mt-1.5 size-1.5 shrink-0 rounded-full" />
+                <div className="grid min-w-0 flex-1 gap-1.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <Skeleton className="h-3.5 w-2/5" />
+                    <Skeleton className="h-3 w-12 shrink-0" />
+                  </div>
+                  <Skeleton className="h-3.5 w-3/4" />
+                  <Skeleton className="h-3 w-11/12" />
+                </div>
+              </div>
+            ))}
+          </div>
         )}
         {!listLoading && filteredMessages.length === 0 && (
           <p className="p-4 text-xs text-ink-3">{search ? '没有匹配的邮件' : '此文件夹暂无邮件'}</p>

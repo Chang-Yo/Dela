@@ -24,6 +24,8 @@ import { Resizable } from '../../../ui/resizable';
 import { Button } from '../../../ui/button';
 import { PanelHeader } from '../../../ui/panel-header';
 import { cn } from '../../../ui/lib/cn';
+import { ConfirmDialog } from '../../../ui/dialog';
+import { Tooltip } from '../../../ui/tooltip';
 import { ConnectCard } from '../../../ui/connect-card';
 import { useMediaQuery } from '../../../ui/hooks/use-media-query';
 import { useMailPreferences } from './store';
@@ -39,14 +41,12 @@ import { showToast } from '../../../ui/toast';
 import { errorMessage, subscribe } from '../../../core/protocol/contract';
 import { Alert } from '../../../ui/alert';
 import { ErrorText } from '../../../ui/error-text';
+import { friendlyError } from '../../../ui/lib/friendly-error';
 
 const MESSAGE_LIMIT = 200;
 
-// 分级降档阈值按 grid 容器实测宽度计算；自动折叠阈值随 listWidth 浮动，
-// 固定常数会在列表被拖宽时漏判，把阅读区挤到不可读。
+// 容器宽度低于此阈值时合并列表与阅读区为单列，由顶部返回按钮切换。
 const STACKED_THRESHOLD = 760;
-const FOLDERS_WIDTH = 220;
-const READER_COMFORT_WIDTH = 459;
 const NARROW_MEDIA_QUERY = '(max-width: 767px)';
 
 /** 回复预填不是本地草稿：不带 savedLocally，避免触发既有草稿的覆盖保存/发送后删除。 */
@@ -85,7 +85,7 @@ function MailUnavailable() {
         <p className="text-xs font-medium text-ink-3">浏览器预览</p>
         <h2 className="text-lg font-semibold tracking-tight">邮箱仅在 Dela 桌面端可用</h2>
         <p className="text-sm leading-relaxed text-ink-3">
-          邮件账户、凭据与本地缓存不会暴露给浏览器。请通过 Electron 窗口测试同步和阅读。
+          邮件账户、凭据与本地缓存不会暴露给浏览器。请在 Dela 桌面端中使用同步和阅读功能。
         </p>
       </div>
     </div>
@@ -284,7 +284,8 @@ function DesktopMailView({
       return loaded;
     },
     enabled: account !== null && reading !== null,
-    gcTime: 0,
+    gcTime: 60_000,
+    placeholderData: (previous) => (reading ? previous : undefined),
   });
 
   const draftsQuery = useQuery({
@@ -481,35 +482,61 @@ function DesktopMailView({
     setMobileReading(false);
   };
 
-  const handlePurge = async (item: MailTrashItem) => {
-    if (!window.confirm('彻底删除这封邮件？此操作不可恢复。')) return;
-    try {
-      const result = await mailClient.purgeMessage(item.id);
-      if (!result.ok) {
-        showToast({ variant: 'error', title: '彻底删除失败', description: result.error });
-        return;
-      }
-      clearReading(item.id);
-      queryClient.setQueryData<MailTrashItem[]>(trashKey, (prev) =>
-        prev?.filter((row) => row.id !== item.id),
-      );
-    } catch (reason) {
-      showToast({ variant: 'error', title: '彻底删除失败', description: errorMessage(reason) });
-    }
+  const [confirmAction, setConfirmAction] = useState<
+    | { kind: 'purge'; item: MailTrashItem }
+    | { kind: 'emptyTrash' }
+    | { kind: 'deleteDraft'; id: string; subject: string }
+    | null
+  >(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+
+  const handlePurge = (item: MailTrashItem) => {
+    setConfirmAction({ kind: 'purge', item });
   };
 
-  const handleEmptyTrash = async () => {
-    if (!window.confirm('清空全部已删除邮件？此操作不可恢复。')) return;
+  const handleEmptyTrash = () => {
+    setConfirmAction({ kind: 'emptyTrash' });
+  };
+
+  const executeConfirm = async () => {
+    if (!confirmAction || confirmBusy) return;
+    setConfirmBusy(true);
     try {
-      const result = await mailClient.emptyTrash();
-      if (!result.ok) {
-        showToast({ variant: 'error', title: '清空回收站失败', description: result.error });
-        return;
+      if (confirmAction.kind === 'purge') {
+        const result = await mailClient.purgeMessage(confirmAction.item.id);
+        if (!result.ok) {
+          showToast({ variant: 'error', title: '彻底删除失败', description: result.error });
+          return;
+        }
+        clearReading(confirmAction.item.id);
+        queryClient.setQueryData<MailTrashItem[]>(trashKey, (prev) =>
+          prev?.filter((row) => row.id !== confirmAction.item.id),
+        );
+      } else if (confirmAction.kind === 'emptyTrash') {
+        const result = await mailClient.emptyTrash();
+        if (!result.ok) {
+          showToast({ variant: 'error', title: '清空已删除失败', description: result.error });
+          return;
+        }
+        if (selectedMessageId !== null) clearReading(selectedMessageId);
+        queryClient.setQueryData<MailTrashItem[]>(trashKey, []);
+      } else {
+        await mailClient.deleteDraft(confirmAction.id);
+        queryClient.setQueryData<typeof localDrafts>([...draftsKey, accountAddress], (items) =>
+          items?.filter((row) => row.id !== confirmAction.id),
+        );
       }
-      if (selectedMessageId !== null) clearReading(selectedMessageId);
-      queryClient.setQueryData<MailTrashItem[]>(trashKey, []);
+      setConfirmAction(null);
     } catch (reason) {
-      showToast({ variant: 'error', title: '清空回收站失败', description: errorMessage(reason) });
+      const title =
+        confirmAction.kind === 'purge'
+          ? '彻底删除失败'
+          : confirmAction.kind === 'emptyTrash'
+            ? '清空已删除失败'
+            : '删除草稿失败';
+      showToast({ variant: 'error', title, description: errorMessage(reason) });
+    } finally {
+      setConfirmBusy(false);
     }
   };
 
@@ -557,17 +584,15 @@ function DesktopMailView({
   const syncBusy = sync?.phase === 'syncing' || sync?.phase === 'connecting';
 
   const stacked = narrow || contentWidth < STACKED_THRESHOLD;
-  // 非窄屏但容器偏窄时强制折叠文件夹栏，不改持久化偏好；阈值随当前列表宽度浮动。
-  const autoCollapseFolders =
-    !narrow && contentWidth < FOLDERS_WIDTH + listWidth + 1 + READER_COMFORT_WIDTH;
-  const effectiveFoldersCollapsed = foldersCollapsed || autoCollapseFolders;
   const stackedPlacement = narrow ? 'col-span-full row-start-2' : 'col-start-2';
 
   const listLoading = messagesQuery.isFetching;
   const detail = detailQuery.data ?? null;
   const detailLoading = detailQuery.isFetching;
   const trashLoading = trashQuery.isFetching;
-  const detailError = detailQuery.error ? errorMessage(detailQuery.error) : targetFailure;
+  const detailError = detailQuery.error
+    ? friendlyError(errorMessage(detailQuery.error))
+    : targetFailure;
   const draftError = draftsQuery.error ? errorMessage(draftsQuery.error) : null;
   const trashError = trashQuery.error ? errorMessage(trashQuery.error) : null;
 
@@ -600,8 +625,20 @@ function DesktopMailView({
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       {sync?.phase === 'error' && sync.error && (
-        <Alert className="mx-4 mt-3" role="alert">
-          同步出现问题：{sync.error}
+        <Alert
+          action={
+            <Button
+              onClick={() => void mailClient.sync().catch(() => {})}
+              size="sm"
+              variant="outline"
+            >
+              重试
+            </Button>
+          }
+          className="mx-4 mt-3"
+          role="alert"
+        >
+          同步出现问题：{friendlyError(sync.error)}
         </Alert>
       )}
       <div
@@ -611,13 +648,13 @@ function DesktopMailView({
           narrow
             ? 'grid-cols-1 grid-rows-[auto_minmax(0,1fr)]'
             : stacked
-              ? 'grid-cols-[3rem_minmax(0,1fr)]'
-              : 'grid-cols-[var(--folder-width)_minmax(320px,var(--list-width))_auto_minmax(0,1fr)]',
+              ? 'grid-cols-[var(--folder-width)_minmax(0,1fr)]'
+              : 'grid-cols-[var(--folder-width)_minmax(240px,var(--list-width))_auto_minmax(0,1fr)]',
           listResizing && 'transition-none',
         )}
         style={
           {
-            '--folder-width': effectiveFoldersCollapsed ? '48px' : '220px',
+            '--folder-width': foldersCollapsed ? 'calc(3rem + 1px)' : '13.75rem',
             '--list-width': `${listWidth}px`,
           } as CSSProperties
         }
@@ -626,7 +663,7 @@ function DesktopMailView({
           <MailFolders
             confirmingDisconnect={confirmingDisconnect}
             folders={folders}
-            foldersCollapsed={effectiveFoldersCollapsed}
+            foldersCollapsed={foldersCollapsed}
             handleDisconnect={handleDisconnect}
             composing={composing}
             selection={selection}
@@ -636,8 +673,6 @@ function DesktopMailView({
             onCompose={handleCompose}
             account={account}
             sync={sync}
-            // 自动折叠期间隐藏开关,避免用户展开后又被强制折叠;宽度恢复后开关随用户偏好回归。
-            hideHeader={autoCollapseFolders}
             setFoldersCollapsed={setFoldersCollapsed}
           />
         )}
@@ -695,32 +730,22 @@ function DesktopMailView({
                       {new Date(item.updatedAt).toLocaleString('zh-CN')}
                     </span>
                   </button>
-                  <Button
-                    aria-label="删除草稿"
-                    title="删除草稿"
-                    size="icon-md"
-                    variant="ghost"
-                    onClick={() => {
-                      if (!window.confirm('删除这份本地草稿？')) return;
-                      void mailClient
-                        .deleteDraft(item.id)
-                        .then(() =>
-                          queryClient.setQueryData<typeof localDrafts>(
-                            [...draftsKey, accountAddress],
-                            (items) => items?.filter((row) => row.id !== item.id),
-                          ),
-                        )
-                        .catch((reason) =>
-                          showToast({
-                            variant: 'error',
-                            title: '删除草稿失败',
-                            description: errorMessage(reason),
-                          }),
-                        );
-                    }}
-                  >
-                    <Trash2 />
-                  </Button>
+                  <Tooltip content="删除草稿">
+                    <Button
+                      aria-label="删除草稿"
+                      size="icon-md"
+                      variant="ghost"
+                      onClick={() =>
+                        setConfirmAction({
+                          kind: 'deleteDraft',
+                          id: item.id,
+                          subject: item.subject || '(无主题)',
+                        })
+                      }
+                    >
+                      <Trash2 />
+                    </Button>
+                  </Tooltip>
                 </div>
               ))}
             </div>
@@ -815,6 +840,32 @@ function DesktopMailView({
           />,
           drawerContainer,
         )}
+      <ConfirmDialog
+        busy={confirmBusy}
+        confirmLabel={confirmAction?.kind === 'emptyTrash' ? '全部删除' : '删除'}
+        description={
+          confirmAction?.kind === 'purge'
+            ? `「${confirmAction.item.subject || '(无主题)'}」将被永久删除，此操作不可恢复。`
+            : confirmAction?.kind === 'emptyTrash'
+              ? `全部 ${trashItems.length} 封已删除邮件将被永久删除，此操作不可恢复。`
+              : confirmAction?.kind === 'deleteDraft'
+                ? `本地草稿「${confirmAction.subject}」将被永久删除，此操作不可恢复。`
+                : ''
+        }
+        destructive
+        onConfirm={() => void executeConfirm()}
+        onOpenChange={(open) => {
+          if (!open && !confirmBusy) setConfirmAction(null);
+        }}
+        open={confirmAction !== null}
+        title={
+          confirmAction?.kind === 'purge'
+            ? '彻底删除这封邮件？'
+            : confirmAction?.kind === 'emptyTrash'
+              ? '清空已删除邮件？'
+              : '删除这份本地草稿？'
+        }
+      />
     </div>
   );
 }

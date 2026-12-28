@@ -27,7 +27,7 @@ afterEach(async () => {
 it('原位置替换引用后更新显示，不沿用上一条标题', async () => {
   for (const title of ['阅读 <iostream>', '使用 `vector`']) {
     const question = `参考“#${title}”`;
-    const tokens = matchReferenceTokens(question, [{ key: title, title, session: true }]);
+    const tokens = matchReferenceTokens(question, [{ key: title, title, kind: 'session' }]);
     await act(async () => root.render(<ChatMarkdown {...messageMarkdown(question, tokens)} />));
     expect(host.querySelector('span[title]')?.textContent).toBe(title);
   }
@@ -48,44 +48,12 @@ it('static 模式保留未闭合尖括号之后的正文', async () => {
   expect(host.textContent).toBe('a <b dsadas');
 });
 
-it('外链等待用户选择打开方式，内置浏览器与系统浏览器只调用选中的一个', async () => {
-  const openBrowser = vi.fn();
-  const system = vi.fn();
-  vi.stubGlobal('open', system);
+it('聊天网页链接直接交给应用打开，保留查询参数和页内位置', async () => {
   const url = 'https://example.org/course?week=3#homework';
-  await act(async () =>
-    root.render(
-      <ChatTabSourceProvider
-        source={{
-          navigate: () => false,
-          workbench: { open: vi.fn(), openDocument: vi.fn(), close: vi.fn() },
-          opensLink: () => false,
-          openBrowser,
-          replyActions: [],
-        }}
-      >
-        <ChatMarkdown>{`[课程](${url})`}</ChatMarkdown>
-      </ChatTabSourceProvider>,
-    ),
-  );
-  const click = (label: string) =>
-    act(async () => {
-      Array.from(document.querySelectorAll('button'))
-        .find((button) => button.textContent === label)!
-        .click();
-    });
-  await click('课程');
-  await click('取消');
-  expect(system).not.toHaveBeenCalled();
-  expect(openBrowser).not.toHaveBeenCalled();
-  await click('课程');
-  await click('内置浏览器');
-  expect(openBrowser).toHaveBeenCalledExactlyOnceWith(url);
-  expect(system).not.toHaveBeenCalled();
-  await click('课程');
-  await click('系统浏览器');
-  expect(system.mock.calls.map(([href]) => href)).toEqual([url]);
-  expect(openBrowser).toHaveBeenCalledOnce();
+  await act(async () => root.render(<ChatMarkdown>{`[课程](${url})`}</ChatMarkdown>));
+  const link = host.querySelector('a');
+  expect(link?.href).toBe(url);
+  expect(link?.target).toBe('_blank');
 });
 
 it.each(['static', 'streaming'] as const)(
@@ -108,7 +76,6 @@ it.each(['static', 'streaming'] as const)(
           source={{
             navigate: () => false,
             workbench: { open: vi.fn(), openDocument: vi.fn(), close: vi.fn() },
-            opensLink: () => false,
             replyActions: [],
             referenceSource: { Entries: () => null, openFile },
           }}

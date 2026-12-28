@@ -77,7 +77,6 @@ async function renderCard(sessionId2: string, turnId: string, reviewEnabled = tr
           source={{
             navigate: () => false,
             workbench,
-            opensLink: () => false,
             replyActions: [],
           }}
         >
@@ -128,7 +127,11 @@ it('审阅与打开按解析出的标签键落位，已删除文件的打开被�
   });
 
   api['chat:locateFile'].mockResolvedValue('E:\\workspace\\Test\\src\\app.ts');
-  const open = host.querySelector<HTMLButtonElement>('[title="在 Dela 中打开"]')!;
+  const openButton = (path: string) =>
+    [...host.querySelectorAll<HTMLButtonElement>(`[data-turn-file="${path}"] button`)].find(
+      (item) => item.textContent?.trim() === '打开',
+    )!;
+  const open = openButton('src/app.ts');
   await act(async () => open.click());
   expect(api['chat:locateFile']).toHaveBeenCalledWith({ sessionId, path: 'src/app.ts' });
   await act(async () => {});
@@ -136,7 +139,7 @@ it('审阅与打开按解析出的标签键落位，已删除文件的打开被�
     aside: true,
   });
 
-  const deletedOpen = host.querySelector<HTMLButtonElement>('[title="文件已删除"]')!;
+  const deletedOpen = openButton('gone.log');
   expect(deletedOpen.disabled).toBe(true);
 });
 
@@ -156,7 +159,10 @@ it('随聊只列文件并提供打开，不读取 diff 详情或显示审阅与�
   });
   expect(host.querySelectorAll('[aria-label="选择打开方式"]')).toHaveLength(2);
 
-  await act(async () => host.querySelector<HTMLButtonElement>('[title="在 Dela 中打开"]')!.click());
+  const open = [
+    ...host.querySelectorAll<HTMLButtonElement>('[data-turn-file="src/app.ts"] button'),
+  ].find((item) => item.textContent?.trim() === '打开')!;
+  await act(async () => open.click());
   expect(api['chat:locateFile']).toHaveBeenCalledWith({ sessionId, path: 'src/app.ts' });
   expect(workbench.openDocument).toHaveBeenCalledWith('E:\\workspace\\Test\\src\\app.ts', {
     aside: true,

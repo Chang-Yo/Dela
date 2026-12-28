@@ -18,6 +18,7 @@ import {
   DialogHeader,
 } from '../../../ui/dialog';
 import { Field } from '../../../ui/field';
+import { Tooltip } from '../../../ui/tooltip';
 import { replyPreviewMarkdown } from './shuiyuan-format';
 
 export function NewMessageDialog({
@@ -97,16 +98,17 @@ export function NewMessageDialog({
           <div className="grid gap-2 text-sm">
             <div className="flex items-center justify-between">
               正文
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label={preview ? '切换到代码' : '切换到只读预览'}
-                title={preview ? '切换到代码' : '切换到只读预览'}
-                aria-pressed={preview}
-                onClick={() => setPreview(!preview)}
-              >
-                {preview ? <Code /> : <Eye />}
-              </Button>
+              <Tooltip content={preview ? '编辑正文' : '预览'}>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={preview ? '编辑正文' : '预览'}
+                  aria-pressed={preview}
+                  onClick={() => setPreview(!preview)}
+                >
+                  {preview ? <Code /> : <Eye />}
+                </Button>
+              </Tooltip>
             </div>
             <div className="flex h-40 flex-col overflow-hidden rounded-control border border-line shadow-hairline">
               {preview && (

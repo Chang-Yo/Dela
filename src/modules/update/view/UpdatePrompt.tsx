@@ -38,9 +38,9 @@ export function UpdatePrompt() {
             <div className="flex items-center gap-4">
               <DelaBrand alt="" className="size-20 shrink-0 sm:size-24" />
               <div>
-                <DialogTitle className="text-xl sm:text-3xl">Dela Agent Harness</DialogTitle>
+                <DialogTitle className="text-xl sm:text-3xl">正在更新 Dela</DialogTitle>
                 <DialogDescription className="text-sm text-ink-2">
-                  {installing ? 'Updating now…' : '保存工作区…'}
+                  {installing ? '正在安装更新，完成后将自动重启…' : '正在保存工作区…'}
                 </DialogDescription>
               </div>
             </div>
@@ -65,13 +65,15 @@ export function UpdatePrompt() {
               <Button autoFocus onClick={dismiss} variant="ghost">
                 稍后更新
               </Button>
-              <Button onClick={() => void runUpdateAction('download')}>立即更新</Button>
+              <Button onClick={() => void runUpdateAction('download')}>下载更新</Button>
             </DialogFooter>
           </>
         ) : (
           <>
             <DialogTitle>新版本 {version}</DialogTitle>
-            <DialogDescription>终端任务将结束。</DialogDescription>
+            <DialogDescription>
+              新版本已准备就绪，重启后完成安装。运行中的终端任务将被中止。
+            </DialogDescription>
             <DialogFooter>
               <Button autoFocus onClick={() => void remindLater()} variant="secondary">
                 下次启动时提醒

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
 import { errorMessage } from '../../../core/protocol/contract';
+import { currentSemester } from '../../campus/contract';
 import { Button } from '../../../ui/button';
 import { DesktopOnlyNotice } from '../../../ui/desktop-only-notice';
 import { useNow } from '../../../ui/hooks/use-now';
@@ -23,6 +24,7 @@ import { addDays, formatMonthDay, mondayOf } from '../../../ui/lib/dates';
 import { cn } from '../../../ui/lib/cn';
 import { showToast } from '../../../ui/toast';
 import { Alert } from '../../../ui/alert';
+import { Tooltip } from '../../../ui/tooltip';
 
 export function TimetableView() {
   if (!window.dela) {
@@ -111,6 +113,7 @@ function DesktopTimetableView() {
         return;
       }
       await reload();
+      showToast({ variant: 'success', title: '课表已同步' });
     };
     await syncTimetable().finally(() => setBusy(false));
   };
@@ -130,9 +133,20 @@ function DesktopTimetableView() {
     : `第 ${selectedWeek} 教学周`;
 
   const step = (direction: -1 | 1) => {
-    const next = selectedWeek + direction;
-    if (weeks.includes(next)) selectWeek(next);
+    const index = weeks.indexOf(selectedWeek);
+    if (index === -1) {
+      const candidate =
+        direction === 1
+          ? weeks.find((week) => week > selectedWeek)
+          : [...weeks].reverse().find((week) => week < selectedWeek);
+      if (candidate !== undefined) selectWeek(candidate);
+      return;
+    }
+    const target = weeks[index + direction];
+    if (target !== undefined) selectWeek(target);
   };
+  const canStepPrev = weeks.some((week) => week < selectedWeek);
+  const canStepNext = weeks.some((week) => week > selectedWeek);
 
   const goToday = () => {
     const current = weekForDate(state.semesterStart, new Date());
@@ -140,47 +154,60 @@ function DesktopTimetableView() {
   };
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col bg-surface">
-      <header className="border-b border-line bg-surface/95 px-4 py-2 backdrop-blur max-md:px-3">
+    <div className="relative flex h-full min-h-0 flex-col">
+      <header className="sticky-bar border-b border-line px-4 py-2 max-md:px-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="mr-1 min-w-0">
             <h1 className="truncate text-lg font-semibold tracking-tight">{headerTitle}</h1>
             <p className="text-xs text-ink-3">{semesterLabel(semester)}</p>
           </div>
           <div className="flex items-center rounded-control border border-line bg-surface shadow-hairline">
-            <Button
-              aria-label="上一段时间"
-              className="rounded-r-none"
-              onClick={() => step(-1)}
-              size="icon-sm"
-              variant="ghost"
-            >
-              <ChevronLeft />
-            </Button>
+            <Tooltip content="上一周">
+              <span className="inline-flex">
+                <Button
+                  aria-label="上一周"
+                  className="rounded-r-none"
+                  disabled={!canStepPrev}
+                  onClick={() => step(-1)}
+                  size="icon-sm"
+                  variant="ghost"
+                >
+                  <ChevronLeft />
+                </Button>
+              </span>
+            </Tooltip>
             <Button className="rounded-none border-x" onClick={goToday} size="sm" variant="ghost">
               本周
             </Button>
-            <Button
-              aria-label="下一段时间"
-              className="rounded-l-none"
-              onClick={() => step(1)}
-              size="icon-sm"
-              variant="ghost"
-            >
-              <ChevronRight />
-            </Button>
+            <Tooltip content="下一周">
+              <span className="inline-flex">
+                <Button
+                  aria-label="下一周"
+                  className="rounded-l-none"
+                  disabled={!canStepNext}
+                  onClick={() => step(1)}
+                  size="icon-sm"
+                  variant="ghost"
+                >
+                  <ChevronRight />
+                </Button>
+              </span>
+            </Tooltip>
           </div>
           <div className="ml-auto flex items-center gap-2">
-            <Button
-              aria-label="同步课表"
-              disabled={busy}
-              onClick={() => void sync()}
-              size="icon-sm"
-              title={formatSyncTime(state.lastSyncedAt)}
-              variant="ghost"
-            >
-              <RefreshCw className={cn('size-3.5', busy && 'animate-spin')} />
-            </Button>
+            <Tooltip content={formatSyncTime(state.lastSyncedAt)}>
+              <span className="inline-flex">
+                <Button
+                  aria-label="同步课表"
+                  disabled={busy}
+                  onClick={() => void sync()}
+                  size="icon-sm"
+                  variant="ghost"
+                >
+                  <RefreshCw className={cn('size-3.5', busy && 'animate-spin')} />
+                </Button>
+              </span>
+            </Tooltip>
           </div>
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -189,7 +216,7 @@ function DesktopTimetableView() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {semesterOptions(semester).map((option) => (
+              {semesterOptions(currentSemester(now), semester).map((option) => (
                 <SelectItem key={option} value={option}>
                   {semesterLabel(option)}
                 </SelectItem>

@@ -10,7 +10,7 @@ const bridge = vi.hoisted(() => {
   Object.defineProperty(globalThis, 'window', { configurable: true, value: { dela: { bridge } } });
   return bridge;
 });
-import { useWorkbenchLayout } from '../layout-store';
+import { closeSessionTabs, useWorkbenchLayout } from '../layout-store';
 
 const uuid = '00000000-0000-4000-8000-000000000002';
 
@@ -55,6 +55,28 @@ afterEach(() => {
 });
 
 describe('init', () => {
+  it('首页旁问带入主会话并锁组，复用分栏，归档时一起关闭', async () => {
+    installLayoutApi(() => null);
+    state().reveal('sidechat:parent:first', null);
+    await state().init(null);
+    expect(groups()).toMatchObject([
+      { active: 'chat:parent', locked: true },
+      { active: 'sidechat:parent:first' },
+    ]);
+    state().reveal('sidechat:parent:second', null);
+    state().reveal('sidechat:parent:first', null);
+    expect(groups()).toMatchObject([
+      { active: 'chat:parent', locked: true },
+      {
+        active: 'sidechat:parent:first',
+        tabs: ['sidechat:parent:first', 'sidechat:parent:second'],
+      },
+    ]);
+    state().openTab('document:other');
+    closeSessionTabs('parent');
+    expect(groups()).toMatchObject([{ active: 'document:other', tabs: ['document:other'] }]);
+  });
+
   it('启动时成批打开的原件保留在独立标签中，不覆盖已有预览', async () => {
     installLayoutApi(() => null);
     state().reveal('document:/a.md', null, true);

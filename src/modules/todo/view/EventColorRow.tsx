@@ -1,4 +1,5 @@
 import { cn } from '../../../ui/lib/cn';
+import { Tooltip } from '../../../ui/tooltip';
 import {
   calendarColorLabels,
   calendarColors,
@@ -19,19 +20,19 @@ export function EventColorRow({
       <span className="w-8 shrink-0 text-xs text-ink-3">颜色</span>
       <div className="flex flex-1 items-center gap-1.5">
         {calendarColors.map((key) => (
-          <button
-            aria-label={calendarColorLabels[key]}
-            aria-pressed={value === key}
-            className={cn(
-              'size-5 rounded-full outline-offset-2 transition-transform hover:scale-110',
-              value === key && 'ring-2 ring-ink ring-offset-2 ring-offset-surface',
-            )}
-            key={key}
-            onClick={() => onColorChange(key)}
-            style={{ backgroundColor: `var(--cal-${key}-bg)` }}
-            title={calendarColorLabels[key]}
-            type="button"
-          />
+          <Tooltip content={calendarColorLabels[key]} key={key}>
+            <button
+              aria-label={calendarColorLabels[key]}
+              aria-pressed={value === key}
+              className={cn(
+                'size-5 rounded-full outline-offset-2 transition-transform hover:scale-110',
+                value === key && 'ring-2 ring-ink ring-offset-2 ring-offset-surface',
+              )}
+              onClick={() => onColorChange(key)}
+              style={{ backgroundColor: `var(--cal-${key}-bg)` }}
+              type="button"
+            />
+          </Tooltip>
         ))}
       </div>
     </div>

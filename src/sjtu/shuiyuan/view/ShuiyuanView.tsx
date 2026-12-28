@@ -17,8 +17,8 @@ export function ShuiyuanView() {
   if (!window.dela) {
     return (
       <DesktopOnlyNotice
-        description="水源的授权密钥只在主进程保存和使用，不会暴露给浏览器。"
-        title="水源仅在 Dela 桌面端可用"
+        description="水源社区的授权密钥只在主进程保存和使用，不会暴露给浏览器。"
+        title="水源社区仅在 Dela 桌面端可用"
       />
     );
   }
@@ -39,11 +39,17 @@ function DesktopShuiyuanView() {
   if (!state.data?.connected) return <BindCard />;
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-surface">
+    <div className="flex h-full min-h-0 flex-col">
       {reading ? <TopicReaderHeader reading={reading} /> : <ShuiyuanHeader />}
       <div className="relative min-h-0 flex-1">
         {/* 信息流常驻挂载：进入阅读页后保留滚动位置，返回即时还原。 */}
-        <div aria-hidden={Boolean(reading)} className="absolute inset-0 overflow-y-auto">
+        <div
+          aria-hidden={Boolean(reading)}
+          className={cn(
+            'absolute inset-0 overflow-y-auto',
+            reading && 'pointer-events-none invisible',
+          )}
+        >
           {list.kind === 'bookmarks' ? (
             <BookmarkList />
           ) : list.kind === 'notifications' ? (
@@ -64,7 +70,7 @@ function DesktopShuiyuanView() {
         </div>
         {reading ? (
           // 外层只在从列表进入时滑入；切帖只重挂载阅读器（草稿按帖子从会话内记忆恢复），不露出底下的信息流。
-          <div className={cn('absolute inset-0 z-10 bg-surface', drawerFromRight)}>
+          <div className={cn('absolute inset-0 z-10', drawerFromRight)}>
             <TopicReader key={reading.topicId} reading={reading} />
           </div>
         ) : null}

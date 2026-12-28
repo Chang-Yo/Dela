@@ -1,4 +1,4 @@
-import { MessageCircleQuestion, MessageSquarePlus } from 'lucide-react';
+import { MessageSquareDot, MessageSquarePlus } from 'lucide-react';
 import { useState, type RefObject } from 'react';
 import { MomentActions } from '../../document/view';
 import { SelectionFloat, type SelectionTarget } from '../../../ui/agent/selection-float';
@@ -109,7 +109,7 @@ export function ReplyCommentLayer({
                         close();
                       }}
                     >
-                      <MessageCircleQuestion aria-hidden />
+                      <MessageSquareDot aria-hidden />
                       旁问
                     </CommentFloatAction>
                   )}

@@ -1,6 +1,8 @@
 import type { ComponentProps } from 'react';
 import { Undo2 } from 'lucide-react';
+import { Button } from '../button';
 import { cn } from '../lib/cn';
+import { Tooltip } from '../tooltip';
 
 function QueuedMessages({
   messages,
@@ -38,15 +40,17 @@ function QueuedMessages({
         ))}
       </ol>
       {onWithdraw && (
-        <button
-          className="-mr-1 flex h-6 shrink-0 items-center gap-1 rounded-chip px-1.5 text-xs text-ink-3 transition-colors hover:bg-hover hover:text-ink [&_svg]:size-3"
-          onClick={onWithdraw}
-          title="撤回到输入框"
-          type="button"
-        >
-          <Undo2 />
-          撤回
-        </button>
+        <Tooltip content="撤回到输入框">
+          <Button
+            className="-mr-1 shrink-0 gap-1 px-1.5 text-ink-3 hover:text-ink [&_svg]:size-3"
+            onClick={onWithdraw}
+            size="xs"
+            variant="ghost"
+          >
+            <Undo2 aria-hidden="true" />
+            撤回
+          </Button>
+        </Tooltip>
       )}
     </div>
   );

@@ -17,9 +17,11 @@ import {
 import { CopyAction } from '../../../ui/agent/copy-action';
 import { Alert } from '../../../ui/alert';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { DesktopOnlyNotice } from '../../../ui/desktop-only-notice';
 import { EmptyState } from '../../../ui/empty-state';
 import { Input } from '../../../ui/input';
+import { friendlyBrowserError } from '../../../ui/lib/friendly-error';
 import { PanelHeader } from '../../../ui/panel-header';
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '../../../ui/popover';
 import { matchShortcut, type KeybindingMap } from '../../settings/contract';
@@ -28,7 +30,7 @@ import { addressToUrl } from './address';
 import { BrowserFind } from './BrowserFind';
 import { BrowserPicker, type CommentTargetsProps } from './BrowserPicker';
 import { pageAnchor } from './BrowserPages';
-import { searchEngineQuery } from './client';
+import { browserClient, searchEngineQuery } from './client';
 import { useBrowserStore } from './store';
 
 const zoomSteps = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500];
@@ -128,113 +130,117 @@ export function BrowserTab({
 
   const navigation = (
     <div role="toolbar" aria-label="网页导航" className="flex shrink-0 items-center @xs:gap-1">
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        aria-label="上一页"
-        title="上一页"
-        disabled={!live?.canGoBack}
-        onClick={() => view?.goBack()}
-      >
-        <ArrowLeft />
-      </Button>
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        aria-label="下一页"
-        title="下一页"
-        disabled={!live?.canGoForward}
-        onClick={() => view?.goForward()}
-      >
-        <ArrowRight />
-      </Button>
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        aria-label={live?.loading ? '停止加载' : '刷新'}
-        title={live?.loading ? '停止加载' : '刷新'}
-        disabled={!view}
-        onClick={() => (live?.loading ? view?.stop() : view?.reload())}
-      >
-        {live?.loading ? <X /> : <RotateCw />}
-      </Button>
+      <Tooltip content="上一页">
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label="上一页"
+          disabled={!live?.canGoBack}
+          onClick={() => view?.goBack()}
+        >
+          <ArrowLeft />
+        </Button>
+      </Tooltip>
+      <Tooltip content="下一页">
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label="下一页"
+          disabled={!live?.canGoForward}
+          onClick={() => view?.goForward()}
+        >
+          <ArrowRight />
+        </Button>
+      </Tooltip>
+      <Tooltip content={live?.loading ? '停止加载' : '刷新'}>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label={live?.loading ? '停止加载' : '刷新'}
+          disabled={!view}
+          onClick={() => (live?.loading ? view?.stop() : view?.reload())}
+        >
+          {live?.loading ? <X /> : <RotateCw />}
+        </Button>
+      </Tooltip>
     </div>
   );
-  const copy = url && <CopyAction text={url} label="复制网址" size="icon-xs" />;
+  const copy = url && <CopyAction text={url} label="复制网址" size="icon-sm" />;
   const isWebPage = /^https?:\/\//i.test(url);
-  const openExternal = () => window.open(url, '_blank', 'noopener,noreferrer');
+  const openExternal = () => void browserClient.openExternal(url);
   const external = isWebPage && (
-    <Button
-      size="icon-xs"
-      variant="ghost"
-      aria-label="在系统浏览器中打开"
-      title="在系统浏览器中打开"
-      onClick={openExternal}
-    >
-      <ExternalLink />
-    </Button>
+    <Tooltip content="在系统浏览器中打开">
+      <Button size="icon-sm" variant="ghost" aria-label="在系统浏览器中打开" onClick={openExternal}>
+        <ExternalLink />
+      </Button>
+    </Tooltip>
   );
   const pick = (
-    <Button
-      size="icon-xs"
-      variant="ghost"
-      aria-label="选取网页元素"
-      title={picking ? '退出选取（Esc）' : '选取网页元素并添加评注'}
-      aria-pressed={picking}
-      className="aria-pressed:bg-accent-tint aria-pressed:text-accent-ink"
-      disabled={!ready || !isWebPage}
-      onClick={() => {
-        setFinding(false);
-        setPicking(!picking);
-      }}
-    >
-      <MousePointerSquareDashed />
-    </Button>
+    <Tooltip content={picking ? '退出选取（Esc）' : '选取网页元素并添加评注'}>
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        aria-label="选取网页元素"
+        aria-pressed={picking}
+        className="aria-pressed:bg-accent-tint aria-pressed:text-accent-ink"
+        disabled={!ready || !isWebPage}
+        onClick={() => {
+          setFinding(false);
+          setPicking(!picking);
+        }}
+      >
+        <MousePointerSquareDashed />
+      </Button>
+    </Tooltip>
   );
   const find = (
-    <Button
-      size="icon-xs"
-      variant="ghost"
-      aria-label="在网页中查找"
-      title="在网页中查找"
-      disabled={!ready}
-      onClick={showFind}
-    >
-      <Search />
-    </Button>
+    <Tooltip content="在网页中查找">
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        aria-label="在网页中查找"
+        disabled={!ready}
+        onClick={showFind}
+      >
+        <Search />
+      </Button>
+    </Tooltip>
   );
   const zoomControls = (
     <div className="flex items-center justify-between gap-1">
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        aria-label="缩小网页"
-        title="缩小网页"
-        disabled={!smaller}
-        onClick={() => setZoom(smaller)}
-      >
-        <Minus />
-      </Button>
-      <Button
-        size="sm"
-        variant="ghost"
-        aria-label="重置网页缩放"
-        title="重置网页缩放"
-        className="tabular-nums"
-        onClick={() => setZoom(100)}
-      >
-        {zoom}%
-      </Button>
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        aria-label="放大网页"
-        title="放大网页"
-        disabled={!larger}
-        onClick={() => setZoom(larger)}
-      >
-        <Plus />
-      </Button>
+      <Tooltip content="缩小网页">
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label="缩小网页"
+          disabled={!smaller}
+          onClick={() => setZoom(smaller)}
+        >
+          <Minus />
+        </Button>
+      </Tooltip>
+      <Tooltip content="重置网页缩放">
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-label="重置网页缩放"
+          className="tabular-nums"
+          onClick={() => setZoom(100)}
+        >
+          {zoom}%
+        </Button>
+      </Tooltip>
+      <Tooltip content="放大网页">
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label="放大网页"
+          disabled={!larger}
+          onClick={() => setZoom(larger)}
+        >
+          <Plus />
+        </Button>
+      </Tooltip>
     </div>
   );
 
@@ -257,7 +263,7 @@ export function BrowserTab({
               ref={address}
               aria-label="网址或搜索内容"
               autoFocus={!url}
-              className="h-7 bg-ink/5 focus-visible:bg-surface/80 dark:bg-field"
+              className="h-7 bg-field focus-visible:bg-surface/80 dark:focus-visible:bg-field"
               placeholder={`输入网址，或用${searchEngines[engine].label}搜索`}
               spellCheck={false}
               value={draft ?? url}
@@ -280,33 +286,35 @@ export function BrowserTab({
               {external}
               {find}
               <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="px-1 tabular-nums"
-                    aria-label="网页缩放"
-                    title="网页缩放"
-                    disabled={!ready}
-                  >
-                    {zoom}%
-                  </Button>
-                </PopoverTrigger>
+                <Tooltip content="网页缩放">
+                  <PopoverTrigger asChild>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="px-1 tabular-nums"
+                      aria-label="网页缩放"
+                      disabled={!ready}
+                    >
+                      {zoom}%
+                    </Button>
+                  </PopoverTrigger>
+                </Tooltip>
                 <PopoverContent align="end">{zoomControls}</PopoverContent>
               </Popover>
             </div>
             <Popover>
-              <PopoverTrigger asChild>
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  className="@sm:hidden"
-                  aria-label="网页工具"
-                  title="网页工具"
-                >
-                  <Ellipsis />
-                </Button>
-              </PopoverTrigger>
+              <Tooltip content="网页工具">
+                <PopoverTrigger asChild>
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    className="@sm:hidden"
+                    aria-label="网页工具"
+                  >
+                    <Ellipsis />
+                  </Button>
+                </PopoverTrigger>
+              </Tooltip>
               <PopoverContent align="end" onCloseAutoFocus={(event) => event.preventDefault()}>
                 <div className="flex items-center gap-1">
                   {navigation}
@@ -321,6 +329,12 @@ export function BrowserTab({
           </>
         )}
       </PanelHeader>
+      {live?.loading && (
+        <div
+          aria-hidden="true"
+          className="h-0.5 w-full shrink-0 animate-pulse bg-accent/70 motion-reduce:animate-none"
+        />
+      )}
       {picking && ready && (
         <BrowserPicker
           tabId={tabId}
@@ -346,27 +360,29 @@ export function BrowserTab({
                 className="floating-panel pointer-events-auto max-w-full gap-0.5 bg-surface py-1 pr-1 pl-2 shadow-raised @3xs:gap-1 @3xs:pl-3"
                 action={
                   <>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      aria-label="在系统浏览器中打开"
-                      title="在系统浏览器中打开"
-                      onClick={openExternal}
-                    >
-                      <ExternalLink />
-                      <span className="hidden @xs:inline">用系统浏览器打开</span>
-                    </Button>
-                    <Button
-                      size="icon-xs"
-                      variant="ghost"
-                      aria-label="关闭访问提示"
-                      title="关闭访问提示"
-                      onClick={() =>
-                        useBrowserStore.getState().updateLive(tabId, { responseCode: null })
-                      }
-                    >
-                      <X />
-                    </Button>
+                    <Tooltip content="在系统浏览器中打开">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label="在系统浏览器中打开"
+                        onClick={openExternal}
+                      >
+                        <ExternalLink />
+                        <span className="hidden @xs:inline">用系统浏览器打开</span>
+                      </Button>
+                    </Tooltip>
+                    <Tooltip content="关闭访问提示">
+                      <Button
+                        size="icon-xs"
+                        variant="ghost"
+                        aria-label="关闭访问提示"
+                        onClick={() =>
+                          useBrowserStore.getState().updateLive(tabId, { responseCode: null })
+                        }
+                      >
+                        <X />
+                      </Button>
+                    </Tooltip>
                   </>
                 }
               >
@@ -375,17 +391,26 @@ export function BrowserTab({
             </div>
           )}
         {live?.error && (
-          <Alert
-            role="alert"
-            className="floating-panel absolute inset-x-2 top-2 mx-auto w-fit max-w-full"
+          <EmptyState
             action={
-              <Button size="sm" variant="ghost" onClick={() => view?.reload()}>
-                重试
-              </Button>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Button onClick={() => view?.reload()} size="sm" variant="default">
+                  重试
+                </Button>
+                {isWebPage && (
+                  <Button onClick={openExternal} size="sm" variant="outline">
+                    <ExternalLink />
+                    用系统浏览器打开
+                  </Button>
+                )}
+              </div>
             }
-          >
-            无法打开网页（{live.error}）
-          </Alert>
+            className="absolute inset-0 z-10 bg-surface"
+            description={friendlyBrowserError(live.error)}
+            icon={Globe}
+            role="alert"
+            title="页面无法加载"
+          />
         )}
       </div>
     </div>

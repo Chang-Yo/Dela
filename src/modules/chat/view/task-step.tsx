@@ -7,6 +7,7 @@ import type {
 import { SubagentCard } from '../../../ui/agent/subagent-card';
 import { ToolStep } from '../../../ui/agent/tool-step';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { useNow } from '../../../ui/hooks/use-now';
 import { useChatTabSource } from './chat-source';
 import { formatDuration } from './format-duration';
@@ -41,15 +42,16 @@ export function TaskStep({ result, run }: { result: AgentToolResult; run: TaskRu
       action={
         subagent &&
         details && (
-          <Button
-            className="shrink-0"
-            onClick={() => void openSubagent(details.taskId, navigate)}
-            size="sm"
-            title="打开子会话"
-            variant="ghost"
-          >
-            打开
-          </Button>
+          <Tooltip content="打开子会话">
+            <Button
+              className="shrink-0"
+              onClick={() => void openSubagent(details.taskId, navigate)}
+              size="sm"
+              variant="ghost"
+            >
+              打开
+            </Button>
+          </Tooltip>
         )
       }
       icon={entry.icon}

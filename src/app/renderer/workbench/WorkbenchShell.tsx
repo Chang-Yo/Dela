@@ -7,6 +7,7 @@ import {
   ChatTabSourceProvider,
   type ChatTabSource,
   type ReferenceEntry,
+  type ReferenceSearch,
   type ReferenceSource,
   ChatHome,
   chatClient,
@@ -37,7 +38,7 @@ import { documentTabId, useNavigationStore } from '../navigation/view';
 import { currentContainerOf, WorkbenchExplorer } from './WorkbenchExplorer';
 import { draggedTabReference, openBrowserTab, openTarget } from './open-target';
 import { ErrorText } from '../../../ui/error-text';
-import { chatReplyActions, chatSuggestions, opensInApp, sources } from '../../views';
+import { chatReplyActions, chatSuggestions, sources } from '../../views';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 
 function tabDocumentKey(tabId: TabId | null): string | null {
@@ -89,7 +90,8 @@ function useReferenceEntries(projectId: string | null, cwd: string | null) {
     files,
     search:
       remote && projectId
-        ? (query: string) => workspaceClient.remoteReferences({ projectId, query })
+        ? (query: string, expanded: boolean) =>
+            workspaceClient.remoteReferences({ projectId, query, expanded })
         : undefined,
   };
 }
@@ -101,10 +103,7 @@ function ReferenceEntries({
 }: {
   projectId: string | null;
   cwd: string | null;
-  children: (
-    entries: ReferenceEntry[],
-    search?: (query: string) => Promise<ReferenceEntry[]>,
-  ) => ReactNode;
+  children: (entries: ReferenceEntry[], search?: ReferenceSearch) => ReactNode;
 }) {
   const { files, search } = useReferenceEntries(projectId, cwd);
   return children(files, search);
@@ -119,6 +118,24 @@ function openDocumentTab(entryId: string) {
 
 const referenceSource: ReferenceSource = {
   Entries: ReferenceEntries,
+  openResource: (sessionId, resource) => {
+    const nav = useNavigationStore.getState();
+    if (!nav.navigate('workbench')) return;
+    if (nav.view === 'home') openTarget(`chat:${sessionId}`);
+    if (resource.kind === 'web') {
+      openBrowserTab(resource.key);
+    } else {
+      const project = useWorkspaceStore
+        .getState()
+        .workspace.entries.find((item) => item.id === nav.projectId);
+      const key =
+        project?.remoteId && resource.key.startsWith('/')
+          ? remoteNodeId(project.id, resource.key)
+          : resource.key;
+      const group = openDocumentTab(key);
+      if (group) useWorkbenchLayout.getState().keepTab(documentTabId(key), group);
+    }
+  },
   openFile: async (sessionId, path, line) => {
     const chat = useSessions.getState().chats[sessionId];
     if (!chat) throw new Error('找不到文件所属的对话');
@@ -158,7 +175,6 @@ export const workbenchChatSource: ChatTabSource = {
         : void useNavigationStore.getState().openDocument(key),
     close: closeTabEverywhere,
   },
-  opensLink: opensInApp,
 };
 
 export function WorkbenchShell({ home }: { home?: boolean }) {
@@ -216,16 +232,6 @@ export function WorkbenchShell({ home }: { home?: boolean }) {
 
   const chatSource: ChatTabSource = {
     ...workbenchChatSource,
-    openBrowser: window.dela
-      ? (url) => {
-          if (home) {
-            const sessionId = useSessions.getState().homeSessionId;
-            if (!sessionId || !useNavigationStore.getState().navigate('workbench')) return;
-            openTarget(`chat:${sessionId}`);
-          }
-          openBrowserTab(url, { aside: true });
-        }
-      : undefined,
     onSaveNote: (text) =>
       openDialog(
         'note',

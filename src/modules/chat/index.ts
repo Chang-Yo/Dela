@@ -18,7 +18,14 @@ import {
   revealSessionFile,
   uncommittedAvailability,
 } from '../../core/agent/session/files';
-import { archivedSessions, preloadPi, sessionTabInfo } from '../../core/agent/session/store';
+import {
+  archivedSessions,
+  listSessions,
+  preloadPi,
+  row,
+  sessionTabInfo,
+} from '../../core/agent/session/store';
+import { sessionSkills } from '../../core/agent/session/run';
 import { exportSession } from '../../core/agent/session-export';
 import { hostPorts } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
@@ -40,13 +47,15 @@ export const chatModule = defineModule({
     ...selectionHandlers,
     tabInfo: sessionTabInfo,
     archived: withPi(archivedSessions),
+    referenceSessions: (id) => listSessions(row(id).project_id, '', 'all'),
+    sessionSkills,
     update: withPi(({ id, patch }) => updateSessionVisibility(id, patch)),
     archiveProject: withPi(archiveProjectSessions),
     export: (id) => exportSession(id, hostPorts().workspaceClient()),
     remove: withPi(async (id) => {
       if (!archivedSessions().some((session) => session.id === id))
         throw new Error('请先归档，再从设置中永久删除');
-      await deleteSession(id);
+      return deleteSession(id);
     }),
     readOriginalImageBase64: (id) => readChatMediaBytes(id).toString('base64'),
     attachFile: stageChatAttachmentPath,

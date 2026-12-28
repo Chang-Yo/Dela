@@ -6,7 +6,7 @@ import { forkSessionFile, loadPi, resolveModel } from '../pi';
 import { usableLlmProviders } from '../providers';
 import { closeSidechat } from '../sidechat';
 import { stopSessionTasks } from '../tasks';
-import { live, type Live } from './live';
+import { live, visibleBranch, type Live } from './live';
 import { publish, snapshot } from './projection';
 import { disposeLive, ensureLive } from './run';
 import {
@@ -40,12 +40,15 @@ export async function forkSession(id: string, entryId: string): Promise<Workspac
 }
 
 export async function sessionExportBranch(id: string) {
-  const { file } = row(id);
+  const { file, sidechat_start } = row(id);
   if (!file || !existsSync(file)) throw new Error('这个会话还没有可导出的记录');
   const pi = await loadPi();
   const entry = live.get(id);
   if (entry?.run || entry?.session.isCompacting) throw new Error('请等待当前回答或压缩完成');
-  return (entry?.session.sessionManager ?? pi.SessionManager.open(file)).getBranch();
+  return visibleBranch(
+    (entry?.session.sessionManager ?? pi.SessionManager.open(file)).getBranch(),
+    sidechat_start,
+  );
 }
 
 export function openSession(id: string): WorkspaceChat {
@@ -74,7 +77,7 @@ export function archiveProjectSessions(projectId: string | null): string[] {
   return ids;
 }
 
-export async function deleteSession(id: string) {
+export async function deleteSession(id: string): Promise<string[]> {
   await closeSidechat(id);
   stopSessionTasks(id);
   const entry = live.get(id);
@@ -85,11 +88,13 @@ export async function deleteSession(id: string) {
     await done;
     disposeLive(id, entry);
   }
-  for (const child of childSessionIds(id)) await deleteSession(child);
+  const deleted = [id];
+  for (const child of childSessionIds(id)) deleted.push(...(await deleteSession(child)));
   const { file } = row(id);
   removeSession(id);
   await changes.deleteTurnChanges(id);
   if (file && existsSync(file)) await hostPorts().desktop.trash(file);
+  return deleted;
 }
 
 function compactionError(error: unknown): string {

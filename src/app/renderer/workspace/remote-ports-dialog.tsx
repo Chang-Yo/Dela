@@ -34,7 +34,10 @@ export function RemotePortsDialog({
   });
   const state = ports.data ?? null;
   const working = ports.isFetching;
-  const [busyPort, setBusyPort] = useState<number | null>(null);
+  const [busyAction, setBusyAction] = useState<{ port: number; kind: 'open' | 'stop' } | null>(
+    null,
+  );
+  const busy = busyAction !== null;
   const [actionError, setActionError] = useState<string | null>(null);
   const error = actionError ?? (ports.error ? errorMessage(ports.error) : null);
 
@@ -44,27 +47,27 @@ export function RemotePortsDialog({
   };
 
   const openPort = async (port: number) => {
-    if (!window.dela || busyPort !== null) return;
-    setBusyPort(port);
+    if (!window.dela || busy) return;
+    setBusyAction({ port, kind: 'open' });
     try {
       await workspaceClient.openRemotePort({ projectId, port });
       await reload();
     } catch (cause) {
       setActionError(errorMessage(cause));
     }
-    setBusyPort(null);
+    setBusyAction(null);
   };
 
   const stopPort = async (port: number) => {
-    if (!window.dela || busyPort !== null) return;
-    setBusyPort(port);
+    if (!window.dela || busy) return;
+    setBusyAction({ port, kind: 'stop' });
     try {
       await workspaceClient.closeRemotePort({ projectId, port });
       await reload();
     } catch (cause) {
       setActionError(errorMessage(cause));
     }
-    setBusyPort(null);
+    setBusyAction(null);
   };
 
   const tunnelOf = (port: number) => state?.tunnels.find((tunnel) => tunnel.remotePort === port);
@@ -73,21 +76,21 @@ export function RemotePortsDialog({
     <Dialog
       open={open}
       onOpenChange={(value) => {
-        if (!value && busyPort === null) onClose();
+        if (!value && !busy) onClose();
       }}
     >
       <DialogContent className="p-5">
         <div className="grid gap-1">
-          <DialogTitle className="text-sm">远端端口</DialogTitle>
+          <DialogTitle className="text-sm">远程端口</DialogTitle>
           <DialogDescription>
-            选择网页服务的端口，在本机浏览器打开。「停止」只断开预览连接，不会停止远端服务。
+            选择网页服务的端口，在本机浏览器打开。「停止」只断开预览连接，不会停止远程服务。
           </DialogDescription>
         </div>
         <div className="mt-4 grid max-h-80 min-h-0 content-start gap-0.5 overflow-y-auto">
           {state === null && !error ? (
             <p className="flex items-center gap-2 py-4 text-xs text-ink-3" role="status">
               <Spinner size="sm" />
-              正在读取远端端口…
+              正在读取远程端口…
             </p>
           ) : (
             state?.ports.map((entry) => {
@@ -110,23 +113,31 @@ export function RemotePortsDialog({
                         → 127.0.0.1:{tunnel.localPort}
                       </span>
                       <Button
-                        disabled={busyPort !== null}
+                        disabled={busy}
                         onClick={() => void stopPort(entry.port)}
                         size="sm"
                         variant="ghost"
                       >
-                        {busyPort === entry.port ? <Spinner /> : <Square />}
+                        {busyAction?.port === entry.port && busyAction.kind === 'stop' ? (
+                          <Spinner />
+                        ) : (
+                          <Square />
+                        )}
                         停止
                       </Button>
                     </>
                   )}
                   <Button
-                    disabled={busyPort !== null}
+                    disabled={busy}
                     onClick={() => void openPort(entry.port)}
                     size="sm"
                     variant="secondary"
                   >
-                    {busyPort === entry.port ? <Spinner /> : <ExternalLink />}
+                    {busyAction?.port === entry.port && busyAction.kind === 'open' ? (
+                      <Spinner />
+                    ) : (
+                      <ExternalLink />
+                    )}
                     打开
                   </Button>
                 </div>
@@ -151,12 +162,16 @@ export function RemotePortsDialog({
                   → 127.0.0.1:{tunnel.localPort}
                 </span>
                 <Button
-                  disabled={busyPort !== null}
+                  disabled={busy}
                   onClick={() => void stopPort(tunnel.remotePort)}
                   size="sm"
                   variant="ghost"
                 >
-                  {busyPort === tunnel.remotePort ? <Spinner /> : <Square />}
+                  {busyAction?.port === tunnel.remotePort && busyAction.kind === 'stop' ? (
+                    <Spinner />
+                  ) : (
+                    <Square />
+                  )}
                   停止
                 </Button>
               </div>
@@ -168,7 +183,7 @@ export function RemotePortsDialog({
             {working ? <Spinner /> : <RefreshCw />}
             刷新
           </Button>
-          <Button disabled={busyPort !== null} onClick={onClose} size="sm" variant="secondary">
+          <Button disabled={busy} onClick={onClose} size="sm" variant="secondary">
             关闭
           </Button>
         </DialogFooter>

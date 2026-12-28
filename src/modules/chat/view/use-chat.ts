@@ -13,7 +13,7 @@ import { parseSessionCommand } from '../../../core/protocol/agent';
 import { agentClient } from './client';
 import { showToast } from '../../../ui/toast';
 import { useChatTabSource } from './chat-source';
-import { useRenameSession, useSessions } from './sessions';
+import { openSidechat, useRenameSession, useSessions } from './sessions';
 import { isSessionViewed, useRuns } from './runs';
 import {
   emptyDraft,
@@ -23,9 +23,8 @@ import {
 } from './drafts';
 import type { ReferenceSource } from './chat-source';
 import { releaseChatMedia } from './media';
-import { referenceContext, savedReferenceOptions } from './reference-tokens';
-import { openSidechat } from './sidechat-store';
-import { errorMessage } from '../../../core/protocol/contract';
+import { referenceContext, referencePayload, savedReferenceOptions } from './reference-tokens';
+import { friendlyError } from '../../../ui/lib/friendly-error';
 
 export type { ChatReference };
 
@@ -96,15 +95,11 @@ export function useChat(
 
   // 快照种子：镜像未缓存（应用启动后首次打开）时经 open-session 读取一次，不产生执行；
   // 缓存被清（会话在别处被删）后再次尝试读取，读到「会话不存在」即就地报错。
-  useQuery({
+  const session = useQuery({
     queryKey: ['chat-session-seed', sessionId],
     enabled: !chat && Boolean(window.dela),
     queryFn: async () => {
-      try {
-        useSessions.getState().putChat(sessionId, await agentClient['open-session']({ sessionId }));
-      } catch (e) {
-        setError(errorMessage(e));
-      }
+      useSessions.getState().putChat(sessionId, await agentClient['open-session']({ sessionId }));
       return null;
     },
   });
@@ -138,28 +133,26 @@ export function useChat(
     )
       return;
     const requested = sessionId;
-    const command = parseSessionCommand(text);
+    if (chat?.sidechat && busy) return;
+    const command = chat?.sidechat ? null : parseSessionCommand(text);
     if (command) {
       if (busy) setError('运行中不能执行命令，请等待当前回答完成');
       else if (images.length) setError('命令不能附带图片，请先移除图片');
-      else if (comments.length) setError('命令不能附带评论，请先移除评论');
+      else if (comments.length) setError('命令不能附带评注，请先移除评注');
       else await runCommand(command.name, command.args, text);
       return;
     }
-    const sentReferences = references.filter((ref) => !ref.session);
-    const sentSessions = references.flatMap((ref) =>
-      ref.session ? [{ id: ref.key, title: ref.title }] : [],
-    );
+    const payload = referencePayload(references);
     const sentAttachments = attachments;
     try {
       if (flushReference) {
-        for (const ref of sentReferences) {
-          if (ref.key.startsWith('source:')) continue;
-          await flushReference(ref.key);
+        for (const key of payload.context) {
+          if (key.startsWith('source:')) continue;
+          await flushReference(key);
         }
       }
     } catch (e) {
-      showToast({ variant: 'error', title: '发送失败', description: errorMessage(e) });
+      showToast({ variant: 'error', title: '发送失败', description: friendlyError(e) });
       return;
     }
     setPending((count) => count + 1);
@@ -172,21 +165,19 @@ export function useChat(
         text,
         images,
         attachments: sentAttachments.map((item) => item.id),
-        context: sentReferences.map((ref) => ref.key),
-        contextTitles: sentReferences.map((ref) => ref.title),
-        ...(sentSessions.length ? { sessions: sentSessions } : {}),
+        ...payload,
         comments,
       });
       if (result.sessionId) useSessions.getState().putChat(result.sessionId, result);
     } catch (e) {
       // ask 抛错前 run 的终态推送已更新镜像：结果照常写共享缓存，其他入口不受影响。
-      setError(errorMessage(e));
+      setError(friendlyError(e));
       if (isSessionViewed(requested)) {
         // 消息未上屏（未配置模型、引用读取失败等发生在持久化前）时恢复输入，避免重打。
         const fresh = await agentClient['open-session']({ sessionId: requested }).catch(() => null);
         if (fresh) useSessions.getState().putChat(requested, fresh);
         if (isSessionViewed(requested) && shouldRestoreDraft(fresh, text, images)) {
-          updateDraft(requested, { prompt: text, comments, images, references: sentReferences });
+          updateDraft(requested, draft);
           setAttachments(sentAttachments);
         }
       }
@@ -210,7 +201,8 @@ export function useChat(
       return;
     }
     if (name === 'btw') {
-      void openSidechat(requested, { prompt: args });
+      if (!(await openSidechat(navigate, requested, { prompt: args })))
+        updateDraft(requested, { prompt: text });
       return;
     }
     setPending((count) => count + 1);
@@ -230,7 +222,7 @@ export function useChat(
         });
       }
     } catch (e) {
-      setError(errorMessage(e));
+      setError(friendlyError(e));
       if (isSessionViewed(requested)) updateDraft(requested, { prompt: text });
     } finally {
       setPending((count) => Math.max(0, count - 1));
@@ -245,6 +237,7 @@ export function useChat(
       prompt: [queued.text, current.prompt].filter((text) => text.trim()).join('\n\n'),
       images: [...(queued.images ?? []), ...(current.images ?? [])],
       comments: [...queued.comments, ...(current.comments ?? [])],
+      references: [...savedReferenceOptions(queued), ...(current.references ?? [])],
     });
     if (isSessionViewed(requested)) setAttachments((list) => [...queued.attachments, ...list]);
     else releaseChatMedia(queued.attachments.map(({ id }) => id));
@@ -262,13 +255,13 @@ export function useChat(
     void agentClient['withdraw-queued']({ sessionId: requested })
       .then((queued) => restoreQueued(requested, queued))
       .catch((e) =>
-        showToast({ variant: 'error', title: '撤回失败', description: errorMessage(e) }),
+        showToast({ variant: 'error', title: '撤回失败', description: friendlyError(e) }),
       );
   };
 
   const stopTask = (taskId: string) => {
     void agentClient['stop-task']({ sessionId, taskId }).catch((e) =>
-      showToast({ variant: 'error', title: '停止失败', description: errorMessage(e) }),
+      showToast({ variant: 'error', title: '停止失败', description: friendlyError(e) }),
     );
   };
 
@@ -281,24 +274,19 @@ export function useChat(
     try {
       const previous = chat?.messages.findLast((message) => message.role === 'user');
       const references = referenceContext(text, savedReferenceOptions(previous));
-      const files = references.filter((ref) => !ref.session);
       const result = await agentClient.ask({
         sessionId: requested,
         text,
         images: previous?.images ?? [],
         attachments: [],
-        context: files.map((ref) => ref.key),
-        contextTitles: files.map((ref) => ref.title),
-        sessions: references
-          .filter((ref) => ref.session)
-          .map((ref) => ({ id: ref.key, title: ref.title })),
+        ...referencePayload(references),
         comments,
         replaceLastUser: true,
       });
       if (result.sessionId) useSessions.getState().putChat(result.sessionId, result);
     } catch (e) {
       if (isSessionViewed(requested))
-        showToast({ variant: 'error', title: '重新生成失败', description: errorMessage(e) });
+        showToast({ variant: 'error', title: '重新生成失败', description: friendlyError(e) });
     } finally {
       setPending((count) => Math.max(0, count - 1));
     }
@@ -318,20 +306,20 @@ export function useChat(
       modelUnavailable: false,
     });
     void agentClient['set-model']({ sessionId, providerId: provider.id, model })
-      .then(() => refresh())
       .catch((e) =>
-        showToast({ variant: 'error', title: '切换模型失败', description: errorMessage(e) }),
-      );
+        showToast({ variant: 'error', title: '切换模型失败', description: friendlyError(e) }),
+      )
+      .finally(refresh);
   };
 
   const selectEffort = (level: string) => {
     if (!window.dela) return;
     optimisticChat({ effort: level });
     void agentClient['set-effort']({ sessionId, level })
-      .then(() => refresh())
       .catch((e) =>
-        showToast({ variant: 'error', title: '切换思考强度失败', description: errorMessage(e) }),
-      );
+        showToast({ variant: 'error', title: '切换思考强度失败', description: friendlyError(e) }),
+      )
+      .finally(refresh);
   };
 
   const fork = (entryId: string) => {
@@ -343,19 +331,15 @@ export function useChat(
         navigate({ page: 'chat', projectId: forked.projectId, sessionId: forked.sessionId! });
       })
       .catch((e) =>
-        showToast({ variant: 'error', title: '分支失败', description: errorMessage(e) }),
+        showToast({ variant: 'error', title: '分支失败', description: friendlyError(e) }),
       );
   };
 
-  const refresh = () => {
-    if (!window.dela) return;
-    void agentClient['open-session']({ sessionId })
-      .then((value) => useSessions.getState().putChat(sessionId, value))
-      .catch(() => {});
-  };
+  const refresh = () => void session.refetch();
 
   return {
     chat,
+    loadError: session.isError && !session.isFetching ? friendlyError(session.error) : null,
     busy,
     setPrompt,
     setComments,

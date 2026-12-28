@@ -17,6 +17,8 @@ import {
   Copy,
   FolderOpen,
   Globe,
+  Keyboard,
+  LayoutGrid,
   Menu,
   MessageCirclePlus,
   Minus,
@@ -38,7 +40,7 @@ import {
 import { Resizable } from '../../../ui/resizable';
 import { useEditorSettings } from '../../../modules/document/view';
 import { FeedbackDialog, useFeedbackUpdates, useWallpaper } from '../../../modules/settings/view';
-import { usePreferences } from './preferences';
+import { usePreferenceWidth, usePreferences } from './preferences';
 import { showToast, Toaster } from '../../../ui/toast';
 import { Lightbox } from '../../../ui/lightbox';
 import { cn } from '../../../ui/lib/cn';
@@ -64,7 +66,12 @@ import {
 import { Popover, PopoverAnchor, PopoverContent } from '../../../ui/popover';
 import { SegmentedControl } from '../../../ui/segmented-control';
 import { acceleratorKeys, matchShortcut, shortcutGroups } from '../../../modules/settings/contract';
-import { DropdownMenuItem } from '../../../ui/dropdown-menu';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../../../ui/dropdown-menu';
 import { SplitButton, SplitButtonAction, SplitButtonMenu } from '../../../ui/split-button';
 import { drawerFromLeft, fadeIn, overlayFade } from '../../../ui/lib/motion';
 import { navIcon, navRow } from '../navigation/nav-styles';
@@ -73,6 +80,7 @@ import { sourcesEntry, useVisibleNavEntries } from '../navigation/entries';
 import { pages } from '../../views';
 import { Button } from '../../../ui/button';
 import { Kbd } from '../../../ui/kbd';
+import { Tooltip } from '../../../ui/tooltip';
 import { workspaceClient, useWorkspaceStore } from '../../../modules/workspace/view';
 import {
   Dialog,
@@ -135,34 +143,40 @@ function WindowControls() {
 
   return (
     <div className="[-webkit-app-region:no-drag] flex h-full">
-      <button
-        aria-label="最小化"
-        className="grid h-full w-12 place-items-center text-ink-2 transition-colors duration-base hover:bg-hover-strong hover:text-ink"
-        onClick={() => window.dela?.window.minimize()}
-        type="button"
-      >
-        <Minus className="size-4" strokeWidth={1.8} />
-      </button>
-      <button
-        aria-label={maximized ? '还原' : '最大化'}
-        className="grid h-full w-12 place-items-center text-ink-2 transition-colors duration-base hover:bg-hover-strong hover:text-ink"
-        onClick={() => window.dela?.window.toggleMaximize()}
-        type="button"
-      >
-        {maximized ? (
-          <Copy className="size-3.5" strokeWidth={1.8} />
-        ) : (
-          <Square className="size-3" strokeWidth={1.8} />
-        )}
-      </button>
-      <button
-        aria-label="关闭"
-        className="grid h-full w-12 place-items-center text-ink-2 transition-colors duration-base hover:bg-window-close hover:text-on-accent"
-        onClick={() => window.dela?.window.close()}
-        type="button"
-      >
-        <X className="size-4" strokeWidth={1.8} />
-      </button>
+      <Tooltip content="最小化">
+        <button
+          aria-label="最小化"
+          className="grid h-full w-12 place-items-center text-ink-2 transition-colors duration-base hover:bg-hover-strong hover:text-ink"
+          onClick={() => window.dela?.window.minimize()}
+          type="button"
+        >
+          <Minus className="size-4" strokeWidth={1.8} />
+        </button>
+      </Tooltip>
+      <Tooltip content={maximized ? '还原' : '最大化'}>
+        <button
+          aria-label={maximized ? '还原' : '最大化'}
+          className="grid h-full w-12 place-items-center text-ink-2 transition-colors duration-base hover:bg-hover-strong hover:text-ink"
+          onClick={() => window.dela?.window.toggleMaximize()}
+          type="button"
+        >
+          {maximized ? (
+            <Copy className="size-3.5" strokeWidth={1.8} />
+          ) : (
+            <Square className="size-3" strokeWidth={1.8} />
+          )}
+        </button>
+      </Tooltip>
+      <Tooltip content="关闭">
+        <button
+          aria-label="关闭"
+          className="grid h-full w-12 place-items-center text-ink-2 transition-colors duration-base hover:bg-window-close hover:text-on-accent"
+          onClick={() => window.dela?.window.close()}
+          type="button"
+        >
+          <X className="size-4" strokeWidth={1.8} />
+        </button>
+      </Tooltip>
     </div>
   );
 }
@@ -232,18 +246,28 @@ export function AppShell({
   activeTabIsChat,
   onNavigateBusiness,
 }: AppShellProps) {
-  const [sidebarWidth, setSidebarWidth] = useState(200);
+  const {
+    width: sidebarWidth,
+    resizing: sidebarResizing,
+    onValueChange: setSidebarWidth,
+    onResizingChange: setSidebarResizing,
+  } = usePreferenceWidth('shellSidebarWidth');
   const wallpaper = useWallpaper();
   const [quickPanel, setQuickPanel] = useState<'hover' | 'keyboard' | 'feedback' | null>(null);
   useFeedbackUpdates();
   const navButton = useRef<HTMLButtonElement>(null);
   const settingsButton = useRef<HTMLButtonElement>(null);
   const bindings = useShortcuts((state) => state.bindings);
+  const searchShortcut = bindings['global-search']
+    ? acceleratorKeys(bindings['global-search'], platform)
+    : undefined;
+  const settingsShortcut = bindings['open-settings']
+    ? acceleratorKeys(bindings['open-settings'], platform)
+    : undefined;
   const sidebarCollapsed =
     usePreferences((state) => state.shellSidebarCollapsed) && !settingsSection;
   const projectOpenTarget = usePreferences((state) => state.projectOpenTarget);
   const setPreference = usePreferences((state) => state.setPreference);
-  const [sidebarResizing, setSidebarResizing] = useState(false);
   const narrow = useMediaQuery('(max-width: 767px)');
   const sidebarDocked = !narrow && !sidebarCollapsed;
   const drawer = mobileDrawer ?? null;
@@ -316,23 +340,25 @@ export function AppShell({
   };
 
   const stepZoom = (direction: 1 | -1 | 0) => {
-    if (direction === 0) {
-      onZoomChange(1);
-      return;
-    }
-    const index = zoomLevels.indexOf(zoom);
-    onZoomChange(zoomLevels[Math.max(0, Math.min(index + direction, zoomLevels.length - 1))]!);
+    const next =
+      direction === 0
+        ? 1
+        : zoomLevels[
+            Math.max(0, Math.min(zoomLevels.indexOf(zoom) + direction, zoomLevels.length - 1))
+          ]!;
+    onZoomChange(next);
+    showToast({ variant: 'neutral', title: `界面缩放 ${Math.round(next * 100)}%` });
   };
 
   const runShortcut = useEffectEvent((event: KeyboardEvent) => {
     if (event.isComposing) return;
     const action = matchShortcut(bindings, event, 'global', platform);
     if (!action) {
-      if (!settingsSection || event.key !== 'Escape' || event.defaultPrevented) return;
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
       if (narrow && navDrawerOpen) {
         onMobileDrawerChange?.(null);
         navButton.current?.focus();
-      } else leaveSettings();
+      } else if (settingsSection) leaveSettings();
       return;
     }
     event.preventDefault();
@@ -349,9 +375,15 @@ export function AppShell({
       case 'zoom-reset':
         stepZoom(0);
         break;
-      case 'toggle-word-wrap':
+      case 'toggle-word-wrap': {
         useEditorSettings.getState().toggleWordWrap();
+        const wrapped = useEditorSettings.getState().wordWrap;
+        showToast({
+          variant: 'neutral',
+          title: wrapped ? '已开启自动换行' : '已关闭自动换行',
+        });
         break;
+      }
       case 'open-settings':
         navigate('settings');
         break;
@@ -369,7 +401,7 @@ export function AppShell({
   return (
     <div
       className={cn(
-        'app-shell relative grid h-dvh grid-cols-[var(--sidebar-width)_0px_auto_minmax(0,1fr)] grid-rows-[env(titlebar-area-height,2.25rem)_minmax(0,1fr)] bg-page text-ink transition-[grid-template-columns] duration-slow ease-(--ease-out-strong)',
+        'app-shell relative grid h-dvh grid-cols-[var(--sidebar-width)_0px_auto_minmax(0,1fr)] grid-rows-[env(titlebar-area-height,2.25rem)_minmax(0,1fr)] bg-page text-ink transition-[grid-template-columns] duration-slow ease-(--ease-out-strong) motion-reduce:transition-none',
         (sidebarResizing || settingsSection) && 'transition-none',
       )}
       data-wallpaper={
@@ -390,189 +422,227 @@ export function AppShell({
           'pl-[env(titlebar-area-x,0px)] [&_button]:max-h-[env(titlebar-area-height,none)] [&_div]:max-h-[env(titlebar-area-height,none)]',
         )}
       >
-        <div className="flex h-full items-center">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-controls="main-nav"
-            ref={navButton}
-            aria-expanded={!navHidden}
-            aria-label={navHidden ? '展开侧边栏' : '收起侧边栏'}
-            className={cn(
-              '[-webkit-app-region:no-drag] ml-2 aria-expanded:bg-transparent',
-              settingsSection && !narrow && 'hidden',
-              !navHidden && 'opacity-70 hover:opacity-100',
-            )}
-            onClick={() =>
-              narrow
-                ? onMobileDrawerChange?.(
-                    navDrawerOpen ? null : pages.of(view)?.drawer ? 'page' : 'nav',
-                  )
-                : setPreference('shellSidebarCollapsed', !sidebarCollapsed)
-            }
-            title={navHidden ? '展开侧边栏' : '收起侧边栏'}
-          >
-            {navHidden ? (
-              narrow ? (
-                <Menu strokeWidth={1.8} />
-              ) : (
-                <SquarePaddingLeft strokeWidth={1.8} />
-              )
-            ) : (
-              <PanelLeft strokeWidth={1.8} />
-            )}
-          </Button>
-          {settingsSection ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="[-webkit-app-region:no-drag] ml-2"
-              onClick={leaveSettings}
-              title="返回 (Esc)"
-            >
-              <ArrowLeft strokeWidth={1.8} />
-              返回
-            </Button>
-          ) : (
+        <div className="flex h-full min-w-0 items-center">
+          <Tooltip content={navHidden ? '展开侧边栏' : '收起侧边栏'}>
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label="后退"
-              className="[-webkit-app-region:no-drag] ml-1.5"
-              disabled={!canBack}
-              onClick={onBack}
-              title="后退"
+              aria-controls="main-nav"
+              ref={navButton}
+              aria-expanded={!navHidden}
+              aria-label={navHidden ? '展开侧边栏' : '收起侧边栏'}
+              className={cn(
+                '[-webkit-app-region:no-drag] ml-2 aria-expanded:bg-transparent',
+                settingsSection && !narrow && 'hidden',
+                !navHidden && 'opacity-70 hover:opacity-100',
+              )}
+              onClick={() =>
+                narrow
+                  ? onMobileDrawerChange?.(
+                      navDrawerOpen ? null : pages.of(view)?.drawer ? 'page' : 'nav',
+                    )
+                  : setPreference('shellSidebarCollapsed', !sidebarCollapsed)
+              }
             >
-              <ArrowLeft strokeWidth={1.8} />
+              {navHidden ? (
+                narrow ? (
+                  <Menu strokeWidth={1.8} />
+                ) : (
+                  <SquarePaddingLeft strokeWidth={1.8} />
+                )
+              ) : (
+                <PanelLeft strokeWidth={1.8} />
+              )}
             </Button>
+          </Tooltip>
+          {settingsSection ? (
+            <Tooltip content="返回" shortcut={['Esc']}>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="[-webkit-app-region:no-drag] ml-2"
+                onClick={leaveSettings}
+              >
+                <ArrowLeft strokeWidth={1.8} />
+                返回
+              </Button>
+            </Tooltip>
+          ) : (
+            <Tooltip content="后退">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="后退"
+                className="[-webkit-app-region:no-drag] ml-1.5"
+                disabled={!canBack}
+                onClick={onBack}
+              >
+                <ArrowLeft strokeWidth={1.8} />
+              </Button>
+            </Tooltip>
           )}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="前进"
-            className="[-webkit-app-region:no-drag] ml-0.5"
-            disabled={!canForward}
-            onClick={onForward}
-            title="前进"
-          >
-            <ArrowRight strokeWidth={1.8} />
-          </Button>
+          <Tooltip content="前进">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="前进"
+              className="[-webkit-app-region:no-drag] ml-0.5"
+              disabled={!canForward}
+              onClick={onForward}
+            >
+              <ArrowRight strokeWidth={1.8} />
+            </Button>
+          </Tooltip>
           {!narrow && sidebarCollapsed && (
-            <div className="[-webkit-app-region:no-drag] ml-2 flex h-full items-center gap-1">
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-current={view === 'home' ? 'page' : undefined}
-                aria-label="新对话"
-
-                onClick={onOpenGeneralChat}
-                title="新对话"
-              >
-                <MessageCirclePlus strokeWidth={1.8} />
-              </Button>
-              {[sourcesEntry, ...visibleEntries].map((item) => {
-                const Icon = item.icon;
-                const active = item.id === 'sources' ? sourcesActive : view === item.id;
-                return (
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-current={active ? 'page' : undefined}
-                    aria-label={item.label}
-
-                    key={item.id}
-                    onClick={() =>
-                      item.id === 'sources' ? onOpenSources() : onNavigateBusiness(item.id)
-                    }
-                    title={item.label}
-                  >
-                    <Icon strokeWidth={1.8} />
-                  </Button>
-                );
-              })}
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="设置"
-
-                onClick={() => navigate('settings')}
-                title="设置"
-              >
-                <Settings strokeWidth={1.8} />
-              </Button>
+            <div className="[-webkit-app-region:no-drag] ml-1 flex h-full min-w-0 items-center gap-0.5">
+              <span aria-hidden="true" className="mx-1 h-3.5 w-px shrink-0 bg-line" />
+              <Tooltip content="新对话">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-current={view === 'home' ? 'page' : undefined}
+                  aria-label="新对话"
+                  onClick={onOpenGeneralChat}
+                >
+                  <MessageCirclePlus strokeWidth={1.8} />
+                </Button>
+              </Tooltip>
+              <div className="hidden items-center gap-0.5 lg:flex">
+                {[sourcesEntry, ...visibleEntries].map((item) => {
+                  const Icon = item.icon;
+                  const active = item.id === 'sources' ? sourcesActive : view === item.id;
+                  return (
+                    <Tooltip content={item.label} key={item.id}>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-current={active ? 'page' : undefined}
+                        aria-label={item.label}
+                        onClick={() =>
+                          item.id === 'sources' ? onOpenSources() : onNavigateBusiness(item.id)
+                        }
+                      >
+                        <Icon strokeWidth={1.8} />
+                      </Button>
+                    </Tooltip>
+                  );
+                })}
+              </div>
+              <div className="flex items-center lg:hidden">
+                <DropdownMenu>
+                  <Tooltip content="切换模块">
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon-sm" aria-label="切换模块">
+                        <LayoutGrid strokeWidth={1.8} />
+                      </Button>
+                    </DropdownMenuTrigger>
+                  </Tooltip>
+                  <DropdownMenuContent align="start">
+                    {[sourcesEntry, ...visibleEntries].map((item) => {
+                      const Icon = item.icon;
+                      const active = item.id === 'sources' ? sourcesActive : view === item.id;
+                      return (
+                        <DropdownMenuItem
+                          key={item.id}
+                          onSelect={() =>
+                            item.id === 'sources' ? onOpenSources() : onNavigateBusiness(item.id)
+                          }
+                        >
+                          <Icon strokeWidth={1.8} />
+                          {item.label}
+                          {active && <Check className="ml-auto" />}
+                        </DropdownMenuItem>
+                      );
+                    })}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+              <Tooltip content="设置" shortcut={settingsShortcut}>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="设置"
+                  onClick={() => navigate('settings')}
+                >
+                  <Settings strokeWidth={1.8} />
+                </Button>
+              </Tooltip>
             </div>
           )}
           <UpdateBadge onOpen={() => navigate('settings')} />
         </div>
-        <div className="flex h-full items-center">
+        <div aria-hidden="true" className="min-w-8 flex-1" />
+        <div className="flex h-full shrink-0 items-center">
           {!narrow && sidebarCollapsed && (
-            <div className="[-webkit-app-region:no-drag] flex h-full items-center gap-1 pr-1">
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-current={view === 'todo' ? 'page' : undefined}
-                aria-label={todoUnreadCount > 0 ? `TODO，${todoUnreadCount} 条新消息` : 'TODO'}
-
-                onClick={() => navigate({ page: 'todo' })}
-                title="TODO"
-              >
-                <SquareCheckBig
-                  className={cn('size-4', todoUnreadCount > 0 && 'text-accent')}
-                  strokeWidth={1.8}
-                />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={notificationCount > 0 ? `通知，${notificationCount} 条未读` : '通知'}
-                aria-current={view === 'notifications' ? 'page' : undefined}
-                className="relative"
-                onClick={() => navigate({ page: 'notifications' })}
-                title="通知"
-              >
-                <Bell strokeWidth={1.8} />
-                {notificationCount > 0 && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute right-1 top-1 size-1.5 rounded-full bg-accent ring-2 ring-page"
+            <div className="[-webkit-app-region:no-drag] flex h-full items-center gap-0.5 pr-1">
+              <Tooltip content="TODO">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-current={view === 'todo' ? 'page' : undefined}
+                  aria-label={todoUnreadCount > 0 ? `TODO，${todoUnreadCount} 条新消息` : 'TODO'}
+                  onClick={() => navigate({ page: 'todo' })}
+                >
+                  <SquareCheckBig
+                    className={cn('size-4', todoUnreadCount > 0 && 'text-accent')}
+                    strokeWidth={1.8}
                   />
-                )}
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="搜索"
-
-                onClick={onSearch}
-                title="全局搜索 (Ctrl/⌘+K)"
-              >
-                <Search strokeWidth={1.8} />
-              </Button>
+                </Button>
+              </Tooltip>
+              <Tooltip content="通知">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={notificationCount > 0 ? `通知，${notificationCount} 条未读` : '通知'}
+                  aria-current={view === 'notifications' ? 'page' : undefined}
+                  className="relative"
+                  onClick={() => navigate({ page: 'notifications' })}
+                >
+                  <Bell strokeWidth={1.8} />
+                  {notificationCount > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute right-1 top-1 size-1.5 rounded-full bg-accent"
+                    />
+                  )}
+                </Button>
+              </Tooltip>
+              <Tooltip content="全局搜索" shortcut={searchShortcut}>
+                <Button variant="ghost" size="icon-sm" aria-label="搜索" onClick={onSearch}>
+                  <Search strokeWidth={1.8} />
+                </Button>
+              </Tooltip>
+              {view === 'workbench' && window.dela && (
+                <span aria-hidden="true" className="mx-1 h-3.5 w-px shrink-0 bg-line" />
+              )}
             </div>
           )}
           {view === 'workbench' && projectId && window.dela && (
             <div className="[-webkit-app-region:no-drag] flex shrink-0 items-center gap-1 px-2">
               <SplitButton>
-                <SplitButtonAction
-                  aria-label={
-                    effectiveOpenTarget === 'vscode'
-                      ? vscodeOpenLabel
-                      : `在 ${fileManagerName} 中打开项目`
-                  }
-                  onClick={() => openProjectDirectory(effectiveOpenTarget)}
-                  size="icon-sm"
-                  title={
+                <Tooltip
+                  content={
                     effectiveOpenTarget === 'vscode'
                       ? vscodeOpenLabel
                       : `在 ${fileManagerName} 中打开项目`
                   }
                 >
-                  {effectiveOpenTarget === 'vscode' ? (
-                    <CodeXml className="text-accent" />
-                  ) : (
-                    <FolderOpen />
-                  )}
-                </SplitButtonAction>
+                  <SplitButtonAction
+                    aria-label={
+                      effectiveOpenTarget === 'vscode'
+                        ? vscodeOpenLabel
+                        : `在 ${fileManagerName} 中打开项目`
+                    }
+                    onClick={() => openProjectDirectory(effectiveOpenTarget)}
+                    size="icon-sm"
+                  >
+                    {effectiveOpenTarget === 'vscode' ? (
+                      <CodeXml className="text-accent" />
+                    ) : (
+                      <FolderOpen />
+                    )}
+                  </SplitButtonAction>
+                </Tooltip>
                 <SplitButtonMenu label="选择项目打开方式">
                   {!projectIsRemote && (
                     <DropdownMenuItem onSelect={() => openProjectDirectory('explorer')}>
@@ -588,37 +658,40 @@ export function AppShell({
                   </DropdownMenuItem>
                 </SplitButtonMenu>
               </SplitButton>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="新建终端"
-                onClick={() => projectId && useNavigationStore.getState().newTerminal(projectId)}
-                title="新建终端"
-              >
-                <SquareTerminal strokeWidth={1.8} />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="新建浏览器标签"
-                onClick={() => useNavigationStore.getState().newBrowser(projectId)}
-                title="新建浏览器标签"
-              >
-                <Globe strokeWidth={1.8} />
-              </Button>
+              <Tooltip content="新建终端">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="新建终端"
+                  onClick={() => projectId && useNavigationStore.getState().newTerminal(projectId)}
+                >
+                  <SquareTerminal strokeWidth={1.8} />
+                </Button>
+              </Tooltip>
+              <Tooltip content="新建浏览器标签">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="新建浏览器标签"
+                  onClick={() => useNavigationStore.getState().newBrowser(projectId)}
+                >
+                  <Globe strokeWidth={1.8} />
+                </Button>
+              </Tooltip>
             </div>
           )}
           {view === 'workbench' && projectId === null && window.dela && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="新聊天"
-              className="[-webkit-app-region:no-drag] mr-1"
-              onClick={() => void useNavigationStore.getState().newChat(null)}
-              title="新聊天"
-            >
-              <MessageCirclePlus strokeWidth={1.8} />
-            </Button>
+            <Tooltip content="新对话">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="新对话"
+                className="[-webkit-app-region:no-drag] mr-1"
+                onClick={() => void useNavigationStore.getState().newChat(null)}
+              >
+                <MessageCirclePlus strokeWidth={1.8} />
+              </Button>
+            </Tooltip>
           )}
           <WindowControls />
         </div>
@@ -668,6 +741,7 @@ export function AppShell({
       )}
       <aside
         aria-label="主导航"
+        inert={navHidden}
         className={cn(
           'flex min-h-0 flex-col overflow-hidden pb-3 text-ink',
           narrow
@@ -678,7 +752,7 @@ export function AppShell({
               )
             : cn(
                 // 收起时延后 invisible,让文字先随宽度动画淡出;w-0 会让内容立即消失。
-                'col-start-1 row-start-2 transition-[visibility] duration-0',
+                'col-start-1 row-start-2 transition-[visibility] duration-0 motion-reduce:delay-0 motion-reduce:transition-none',
                 sidebarCollapsed && 'invisible delay-200',
               ),
         )}
@@ -704,52 +778,55 @@ export function AppShell({
             <div className="flex-1" />
             {!settingsSection && (
               <>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-current={view === 'todo' ? 'page' : undefined}
-                  aria-label={todoUnreadCount > 0 ? `TODO，${todoUnreadCount} 条新消息` : 'TODO'}
-
-                  onClick={() => navigate({ page: 'todo' })}
-                  title="TODO"
-                >
-                  <SquareCheckBig
-                    className={cn('size-4', todoUnreadCount > 0 && 'text-accent')}
-                    strokeWidth={1.8}
-                  />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={notificationCount > 0 ? `通知，${notificationCount} 条未读` : '通知'}
-                  aria-current={view === 'notifications' ? 'page' : undefined}
-                  className={cn('relative', view === 'notifications' && 'bg-selected text-ink')}
-                  onClick={() => navigate({ page: 'notifications' })}
-                  title="通知"
-                >
-                  <Bell strokeWidth={1.8} />
-                  {notificationCount > 0 && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute right-1 top-1 size-1.5 rounded-full bg-accent ring-2 ring-page"
+                <Tooltip content="TODO">
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-current={view === 'todo' ? 'page' : undefined}
+                    aria-label={todoUnreadCount > 0 ? `TODO，${todoUnreadCount} 条新消息` : 'TODO'}
+                    onClick={() => navigate({ page: 'todo' })}
+                  >
+                    <SquareCheckBig
+                      className={cn('size-4', todoUnreadCount > 0 && 'text-accent')}
+                      strokeWidth={1.8}
                     />
-                  )}
-                </Button>
+                  </Button>
+                </Tooltip>
+                <Tooltip content="通知">
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={
+                      notificationCount > 0 ? `通知，${notificationCount} 条未读` : '通知'
+                    }
+                    aria-current={view === 'notifications' ? 'page' : undefined}
+                    className={cn('relative', view === 'notifications' && 'bg-selected text-ink')}
+                    onClick={() => navigate({ page: 'notifications' })}
+                  >
+                    <Bell strokeWidth={1.8} />
+                    {notificationCount > 0 && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute right-1 top-1 size-1.5 rounded-full bg-accent"
+                      />
+                    )}
+                  </Button>
+                </Tooltip>
               </>
             )}
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="搜索"
-
-              onClick={() => {
-                onMobileDrawerChange?.(null);
-                onSearch();
-              }}
-              title="全局搜索 (Ctrl/⌘+K)"
-            >
-              <Search strokeWidth={1.8} />
-            </Button>
+            <Tooltip content="全局搜索" shortcut={searchShortcut}>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="搜索"
+                onClick={() => {
+                  onMobileDrawerChange?.(null);
+                  onSearch();
+                }}
+              >
+                <Search strokeWidth={1.8} />
+              </Button>
+            </Tooltip>
           </div>
           {settingsSection ? (
             !navHidden && (
@@ -869,16 +946,17 @@ export function AppShell({
                         >
                           <Minus />
                         </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="w-12 px-1 tabular-nums"
-                          aria-label="恢复默认缩放"
-                          title="恢复默认缩放"
-                          onClick={() => stepZoom(0)}
-                        >
-                          {Math.round(zoom * 100)}%
-                        </Button>
+                        <Tooltip content="恢复默认缩放">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="w-12 px-1 tabular-nums"
+                            aria-label="恢复默认缩放"
+                            onClick={() => stepZoom(0)}
+                          >
+                            {Math.round(zoom * 100)}%
+                          </Button>
+                        </Tooltip>
                         <Button
                           variant="ghost"
                           size="icon-sm"
@@ -891,6 +969,20 @@ export function AppShell({
                       </div>
                     </div>
                     <div className="grid gap-1 border-t border-line pt-2">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="-mx-1.5 justify-between px-1.5 text-ink-3"
+                        onClick={() => {
+                          setQuickPanel(null);
+                          setHelpOpen(true);
+                        }}
+                      >
+                        快捷键
+                        <span className="grid size-7 place-items-center">
+                          <Keyboard aria-hidden="true" />
+                        </span>
+                      </Button>
                       <Button
                         variant="ghost"
                         size="sm"
@@ -957,7 +1049,8 @@ export function AppShell({
       />
       <main
         className={cn(
-          'relative col-start-3 col-end-5 row-start-2 flex min-w-0 flex-col overflow-hidden rounded-tl-window border-l border-t border-line bg-surface',
+          'relative col-start-3 col-end-5 row-start-2 flex min-w-0 flex-col overflow-hidden rounded-tl-window border-l border-t border-line bg-surface transition-[padding] duration-slow ease-(--ease-out-strong) motion-reduce:transition-none',
+          (sidebarResizing || settingsSection) && 'transition-none',
           sidebarDocked && 'pl-1',
           'max-md:rounded-none max-md:border-0 inert:isolate',
         )}

@@ -42,30 +42,41 @@ function HtmlFrame({
 }) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(initialHeight);
+  const [readyDoc, setReadyDoc] = useState<string | null>(null);
   const rootSize = useRootFontSize();
   const document = htmlFrameDocument(html, { ...options, rootSize, fill });
+  const ready = readyDoc === document;
 
   useFrameMessages((event) => {
     if (event.source !== frameRef.current?.contentWindow) return;
     const data = event.data as FrameMessage | null;
-    if (data?.source === 'dela-frame-height' && typeof data.height === 'number')
+    if (data?.source === 'dela-frame-height' && typeof data.height === 'number') {
       setHeight(Math.max(0, Math.ceil(data.height)));
-    else if (data?.source === 'dela-frame-link' && typeof data.href === 'string') onLink(data.href);
-    else if (
+      setReadyDoc(document);
+    } else if (data?.source === 'dela-frame-link' && typeof data.href === 'string') {
+      onLink(data.href);
+    } else if (
       data?.source === 'dela-frame-image' &&
       typeof data.src === 'string' &&
       typeof data.alt === 'string'
-    )
+    ) {
       openLightbox(data.src, data.alt);
-    else if (data?.source === 'dela-frame-scroll' && typeof data.top === 'number')
+    } else if (data?.source === 'dela-frame-scroll' && typeof data.top === 'number') {
       onScroll?.(data.top);
+    }
   });
 
   return (
     <iframe
-      className={cn('block w-full border-0', fill && 'h-full', className)}
+      className={cn(
+        'block w-full border-0 transition-opacity duration-fast ease-out motion-reduce:transition-none',
+        fill && 'h-full',
+        !ready && 'opacity-0',
+        className,
+      )}
       data-slot="html-frame"
       onLoad={(event) => {
+        setReadyDoc(document);
         if (initialScroll)
           event.currentTarget.contentWindow?.postMessage(
             { source: 'dela-frame-scroll-to', top: initialScroll() },

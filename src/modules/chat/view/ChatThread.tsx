@@ -18,14 +18,16 @@ import { UserMessageEditor } from '../../../ui/agent/user-message-editor';
 import { Shimmer } from '../../../ui/shimmer';
 import type { ChatComment, WorkspaceChat } from '../../../core/protocol/agent';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { useMediaQuery } from '../../../ui/hooks/use-media-query';
 import { cn } from '../../../ui/lib/cn';
 import { useChatTabSource } from './chat-source';
 import { ReplyTrace } from './ToolTimeline';
-import { BackgroundTaskContext, type BackgroundTaskState } from './task-run';
+import { BackgroundTaskContext, backgroundTaskState } from './task-run';
 import { TaskNoticeStep } from './task-step';
 import { MessageImage } from './MessageImage';
 import { ReferenceIcon } from './ReferenceIcon';
+import type { ChatReference } from './drafts';
 import { ChatMarkdown } from './markdown';
 import { useSessions, poolKey } from './sessions';
 import { ReplyCommentLayer } from './reply-comment';
@@ -55,11 +57,11 @@ function UserMessage({
   };
   const tokens = matchReferenceTokens(message.content, savedReferenceOptions(message));
   const matched = new Set(tokens.map(({ ref }) => ref.key));
-  const extra = [
+  const extra: ChatReference[] = [
     ...(message.sources ?? []).filter(({ key }) => !matched.has(key)),
     ...(message.sessions ?? [])
       .filter(({ id }) => !matched.has(id))
-      .map(({ id, title }) => ({ key: id, title, session: true })),
+      .map(({ id, title }) => ({ key: id, title, kind: 'session' as const })),
   ];
   const attachments = message.attachments?.length ? (
     <MessageChips className="mb-1.5 mt-0">
@@ -115,7 +117,6 @@ function UserMessage({
             mode="static"
           />
           {extra.map((item, index) => {
-            const session = 'session' in item;
             return (
               <span
                 key={index}
@@ -124,7 +125,7 @@ function UserMessage({
               >
                 <ReferenceIcon
                   title={item.title}
-                  session={session}
+                  kind={item.kind ?? 'file'}
                   className="size-3.5 shrink-0 self-center text-ink-2"
                 />
                 {referenceLabel(item)}
@@ -152,19 +153,20 @@ function UserMessage({
       <MessageActions>
         {message.content ? <CopyAction label="复制消息" text={message.content} /> : null}
         {editable && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="编辑消息"
-            onClick={() => {
-              setText(message.content);
-              setComments(message.comments ?? []);
-              setEditing(true);
-            }}
-            title="编辑并重新发送"
-          >
-            <Pencil />
-          </Button>
+          <Tooltip content="编辑并重新发送">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="编辑消息"
+              onClick={() => {
+                setText(message.content);
+                setComments(message.comments ?? []);
+                setEditing(true);
+              }}
+            >
+              <Pencil />
+            </Button>
+          </Tooltip>
         )}
       </MessageActions>
     </UserMessageFrame>
@@ -271,26 +273,28 @@ function AssistantMessage({
         <MessageActions className="mt-1">
           <CopyAction label="复制回答" text={content} />
           {onSaveNote && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="保存为笔记"
-              onClick={() => onSaveNote(content)}
-              title="保存为笔记"
-            >
-              <NotebookPen />
-            </Button>
+            <Tooltip content="保存为笔记">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="保存为笔记"
+                onClick={() => onSaveNote(content)}
+              >
+                <NotebookPen />
+              </Button>
+            </Tooltip>
           )}
           {onFork && message.entryId && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="从这里分支"
-              onClick={() => onFork(message.entryId!)}
-              title="从这里分支为新对话"
-            >
-              <GitBranch />
-            </Button>
+            <Tooltip content="从这里分支为新对话">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="从这里分支"
+                onClick={() => onFork(message.entryId!)}
+              >
+                <GitBranch />
+              </Button>
+            </Tooltip>
           )}
         </MessageActions>
       )}
@@ -395,12 +399,9 @@ export function ChatThread({
   onEditLast,
   onFork,
   onSidechat,
-  draftKey,
   footer,
 }: {
   chat: WorkspaceChat;
-  /** 回复评论落进的草稿键；默认是会话自己的草稿。 */
-  draftKey?: string | null;
   onOpenSource?: (key: string) => void;
   onSaveNote?: (text: string) => void;
   onEditLast?: (text: string, comments?: ChatComment[]) => void;
@@ -411,9 +412,10 @@ export function ChatThread({
   const title = useSessions(
     (state) =>
       state.lists[poolKey(chat.projectId)]?.find((session) => session.id === chat.sessionId)
-        ?.title ?? (chat.sessionId ? '聊天回复' : '旁问'),
+        ?.title ??
+      chat.sidechat?.title ??
+      '聊天回复',
   );
-  const replyDraftKey = draftKey === undefined ? chat.sessionId : draftKey;
   const messages = chat.messages;
   const streaming = Boolean(chat.running);
   // 切走标签会卸载整棵消息树；挂载时已有正文的运行中回复，旧正文不再重播渐入动画。
@@ -445,26 +447,7 @@ export function ChatThread({
   const lastUser = lastUserIndex >= 0 ? messages[lastUserIndex] : undefined;
   const retry =
     onEditLast && lastUser ? () => onEditLast(lastUser.content, lastUser.comments) : undefined;
-  const backgroundTasks: BackgroundTaskState = {
-    running: new Map((chat.tasks ?? []).map((task) => [task.id, task.startedAt])),
-    finished: new Map(
-      messages.flatMap((message) =>
-        message.task
-          ? [
-              [
-                message.task.taskId,
-                {
-                  status: message.task.status,
-                  durationMs: message.task.durationMs,
-                  exitCode: message.task.exitCode,
-                  body: message.content,
-                },
-              ] as const,
-            ]
-          : [],
-      ),
-    ),
-  };
+  const backgroundTasks = backgroundTaskState(chat);
 
   return (
     <div className="relative min-h-0 flex-1">
@@ -543,7 +526,9 @@ export function ChatThread({
                         onRetry={index === messages.length - 1 && !streaming ? retry : undefined}
                         live={streaming && index === messages.length - 1}
                         turnEnd={
-                          message.turnId !== undefined && turnEnds.get(message.turnId) === index
+                          !chat.sidechat &&
+                          message.turnId !== undefined &&
+                          turnEnds.get(message.turnId) === index
                         }
                         animate={message.startedAt !== resumedReplyAt}
                         message={message}
@@ -558,16 +543,28 @@ export function ChatThread({
             </BackgroundTaskContext>
             {chat.compacting && <CompactionDivider pending />}
           </div>
-          {footer}
+          {footer ? (
+            <div className="pointer-events-none sticky bottom-0 z-10 w-full">
+              {!atBottom && messages.length > 0 && (
+                <Button
+                  aria-label="回到底部"
+                  className="pointer-events-auto absolute bottom-full left-1/2 mb-1 -translate-x-1/2 rounded-full text-ink-2 shadow-raised dark:bg-raised dark:hover:bg-raised dark:hover:brightness-125"
+                  onClick={scrollToBottom}
+                  size="icon-md"
+                  variant="outline"
+                >
+                  <ArrowDown className="size-4" strokeWidth={1.8} />
+                </Button>
+              )}
+              {footer}
+            </div>
+          ) : null}
         </div>
       </div>
-      {!atBottom && messages.length > 0 && (
+      {!footer && !atBottom && messages.length > 0 && (
         <Button
           aria-label="回到底部"
-          className={cn(
-            'absolute left-1/2 z-10 -translate-x-1/2 rounded-full text-ink-2 shadow-raised dark:bg-raised dark:hover:bg-raised dark:hover:brightness-125',
-            footer ? 'bottom-24' : 'bottom-3',
-          )}
+          className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full text-ink-2 shadow-raised dark:bg-raised dark:hover:bg-raised dark:hover:brightness-125"
           onClick={scrollToBottom}
           size="icon-md"
           variant="outline"
@@ -575,9 +572,9 @@ export function ChatThread({
           <ArrowDown className="size-4" strokeWidth={1.8} />
         </Button>
       )}
-      {replyDraftKey && (
+      {chat.sessionId && (
         <ReplyCommentLayer
-          draftKey={replyDraftKey}
+          draftKey={chat.sessionId}
           projectId={chat.projectId}
           title={title}
           onSidechat={onSidechat}

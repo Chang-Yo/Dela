@@ -208,21 +208,27 @@ describe('远程项目主进程链路（真机）', () => {
     );
     expect(result.code).toBe(0);
     try {
-      expect(await remoteReferences(project.id, '')).toHaveLength(8);
-      expect(await remoteReferences(project.id, 'late-added')).toEqual([]);
+      const preview = await remoteReferences(project.id, '');
+      expect(preview.files).toHaveLength(200);
+      expect(preview.truncated).toBe(true);
+      expect((await remoteReferences(project.id, 'late-added')).files).toEqual([]);
       await writeRemoteFile(
         targetOf({ host, keyPath }),
         `${testRoot}/reference-search/late-added.md`,
         Buffer.from('new'),
       );
-      expect(await remoteReferences(project.id, 'LATE-ADDED')).toEqual([
+      expect((await remoteReferences(project.id, 'LATE-ADDED')).files).toEqual([
         {
           key: `${testRoot}/reference-search/late-added.md`,
           title: 'reference-search/late-added.md',
         },
       ]);
-      expect(await remoteReferences(project.id, 'reference-search/late-added.md')).toHaveLength(1);
-      expect(await remoteReferences(project.id, 'file-')).toHaveLength(8);
+      expect(
+        (await remoteReferences(project.id, 'reference-search/late-added.md')).files,
+      ).toHaveLength(1);
+      const expanded = await remoteReferences(project.id, 'reference-search/file-', true);
+      expect(expanded.files).toHaveLength(3100);
+      expect(expanded.truncated).toBe(false);
     } finally {
       await helper.exec('rm -rf reference-search', { cwd: testRoot });
       await removeRemote(connection.id);

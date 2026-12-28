@@ -17,7 +17,7 @@ import type { TabId } from '../../../core/protocol/workbench';
 
 export type ShellView = 'home' | 'workbench' | 'settings';
 
-type ShellTarget = 'projects' | 'chat' | 'sources' | 'settings';
+type ShellTarget = 'projects' | 'chat' | 'sidechat' | 'sources' | 'settings';
 
 export type AppView = ShellView | Exclude<keyof NavTargets, ShellTarget>;
 
@@ -176,6 +176,8 @@ export const useNavigationStore = create<NavigationState>((set, get) => {
       if (next === 'settings') return get().navigate({ page: 'settings', section: 'general' });
       if (typeof next !== 'string') {
         if (next.page === 'projects') return get().openProject(next.entryId);
+        if (next.page === 'sidechat')
+          return revealInProject(`sidechat:${next.parentId}:${next.sessionId}`, next.projectId);
         if (next.page === 'chat') {
           if (next.sessionId) return get().openChat(next.sessionId, next.projectId);
           if (next.projectId === null && get().view === 'home') return get().openGeneralChat();

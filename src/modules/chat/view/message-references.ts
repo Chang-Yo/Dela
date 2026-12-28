@@ -63,7 +63,7 @@ function inlineMessageReferences({
           tagName: 'dela-inline-reference',
           properties: {
             title: ref.key,
-            'data-kind': ref.session ? 'session' : 'file',
+            'data-kind': ref.kind ?? 'file',
           },
           children: [{ type: 'text', value: referenceLabel(ref) }],
         });

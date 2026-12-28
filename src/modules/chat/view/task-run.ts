@@ -4,6 +4,7 @@ import type {
   BackgroundBashDetails,
   SubagentDetails,
   TaskNoticeDetails,
+  WorkspaceChat,
 } from '../../../core/protocol/agent';
 import type { ToolStepStatus } from '../../../ui/agent/tool-step';
 import { formatDuration } from './format-duration';
@@ -27,6 +28,23 @@ export const BackgroundTaskContext = createContext<BackgroundTaskState>({
   running: new Map(),
   finished: new Map(),
 });
+
+export function backgroundTaskState(chat: WorkspaceChat): BackgroundTaskState {
+  const finished = new Map<string, TaskOutcome>();
+  for (const { task, content } of chat.messages) {
+    if (task)
+      finished.set(task.taskId, {
+        status: task.status,
+        durationMs: task.durationMs,
+        exitCode: task.exitCode,
+        body: content,
+      });
+  }
+  return {
+    running: new Map((chat.tasks ?? []).map((task) => [task.id, task.startedAt])),
+    finished,
+  };
+}
 
 export type TaskRun =
   | { kind: 'running'; since?: number; background: boolean }

@@ -9,6 +9,7 @@ import {
   readOnboardingState,
 } from '../../../modules/onboarding/view';
 import { SettingsPage } from '../settings';
+import { browserClient, onBrowserEvent } from '../../../modules/browser/view';
 import { ReleaseNotesDialog, UpdatePrompt } from '../../../modules/update/view';
 import { GlobalSearchDialog } from '../../../modules/search/view';
 import type { ChatSessionSummary } from '../../../core/protocol/agent';
@@ -23,17 +24,20 @@ import {
   updateSession,
   onAgentEvent,
 } from '../../../modules/chat/view';
-import { closeTabEverywhere, useWorkbenchLayout } from '../workbench/layout-store';
+import { closeSessionTabs, useWorkbenchLayout } from '../workbench/layout-store';
+import { parseChatTabId } from '../../../core/protocol/workbench';
 import { walkGroups } from '../workbench/layout-schema';
 import { hasUnsavedText, useDocumentDrafts } from '../../../modules/document/view';
 import { useWorkspaceStore } from '../../../modules/workspace/view';
 import { showToast } from '../../../ui/toast';
+import { TooltipProvider } from '../../../ui/tooltip';
 import { cn } from '../../../ui/lib/cn';
 import { useNavigationStore } from '../navigation/view';
 import { useMobileDrawer } from './mobile-drawer';
 import { useNotificationCounts } from '../../../modules/notifications/view';
 import { useAppearance } from './theme';
 import { BrowserLayer } from '../workbench/BrowserLayer';
+import { openBrowserTab, openTarget } from '../workbench/open-target';
 import { WorkbenchShell, workbenchChatSource } from '../workbench/WorkbenchShell';
 import { errorMessage } from '../../../core/protocol/contract';
 
@@ -111,16 +115,26 @@ export default function App() {
   const homeSessionId = useNavigationStore((state) => state.generalChat?.sessionId ?? null);
   const workbenchSessionId = useWorkbenchLayout((state) => {
     const group = walkGroups(state.root).find((node) => node.id === state.focus);
-    const active = group?.active;
-    return active?.startsWith('chat:') ? active.slice('chat:'.length) : null;
+    const chat = parseChatTabId(group?.active ?? null);
+    return chat?.parentId ?? chat?.sessionId ?? null;
   });
   const activeSessionId =
     view === 'home' ? homeSessionId : view === 'workbench' ? workbenchSessionId : null;
   // 通用池里据此互斥高亮「通用聊天」与「资料」。
-  const activeTabIsChat = useWorkbenchLayout((state) => {
-    const group = walkGroups(state.root).find((node) => node.id === state.focus);
-    return group?.active?.startsWith('chat:') ?? false;
-  });
+  const activeTabIsChat = workbenchSessionId !== null;
+
+  useEffect(
+    () =>
+      onBrowserEvent('openPage', (url) => {
+        // 首次引导还没有工作台，申请密钥等链接仍需交给系统浏览器。
+        if (!appVisible) return void browserClient.openExternal(url);
+        const homeChat = view === 'home' && useSessions.getState().homeSessionId;
+        if (!useNavigationStore.getState().navigate('workbench')) return;
+        if (homeChat) openTarget(`chat:${homeChat}`);
+        openBrowserTab(url, { aside: Boolean(homeChat || activeSessionId) });
+      }),
+    [appVisible, view, activeSessionId],
+  );
 
   useEffect(() => {
     return onAgentEvent('session-update', ({ sessionId, chat }) => {
@@ -192,7 +206,7 @@ export default function App() {
   };
 
   return (
-    <>
+    <TooltipProvider>
       {appVisible && (
         <AppShell
           canBack={canBack}
@@ -238,7 +252,7 @@ export default function App() {
           activeSessionId={activeSessionId}
           onDeleteSession={async (sessionId) => {
             await updateSession(sessionId, { archived: true });
-            closeTabEverywhere(`chat:${sessionId}`);
+            closeSessionTabs(sessionId);
           }}
           onOpenSession={(sessionId) => {
             const lists = useSessions.getState().lists;
@@ -323,6 +337,6 @@ export default function App() {
       {appVisible && <UpdatePrompt />}
       {launchStage === 'app' && !isSmokeTest && <ReleaseNotesDialog />}
       {launchStage === 'completion' && <CompletionOverlay onFinished={finishCompletion} />}
-    </>
+    </TooltipProvider>
   );
 }

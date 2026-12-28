@@ -1,32 +1,24 @@
-import { ReferenceIcon } from './ReferenceIcon';
+import {
+  ComposerMenu,
+  mentionSources,
+  optionKey,
+  useMentions,
+  type MentionSource,
+} from './ComposerMenu';
 import { ModelOptions } from './ModelOptions';
 import { useContext, useEffect, useId, useImperativeHandle, useRef, useState } from 'react';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDebounce } from 'use-debounce';
-import {
-  AtSign,
-  Bot,
-  ChevronDown,
-  FileText,
-  Globe,
-  Paperclip,
-  Sparkles,
-  SquareTerminal,
-} from 'lucide-react';
+import { AtSign, Bot, ChevronDown, FileText, Globe, Paperclip, Sparkles } from 'lucide-react';
 import { cn } from '../../../ui/lib/cn';
 import type { ComposerContext } from './composer-context';
 import { ComposerContextBar } from './composer-context-bar';
 import { ChatComments } from './ChatComments';
-import { formatDuration } from './format-duration';
-import { openSubagent } from './tool-views';
-import { BackgroundTasks } from '../../../ui/agent/background-tasks';
 import { ContextIndicator } from '../../../ui/agent/context-indicator';
 import {
   PromptInput,
   PromptInputAttachments,
   PromptInputChip,
-  PromptInputMenu,
-  PromptInputMenuItem,
   PromptInputNotice,
   PromptInputOption,
   PromptInputOptionCheck,
@@ -38,12 +30,14 @@ import {
 } from '../../../ui/agent/prompt-input';
 import { QueuedMessages } from '../../../ui/agent/queued-messages';
 import { Button } from '../../../ui/button';
+import { ErrorCard } from '../../../ui/agent/error-card';
+import { Skeleton } from '../../../ui/skeleton';
+import { Tooltip } from '../../../ui/tooltip';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
-import { useChatTabSource } from './chat-source';
+import { type ReferenceSearch, useChatTabSource } from './chat-source';
 import { ChatDropContext } from './ChatDropArea';
 import { useWorkspaceStore } from '../../workspace/view';
 import type {
-  BackgroundTaskView,
   ChatComment,
   ChatImage,
   ChatMediaView,
@@ -53,7 +47,7 @@ import type { LlmProviderView } from '../../../core/protocol/llm';
 import { SESSION_COMMANDS } from '../../../core/protocol/agent';
 import { CHAT_ATTACHMENT_MAX, CHAT_IMAGE_MAX } from '../../../core/protocol/chat-input';
 import type { ChatReference } from './use-chat';
-import { ComposerEditor, type ComposerEditorHandle } from './ComposerEditor';
+import { ComposerEditor, type ComposerEditorHandle, type ComposerMenuKey } from './ComposerEditor';
 import { releaseChatMedia, stageAttachmentFile } from './media';
 import { MessageImage } from './MessageImage';
 import { useChatDrafts } from './drafts';
@@ -65,7 +59,7 @@ import {
   llmClient,
   onWebSearchChanged,
 } from './client';
-import { errorMessage } from '../../../core/protocol/contract';
+import { friendlyError } from '../../../ui/lib/friendly-error';
 
 type MenuState = { kind: 'slash' | 'mention' | 'session'; query: string; start: number } | null;
 
@@ -74,10 +68,10 @@ function detectMenu(text: string, caret: number): MenuState {
   const before = text.slice(0, caret);
   const slash = /(?:^|\s)\/([^\s]{0,30})$/.exec(before);
   if (slash) return { kind: 'slash', query: slash[1]!, start: caret - slash[1]!.length - 1 };
-  const mention = /(?:^|\s)@([^\s@]{0,200})$/.exec(before);
+  const mention = /(?:^|[\s\p{Script=Han}，。！？：；、（【])[@＠]([^\s@＠]{0,200})$/u.exec(before);
   if (mention)
     return { kind: 'mention', query: mention[1]!, start: caret - mention[1]!.length - 1 };
-  const session = /(?:^|\s)#([^\s#]{0,50})$/.exec(before);
+  const session = /(?:^|\s)#([^\s#]{0,200})$/.exec(before);
   if (session)
     return { kind: 'session', query: session[1]!, start: caret - session[1]!.length - 1 };
   return null;
@@ -100,6 +94,12 @@ export function cacheHitRateText(usage: ContextUsageView): string {
 const webSearchOptionsKey = ['capabilities', 'webSearchOptions'];
 const noReferences: ChatReference[] = [];
 
+function mergeReferences(...groups: ChatReference[][]) {
+  const refs = new Map<string, ChatReference>();
+  for (const group of groups) for (const ref of group) refs.set(ref.key, ref);
+  return [...refs.values()];
+}
+
 export function ChatComposer({
   value,
   onChange,
@@ -119,7 +119,7 @@ export function ChatComposer({
   attachments,
   comments,
   onCommentsChange,
-  draftKey,
+  sessionId,
   images,
   onAddAttachmentView,
   onRemoveAttachment,
@@ -131,15 +131,10 @@ export function ChatComposer({
   sidechat = false,
   queued = [],
   onWithdrawQueued,
-  tasks = [],
-  onStopTask,
 }: {
   /** 运行中插队、还没送达的消息；非空时显示在输入框上方，可整体撤回。 */
   queued?: string[];
   onWithdrawQueued?: () => void;
-  tasks?: BackgroundTaskView[];
-  onStopTask?: (taskId: string) => void;
-  /** 旁问输入框：模型与思考强度沿用主会话、联网搜索是全局开关，这三个选择器都不显示。 */
   sidechat?: boolean;
   /** 新对话的项目浮岛数据；null = 不显示（已有历史或通用池没有项目）。 */
   context?: ComposerContext | null;
@@ -161,11 +156,11 @@ export function ChatComposer({
   effortLevels: string[];
   onEffortSelect: (level: string) => void;
   referenceOptions: ChatReference[];
-  searchReferences?: (query: string) => Promise<ChatReference[]>;
+  searchReferences?: ReferenceSearch;
   attachments: ChatMediaView[];
   comments: ChatComment[];
   onCommentsChange: (comments: ChatComment[]) => void;
-  draftKey: string;
+  sessionId: string;
   images: ChatImage[];
   onAddAttachmentView: (view: ChatMediaView) => void;
   onRemoveAttachment: (id: string) => void;
@@ -174,33 +169,50 @@ export function ChatComposer({
 }) {
   const { navigate, suggestions } = useChatTabSource();
   const editorRef = useRef<ComposerEditorHandle | null>(null);
+  const focusRequested = useChatDrafts((state) => state.focusSessionId === sessionId);
+  useEffect(() => {
+    if (!focusRequested || !editorRef.current) return;
+    editorRef.current.focus('end');
+    useChatDrafts.setState({ focusSessionId: null });
+  }, [focusRequested]);
   const [menu, setMenu] = useState<MenuState>(null);
-  const [index, setIndex] = useState(0);
+  const [source, setSource] = useState<MentionSource>('all');
+  const [activeKey, setActiveKey] = useState<string | null>(null);
   // 菜单 id 逐实例唯一：同页可同时挂多个会话的 composer。
   const menuListId = `${useId()}-list`;
   const menuOptionId = (position: number) => `${menuListId}-option-${position}`;
   const dropRef = useContext(ChatDropContext);
   const [fileError, setFileError] = useState<string | null>(null);
   const queryClient = useQueryClient();
-  const query = searchReferences && menu?.kind === 'mention' ? menu.query : null;
+  const query =
+    searchReferences && menu?.kind === 'mention' && (source === 'all' || source === 'file')
+      ? menu.query
+      : null;
   const [searchTerm] = useDebounce(query, 150);
+  const expanded = source === 'file';
   const remoteReferences = useQuery({
-    queryKey: ['chat', 'referenceSearch', draftKey, query],
+    queryKey: ['chat', 'referenceSearch', sessionId, query, expanded],
     queryFn:
       searchReferences && query !== null && query === searchTerm
-        ? () => searchReferences(query)
+        ? () => searchReferences(query, expanded)
         : skipToken,
     gcTime: 0,
   });
-  const searchResults = remoteReferences.data ?? noReferences;
-  const savedReferences = useChatDrafts(
-    (state) => state.drafts[draftKey]?.references ?? noReferences,
+  const searchResults = remoteReferences.data?.files ?? noReferences;
+  const mentions = useMentions(
+    sessionId,
+    menu && menu.kind !== 'slash' ? menu.query : null,
+    menu?.kind === 'session' ? 'session' : source,
+    suppliedReferences,
+    searchReferences ? searchResults : undefined,
   );
-  const referenceOptions = [
-    ...new Map(
-      [...suppliedReferences, ...savedReferences, ...searchResults].map((ref) => [ref.key, ref]),
-    ).values(),
-  ];
+  const savedReferences = useChatDrafts(
+    (state) => state.drafts[sessionId]?.references ?? noReferences,
+  );
+  const referenceOptions =
+    savedReferences.length || searchResults.length
+      ? mergeReferences(suppliedReferences, savedReferences, searchResults)
+      : suppliedReferences;
   const send = () => onSend(referenceContext(value, referenceOptions));
   const customCommands = useQuery({
     queryKey: ['settings', 'commands'],
@@ -213,7 +225,6 @@ export function ChatComposer({
     enabled: Boolean(window.dela) && modelPickerOpen,
   });
   const providers = providerQuery.data?.filter((view) => view.enabled) ?? null;
-  const providersFailed = providerQuery.isError;
   const [effortPickerOpen, setEffortPickerOpen] = useState(false);
   // 首轮发送后输入框会重新挂载，需读回上次选择的搜索服务。服务配置由设置页管理。
   const [searchPickerOpen, setSearchPickerOpen] = useState(false);
@@ -247,27 +258,46 @@ export function ChatComposer({
           })),
         ].filter((command) => command.name.includes(menu.query))
       : [];
-  const mentionItems =
-    menu && menu.kind !== 'slash'
-      ? (menu.kind === 'mention' && searchReferences ? searchResults : referenceOptions)
-          .filter(
-            (option) =>
-              Boolean(option.session) === (menu.kind === 'session') &&
-              option.title.toLowerCase().includes(menu.query.toLowerCase()),
-          )
-          .slice(0, 8)
-      : [];
-  const items: (typeof slashItems)[number][] | ChatReference[] =
-    menu?.kind === 'slash' ? slashItems : mentionItems;
-  const menuOpen = menu !== null && (items.length > 0 || query !== null);
+  const items = menu?.kind === 'slash' ? slashItems : mentions.items;
+  const menuOpen =
+    menu !== null && (items.length > 0 || menu.kind === 'mention' || !!mentions.status);
+  const index =
+    activeKey === null
+      ? 0
+      : Math.max(
+          0,
+          items.findIndex((item) => optionKey(item) === activeKey),
+        );
+  const remoteStatus =
+    query !== null && remoteReferences.isError
+      ? '文件查找失败，请重新输入重试'
+      : query !== null && remoteReferences.isPending && !items.length
+        ? '正在查找文件…'
+        : remoteReferences.data?.truncated
+          ? expanded
+            ? '还有更多文件，继续输入缩小范围'
+            : '切换到「文件」查看更多'
+          : null;
+  const status = remoteStatus ?? mentions.status ?? (!items.length ? '没有匹配的结果' : null);
+
+  const changeSource = (next: MentionSource) => {
+    setSource(next);
+    setActiveKey(null);
+    editorRef.current?.focus();
+  };
 
   const handleCaret = (text: string, caret: number) => {
     if (fileError) setFileError(null);
     const next = detectMenu(text, caret);
-    const kindChanged = next?.kind !== menu?.kind;
-    const queryChanged = next?.query !== menu?.query;
-    if (kindChanged || queryChanged) setIndex(0);
+    if (next?.kind !== menu?.kind || next?.start !== menu?.start) setSource('all');
+    if (next?.query !== menu?.query || next?.start !== menu?.start) setActiveKey(null);
     setMenu(next);
+  };
+
+  const remember = (refs: ChatReference[]) => {
+    useChatDrafts
+      .getState()
+      .update(sessionId, { references: mergeReferences(savedReferences, refs) });
   };
 
   const handleSelect = (position: number) => {
@@ -278,17 +308,35 @@ export function ChatComposer({
       if (!command) return;
       editorRef.current?.replaceRange(menu.start, caret, command.prompt);
     } else {
-      const option = mentionItems[position];
+      const option = mentions.items[position];
       if (!option) return;
-      editorRef.current?.replaceRange(menu.start, caret, referenceText(option) + ' ');
+      if (option.kind === 'web') {
+        editorRef.current?.replaceRange(menu.start, caret, '');
+        onCommentsChange([
+          ...comments,
+          { source: option.source, quote: option.title, comment: '' },
+        ]);
+      } else {
+        editorRef.current?.replaceRange(menu.start, caret, referenceText(option) + ' ');
+        if (option.kind) remember([{ key: option.key, title: option.title, kind: option.kind }]);
+      }
     }
     setMenu(null);
-    setIndex(0);
+    setActiveKey(null);
+    editorRef.current?.focus();
   };
 
   const insertMention = () => {
     const caret = editorRef.current?.selectionStart() ?? value.length;
-    editorRef.current?.insertAt(caret, '@');
+    const existing = detectMenu(value, caret);
+    if (existing?.kind === 'mention') {
+      setMenu(existing);
+      setSource('all');
+      setActiveKey(null);
+    } else {
+      editorRef.current?.insertAt(caret, /\S$/.test(value.slice(0, caret)) ? ' @' : '@');
+    }
+    editorRef.current?.focus();
   };
 
   const addViews = (views: ChatMediaView[]) => {
@@ -296,14 +344,14 @@ export function ChatComposer({
     let fileCount = attachments.length;
     for (const view of views) {
       if (view.kind === 'image') {
-        const current = useChatDrafts.getState().drafts[draftKey]?.images ?? [];
+        const current = useChatDrafts.getState().drafts[sessionId]?.images ?? [];
         if (current.length >= CHAT_IMAGE_MAX) {
           releaseChatMedia([view.id]);
           setFileError(`图片最多 ${CHAT_IMAGE_MAX} 张`);
           continue;
         }
         if (view.previewUrl) queryClient.setQueryData(['chat', 'media', view.id], view.previewUrl);
-        store.update(draftKey, { images: [...current, { id: view.id, name: view.name }] });
+        store.update(sessionId, { images: [...current, { id: view.id, name: view.name }] });
       } else if (fileCount < CHAT_ATTACHMENT_MAX) {
         onAddAttachmentView(view);
         fileCount++;
@@ -321,7 +369,7 @@ export function ChatComposer({
       try {
         staged.push(await stageAttachmentFile(file));
       } catch (error) {
-        setFileError(errorMessage(error));
+        setFileError(friendlyError(error));
       }
     }
     addViews(staged);
@@ -349,10 +397,7 @@ export function ChatComposer({
     );
     if (refs.length) {
       editor.insertAt(caret, space + refs.map(referenceText).join(' ') + ' ');
-      if (searchReferences) {
-        const references = new Map([...savedReferences, ...refs].map((ref) => [ref.key, ref]));
-        useChatDrafts.getState().update(draftKey, { references: [...references.values()] });
-      }
+      if (searchReferences) remember(refs);
     }
     if (refs.length < new Set(drop.entryIds).size)
       setFileError('部分文件不在当前对话可引用的范围内');
@@ -363,25 +408,32 @@ export function ChatComposer({
     try {
       addViews(await chatClient.pickMedia());
     } catch (error) {
-      setFileError(errorMessage(error));
+      setFileError(friendlyError(error));
     }
   };
 
   const menuApi = {
-    onKey: (key: 'down' | 'up' | 'select' | 'close'): boolean => {
+    onKey: (key: ComposerMenuKey): boolean => {
       if (!menuOpen) return false;
       if (key === 'close') {
         setMenu(null);
-        setIndex(0);
+        setActiveKey(null);
         return true;
       }
-      if (!items.length) return false;
-      if (key === 'down') {
-        setIndex((current) => (current + 1) % items.length);
+      if (key === 'previous' || key === 'next') {
+        if (menu.kind !== 'mention') return false;
+        const next = mentionSources.indexOf(source) + (key === 'next' ? 1 : -1);
+        changeSource(mentionSources[(next + mentionSources.length) % mentionSources.length]!);
         return true;
       }
-      if (key === 'up') {
-        setIndex((current) => (current - 1 + items.length) % items.length);
+      if (!items.length)
+        return (
+          key === 'select' &&
+          (!menu.query || !!mentions.loading || (query !== null && remoteReferences.isPending))
+        );
+      if (key === 'down' || key === 'up') {
+        const next = (index + (key === 'down' ? 1 : -1) + items.length) % items.length;
+        setActiveKey(optionKey(items[next]!));
         return true;
       }
       handleSelect(index);
@@ -393,8 +445,8 @@ export function ChatComposer({
     value.trim().length > 0 || images.length > 0 || attachments.length > 0 || comments.length > 0;
 
   const sendable = configured && !modelUnavailable && canSend;
-  // 主会话运行中输入框有内容就是插队发送；旁问不插队，运行中始终是停止。
-  const stoppable = busy && (sidechat || !canSend);
+  // 主对话可以边回答边插队发送，旁问运行时只提供停止。
+  const canSteer = busy && !sidechat && canSend;
 
   const openSearchPicker = (open: boolean) => {
     setSearchPickerOpen(open);
@@ -408,7 +460,7 @@ export function ChatComposer({
       void refreshSearch();
       setSearchPickerOpen(false);
     } catch (cause) {
-      setFileError(errorMessage(cause));
+      setFileError(friendlyError(cause));
       setSearchPickerOpen(false);
     }
   };
@@ -446,7 +498,7 @@ export function ChatComposer({
                 onRemove={() => {
                   useChatDrafts
                     .getState()
-                    .update(draftKey, { images: images.filter((item) => item.id !== image.id) });
+                    .update(sessionId, { images: images.filter((item) => item.id !== image.id) });
                   releaseChatMedia([image.id]);
                 }}
               />
@@ -476,70 +528,54 @@ export function ChatComposer({
             listId: menuListId,
             open: menuOpen,
           }}
-          onChange={(text) => {
+          onChange={(text) =>
             onChange(
               text,
-              searchReferences
-                ? [
-                    ...new Map(
-                      [...savedReferences, ...referenceContext(text, searchResults)].map((ref) => [
-                        ref.key,
-                        ref,
-                      ]),
-                    ).values(),
-                  ]
+              searchResults.length
+                ? mergeReferences(savedReferences, referenceContext(text, searchResults))
                 : undefined,
-            );
-          }}
+            )
+          }
           onCaret={handleCaret}
           onFiles={addFiles}
           onSend={() => {
             if (canSend && !modelUnavailable) send();
           }}
           placeholderText={
-            hero
-              ? '有什么可以帮你？'
-              : sidechat
-                ? '顺便问一句…  @ 引用文件'
-                : '回复…  @ 引用文件，/ 指令'
+            hero ? '有什么可以帮你？' : sidechat ? '顺便问一句…  @ 引用' : '回复…  @ 引用，/ 指令'
           }
           referenceOptions={referenceOptions}
           value={value}
         />
-        <PromptInputToolbar>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="添加图片或附件"
-            onClick={pickFiles}
-            title="添加图片或附件"
-          >
-            <Paperclip />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="引用资料"
-            onClick={insertMention}
-            title="引用资料（@）"
-          >
-            <AtSign />
-          </Button>
+        <PromptInputToolbar className="@max-sm:gap-0.5 @max-sm:px-1.5 @max-2xs:flex-wrap @max-2xs:justify-end @max-3xs:gap-x-0">
+          <Tooltip content="添加图片或附件">
+            <Button variant="ghost" size="icon-sm" aria-label="添加图片或附件" onClick={pickFiles}>
+              <Paperclip />
+            </Button>
+          </Tooltip>
+          <Tooltip content="引用资料（@）">
+            <Button variant="ghost" size="icon-sm" aria-label="引用资料" onClick={insertMention}>
+              <AtSign />
+            </Button>
+          </Tooltip>
           {!sidechat && (
             <Popover onOpenChange={openSearchPicker} open={searchPickerOpen}>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={
-                    selectedSearch ? `联网搜索：${selectedSearch.name}` : '联网搜索：未开启'
-                  }
-                  title={selectedSearch ? `联网搜索：${selectedSearch.name}` : '联网搜索：未开启'}
-                >
-                  <Globe className={selectedSearch ? 'text-success' : undefined} />
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="start" className="w-64" side="bottom">
+              <Tooltip
+                content={selectedSearch ? `联网搜索：${selectedSearch.name}` : '联网搜索：未开启'}
+              >
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={
+                      selectedSearch ? `联网搜索：${selectedSearch.name}` : '联网搜索：未开启'
+                    }
+                  >
+                    <Globe className={selectedSearch ? 'text-success' : undefined} />
+                  </Button>
+                </PopoverTrigger>
+              </Tooltip>
+              <PopoverContent align="start" className="w-64" side={hero ? 'bottom' : 'top'}>
                 {searchEntries === null ? (
                   <p className="px-2 py-3 text-xs text-ink-3">
                     {searchFailed ? '搜索配置加载失败' : '正在加载搜索配置…'}
@@ -583,14 +619,6 @@ export function ChatComposer({
             </Popover>
           )}
           <div className="flex-1" />
-          {tasks.length > 0 && onStopTask && (
-            <BackgroundTasks
-              formatElapsed={formatDuration}
-              onOpenSubagent={(taskId) => void openSubagent(taskId, navigate)}
-              onStop={onStopTask}
-              tasks={tasks}
-            />
-          )}
           {configured && contextUsage && (
             <ContextIndicator
               cacheHitLabel="缓存命中率"
@@ -598,35 +626,50 @@ export function ChatComposer({
               usage={contextUsage}
             />
           )}
-          {configured && !sidechat && (
+          {configured && (
             <Popover onOpenChange={setModelPickerOpen} open={modelPickerOpen}>
-              <PopoverTrigger asChild>
-                <PromptInputTrigger
-                  aria-label="模型服务"
-                  className={cn(
-                    '@max-[220px]:px-1.5',
-                    modelUnavailable && 'text-danger hover:text-danger',
-                  )}
-                  title={modelUnavailable ? `${model}（已停用或被移除，请另选模型）` : model}
-                >
-                  <span className="truncate @max-[220px]:hidden">
-                    {modelUnavailable ? `${model} · 已停用` : model}
-                  </span>
-                  <Bot className="hidden size-4 @max-[220px]:block" />
-                  <ChevronDown className="size-3 @max-[220px]:hidden" />
-                </PromptInputTrigger>
-              </PopoverTrigger>
-              <PopoverContent align="end" className="w-80" side="bottom">
+              <Tooltip
+                content={modelUnavailable ? `${model}（已停用或被移除，请另选模型）` : model}
+              >
+                <PopoverTrigger asChild>
+                  <PromptInputTrigger
+                    aria-label="模型服务"
+                    className={cn(
+                      '@max-2xs:w-7 @max-2xs:shrink-0 @max-2xs:px-0',
+                      modelUnavailable && 'text-danger hover:text-danger',
+                    )}
+                  >
+                    <span className="truncate @max-2xs:hidden">
+                      {modelUnavailable ? `${model} · 已停用` : model}
+                    </span>
+                    <Bot className="hidden size-4 @max-2xs:block" />
+                    <ChevronDown className="size-3 @max-2xs:hidden" />
+                  </PromptInputTrigger>
+                </PopoverTrigger>
+              </Tooltip>
+              <PopoverContent align="end" className="w-80" side={hero ? 'bottom' : 'top'}>
                 {providers === null ? (
-                  providersFailed ? (
-                    <p className="px-2 py-3 text-xs text-ink-3">模型列表加载失败</p>
+                  providerQuery.isError ? (
+                    <ErrorCard
+                      className="my-0"
+                      reason={friendlyError(providerQuery.error)}
+                      onRetry={() => void providerQuery.refetch()}
+                    />
                   ) : (
-                    <p className="px-2 py-3 text-xs text-ink-3">正在加载模型列表…</p>
+                    <div
+                      aria-label="正在加载模型列表"
+                      role="status"
+                      className="grid gap-3 px-2 py-3"
+                    >
+                      <Skeleton className="h-3 w-1/3" />
+                      <Skeleton className="h-4 w-3/4" />
+                      <Skeleton className="h-4 w-3/5" />
+                    </div>
                   )
                 ) : providers.length === 0 ? (
                   <PromptInputSetup
                     actionLabel="打开设置 › 模型服务"
-                    message="还没有启用的模型供应商，可在设置 › 模型服务 中添加或启用。"
+                    message="还没有启用的模型服务商，可在设置 › 模型服务 中添加或启用。"
                     onAction={() => {
                       setModelPickerOpen(false);
                       navigate({ page: 'settings', section: 'providers' });
@@ -646,23 +689,24 @@ export function ChatComposer({
               </PopoverContent>
             </Popover>
           )}
-          {configured && !sidechat && (
+          {configured && (
             <Popover onOpenChange={setEffortPickerOpen} open={effortPickerOpen}>
-              <PopoverTrigger asChild>
-                <PromptInputTrigger
-                  aria-label="思考强度"
-                  className="@max-[260px]:px-1.5 @max-[160px]:hidden"
-                  title="思考强度"
-                >
-                  <span className="truncate @max-[260px]:hidden">{effort ?? '默认'}</span>
-                  <Sparkles className="hidden size-4 @max-[260px]:block" />
-                  <ChevronDown className="size-3 @max-[260px]:hidden" />
-                </PromptInputTrigger>
-              </PopoverTrigger>
+              <Tooltip content={effort ? `思考强度 · ${effort}` : '思考强度'}>
+                <PopoverTrigger asChild>
+                  <PromptInputTrigger
+                    aria-label="思考强度"
+                    className="shrink-0 @max-xs:w-7 @max-xs:px-0"
+                  >
+                    <span className="@max-xs:hidden">{effort ?? '默认'}</span>
+                    <Sparkles className="hidden size-4 @max-xs:block" />
+                    <ChevronDown className="size-3 @max-xs:hidden" />
+                  </PromptInputTrigger>
+                </PopoverTrigger>
+              </Tooltip>
               <PopoverContent
                 align="end"
                 className={effortLevels.length ? 'w-32' : 'w-80'}
-                side="bottom"
+                side={hero ? 'bottom' : 'top'}
               >
                 {effortLevels.length === 0 ? (
                   <PromptInputSetup
@@ -694,63 +738,33 @@ export function ChatComposer({
             </Popover>
           )}
           <PromptInputSubmit
+            canStop={canSteer}
             onSend={send}
             onStop={onStop}
             sendable={sendable}
-            sendTitle={modelUnavailable ? '这个会话的模型已停用，请先另选模型' : '发送'}
-            stoppable={stoppable}
+            sendTitle={
+              modelUnavailable ? '当前模型已停用，请先另选模型' : canSteer ? '插队发送' : '发送'
+            }
+            stoppable={busy && !canSteer}
           />
         </PromptInputToolbar>
         {menuOpen && (
-          <PromptInputMenu activeIndex={index} id={menuListId} itemCount={items.length}>
-            {query !== null && items.length === 0 && (
-              <li className="flex min-h-7 items-center px-2 text-xs text-ink-3" role="status">
-                {remoteReferences.isPending
-                  ? '正在查找文件…'
-                  : remoteReferences.isError
-                    ? '文件查找失败，请重新输入重试'
-                    : '未找到匹配文件'}
-              </li>
-            )}
-            {items.map((item, position) => (
-              <PromptInputMenuItem
-                icon={
-                  'name' in item ? (
-                    <SquareTerminal aria-hidden className="size-3.5 shrink-0 text-ink-3" />
-                  ) : (
-                    <ReferenceIcon
-                      title={item.title}
-                      session={Boolean(item.session)}
-                      className="size-3.5 shrink-0 text-ink-3"
-                    />
-                  )
-                }
-                id={menuOptionId(position)}
-                key={'name' in item ? item.name : item.key}
-                onHover={() => setIndex(position)}
-                onSelect={() => handleSelect(position)}
-                selected={position === index}
-              >
-                {'name' in item ? (
-                  <>
-                    <span className="min-w-0 truncate font-medium text-ink" title={`/${item.name}`}>
-                      /{item.name}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate text-xs text-ink-3">{item.hint}</span>
-                  </>
-                ) : item.session ? (
-                  <span
-                    className="min-w-0 flex-1 truncate font-semibold text-accent-ink"
-                    title={item.title}
-                  >
-                    {item.title}
-                  </span>
-                ) : (
-                  <MentionTitle title={item.title} />
-                )}
-              </PromptInputMenuItem>
-            ))}
-          </PromptInputMenu>
+          <ComposerMenu
+            key={`${menu.kind}:${source}:${menu.query}`}
+            id={menuListId}
+            items={items}
+            index={index}
+            source={menu.kind === 'mention' ? source : null}
+            status={status}
+            onSourceChange={changeSource}
+            onSelect={handleSelect}
+            onHover={(item) => setActiveKey(optionKey(item))}
+            onAttach={() => {
+              editorRef.current?.replaceRange(menu.start, editorRef.current.selectionStart(), '');
+              setMenu(null);
+              void pickFiles();
+            }}
+          />
         )}
       </PromptInput>
       {showSuggestions && (
@@ -777,17 +791,5 @@ export function ChatComposer({
         </div>
       )}
     </div>
-  );
-}
-
-function MentionTitle({ title }: { title: string }) {
-  const at = title.lastIndexOf('/');
-  const dir = at < 0 ? '' : title.slice(0, at + 1);
-  const name = at < 0 ? title : title.slice(at + 1);
-  return (
-    <span className="flex min-w-0 flex-1 items-baseline gap-1.5" title={title}>
-      <span className="min-w-0 truncate font-semibold text-accent-ink">{name}</span>
-      {dir && <span className="min-w-0 flex-1 truncate text-xs text-ink-3">{dir}</span>}
-    </span>
   );
 }

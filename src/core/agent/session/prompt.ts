@@ -22,6 +22,11 @@ const sourcesBlock = (keys: string[], action: string) =>
   keys.length ? `Files (${action}):\n${keys.map((key) => `- ${key}`).join('\n')}\n` : '';
 const materialsBlock = (materials: ChatAskInput['materials']) =>
   materials?.length ? `Reference material:\n${JSON.stringify(materials)}\n` : '';
+
+export function promptSources(input: ChatAskInput) {
+  return input.context.map((key, index) => ({ key, title: input.contextTitles?.[index] ?? key }));
+}
+
 export function composePrompt(
   input: ChatAskInput,
   projectId: string | null,
@@ -55,10 +60,7 @@ export function composePrompt(
   const hasWeb = comments.some((item) => item.source);
   if (!userText && !images.length && !attachments.length && !comments.length)
     throw new Error('请输入内容或添加文件');
-  const sources = input.context.map((key, index) => ({
-    key,
-    title: input.contextTitles?.[index] ?? key,
-  }));
+  const sources = promptSources(input);
   const files: string[] = [];
   const documents: string[] = [];
   for (const key of input.context) {
@@ -77,12 +79,17 @@ export function composePrompt(
       ? 'document parsing unavailable in this session'
       : 'read_document to load';
   const sessions = input.sessions ?? [];
+  const capabilities = input.capabilities ?? [];
+  const servers = capabilities
+    .filter((item) => item.kind === 'mcp')
+    .map((item) => `[MCP ${item.name}]`);
   const meta = {
     turnId,
     body: userText,
     ...(input.materials?.length ? { materials: input.materials } : {}),
     ...(sources.length ? { sources } : {}),
     ...(sessions.length ? { sessions } : {}),
+    ...(capabilities.length ? { capabilities } : {}),
     ...(images.length ? { images: content.images } : {}),
     ...(attachments.length
       ? {
@@ -99,6 +106,9 @@ export function composePrompt(
   const prompt = [
     encodeMeta(meta),
     materialsBlock(input.materials),
+    servers.length
+      ? `Use tools whose descriptions start with the requested MCP labels ${JSON.stringify(servers)}. If unavailable, tell the user.\n`
+      : '',
     sourcesBlock(files, 'read to load'),
     sourcesBlock(documents, documentAction),
     sessions.length

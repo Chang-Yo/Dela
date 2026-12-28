@@ -10,7 +10,7 @@ function CommentFloat({
   return (
     <div
       className={cn(
-        'absolute z-20 rounded-card bg-surface shadow-raised animate-pop-in',
+        'absolute z-20 rounded-card bg-raised shadow-raised animate-pop-in',
         editing ? 'w-80 max-w-float p-1' : 'w-max p-0.5',
         className,
       )}

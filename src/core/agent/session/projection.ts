@@ -16,8 +16,15 @@ import type {
 import { emit } from '../../ports';
 import { agentContract } from '../../protocol/agent';
 import { runningTasks } from '../tasks';
-import { live, type Live } from './live';
-import { modelChoice, requirePiSync, row, sessionCwd, type ModelChoice } from './store';
+import { live, visibleBranch, type Live } from './live';
+import {
+  listChildSessions,
+  modelChoice,
+  requirePiSync,
+  row,
+  sessionCwd,
+  type ModelChoice,
+} from './store';
 import {
   messageMetadata,
   readUserMessage,
@@ -176,9 +183,9 @@ export function projectMessages(
 
 // 界面显示整条分支，而不是 Pi 给模型的上下文（从摘要开始）：
 // 压缩前的历史照常可见，压缩标记落在压缩发生的位置。
-function branchMessages(manager: Pick<SessionManager, 'getBranch'>) {
+function branchMessages(manager: Pick<SessionManager, 'getBranch'>, start?: string | null) {
   const { sessionEntryToContextMessages } = requirePiSync();
-  const branch = manager.getBranch();
+  const branch = visibleBranch(manager.getBranch(), start);
   const metadata = messageMetadata(branch);
   return branch.flatMap((entry) =>
     sessionEntryToContextMessages(entry).map((message) => ({
@@ -188,8 +195,11 @@ function branchMessages(manager: Pick<SessionManager, 'getBranch'>) {
   );
 }
 
-function storedMessages(manager: Pick<SessionManager, 'getBranch'>): ChatMessage[] {
-  const branch = branchMessages(manager);
+function storedMessages(
+  manager: Pick<SessionManager, 'getBranch'>,
+  start: string | null,
+): ChatMessage[] {
+  const branch = branchMessages(manager, start);
   return projectMessages(
     branch.map(({ message }) => message),
     undefined,
@@ -199,10 +209,10 @@ function storedMessages(manager: Pick<SessionManager, 'getBranch'>): ChatMessage
 }
 
 /** 运行中的分支：Pi 先通知再落盘，上下文比已落盘的上下文多出的尾部就是还没写入的消息。 */
-export function liveMessages(session: AgentSession): AgentMessage[] {
+export function liveMessages(session: AgentSession, start?: string | null): AgentMessage[] {
   const manager = session.sessionManager;
   const unsaved = session.messages.slice(manager.buildSessionProjection().messages.length);
-  return [...branchMessages(manager).map(({ message }) => message), ...unsaved];
+  return [...branchMessages(manager, start).map(({ message }) => message), ...unsaved];
 }
 
 /** 主会话与旁问共用。完整快照记住最后一轮，流式更新只重新投影这一轮。
@@ -273,12 +283,11 @@ export function createReplyStream(session: AgentSession, read = () => liveMessag
   };
 }
 
-function readMessages(id: string): ChatMessage[] {
-  const file = row(id).file;
+function readMessages(file: string, start: string | null): ChatMessage[] {
   if (!existsSync(file)) return [];
   try {
     const { SessionManager } = requirePiSync();
-    return storedMessages(SessionManager.open(file));
+    return storedMessages(SessionManager.open(file), start);
   } catch {
     return [];
   }
@@ -390,14 +399,18 @@ export function snapshot(id: string): WorkspaceChat {
     messages: entry
       ? entry.run
         ? entry.run.reply.snapshot()
-        : storedMessages(entry.session.sessionManager)
-      : readMessages(id),
+        : storedMessages(entry.session.sessionManager, meta.sidechat_start)
+      : readMessages(meta.file, meta.sidechat_start),
     running: Boolean(entry?.run),
     activeTool: entry?.run?.reply.activeTool,
     compacting: entry?.session.isCompacting ?? false,
     queued: queuedTexts(entry?.session.getSteeringMessages() ?? []),
     tasks: runningTasks(id),
-    ...(meta.parent_id ? { subagent: { parentId: meta.parent_id, description: meta.title } } : {}),
+    ...(meta.parent_id && meta.sidechat_start
+      ? { sidechat: { parentId: meta.parent_id, title: meta.title } }
+      : meta.parent_id
+        ? { subagent: { parentId: meta.parent_id, description: meta.title } }
+        : { subagents: listChildSessions(id, 'subagent') }),
   };
 }
 

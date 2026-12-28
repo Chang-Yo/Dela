@@ -407,7 +407,7 @@ const toolEntries: Record<string, ToolEntry> = {
     noun: '次',
     target: (result) => {
       const query = inputText(result, 'query');
-      return { text: query ? `“${query}”` : '', title: query, key: 'query' };
+      return { text: query ? `「${query}」` : '', title: query, key: 'query' };
     },
     meta: () => undefined,
     body: (result, failed) => (failed ? genericBody(result, failed) : null),

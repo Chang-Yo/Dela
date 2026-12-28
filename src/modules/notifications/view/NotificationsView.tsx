@@ -5,6 +5,7 @@ import type { Navigate, NoticeKind } from '../../../app/module';
 import { errorMessage } from '../../../core/protocol/contract';
 import { Alert } from '../../../ui/alert';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { cn } from '../../../ui/lib/cn';
 import {
   DropdownMenu,
@@ -17,6 +18,9 @@ import {
 } from '../../../ui/dropdown-menu';
 import { EmptyState } from '../../../ui/empty-state';
 import { Badge } from '../../../ui/badge';
+import { Skeleton } from '../../../ui/skeleton';
+import { useNow } from '../../../ui/hooks/use-now';
+import { friendlyError } from '../../../ui/lib/friendly-error';
 import type { NotificationItem } from '../contract';
 import { groupNotifications, likeGroupSummary } from './group-notifications';
 import { useNotificationSourceFilter } from './source-filter';
@@ -108,17 +112,18 @@ function NotificationRow({
         {unread ? badge : null}
       </button>
       {unread ? (
-        <Button
-          aria-label={markLabel}
-          className="absolute top-2.5 right-2.5"
-          disabled={loading}
-          onClick={onMarkRead}
-          size="icon-sm"
-          title="标为已读"
-          variant="ghost"
-        >
-          <Check className="size-4" />
-        </Button>
+        <Tooltip content="标为已读">
+          <Button
+            aria-label={markLabel}
+            className="absolute top-2.5 right-2.5"
+            disabled={loading}
+            onClick={onMarkRead}
+            size="icon-sm"
+            variant="ghost"
+          >
+            <Check className="size-4" />
+          </Button>
+        </Tooltip>
       ) : null}
     </article>
   );
@@ -134,6 +139,7 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
   const all = Object.keys(kinds);
   const hidden = useNotificationSourceFilter((store) => store.hidden);
   const toggleSource = useNotificationSourceFilter((store) => store.toggleSource);
+  const resetSources = useNotificationSourceFilter((store) => store.resetSources);
   const sources = all.filter((source) => !hidden.includes(source));
   const filtered = sources.length < all.length;
   const allState = useNotificationState();
@@ -145,13 +151,18 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
   });
   const query = filtered ? filteredState : allState;
   const state = query.data;
-  const now = allState.dataUpdatedAt;
+  const now = useNow(60_000);
   const action = useMutation({
     mutationFn: (run: () => Promise<unknown>) => run(),
     onError: notifyFailure,
   });
-  const loading = action.isPending;
-  const refresh = () => action.mutate(() => notificationsClient.refresh());
+  const refreshMutation = useMutation({
+    mutationFn: () => notificationsClient.refresh(),
+    onError: notifyFailure,
+  });
+  const refreshing = refreshMutation.isPending;
+  const loading = action.isPending || refreshing;
+  const refresh = () => refreshMutation.mutate();
   const markRead = (id: string) => action.mutate(() => notificationsClient.markRead(id));
   const snooze = (until: string | null) =>
     action.mutate(() => notificationsClient.setSnooze(until));
@@ -173,35 +184,50 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-1">
-          <Button
-            aria-label="刷新通知"
-            disabled={loading}
-            onClick={refresh}
-            size="icon-sm"
-            title="刷新通知"
-            variant="ghost"
-          >
-            <RefreshCw className={loading ? 'size-4 animate-spin' : 'size-4'} />
-          </Button>
-          <Button
-            aria-label="全部标为已读"
-            disabled={loading || !state?.unreadCount}
-            onClick={() =>
-              action.mutate(() => notificationsClient.markAllRead(filtered ? sources : undefined))
-            }
-            size="sm"
-            title="全部标为已读"
-            variant="ghost"
-          >
-            <CheckCheck className="size-4" />
-            全部已读
-          </Button>
+          <Tooltip content="刷新通知">
+            <Button
+              aria-label="刷新通知"
+              disabled={loading}
+              onClick={refresh}
+              size="icon-sm"
+              variant="ghost"
+            >
+              <RefreshCw className={refreshing ? 'size-4 animate-spin' : 'size-4'} />
+            </Button>
+          </Tooltip>
+          <Tooltip content="全部标为已读">
+            <Button
+              aria-label="全部标为已读"
+              disabled={loading || !state?.unreadCount}
+              onClick={() =>
+                action.mutate(() => notificationsClient.markAllRead(filtered ? sources : undefined))
+              }
+              size="sm"
+              variant="ghost"
+            >
+              <CheckCheck className="size-4" />
+              全部已读
+            </Button>
+          </Tooltip>
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button aria-label="筛选消息来源" size="icon-sm" title="筛选消息来源" variant="ghost">
-                <SlidersHorizontal className="size-4" />
-              </Button>
-            </DropdownMenuTrigger>
+            <Tooltip content="筛选消息来源">
+              <DropdownMenuTrigger asChild>
+                <Button
+                  aria-label="筛选消息来源"
+                  className="relative"
+                  size="icon-sm"
+                  variant="ghost"
+                >
+                  <SlidersHorizontal className="size-4" />
+                  {filtered && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute right-1 top-1 size-1.5 rounded-full bg-accent"
+                    />
+                  )}
+                </Button>
+              </DropdownMenuTrigger>
+            </Tooltip>
             <DropdownMenuContent align="end">
               <DropdownMenuLabel>消息来源</DropdownMenuLabel>
               <DropdownMenuSeparator />
@@ -218,17 +244,13 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
             </DropdownMenuContent>
           </DropdownMenu>
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                aria-label="暂停通知"
-                disabled={loading}
-                size="icon-sm"
-                title="暂停通知"
-                variant="ghost"
-              >
-                <BellOff className="size-4" />
-              </Button>
-            </DropdownMenuTrigger>
+            <Tooltip content="暂停通知">
+              <DropdownMenuTrigger asChild>
+                <Button aria-label="暂停通知" disabled={loading} size="icon-sm" variant="ghost">
+                  <BellOff className="size-4" />
+                </Button>
+              </DropdownMenuTrigger>
+            </Tooltip>
             <DropdownMenuContent align="end">
               <DropdownMenuLabel>暂停通知</DropdownMenuLabel>
               <DropdownMenuSeparator />
@@ -237,7 +259,7 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => snooze(snoozeUntil('1h'))}>1 小时</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => snooze(snoozeUntil('tomorrow'))}>
-                明天早上 9 点
+                明早 9 点
               </DropdownMenuItem>
               {state?.snoozedUntil ? (
                 <>
@@ -272,7 +294,7 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
           className="mt-4"
           role="alert"
         >
-          {errorMessage(query.error)}
+          {friendlyError(errorMessage(query.error))}
         </Alert>
       ) : null}
       {sourceErrors.map((message) => (
@@ -282,10 +304,28 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
       ))}
 
       {query.isPending && !query.error ? (
-        <p className="py-12 text-center text-sm text-ink-3">正在获取通知…</p>
+        <div aria-label="正在获取通知" className="mt-4 flex flex-col gap-2 pb-6" role="status">
+          {Array.from({ length: 4 }, (_, index) => (
+            <div className="flex items-start gap-3 rounded-card px-3 py-2.5" key={index}>
+              <Skeleton className="mt-0.5 size-5 shrink-0 rounded-full" />
+              <div className="grid min-w-0 flex-1 gap-2">
+                <Skeleton className="h-4 w-2/5" />
+                <Skeleton className="h-3.5 w-4/5" />
+                <Skeleton className="h-3 w-28" />
+              </div>
+            </div>
+          ))}
+        </div>
       ) : null}
       {state && items.length === 0 ? (
         <EmptyState
+          action={
+            filtered ? (
+              <Button onClick={resetSources} size="sm" variant="outline">
+                显示全部来源
+              </Button>
+            ) : undefined
+          }
           className="py-12"
           title={filtered ? `没有${sources.map(label).join('、')}通知。` : '暂时没有通知。'}
         />
@@ -312,7 +352,7 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
                 key={entry.key}
                 kinds={kinds}
                 loading={loading}
-                markLabel={`将“${latest.title}”的 ${unreadCount} 条点赞标为已读`}
+                markLabel={`将「${latest.title}」的 ${unreadCount} 条点赞标为已读`}
                 now={now}
                 onMarkRead={() => markRead(latest.id)}
                 onOpen={() => openNotification(latest, navigate)}
@@ -335,7 +375,7 @@ function NotificationsView({ navigate, kinds }: { navigate: Navigate; kinds: Kin
               key={item.id}
               kinds={kinds}
               loading={loading}
-              markLabel={`将“${item.title}”标为已读`}
+              markLabel={`将「${item.title}」标为已读`}
               now={now}
               onMarkRead={() => markRead(item.id)}
               onOpen={() => openNotification(item, navigate)}

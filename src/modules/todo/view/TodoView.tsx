@@ -29,6 +29,8 @@ import {
   type TodoTime,
 } from '../contract';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
+import { InlineConfirm } from '../../../ui/inline-confirm';
 import { useNow } from '../../../ui/hooks/use-now';
 import { Badge } from '../../../ui/badge';
 import { EmptyState } from '../../../ui/empty-state';
@@ -156,6 +158,7 @@ function TodoComposer({
   const [notes, setNotes] = useState(item?.notes ?? '');
   const [{ kind, start, end }, setTime] = useState(() => initialTime(item, draft));
   const [color, setColor] = useState<CalendarColor>(item?.color ?? 'slate');
+  const [confirmDelete, setConfirmDelete] = useState(false);
   // 改开始时结束跟着平移，保持原有时长。
   const moveStart = (next: Date) =>
     setTime({ kind, start: next, end: new Date(end.getTime() + next.getTime() - start.getTime()) });
@@ -241,16 +244,24 @@ function TodoComposer({
         />
         <div className="flex items-center justify-between gap-2">
           {item && onDelete ? (
-            <Button
-              variant="ghost"
-              aria-label="删除待办"
-              title="删除待办"
-              disabled={busy}
-              onClick={onDelete}
-            >
-              <Trash2 className="size-4" />
-              删除
-            </Button>
+            confirmDelete ? (
+              <InlineConfirm
+                busy={busy}
+                confirmLabel="确认删除"
+                onCancel={() => setConfirmDelete(false)}
+                onConfirm={onDelete}
+              />
+            ) : (
+              <Button
+                variant="ghost"
+                aria-label="删除待办"
+                disabled={busy}
+                onClick={() => setConfirmDelete(true)}
+              >
+                <Trash2 className="size-4" />
+                删除
+              </Button>
+            )
           ) : (
             <span />
           )}
@@ -280,6 +291,7 @@ export function TodoView({ target }: { target: NavTargets['todo'] }) {
   const showCompleted = useTodoPreferences((state) => state.showCompleted);
   const [detailId, setDetailId] = useState<string | null>(target.todoId ?? null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [creating, setCreating] = useState<TodoDraft | null>(null);
   // 每次跳转都是新对象，据此在渲染中切到它的详情。
   const [shownTarget, setShownTarget] = useState(target);
@@ -343,6 +355,11 @@ export function TodoView({ target }: { target: NavTargets['todo'] }) {
   };
   const stepMonth = (amount: number) =>
     setMonth(new Date(month.getFullYear(), month.getMonth() + amount, 1));
+  const unscheduledCount = items.filter((item) => !item.time).length;
+  const resetToAll = () => {
+    setFilter('all');
+    useTodoPreferences.setState({ showCompleted: true });
+  };
   return (
     <div className="relative mx-auto flex h-full w-full max-w-6xl flex-col overflow-hidden px-6 py-6 max-md:px-4">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
@@ -369,6 +386,17 @@ export function TodoView({ target }: { target: NavTargets['todo'] }) {
               >
                 <ChevronRight className="size-4" />
               </Button>
+              <Button
+                className="ml-1"
+                onClick={() => {
+                  const today = new Date();
+                  setMonth(new Date(today.getFullYear(), today.getMonth(), 1));
+                }}
+                size="sm"
+                variant="outline"
+              >
+                今天
+              </Button>
             </span>
           )}
         </div>
@@ -379,16 +407,17 @@ export function TodoView({ target }: { target: NavTargets['todo'] }) {
             </p>
           )}
           <div className="flex gap-1">
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label="同步"
-              title="同步"
-              disabled={busy || state?.syncing || !connected}
-              onClick={() => void run(() => todo.refresh(), { failTitle: '同步失败' })}
-            >
-              <RefreshCw className={cn('size-4', state?.syncing && 'animate-spin')} />
-            </Button>
+            <Tooltip content="同步">
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="同步"
+                disabled={busy || state?.syncing || !connected}
+                onClick={() => void run(() => todo.refresh(), { failTitle: '同步失败' })}
+              >
+                <RefreshCw className={cn('size-4', state?.syncing && 'animate-spin')} />
+              </Button>
+            </Tooltip>
             <Button
               size="sm"
               disabled={!window.dela}
@@ -448,17 +477,50 @@ export function TodoView({ target }: { target: NavTargets['todo'] }) {
             {window.dela ? '正在加载…' : '请在 Dela 桌面端使用 TODO'}
           </p>
         ) : view === 'calendar' ? (
-          <TodoCalendar
-            items={items}
-            month={month}
-            todayKey={dateKey(new Date(now))}
-            onCreate={(start, end) => {
-              if (window.dela) startCreating({ start, end });
-            }}
-            onOpenItem={(item) => openItem(item.id)}
-          />
+          <div className="flex flex-col gap-3">
+            <TodoCalendar
+              items={items}
+              month={month}
+              todayKey={dateKey(new Date(now))}
+              onCreate={(start, end) => {
+                if (window.dela) startCreating({ start, end });
+              }}
+              onOpenItem={(item) => openItem(item.id)}
+            />
+            {unscheduledCount > 0 && (
+              <div className="flex items-center justify-center gap-2 pb-2 text-xs text-ink-3">
+                <span>另有 {unscheduledCount} 项未设日期</span>
+                <Button onClick={() => setView('list')} size="xs" variant="ghost">
+                  在列表中查看
+                </Button>
+              </div>
+            )}
+          </div>
         ) : !items.length ? (
-          <EmptyState title="暂无符合条件的待办" />
+          <EmptyState
+            action={
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {(filter !== 'all' || !showCompleted) && (
+                  <Button onClick={resetToAll} size="sm" variant="outline">
+                    查看全部待办
+                  </Button>
+                )}
+                {window.dela && (
+                  <Button
+                    onClick={() => {
+                      const today = startOfDay(new Date());
+                      startCreating({ start: today, end: today });
+                    }}
+                    size="sm"
+                  >
+                    <Plus className="size-4" />
+                    新建待办
+                  </Button>
+                )}
+              </div>
+            }
+            title="暂无符合条件的待办"
+          />
         ) : (
           <ul className="space-y-1">
             {items.map((item) => {
@@ -518,51 +580,63 @@ export function TodoView({ target }: { target: NavTargets['todo'] }) {
                   <div className="flex shrink-0 items-center gap-0.5 self-center">
                     {personal ? (
                       <>
-                        <Button
-                          size="icon-sm"
-                          variant="ghost"
-                          disabled={busy}
-                          className={rowActionClass}
-                          aria-label={`编辑 ${item.title}`}
-                          title="编辑"
-                          onClick={() => {
-                            setDetailId(null);
-                            setEditingId(item.id);
-                            void run(() => todo.markRead(item.id), {
-                              failTitle: '标记已读失败',
-                            });
-                          }}
-                        >
-                          <Pencil className="size-4" />
-                        </Button>
-                        <Button
-                          size="icon-sm"
-                          variant="ghost"
-                          disabled={busy}
-                          className={rowActionClass}
-                          aria-label={`删除 ${item.title}`}
-                          title="删除"
-                          onClick={() =>
-                            void run(() => todo.remove(item.id), {
-                              failTitle: '删除待办失败',
-                            })
-                          }
-                        >
-                          <Trash2 className="size-4" />
-                        </Button>
+                        <Tooltip content="编辑">
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            disabled={busy}
+                            className={rowActionClass}
+                            aria-label={`编辑 ${item.title}`}
+                            onClick={() => {
+                              setDetailId(null);
+                              setEditingId(item.id);
+                              void run(() => todo.markRead(item.id), {
+                                failTitle: '标记已读失败',
+                              });
+                            }}
+                          >
+                            <Pencil className="size-4" />
+                          </Button>
+                        </Tooltip>
+                        {confirmDeleteId === item.id ? (
+                          <InlineConfirm
+                            busy={busy}
+                            confirmLabel="确认删除"
+                            onCancel={() => setConfirmDeleteId(null)}
+                            onConfirm={() =>
+                              void run(() => todo.remove(item.id), {
+                                after: () => setConfirmDeleteId(null),
+                                failTitle: '删除待办失败',
+                              })
+                            }
+                            size="xs"
+                          />
+                        ) : (
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            disabled={busy}
+                            className={rowActionClass}
+                            aria-label={`删除 ${item.title}`}
+                            onClick={() => setConfirmDeleteId(item.id)}
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        )}
                       </>
                     ) : (
                       item.url && (
-                        <Button
-                          size="icon-sm"
-                          variant="ghost"
-                          className={rowActionClass}
-                          aria-label={openLabel(item)}
-                          title={openLabel(item)}
-                          onClick={() => openLink(item.url!)}
-                        >
-                          <ExternalLink className="size-4" />
-                        </Button>
+                        <Tooltip content={openLabel(item)}>
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            className={rowActionClass}
+                            aria-label={openLabel(item)}
+                            onClick={() => openLink(item.url!)}
+                          >
+                            <ExternalLink className="size-4" />
+                          </Button>
+                        </Tooltip>
                       )
                     )}
                   </div>

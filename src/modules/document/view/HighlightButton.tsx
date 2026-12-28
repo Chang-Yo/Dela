@@ -1,5 +1,6 @@
 import { ChevronDown, Highlighter } from 'lucide-react';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
 import { CommentFloatAction } from '../../../ui/agent/comment-float';
 import { cn } from '../../../ui/lib/cn';
@@ -74,21 +75,22 @@ export function HighlightButton({
           <Highlighter aria-hidden className="@max-[320px]:hidden" />
           高亮
         </CommentFloatAction>
-        <PopoverTrigger asChild>
-          <Button
-            aria-label="高亮选项"
-            title="高亮选项"
-            aria-expanded={open && !disabled}
-            size="icon-xs"
-            variant="ghost"
-            disabled={disabled}
-            onPointerDown={(event) => event.preventDefault()}
-          >
-            <ChevronDown
-              className={cn('transition-transform duration-base', open && 'rotate-180')}
-            />
-          </Button>
-        </PopoverTrigger>
+        <Tooltip content="高亮选项">
+          <PopoverTrigger asChild>
+            <Button
+              aria-label="高亮选项"
+              aria-expanded={open && !disabled}
+              size="icon-xs"
+              variant="ghost"
+              disabled={disabled}
+              onPointerDown={(event) => event.preventDefault()}
+            >
+              <ChevronDown
+                className={cn('transition-transform duration-base', open && 'rotate-180')}
+              />
+            </Button>
+          </PopoverTrigger>
+        </Tooltip>
       </div>
       <PopoverContent
         side="top"
@@ -102,39 +104,39 @@ export function HighlightButton({
         <div className="flex flex-wrap items-center gap-2 p-1.5">
           <div className="flex items-center gap-1">
             {TONES.map((item) => (
-              <button
-                key={item}
-                type="button"
-                aria-label={TONE_LABELS[item]}
-                aria-pressed={item === tone}
-                title={TONE_LABELS[item]}
-                className={cn(
-                  'size-5 rounded-full border',
-                  item === tone ? 'border-ink' : 'border-transparent',
-                )}
-                style={{ background: `var(--mark-${item})` }}
-                onPointerDown={(event) => event.preventDefault()}
-                onClick={() => onChange(item, style)}
-              />
+              <Tooltip content={TONE_LABELS[item]} key={item}>
+                <button
+                  type="button"
+                  aria-label={TONE_LABELS[item]}
+                  aria-pressed={item === tone}
+                  className={cn(
+                    'size-5 rounded-full border',
+                    item === tone ? 'border-ink' : 'border-transparent',
+                  )}
+                  style={{ background: `var(--mark-${item})` }}
+                  onPointerDown={(event) => event.preventDefault()}
+                  onClick={() => onChange(item, style)}
+                />
+              </Tooltip>
             ))}
           </div>
           <div className="flex items-center gap-1">
             {STYLES.map((item) => (
-              <button
-                key={item.value}
-                type="button"
-                aria-label={item.label}
-                aria-pressed={item.value === style}
-                title={item.label}
-                className={cn(
-                  'flex h-6 items-center gap-1 rounded-control px-1.5 text-xs text-ink-2 hover:bg-hover',
-                  item.value === style && 'bg-selected text-ink',
-                )}
-                onPointerDown={(event) => event.preventDefault()}
-                onClick={() => onChange(tone, item.value)}
-              >
-                <StyleIcon style={item.value} />
-              </button>
+              <Tooltip content={item.label} key={item.value}>
+                <button
+                  type="button"
+                  aria-label={item.label}
+                  aria-pressed={item.value === style}
+                  className={cn(
+                    'flex h-6 items-center gap-1 rounded-control px-1.5 text-xs text-ink-2 hover:bg-hover',
+                    item.value === style && 'bg-selected text-ink',
+                  )}
+                  onPointerDown={(event) => event.preventDefault()}
+                  onClick={() => onChange(tone, item.value)}
+                >
+                  <StyleIcon style={item.value} />
+                </button>
+              </Tooltip>
             ))}
           </div>
         </div>

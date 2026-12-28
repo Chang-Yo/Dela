@@ -63,7 +63,7 @@ function TurnFileReview({
   const stat = diffStatOf(detail.patch);
   return (
     <Shell>
-      <PanelHeader>
+      <PanelHeader size="sm">
         <FileCode2 aria-hidden className="size-4 shrink-0 text-ink-3" />
         <span className="shrink-0 text-sm font-medium">{basenameOf(detail.path)}</span>
         <span className="min-w-0 truncate text-xs text-ink-3" title={detail.path}>
@@ -94,7 +94,7 @@ function TurnFileReview({
 
 function Shell({ children }: { children: ReactNode }) {
   return (
-    <section aria-label="改动审阅" className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
+    <section aria-label="改动审阅" className="flex min-h-0 min-w-0 flex-1 flex-col">
       {children}
     </section>
   );

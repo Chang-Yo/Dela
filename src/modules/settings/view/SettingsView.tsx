@@ -21,6 +21,8 @@ type SettingsViewProps = {
   views: ViewDefinition[];
   navigate: Navigate;
   shellSections: Partial<Record<SettingsSectionId, ReactNode>>;
+  appearanceFooter?: ReactNode;
+  storageExtra?: ReactNode;
   fontSize: number;
   onFontSizeChange: (size: number) => Promise<void>;
   onThemeChange: (theme: ThemePreference) => Promise<void>;
@@ -34,6 +36,8 @@ export function SettingsView({
   views,
   navigate,
   shellSections,
+  appearanceFooter,
+  storageExtra,
   fontSize,
   onFontSizeChange,
   onThemeChange,
@@ -48,6 +52,7 @@ export function SettingsView({
         {section === 'appearance' && (
           <AppearanceSection
             fontSize={fontSize}
+            footer={appearanceFooter}
             onFontSizeChange={onFontSizeChange}
             onThemeChange={onThemeChange}
             onZoomChange={onZoomChange}
@@ -56,7 +61,7 @@ export function SettingsView({
           />
         )}
         {section === 'notifications' && <NotificationsSection />}
-        {section === 'storage' && <StorageSection views={views} />}
+        {section === 'storage' && <StorageSection extra={storageExtra} views={views} />}
         {shellSections[section]}
         {section === 'connections' && <ConnectionsSection navigate={navigate} views={views} />}
         {section === 'providers' && <LlmSection />}

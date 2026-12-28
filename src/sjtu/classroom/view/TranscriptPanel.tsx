@@ -11,6 +11,7 @@ import { formatTime, lectureFileName, lectureTitle } from './player-format';
 import { useClassroom } from './store';
 import { classroomClient, useSelection, useTranscript } from './use-classroom';
 import { Spinner } from '../../../ui/spinner';
+import { Tooltip } from '../../../ui/tooltip';
 
 export function TranscriptPanel() {
   const { course, video } = useSelection();
@@ -61,16 +62,19 @@ function TranscriptReader({ course, video }: { course: VideoCourse; video: Class
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="导出完整文稿"
-            title="导出完整文稿"
-            disabled={loading || !transcript || exporting}
-            onClick={() => void exportText()}
-          >
-            {exporting ? <Spinner /> : <FileOutput />}
-          </Button>
+          <Tooltip content="导出完整文稿">
+            <span className="inline-flex">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="导出完整文稿"
+                disabled={loading || !transcript || exporting}
+                onClick={() => void exportText()}
+              >
+                {exporting ? <Spinner /> : <FileOutput />}
+              </Button>
+            </span>
+          </Tooltip>
         </div>
       </div>
       <div

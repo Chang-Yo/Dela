@@ -47,9 +47,9 @@ export function WeekCalendar({
   return (
     <div className="@container min-h-0 flex-1 overflow-auto">
       {/* 容器查询而非窗口断点：主导航侧栏会顶掉断点，内容区不足 860px 仍渲染桌面网格会横向滚动。 */}
-      <div className="hidden min-w-215 @min-[860px]:block">
-        <div className="sticky top-0 z-drawer grid grid-cols-[3.625rem_repeat(7,minmax(6.875rem,1fr))] border-b border-line bg-surface/95 backdrop-blur">
-          <div className="sticky left-0 bg-surface" />
+      <div className="hidden min-w-215 @min-[54rem]:block">
+        <div className="sticky-bar sticky top-0 z-drawer grid grid-cols-[3.625rem_repeat(7,minmax(6.875rem,1fr))] border-b border-line">
+          <div className="sticky left-0" />
           {weekDays.map((day, index) => {
             const date = weekStart ? addDays(weekStart, index) : null;
             const today = date ? dateKey(date) === todayKey : false;
@@ -74,7 +74,7 @@ export function WeekCalendar({
           className="relative grid grid-cols-[3.625rem_repeat(7,minmax(6.875rem,1fr))]"
           style={{ height: timelineHeight }}
         >
-          <div className="sticky left-0 z-20 bg-surface">
+          <div className="sticky-bar sticky left-0 z-20">
             {hours.map((hour) => (
               <span
                 className={cn(
@@ -131,7 +131,7 @@ export function WeekCalendar({
           })}
         </div>
       </div>
-      <div className="hidden gap-5 p-3 @max-[860px]:grid">
+      <div className="grid gap-5 p-3 @min-[54rem]:hidden">
         {weekDays.map((day, index) => {
           const date = weekStart ? addDays(weekStart, index) : null;
           const dailyLessons = lessons.filter((lesson) => lesson.weekday === index + 1);

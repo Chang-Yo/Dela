@@ -4,14 +4,18 @@ import {
   Globe,
   Lock,
   LockOpen,
+  MessageSquareDot,
   Rows2,
   SquarePen,
   SquareTerminal,
   X,
 } from 'lucide-react';
 import { browserTabId } from '../../../modules/browser/contract';
+import { parseChatTabId } from '../../../core/protocol/workbench';
+import { openSidechat, useSessions } from '../../../modules/chat/view';
 import type { GroupNode } from '../../../modules/workspace/contract';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,6 +34,9 @@ export function GroupToolbar({ group }: { group: GroupNode }) {
   const toggleGroupLock = useWorkbenchLayout((s) => s.toggleGroupLock);
   const openTab = useWorkbenchLayout((s) => s.openTab);
   const afterMenuClose = useAfterMenuClose();
+  const chat = parseChatTabId(group.active);
+  const subagent = useSessions((state) => chat && state.chats[chat.sessionId]?.subagent);
+  const parentId = !subagent && chat ? (chat.parentId ?? chat.sessionId) : null;
   const toggleLock = () => toggleGroupLock(group.id);
   const newSession = () => {
     void useNavigationStore.getState().newChat(projectId, { groupId: group.id });
@@ -40,35 +47,41 @@ export function GroupToolbar({ group }: { group: GroupNode }) {
   return (
     <div className="flex shrink-0 items-center gap-0.5">
       {group.locked && (
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          aria-label="解锁标签组"
-          title="标签组已锁定，点击解锁"
-          onClick={toggleLock}
-        >
-          <Lock />
-        </Button>
+        <Tooltip content="标签组已锁定，点击解锁">
+          <Button size="icon-xs" variant="ghost" aria-label="解锁标签组" onClick={toggleLock}>
+            <Lock />
+          </Button>
+        </Tooltip>
       )}
       {group.active && (
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          className="hover:bg-hover-strong @max-[220px]:hidden"
-          aria-label="向右分屏"
-          title="向右分屏"
-          onClick={() => splitGroup(group.id, 'vertical')}
-        >
-          <GapHorizontal />
-        </Button>
+        <Tooltip content="向右分屏">
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            className="hover:bg-hover-strong @max-[220px]:hidden"
+            aria-label="向右分屏"
+            onClick={() => splitGroup(group.id, 'vertical')}
+          >
+            <GapHorizontal />
+          </Button>
+        </Tooltip>
       )}
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button size="icon-xs" variant="ghost" aria-label="组操作" title="组操作">
-            <Ellipsis />
-          </Button>
-        </DropdownMenuTrigger>
+        <Tooltip content="组操作">
+          <DropdownMenuTrigger asChild>
+            <Button size="icon-xs" variant="ghost" aria-label="组操作">
+              <Ellipsis />
+            </Button>
+          </DropdownMenuTrigger>
+        </Tooltip>
         <DropdownMenuContent align="end" onCloseAutoFocus={afterMenuClose.onCloseAutoFocus}>
+          <DropdownMenuItem
+            disabled={!group.active}
+            onSelect={() => splitGroup(group.id, 'vertical')}
+          >
+            <GapHorizontal />
+            向右分屏
+          </DropdownMenuItem>
           <DropdownMenuItem
             disabled={!group.active}
             onSelect={() => splitGroup(group.id, 'horizontal')}
@@ -87,7 +100,20 @@ export function GroupToolbar({ group }: { group: GroupNode }) {
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={newSession}>
             <SquarePen />
-            新增会话
+            新建对话
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={!parentId}
+            title={parentId ? undefined : '请先打开主对话'}
+            onSelect={() => {
+              if (parentId)
+                afterMenuClose.defer(
+                  () => void openSidechat(useNavigationStore.getState().navigate, parentId),
+                );
+            }}
+          >
+            <MessageSquareDot />
+            新建旁问
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={!projectId}

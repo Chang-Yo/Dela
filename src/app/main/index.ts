@@ -8,7 +8,6 @@ import {
   nativeImage,
   nativeTheme,
   safeStorage,
-  shell,
   Tray,
 } from 'electron';
 import { isAbsolute, join } from 'node:path';
@@ -31,6 +30,7 @@ import {
   configureBrowserSession,
   flushBrowserSession,
   hardwareAccelerationEnabled,
+  openWebLink,
 } from '../../modules/browser';
 import { closeHelper } from '../../core/remote/helper';
 import { closeAllPortTunnels, closeRemoteOpens } from '../../modules/remotes';
@@ -251,17 +251,6 @@ const initialized = app
     app.exit(1);
   });
 
-function openExternalUrl(url: string): void {
-  try {
-    const external = new URL(url);
-    if (external.protocol === 'https:' || external.protocol === 'http:') {
-      void shell.openExternal(external.href);
-    }
-  } catch {
-    // 无法解析的目标不外开。
-  }
-}
-
 async function createWindow(): Promise<void> {
   if (!hasSingleInstanceLock) return;
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -310,7 +299,7 @@ async function createWindow(): Promise<void> {
     window.hide();
   });
   const openLink = (url: string) => {
-    if (!modules.some((module) => module.openLink?.(url))) openExternalUrl(url);
+    if (!modules.some((module) => module.openLink?.(url))) openWebLink(url);
   };
   window.webContents.setWindowOpenHandler(({ url }) => {
     openLink(url);

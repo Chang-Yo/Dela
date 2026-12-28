@@ -97,7 +97,7 @@ const openMenu = async () => {
 it('新增会话落在打开菜单的标签组，而不是当前焦点组', async () => {
   await openMenu();
   await act(async () =>
-    menuItem('新增会话')!.dispatchEvent(new MouseEvent('click', { bubbles: true })),
+    menuItem('新建对话')!.dispatchEvent(new MouseEvent('click', { bubbles: true })),
   );
   await act(async () => {});
   expect(handlers.creates).toEqual([{ projectId }]);

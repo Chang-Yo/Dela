@@ -58,6 +58,12 @@ const webSearchEntrySchema = z.discriminatedUnion('provider', [
   z.object({
     id: entryId,
     name: nameSchema,
+    provider: z.literal('keenable'),
+    apiKey: z.string().trim().min(1).max(256),
+  }),
+  z.object({
+    id: entryId,
+    name: nameSchema,
     provider: z.literal('google'),
     apiKey: z.string().trim().min(1).max(256),
     cx: z.string().trim().min(1).max(128),
@@ -85,6 +91,14 @@ export const webSearchEntryInputSchema = z.discriminatedUnion('provider', [
       id: entryId.optional(),
       name: nameSchema,
       provider: z.literal('brave'),
+      apiKey: z.string().trim().min(1).max(256),
+    })
+    .strict(),
+  z
+    .object({
+      id: entryId.optional(),
+      name: nameSchema,
+      provider: z.literal('keenable'),
       apiKey: z.string().trim().min(1).max(256),
     })
     .strict(),
@@ -291,6 +305,38 @@ async function searchBrave(
   );
 }
 
+async function searchKeenable(
+  query: string,
+  count: number,
+  apiKey: string,
+): Promise<WebSearchResult[]> {
+  const response = await fetch('https://api.keenable.ai/v1/search', {
+    method: 'POST',
+    headers: {
+      accept: 'application/json',
+      'content-type': 'application/json',
+      'x-api-key': apiKey,
+    },
+    body: JSON.stringify({ query, max_results: count }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  if (!response.ok) throw searchError(response.status);
+  const payload = (await response.json()) as {
+    results?: { title?: string | null; url?: string | null; snippet?: string | null }[];
+  };
+  return (payload.results ?? []).flatMap((item) =>
+    item.url
+      ? [
+          {
+            url: item.url,
+            title: compact(item.title) || item.url,
+            snippet: compact(item.snippet),
+          },
+        ]
+      : [],
+  );
+}
+
 async function searchGoogle(
   query: string,
   count: number,
@@ -427,10 +473,12 @@ export async function webSearch(query: string, count = 5, freshness?: string) {
   const results =
     config.provider === 'brave'
       ? await searchBrave(query, count, freshness, config.apiKey)
-      : config.provider === 'google'
-        ? await searchGoogle(query, count, config.apiKey, config.cx)
-        : config.provider === 'deepseek'
-          ? await searchDeepSeek(query, count, config.apiKey)
-          : await searchCustomEndpoint(query, count, config.url, config.body, config.headers);
+      : config.provider === 'keenable'
+        ? await searchKeenable(query, count, config.apiKey)
+        : config.provider === 'google'
+          ? await searchGoogle(query, count, config.apiKey, config.cx)
+          : config.provider === 'deepseek'
+            ? await searchDeepSeek(query, count, config.apiKey)
+            : await searchCustomEndpoint(query, count, config.url, config.body, config.headers);
   return { query, provider: config.provider, results: results.slice(0, count) };
 }

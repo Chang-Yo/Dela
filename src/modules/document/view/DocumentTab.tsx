@@ -3,11 +3,13 @@ import type { EditorView } from '@codemirror/view';
 import { DocumentFind } from './DocumentFind';
 import { MarkdownOutline } from './DocumentOutline';
 import { useQuery } from '@tanstack/react-query';
-import { Copy } from 'lucide-react';
+import { CopyAction } from '../../../ui/agent/copy-action';
 
+import { Alert } from '../../../ui/alert';
 import { Button } from '../../../ui/button';
 import { Card } from '../../../ui/card';
 import { HtmlFrame } from '../../../ui/html-frame';
+import { friendlyError } from '../../../ui/lib/friendly-error';
 import { showToast } from '../../../ui/toast';
 import { TextEditor } from './TextEditor';
 import { TextDocument } from './TextDocument';
@@ -120,7 +122,7 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
         showToast({
           variant: 'error',
           title: '重新读取文件失败',
-          description: errorMessage(result.error),
+          description: friendlyError(result.error),
         });
     });
 
@@ -145,12 +147,19 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
     return (
       <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-6 text-sm text-ink-3">
         {error ? (
-          <div role="alert" className="min-w-0">
-            <p className="break-words">{error}</p>
-            <Button variant="ghost" onClick={() => load()}>
-              重试
-            </Button>
-          </div>
+          <Alert
+            role="alert"
+            className="min-w-0 max-w-md items-center"
+            action={
+              <Button size="sm" variant="outline" onClick={load}>
+                重试
+              </Button>
+            }
+          >
+            {error.startsWith('ENOENT:')
+              ? '找不到原文件。请将文件放回原位置后重试。'
+              : friendlyError(error)}
+          </Alert>
         ) : (
           <>
             <Spinner className="mr-2" />
@@ -180,25 +189,7 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
         }
       : undefined;
   const copyTool =
-    content.text !== undefined ? (
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        title="复制全文"
-        aria-label="复制全文"
-        onClick={() =>
-          void navigator.clipboard.writeText(content.text!).catch((cause) =>
-            showToast({
-              variant: 'error',
-              title: '复制失败',
-              description: errorMessage(cause),
-            }),
-          )
-        }
-      >
-        <Copy />
-      </Button>
-    ) : null;
+    content.text !== undefined ? <CopyAction label="复制全文" text={content.text} /> : null;
   const toolbar = ({ tools, ...slots }: DocumentToolbarSlots = {}) => (
     <DocumentToolbar
       {...slots}
@@ -275,12 +266,13 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
         ))}
       {branch === 'image' && (
         <div className="min-h-0 flex-1 overflow-auto p-4">
-          {bytes && (
+          {(bytes || content.previewUrl) && (
             <img
               alt={content.title}
               className="max-w-full"
+              src={content.previewUrl}
               ref={(image) => {
-                if (!image) return;
+                if (!image || !bytes) return;
                 const url = URL.createObjectURL(
                   new Blob([new Uint8Array(bytes)], { type: content.mime }),
                 );

@@ -1,9 +1,10 @@
 // 浏览器：工作台里的网页标签。网页用独立分区与沙箱，不接触应用的会话、校园登录与 preload。
-import { app, dialog } from 'electron';
+import { app, dialog, shell } from 'electron';
 import { existsSync } from 'node:fs';
 import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { defineModule } from '../../app/module';
+import { emit } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
 import { readSetting, writeSetting } from '../settings';
 import { proxySchema, type ProxySettings } from '../settings/contract';
@@ -13,6 +14,7 @@ import {
   type BrowserLanguage,
   searchEngineDefault,
   searchEngineSchema,
+  webUrlSchema,
 } from './contract';
 import { inspectElement, syncTab } from './main/pages';
 import {
@@ -27,6 +29,15 @@ export { attachBrowserPages, readBrowser } from './main/pages';
 export { flushBrowserSession } from './main/site-data';
 
 const searchEngineKey = 'browser-search-engine';
+const openLinksKey = 'browser-open-links';
+const openLinksInBrowser = () => readSetting(openLinksKey) !== '0';
+
+export function openWebLink(url: string): void {
+  const page = webUrlSchema.safeParse(url);
+  if (!page.success) return;
+  if (openLinksInBrowser()) emit(browserContract, 'openPage', page.data);
+  else void shell.openExternal(page.data);
+}
 
 const savedLanguage = () =>
   browserLanguageSchema.catch('system').parse(readSetting('browser-language'));
@@ -86,12 +97,15 @@ export const browserModule = defineModule({
       return engine;
     },
     preferences: () => ({
+      openLinksInBrowser: openLinksInBrowser(),
       language: savedLanguage(),
       downloadFolder: downloads(),
       defaultFolder: downloads() === app.getPath('downloads'),
       acceleration: hardwareAccelerationEnabled(),
       activeAcceleration: app.isHardwareAccelerationEnabled(),
     }),
+    setOpenLinksInBrowser: (enabled) => writeSetting(openLinksKey, enabled ? '1' : '0'),
+    openExternal: (url) => shell.openExternal(url),
     setLanguage: (language) => {
       writeSetting('browser-language', language);
       applyUserAgent(language);

@@ -40,7 +40,6 @@ export type SettingsSectionId =
   | 'commands'
   | 'skills'
   | 'mcp'
-  | 'workspace'
   | 'remotes'
   | 'archived'
   | 'about'
@@ -61,7 +60,6 @@ export const settingsSectionLabels: Record<SettingsSectionId, string> = {
   commands: '自定义指令',
   skills: 'Skills',
   mcp: 'MCP',
-  workspace: '工作区',
   remotes: '远程',
   archived: '已归档对话',
   about: '关于',

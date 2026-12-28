@@ -1,10 +1,12 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { MarkdownOutline } from './DocumentOutline';
-import { Copy, WrapText } from 'lucide-react';
+import { WrapText } from 'lucide-react';
 import { EditorView } from '@codemirror/view';
 import { DocumentFind } from './DocumentFind';
 
+import { CopyAction } from '../../../ui/agent/copy-action';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { showToast } from '../../../ui/toast';
 import { parseRemoteNodeId, noteAssetUrl } from '../../workspace/contract';
 import { workspaceClient } from '../../workspace/view';
@@ -142,7 +144,7 @@ export function TextDocument({
     return (
       <div className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-sm text-ink-3">
         <p>
-          “{draft.content.title}”不是 UTF-8 文本，或超过 {TEXT_FILE_MAX_MB} MB，无法在应用内打开。
+          「{draft.content.title}」不是 UTF-8 文本，或超过 {TEXT_FILE_MAX_MB} MB，无法在应用内打开。
         </p>
         <Button
           variant="secondary"
@@ -205,7 +207,7 @@ export function TextDocument({
           />
         }
         mode={mode}
-        plainText={large}
+        plainText={!markdown || large}
         onModeChange={canChangeMode ? changeMode : undefined}
         status={
           <span
@@ -222,34 +224,19 @@ export function TextDocument({
         onReload={requestReload}
         tools={
           <>
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              title={copyLabel}
-              aria-label={copyLabel}
-              onClick={() =>
-                void navigator.clipboard.writeText(draft.text).catch((cause) =>
-                  showToast({
-                    variant: 'error',
-                    title: '复制失败',
-                    description: errorMessage(cause),
-                  }),
-                )
-              }
-            >
-              <Copy />
-            </Button>
+            <CopyAction label={copyLabel} text={draft.text} />
             {!markdownPreview && (
-              <Button
-                size="icon-sm"
-                variant={wordWrap ? 'secondary' : 'ghost'}
-                title="自动换行"
-                aria-label="自动换行"
-                aria-pressed={wordWrap}
-                onClick={() => useEditorSettings.getState().toggleWordWrap()}
-              >
-                <WrapText />
-              </Button>
+              <Tooltip content="自动换行">
+                <Button
+                  size="icon-sm"
+                  variant={wordWrap ? 'secondary' : 'ghost'}
+                  aria-label="自动换行"
+                  aria-pressed={wordWrap}
+                  onClick={() => useEditorSettings.getState().toggleWordWrap()}
+                >
+                  <WrapText />
+                </Button>
+              </Tooltip>
             )}
           </>
         }

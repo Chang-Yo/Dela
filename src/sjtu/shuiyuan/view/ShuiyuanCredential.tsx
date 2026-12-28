@@ -39,7 +39,7 @@ export function ShuiyuanCredential() {
         <Dialog>
           <DialogTrigger asChild>
             <Button size="sm" variant="secondary">
-              连接水源
+              连接水源社区
             </Button>
           </DialogTrigger>
           <DialogContent scroll>
@@ -48,7 +48,7 @@ export function ShuiyuanCredential() {
               <DialogClose />
             </DialogHeader>
             <DialogDescription>
-              授权后，Dela 可以读取水源内容、回复帖子和发送私信。
+              授权后，Dela 可以读取水源社区内容、回复帖子和发送私信。
             </DialogDescription>
             <div className="mt-4 grid gap-3">
               <BindForm />

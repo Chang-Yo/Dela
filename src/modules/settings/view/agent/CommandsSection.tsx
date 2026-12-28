@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, Terminal, Trash2 } from 'lucide-react';
 import { agentClient, chatClient } from '../../../chat/view';
 import { Button } from '../../../../ui/button';
+import { InlineConfirm } from '../../../../ui/inline-confirm';
 import { Input } from '../../../../ui/input';
 import type { ChatCommandView } from '../../../../core/protocol/agent';
 import { SectionHeader } from '../SectionHeader';
@@ -150,19 +151,12 @@ export function CommandsSection() {
                           <Pencil />
                         </Button>
                         {confirmId === command.id ? (
-                          <>
-                            <Button
-                              disabled={busy}
-                              onClick={() => void remove(command.id)}
-                              size="sm"
-                              variant="destructive"
-                            >
-                              确认删除
-                            </Button>
-                            <Button onClick={() => setConfirmId(null)} size="sm" variant="ghost">
-                              取消
-                            </Button>
-                          </>
+                          <InlineConfirm
+                            busy={busy}
+                            confirmLabel="确认删除"
+                            onCancel={() => setConfirmId(null)}
+                            onConfirm={() => void remove(command.id)}
+                          />
                         ) : (
                           <Button
                             aria-label={`删除 ${command.name}`}
@@ -230,9 +224,7 @@ function CommandFormDialog({
         <DialogTitle>
           {editing.mode === 'create' ? '新建指令' : `编辑 /${editing.command.name}`}
         </DialogTitle>
-        <DialogDescription>
-          指令是可复用的提问模板。保存后在助手输入框输入 /{name || '名称'} 触发。
-        </DialogDescription>
+        <DialogDescription>保存后在输入框输入 /{name || '名称'} 即可调用。</DialogDescription>
         <form
           className="mt-4 grid gap-4"
           onSubmit={(event) => {
@@ -269,7 +261,7 @@ function CommandFormDialog({
               取消
             </Button>
             <Button disabled={busy} type="submit">
-              {busy ? '处理中…' : '保存'}
+              {busy ? '保存中…' : '保存'}
             </Button>
           </div>
         </form>

@@ -179,3 +179,37 @@ it('自定义端点不含 {query} 时仍按 SearXNG 追加参数', async () => {
     vi.unstubAllGlobals();
   }
 });
+
+it('Keenable 按 X-API-Key POST 搜索并映射 title/url/snippet', async () => {
+  saveWebSearchEntry({ name: 'Keenable', provider: 'keenable', apiKey: 'kn_test_key' });
+  const fetchMock = vi.fn(
+    async () =>
+      new Response(
+        JSON.stringify({
+          results: [
+            { title: '  Example  ', url: 'https://example.com', snippet: '  Clean snippet  ' },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+  );
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    const out = await webSearch('dela keenable', 3);
+    expect(out).toEqual({
+      query: 'dela keenable',
+      provider: 'keenable',
+      results: [{ title: 'Example', url: 'https://example.com', snippet: 'Clean snippet' }],
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.keenable.ai/v1/search',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ 'x-api-key': 'kn_test_key' }),
+        body: JSON.stringify({ query: 'dela keenable', max_results: 3 }),
+      }),
+    );
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

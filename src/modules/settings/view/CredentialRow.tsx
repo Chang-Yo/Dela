@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { errorMessage } from '../../../core/protocol/contract';
 import { Button } from '../../../ui/button';
 import { ConfirmDialog } from '../../../ui/dialog';
-import { cn } from '../../../ui/lib/cn';
+import { StatusDot } from '../../../ui/status-dot';
 import { showToast } from '../../../ui/toast';
 
 export function CredentialRow({
@@ -33,13 +33,7 @@ export function CredentialRow({
         <div className="grid min-w-0 gap-0.5">
           <strong className="text-sm">{name}</strong>
           <span className="flex min-w-0 items-center gap-1.5 text-xs text-ink-3" title={status}>
-            <span
-              aria-hidden="true"
-              className={cn(
-                'size-1.5 shrink-0 rounded-full',
-                connected ? 'bg-success' : 'bg-ink-3',
-              )}
-            />
+            <StatusDot tone={connected ? 'success' : 'neutral'} />
             <span className="truncate">{status}</span>
           </span>
         </div>
@@ -77,7 +71,7 @@ export function DisconnectButton({
       </Button>
       <ConfirmDialog
         busy={disconnect.isPending}
-        confirmLabel={disconnect.isPending ? '处理中…' : label}
+        confirmLabel={disconnect.isPending ? '解绑中…' : label}
         description={description}
         destructive
         onConfirm={() => disconnect.mutate()}

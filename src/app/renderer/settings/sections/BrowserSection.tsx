@@ -21,6 +21,7 @@ import { Switch } from '../../../../ui/switch';
 import { ErrorText } from '../../../../ui/error-text';
 import { Button } from '../../../../ui/button';
 import { ConfirmDialog } from '../../../../ui/dialog';
+import { InlineConfirm } from '../../../../ui/inline-confirm';
 import {
   Select,
   SelectContent,
@@ -35,6 +36,7 @@ export function BrowserSection() {
   const engine = useQuery(searchEngineQuery).data;
   const [confirming, setConfirming] = useState(false);
   const [managingSites, setManagingSites] = useState(false);
+  const [confirmClearCache, setConfirmClearCache] = useState(false);
   const {
     data: prefs,
     error,
@@ -90,6 +92,20 @@ export function BrowserSection() {
       <SectionHeader title="浏览器" />
       {error && <ErrorText>{errorMessage(error)}</ErrorText>}
       <SettingsGroup>
+        <SettingRow
+          settingId="browser-open-links"
+          title="默认在内置浏览器打开链接"
+          description="关闭后，网页链接会在系统浏览器中打开。"
+        >
+          <Switch
+            disabled={disabled}
+            checked={prefs?.openLinksInBrowser ?? true}
+            aria-label="默认在内置浏览器打开链接"
+            onCheckedChange={(enabled) =>
+              update.mutate(() => browserClient.setOpenLinksInBrowser(enabled))
+            }
+          />
+        </SettingRow>
         <SettingRow settingId="browser-search-engine" title="搜索引擎">
           <Select
             disabled={!engine || saveEngine.isPending}
@@ -235,14 +251,25 @@ export function BrowserSection() {
                 {formatBytes(cache.data) ?? '0 B'}
               </span>
             )}
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={!window.dela || clearing}
-              onClick={() => clearCache.mutate()}
-            >
-              {clearCache.isPending ? '清除中…' : '清除缓存'}
-            </Button>
+            {confirmClearCache ? (
+              <InlineConfirm
+                busy={clearCache.isPending}
+                confirmLabel={clearCache.isPending ? '清除中…' : '确认清除'}
+                onCancel={() => setConfirmClearCache(false)}
+                onConfirm={() =>
+                  clearCache.mutate(undefined, { onSettled: () => setConfirmClearCache(false) })
+                }
+              />
+            ) : (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={!window.dela || clearing}
+                onClick={() => setConfirmClearCache(true)}
+              >
+                清除缓存
+              </Button>
+            )}
           </div>
         </SettingRow>
         <SettingRow settingId="browser-data" title="全部浏览数据">

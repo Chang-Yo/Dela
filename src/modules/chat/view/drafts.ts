@@ -8,18 +8,23 @@ import {
 } from '../../../core/protocol/agent';
 import { readLegacyChatImages } from '../../../core/protocol/chat-input';
 
-/** session：# 引用的同项目会话，key 是 sessionId；其余是 @ 引用的文件，key 是绝对路径。 */
-export type ChatReference = { key: string; title: string; session?: true };
+/** 文件沿用旧草稿的路径映射，其他引用带上来源以区分同名候选。 */
+const referenceSchema = z.object({
+  key: z.string(),
+  title: z.string(),
+  kind: z.enum(['session', 'skill', 'mcp']).optional(),
+});
+export type ChatReference = z.infer<typeof referenceSchema>;
 
 type ChatDraft = {
   prompt: string;
   images?: ChatImage[];
   comments?: ChatComment[];
-  /** 已识别的文件路径映射，供草稿与撤销恢复；实际发送的引用由正文决定。 */
+  /** 按需查询的引用随草稿保留，实际发送的引用由正文决定。 */
   references?: ChatReference[];
 };
 
-const referencesSchema = z.array(z.object({ key: z.string(), title: z.string() }));
+const referencesSchema = z.array(referenceSchema);
 
 export const emptyDraft: ChatDraft = { prompt: '', images: [] };
 
@@ -53,6 +58,7 @@ function loadStored(): Record<string, ChatDraft> {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
     const drafts: Record<string, ChatDraft> = {};
     for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      // 旧版临时旁问按 sidechat:主会话编号 暂存，新旁问与普通对话一样按自己的会话编号保存。
       if (
         !key.startsWith('sidechat:') &&
         value &&
@@ -102,12 +108,15 @@ function prune(drafts: Record<string, ChatDraft>): Record<string, ChatDraft> {
 
 export const useChatDrafts = create<{
   drafts: Record<string, ChatDraft>;
+  /** 划词时目标编辑器可能还没挂载，由对应的输入框接收一次。 */
+  focusSessionId: string | null;
   /** 各会话视图登记的「还有未发送附件」检查：安装更新前据此拦截。 */
   attachmentChecks: ReadonlySet<() => boolean>;
   update: (sessionId: string, patch: Partial<ChatDraft>) => void;
   clear: (sessionId: string) => void;
 }>((set) => ({
   drafts: loadStored(),
+  focusSessionId: null,
   attachmentChecks: new Set(),
   update: (sessionId, patch) =>
     set((state) => {

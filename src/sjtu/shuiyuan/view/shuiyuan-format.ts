@@ -79,7 +79,7 @@ export function tagColor(name: string): string {
   for (let index = 0; index < name.length; index += 1) {
     hash = (hash * 31 + name.charCodeAt(index)) | 0;
   }
-  return `hsl(${Math.abs(hash) % 360} 62% 52%)`;
+  return `oklch(0.62 0.12 ${Math.abs(hash) % 360})`;
 }
 
 export function describeNotification(item: ShuiyuanNotificationItem): {

@@ -8,6 +8,7 @@ import type {
 } from '../../../../core/protocol/capabilities';
 import type { WorkspaceEntry } from '../../../workspace/contract';
 import { Button } from '../../../../ui/button';
+import { Tooltip } from '../../../../ui/tooltip';
 import { Card } from '../../../../ui/card';
 import { Switch } from '../../../../ui/switch';
 import { SegmentedControl } from '../../../../ui/segmented-control';
@@ -160,12 +161,18 @@ export function SkillsTab() {
       )}
       {skills?.length === 0 && (
         <SettingsGroup>
-          <div className="grid gap-1 py-3.5">
-            <span className="text-sm font-medium text-ink">还没有发现 Skill</span>
-            <span className="text-xs leading-relaxed text-ink-3">
-              在用户主目录的 .dela/skills 或 .agents/skills，或项目里的 .agents/skills 放入包含
-              SKILL.md 的子文件夹（frontmatter 带 name 与 description），回到此页刷新。
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-3 py-3.5">
+            <div className="grid min-w-0 flex-1 gap-1">
+              <span className="text-sm font-medium text-ink">还没有发现 Skill</span>
+              <span className="text-xs leading-relaxed text-ink-3">
+                在用户主目录的 .dela/skills 或 .agents/skills，或项目里的 .agents/skills 放入包含
+                SKILL.md 的文件夹（文件顶部需声明 name 与 description），回到此页刷新。
+              </span>
+            </div>
+            <Button onClick={refresh} size="sm" variant="outline">
+              <RefreshCw />
+              刷新
+            </Button>
           </div>
         </SettingsGroup>
       )}
@@ -204,33 +211,36 @@ export function SkillsTab() {
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                  <Button
-                    aria-label={`查看 ${skill.name}`}
-                    onClick={() => setViewing(skill)}
-                    size="icon-sm"
-                    title="查看 SKILL.md"
-                    variant="ghost"
-                  >
-                    <FileText />
-                  </Button>
-                  <Button
-                    aria-label={`打开 ${skill.name} 所在位置`}
-                    onClick={() => reveal(skill)}
-                    size="icon-sm"
-                    title="打开所在位置"
-                    variant="ghost"
-                  >
-                    <FolderOpen />
-                  </Button>
-                  <Button
-                    aria-label={`上传 ${skill.name} 到远端项目`}
-                    onClick={() => setUploading(skill)}
-                    size="icon-sm"
-                    title="上传到远端项目"
-                    variant="ghost"
-                  >
-                    <CloudUpload />
-                  </Button>
+                  <Tooltip content="查看 SKILL.md">
+                    <Button
+                      aria-label={`查看 ${skill.name}`}
+                      onClick={() => setViewing(skill)}
+                      size="icon-sm"
+                      variant="ghost"
+                    >
+                      <FileText />
+                    </Button>
+                  </Tooltip>
+                  <Tooltip content="打开所在位置">
+                    <Button
+                      aria-label={`打开 ${skill.name} 所在位置`}
+                      onClick={() => reveal(skill)}
+                      size="icon-sm"
+                      variant="ghost"
+                    >
+                      <FolderOpen />
+                    </Button>
+                  </Tooltip>
+                  <Tooltip content="上传到远端项目">
+                    <Button
+                      aria-label={`上传 ${skill.name} 到远端项目`}
+                      onClick={() => setUploading(skill)}
+                      size="icon-sm"
+                      variant="ghost"
+                    >
+                      <CloudUpload />
+                    </Button>
+                  </Tooltip>
                   <Switch
                     checked={skill.enabled}
                     disabled={busy}
@@ -289,7 +299,7 @@ function SkillContentView({
               正在读取…
             </p>
           ) : (
-            <pre className="font-mono text-xs leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap text-ink-2">
+            <pre className="font-mono text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap text-ink-2">
               {content}
             </pre>
           )}
@@ -348,7 +358,7 @@ function SkillUploadDialog({ onClose, skill }: { onClose: () => void; skill: Ski
           /，远端会话即可使用。
         </DialogDescription>
         {uploaded ? (
-          <p className="mt-4 text-xs [overflow-wrap:anywhere] text-ink-2" role="status">
+          <p className="mt-4 text-xs wrap-anywhere text-ink-2" role="status">
             已上传 {uploaded.files} 个文件到 {uploaded.path}
           </p>
         ) : projects.length === 0 ? (

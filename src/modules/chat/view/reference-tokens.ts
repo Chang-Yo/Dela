@@ -1,5 +1,9 @@
-// 输入、发送和历史消息用同一套引用边界。只认候选中存在的路径或会话标题。
-import type { ChatSessionSummary, WorkspaceChat } from '../../../core/protocol/agent';
+// 输入、发送和历史消息用同一套引用边界。
+import type {
+  ChatCapability,
+  ChatSessionSummary,
+  WorkspaceChat,
+} from '../../../core/protocol/agent';
 import type { WorkspaceEntry } from '../../workspace/contract';
 import { parseRemoteNodeId } from '../../remotes/contract';
 import type { ChatReference } from './drafts';
@@ -10,12 +14,18 @@ export interface ReferenceToken {
   ref: ChatReference;
 }
 
+const prefixes = { file: '@', session: '#', skill: 'skill:', mcp: 'mcp:' } as const;
+
+export function capabilityReference({ kind, name }: ChatCapability): ChatReference {
+  return { kind, key: prefixes[kind] + name, title: name };
+}
+
 export function referenceText(ref: ChatReference) {
-  return `“${ref.session ? '#' : '@'}${ref.title.replaceAll('”', '””')}”`;
+  return `“${prefixes[ref.kind ?? 'file']}${ref.title.replaceAll('”', '””')}”`;
 }
 
 export function referenceLabel(ref: ChatReference) {
-  return ref.session ? ref.title : ref.title.split(/[\\/]/).at(-1) || ref.title;
+  return ref.kind ? ref.title : ref.title.split(/[\\/]/).at(-1) || ref.title;
 }
 
 // token 尾部这些标点视为句子成分而非路径的一部分（如「@a.md。」末尾的句号）。
@@ -60,19 +70,24 @@ function knownTitle(value: string, titles: Map<string, ChatReference>): string {
 
 // 引号内整段精确匹配，标题自带的右引号写两次。旧消息和手动输入仍支持裸 @ 和 #。
 export function matchReferenceTokens(text: string, options: ChatReference[]): ReferenceToken[] {
-  const bySigil = { '@': new Map<string, ChatReference>(), '#': new Map<string, ChatReference>() };
+  if (!options.length || !/[@#]|“(?:skill|mcp):/.test(text)) return [];
+  const bySigil = {
+    '@': new Map<string, ChatReference>(),
+    '#': new Map<string, ChatReference>(),
+    'skill:': new Map<string, ChatReference>(),
+    'mcp:': new Map<string, ChatReference>(),
+  };
   // 同名时先到先得：会话候选按最近更新排在前面。
   for (const ref of options) {
-    const titles = bySigil[ref.session ? '#' : '@'];
+    const titles = bySigil[prefixes[ref.kind ?? 'file']];
     if (!titles.has(ref.title)) titles.set(ref.title, ref);
   }
-  if (bySigil['@'].size + bySigil['#'].size === 0) return [];
   const tokens: ReferenceToken[] = [];
-  const run = /“([@#])((?:[^”\r\n]|””)*)”|(?:^|\s)([@#])(\S+)/g;
+  const run = /“([@#]|skill:|mcp:)((?:[^”\r\n]|””)*)”|(?:^|\s)([@#])(\S+)/g;
   for (const match of text.matchAll(run)) {
     // 旧格式跨空格匹配后，标题里的 @ 或 # 仍属同一条引用。
     if (match.index < (tokens.at(-1)?.end ?? 0)) continue;
-    const byTitle = bySigil[(match[1] ?? match[3]) as '@' | '#'];
+    const byTitle = bySigil[(match[1] ?? match[3]) as keyof typeof bySigil];
     const end = match.index + match[0].length;
     if (match[1]) {
       const ref = byTitle.get(match[2]!.replaceAll('””', '”'));
@@ -109,6 +124,22 @@ export function referenceContext(text: string, options: ChatReference[]): ChatRe
   return refs;
 }
 
+export function referencePayload(references: ChatReference[]) {
+  const files = references.filter((ref) => !ref.kind);
+  const sessions = references
+    .filter((ref) => ref.kind === 'session')
+    .map(({ key, title }) => ({ id: key, title }));
+  const capabilities = references.flatMap(({ kind, title }) =>
+    kind === 'skill' || kind === 'mcp' ? [{ kind, name: title }] : [],
+  );
+  return {
+    context: files.map((ref) => ref.key),
+    contextTitles: files.map((ref) => ref.title),
+    ...(sessions.length ? { sessions } : {}),
+    ...(capabilities.length ? { capabilities } : {}),
+  };
+}
+
 const pad = (value: number) => String(value).padStart(2, '0');
 
 /** # 引用候选：同项目的其他会话，最近更新的在前；重名的缀上创建时间，文本仍能唯一对应一个会话。 */
@@ -121,10 +152,15 @@ export function sessionReferences(
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const counts = new Map<string, number>();
   for (const { title } of others) counts.set(title, (counts.get(title) ?? 0) + 1);
+  const used = new Set<string>();
   return others.map(({ id, title, createdAt }) => {
     const at = new Date(createdAt);
     const suffix = ` · ${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
-    return { key: id, title: counts.get(title)! > 1 ? `${title}${suffix}` : title, session: true };
+    const base = counts.get(title)! > 1 ? `${title}${suffix}` : title;
+    let label = base;
+    for (let n = 2; used.has(label); n++) label = `${base}（${n}）`;
+    used.add(label);
+    return { key: id, title: label, kind: 'session' };
   });
 }
 
@@ -217,7 +253,7 @@ export function droppedFileReferences(
       if (title && !title.split('/').includes('..')) refs.push({ key: node.path, title });
     } else {
       const path = entries.find((entry) => entry.id === id)?.path ?? id;
-      const ref = options.find((item) => !item.session && item.key === path);
+      const ref = options.find((item) => !item.kind && item.key === path);
       if (ref) refs.push(ref);
     }
   }
@@ -225,7 +261,9 @@ export function droppedFileReferences(
 }
 
 export function savedReferenceOptions(
-  message: WorkspaceChat['messages'][number] | undefined,
+  message:
+    | Pick<WorkspaceChat['messages'][number], 'sources' | 'sessions' | 'capabilities'>
+    | undefined,
 ): ChatReference[] {
   return [
     ...(message?.sources ?? []).flatMap((source) => {
@@ -239,7 +277,8 @@ export function savedReferenceOptions(
     ...(message?.sessions ?? []).map(({ id, title }) => ({
       key: id,
       title,
-      session: true as const,
+      kind: 'session' as const,
     })),
+    ...(message?.capabilities ?? []).map(capabilityReference),
   ];
 }

@@ -4,6 +4,7 @@ import { cn } from '../lib/cn';
 import { DropdownMenuItem } from '../dropdown-menu';
 import { FileIcon } from '../file-icon';
 import { SplitButton, SplitButtonAction, SplitButtonMenu } from '../split-button';
+import { Tooltip } from '../tooltip';
 import { DiffStat, type DiffCounts } from './diff-stat';
 
 function ChangedFile({
@@ -50,14 +51,13 @@ function ChangedFile({
         </Button>
       )}
       <SplitButton>
-        <SplitButtonAction
-          disabled={deleted}
-          onClick={onOpen}
-          size="sm"
-          title={deleted ? '文件已删除' : openTitle}
-        >
-          打开
-        </SplitButtonAction>
+        <Tooltip content={deleted ? '文件已删除' : openTitle}>
+          <span className="inline-flex">
+            <SplitButtonAction disabled={deleted} onClick={onOpen} size="sm">
+              打开
+            </SplitButtonAction>
+          </span>
+        </Tooltip>
         <SplitButtonMenu disabled={deleted} label="选择打开方式">
           {openWith.map(({ key, icon, label, onSelect }) => (
             <DropdownMenuItem key={key} onSelect={onSelect}>

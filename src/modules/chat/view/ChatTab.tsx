@@ -1,6 +1,6 @@
 import { useActionState, useId, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Download, GitCompare, MessageCircleQuestion, SquarePen } from 'lucide-react';
+import { ArrowUpLeft, Download, GitCompare, MessageSquareDot, SquarePen } from 'lucide-react';
 import {
   SESSION_TITLE_LIMIT,
   type ChatComment,
@@ -8,13 +8,16 @@ import {
   type WorkspaceChat,
 } from '../../../core/protocol/agent';
 import { chatClient } from './client';
+import { ErrorCard } from '../../../ui/agent/error-card';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from '../../../ui/dialog';
+import { EmptyState } from '../../../ui/empty-state';
 import { ErrorText } from '../../../ui/error-text';
 import { Field } from '../../../ui/field';
 import { Input } from '../../../ui/input';
-import { cn } from '../../../ui/lib/cn';
 import { PanelHeader } from '../../../ui/panel-header';
+import { Skeleton } from '../../../ui/skeleton';
 import { SubagentBanner, type SubagentStatus } from '../../../ui/agent/subagent-banner';
 import { ChatComposer } from './ChatComposer';
 import { ChatDropArea } from './ChatDropArea';
@@ -23,19 +26,18 @@ import { ChatThread } from './ChatThread';
 import {
   NoReferenceEntries,
   useChatTabSource,
-  type ReferenceEntry,
+  type ReferenceSearch,
   type ReferenceSource,
 } from './chat-source';
 import { useChat, useChatDraft, type ChatReference } from './use-chat';
 import { sessionReferences } from './reference-tokens';
-import { poolKey, useRenameSession, useSessions } from './sessions';
+import { openSidechat, poolKey, useRenameSession, useSessions } from './sessions';
 import { useWorkspaceStore } from '../../workspace/view';
 import { showToast } from '../../../ui/toast';
 import { reviewTabId } from './review/tab-id';
-import { SidechatPanel } from './SidechatPanel';
-import { openSidechat, useSidechats } from './sidechat-store';
-import { errorMessage } from '../../../core/protocol/contract';
-import type { TabId } from '../../../core/protocol/workbench';
+import { SessionOverview } from './SessionOverview';
+import { friendlyError } from '../../../ui/lib/friendly-error';
+import { parseChatTabId, type TabId } from '../../../core/protocol/workbench';
 
 export function RenameSessionDialog({
   sessionId,
@@ -61,11 +63,11 @@ export function RenameSessionDialog({
       onClose();
       return null;
     } catch (cause) {
-      return { name, message: errorMessage(cause) };
+      return { name, message: friendlyError(cause) };
     }
   }, null);
   const error = tooLong
-    ? `会话名称最多 ${SESSION_TITLE_LIMIT} 个字符`
+    ? `对话名称最多 ${SESSION_TITLE_LIMIT} 个字符`
     : failure?.name === name && failure.message;
 
   return (
@@ -76,9 +78,9 @@ export function RenameSessionDialog({
       }}
     >
       <DialogContent size="sm" aria-describedby={undefined} onCloseAutoFocus={restoreFocus}>
-        <DialogTitle>重命名会话</DialogTitle>
+        <DialogTitle>重命名对话</DialogTitle>
         <form action={save} className="mt-4">
-          <Field label="会话名称">
+          <Field label="对话名称">
             <Input
               aria-describedby={error ? errorId : undefined}
               aria-invalid={Boolean(error)}
@@ -107,12 +109,6 @@ export function RenameSessionDialog({
   );
 }
 
-function parseChatTabId(tabId: string): string | null {
-  if (!tabId.startsWith('chat:')) return null;
-  const sessionId = tabId.slice('chat:'.length);
-  return sessionId || null;
-}
-
 function subagentStatus(chat: WorkspaceChat): SubagentStatus {
   if (chat.running) return 'running';
   const last = chat.messages.at(-1);
@@ -120,7 +116,7 @@ function subagentStatus(chat: WorkspaceChat): SubagentStatus {
 }
 
 export function ChatTab({ tabId }: { tabId: TabId }) {
-  const sessionId = parseChatTabId(tabId);
+  const sessionId = parseChatTabId(tabId)?.sessionId ?? null;
   const source = useChatTabSource();
   const projectId = useSessions((state) =>
     sessionId ? (state.chats[sessionId]?.projectId ?? null) : null,
@@ -130,7 +126,7 @@ export function ChatTab({ tabId }: { tabId: TabId }) {
   if (sessionId === null) {
     return (
       <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-6 text-center text-sm text-ink-3">
-        无效的会话标签
+        无效的对话标签
       </div>
     );
   }
@@ -150,7 +146,7 @@ function ChatComposerArea({
   chat,
   chatState,
   error,
-  files,
+  referenceOptions,
   searchReferences,
   sessionId,
   hero = false,
@@ -160,22 +156,22 @@ function ChatComposerArea({
   chat: WorkspaceChat | null;
   chatState: ReturnType<typeof useChat>;
   error: string | null;
-  files: ReferenceEntry[];
-  searchReferences?: (query: string) => Promise<ReferenceEntry[]>;
+  referenceOptions: ChatReference[];
+  searchReferences?: ReferenceSearch;
   sessionId: string;
   hero?: boolean;
   sticky?: boolean;
 }) {
   const { prompt, images = [], comments = noComments } = useChatDraft(sessionId);
-  const referenceOptions = useReferenceOptions(files, chat);
   const projectId = chat?.projectId ?? null;
   const project = useWorkspaceStore(
     (state) => state.workspace.entries.find((entry) => entry.id === projectId) ?? null,
   );
-  const context = composerContext(chat, project, chatState.busy);
+  const context = chat?.sidechat ? null : composerContext(chat, project, chatState.busy);
   const composer = (
     <ChatComposer
       hero={hero}
+      sidechat={!!chat?.sidechat}
       attachments={chatState.attachments}
       comments={comments}
       onCommentsChange={chatState.setComments}
@@ -187,7 +183,7 @@ function ChatComposerArea({
       model={chat?.model ?? ''}
       modelUnavailable={chat?.modelUnavailable ?? false}
       providerId={chat?.providerId ?? null}
-      draftKey={sessionId}
+      sessionId={sessionId}
       images={images}
       onAddAttachmentView={chatState.addAttachmentView}
       onChange={chatState.setPrompt}
@@ -199,8 +195,6 @@ function ChatComposerArea({
       onStop={chatState.stop}
       queued={chat?.queued}
       onWithdrawQueued={chatState.withdrawQueued}
-      tasks={chat?.tasks}
-      onStopTask={chatState.stopTask}
       referenceOptions={referenceOptions}
       searchReferences={searchReferences}
       notice={error}
@@ -214,25 +208,12 @@ function ChatComposerArea({
         <div className="pointer-events-auto">{composer}</div>
       </div>
     );
-  return (
-    <div className={cn('mx-auto w-full shrink-0 p-3', hero ? 'max-w-3xl' : 'max-w-chat')}>
-      {composer}
-    </div>
-  );
+  return <div className="mx-auto w-full max-w-chat shrink-0 p-3">{composer}</div>;
 }
 
 const noReferences: ChatReference[] = [];
 const noSessions: ChatSessionSummary[] = [];
 const noComments: ChatComment[] = [];
-/** @ 候选：会话快照就位前（projectId/cwd 未知）不列候选，避免列出别的项目的文件。 */
-/** @ 文件候选来自容器注入；# 会话候选是同池的其他会话（各池列表启动时已载入镜像）。 */
-function useReferenceOptions(files: ReferenceEntry[], chat: WorkspaceChat | null) {
-  const projectId = chat?.projectId ?? null;
-  const sessions = useSessions((state) => state.lists[poolKey(projectId)]);
-  const sessionId = chat?.sessionId ?? null;
-  const ready = chat !== null;
-  return ready ? [...files, ...sessionReferences(sessions ?? noSessions, sessionId)] : noReferences;
-}
 
 function ChatSessionView({
   active,
@@ -251,13 +232,15 @@ function ChatSessionView({
   const openSession = (id: string) => navigate({ page: 'chat', projectId, sessionId: id });
   const chatState = useChat(active, referenceSource, startNewChat);
   const { chat, busy, editLast, fork } = chatState;
+  const sessions = useSessions((state) => state.lists[poolKey(projectId)] ?? noSessions);
+  const otherSessions = sessionReferences(sessions, active);
   const [exporting, setExporting] = useState(false);
-  const sidechatOpen = useSidechats((state) => Boolean(state.views[active]));
-  const sidechatFromQuote = (quote: string) => void openSidechat(active, { quote });
+  const sidechat = chat?.sidechat;
+  const sidechatFromQuote = (quote: string) => void openSidechat(navigate, active, { quote });
   // 入口只探测仓库，打开面板后才读取改动列表。
   const { data: reviewReady = false } = useQuery({
     queryKey: ['chat-uncommitted-availability', active, projectId],
-    enabled: projectId !== null && Boolean(window.dela),
+    enabled: !sidechat && projectId !== null && Boolean(window.dela),
     staleTime: Infinity,
     gcTime: 0,
     queryFn: () =>
@@ -267,9 +250,7 @@ function ChatSessionView({
         .catch(() => false),
   });
 
-  // busy 涵盖「已发送但推送未到」的瞬间：点击发送立即进入会话态。
-  // 不用 Boolean() 包裹，保留 TS 对 conversation 真值与 chat 非空的别名收窄。
-  // 子 Agent 的会话只读：没有输入框，不能编辑重发、分支或旁问。
+  // busy 涵盖点击发送至推送到达之间的时间。子 Agent 只读，旁问独立收发。
   const subagent = chat?.subagent;
   const conversation = chat && (busy || chat.messages.length > 0 || chat.running || subagent);
 
@@ -278,106 +259,105 @@ function ChatSessionView({
     setExporting(true);
     try {
       const { saved } = await chatClient.export(active);
-      if (saved) showToast({ variant: 'success', title: '会话已导出' });
+      if (saved) showToast({ variant: 'success', title: '对话已导出' });
     } catch (error) {
-      showToast({ variant: 'error', title: '会话导出失败', description: errorMessage(error) });
+      showToast({ variant: 'error', title: '导出对话失败', description: friendlyError(error) });
     }
     setExporting(false);
   };
 
   const ReferenceEntries = referenceSource?.Entries ?? NoReferenceEntries;
   const withReferences = (
-    render: (
-      files: ReferenceEntry[],
-      search?: (query: string) => Promise<ReferenceEntry[]>,
-    ) => ReactNode,
+    render: (options: ChatReference[], search?: ReferenceSearch) => ReactNode,
   ) => (
     <ReferenceEntries projectId={chat?.projectId ?? null} cwd={chat?.cwd ?? null}>
-      {render}
+      {(files, search) => render(chat ? [...files, ...otherSessions] : noReferences, search)}
     </ReferenceEntries>
   );
   const composer = (hero: boolean) =>
-    withReferences((files, searchReferences) => (
+    withReferences((options, searchReferences) => (
       <ChatComposerArea
         chat={chat}
         chatState={chatState}
         error={chatState.error}
-        files={files}
+        referenceOptions={options}
         searchReferences={searchReferences}
         sessionId={active}
         hero={hero}
       />
     ));
 
-  const hasRightActions =
-    (conversation && !sidechatOpen && !subagent) || Boolean(chat && chat.messages.length > 0);
-
   return (
     <ChatDropArea
-      aria-label="对话"
+      aria-label={sidechat ? '旁问' : '对话'}
       className="@container"
       projectId={projectId}
       disabled={!chat || !!subagent}
     >
-      <PanelHeader size="sm">
-        <div className="flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="新对话"
-            onClick={startNewChat}
-            title="新对话"
-          >
-            <SquarePen />
-          </Button>
+      <PanelHeader size="sm" className="@container">
+        <div className="flex min-w-0 items-center gap-1">
+          {sidechat ? (
+            <Tooltip content="返回主对话">
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label="返回主对话"
+                className="min-w-0 shrink"
+                onClick={() => openSession(sidechat.parentId)}
+              >
+                <ArrowUpLeft />
+                <span className="truncate">主对话</span>
+              </Button>
+            </Tooltip>
+          ) : (
+            <Tooltip content="新对话">
+              <Button variant="ghost" size="icon-sm" aria-label="新对话" onClick={startNewChat}>
+                <SquarePen />
+              </Button>
+            </Tooltip>
+          )}
           {reviewReady && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="工作区改动"
-              onClick={() =>
-                workbench.open(reviewTabId({ kind: 'uncommitted', sessionId: active }), {
-                  aside: true,
-                })
-              }
-              title="查看工作区未提交的改动"
-            >
-              <GitCompare />
-            </Button>
+            <Tooltip content="查看工作区未提交的改动">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="工作区改动"
+                onClick={() =>
+                  workbench.open(reviewTabId({ kind: 'uncommitted', sessionId: active }), {
+                    aside: true,
+                  })
+                }
+              >
+                <GitCompare />
+              </Button>
+            </Tooltip>
           )}
         </div>
         <div className="flex-1" />
-        {hasRightActions && (
+        {chat && (
           <div className="flex items-center gap-1">
-            {conversation && !sidechatOpen && !subagent && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="旁问"
-                onClick={() => void openSidechat(active)}
-                title="旁问：带着当前对话顺便问一句（/btw）"
-              >
-                <MessageCircleQuestion />
-              </Button>
+            {chat.messages.length > 0 && (
+              <Tooltip content="导出对话 ZIP">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="导出对话"
+                  disabled={busy || chat.running || chat.compacting || exporting}
+                  onClick={() => void saveConversation()}
+                >
+                  <Download />
+                </Button>
+              </Tooltip>
             )}
-            {chat && chat.messages.length > 0 && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="导出会话"
-                disabled={busy || chat.running || chat.compacting || exporting}
-                onClick={() => void saveConversation()}
-                title="导出会话 ZIP"
-              >
-                <Download />
-              </Button>
+            {!subagent && !sidechat && (
+              <SessionOverview sessionId={active} chat={chat} onStopTask={chatState.stopTask} />
             )}
           </div>
         )}
       </PanelHeader>
       {subagent && (
         <SubagentBanner
-          backLabel="父会话"
+          backLabel="主对话"
           className="mx-auto w-full max-w-chat shrink-0 px-4 py-2"
           onBack={() => openSession(subagent.parentId)}
           onStop={chatState.stop}
@@ -398,18 +378,31 @@ function ChatSessionView({
           </Button>
         </div>
       )}
-      {conversation ? (
+      {!chat && chatState.loadError ? (
+        <div className="mx-auto flex w-full max-w-chat flex-1 items-center px-4">
+          <ErrorCard className="w-full" reason={chatState.loadError} onRetry={chatState.refresh} />
+        </div>
+      ) : !chat ? (
+        <div
+          aria-label="正在加载对话"
+          className="mx-auto flex w-full max-w-chat flex-1 flex-col justify-center gap-4 px-4"
+          role="status"
+        >
+          <Skeleton className="h-7 w-48 self-center" />
+          <Skeleton className="h-24 w-full rounded-card" />
+        </div>
+      ) : conversation ? (
         <ChatThread
           chat={chat}
           footer={
             conversation && !subagent
-              ? withReferences((files, searchReferences) => (
+              ? withReferences((options, searchReferences) => (
                   <ChatComposerArea
                     sticky
                     chat={chat}
                     chatState={chatState}
                     error={chatState.error}
-                    files={files}
+                    referenceOptions={options}
                     searchReferences={searchReferences}
                     sessionId={active}
                   />
@@ -417,31 +410,30 @@ function ChatSessionView({
               : undefined
           }
           onEditLast={subagent ? undefined : editLast}
-          onFork={subagent ? undefined : fork}
-          onSidechat={subagent ? undefined : sidechatFromQuote}
+          onFork={subagent || sidechat ? undefined : fork}
+          onSidechat={subagent || sidechat ? undefined : sidechatFromQuote}
           onOpenSource={onOpenSource}
           onSaveNote={onSaveNote}
         />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-10 pt-10">
           <div className="my-auto">
-            <h1 className="mb-6 text-center text-3xl font-semibold tracking-tight @max-[400px]:text-2xl">
-              现在想聊些什么？
-            </h1>
-            {composer(true)}
+            {sidechat ? (
+              <EmptyState
+                className="px-3 pt-0 pb-4"
+                icon={MessageSquareDot}
+                title="旁问"
+                description="可以多次选中主对话里的文字，一起提问。"
+              />
+            ) : (
+              <h1 className="mb-6 text-center text-3xl font-semibold tracking-tight @max-[400px]:text-2xl">
+                现在想聊些什么？
+              </h1>
+            )}
+            {composer(!sidechat)}
           </div>
         </div>
       )}
-      {sidechatOpen &&
-        withReferences((files, searchReferences) => (
-          <SidechatPanel
-            onOpenSource={onOpenSource}
-            parentId={active}
-            files={files}
-            searchReferences={searchReferences}
-            flushReference={referenceSource?.flushReference}
-          />
-        ))}
     </ChatDropArea>
   );
 }

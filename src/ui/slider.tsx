@@ -5,7 +5,10 @@ import { cn } from './lib/cn';
 function Slider({ className, ...props }: React.ComponentProps<typeof SliderPrimitive.Root>) {
   return (
     <SliderPrimitive.Root
-      className={cn('relative flex h-4 w-full touch-none select-none items-center', className)}
+      className={cn(
+        'relative flex h-4 w-full touch-none select-none items-center data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
+        className,
+      )}
       data-slot="slider"
       {...props}
     >
@@ -15,7 +18,7 @@ function Slider({ className, ...props }: React.ComponentProps<typeof SliderPrimi
       <SliderPrimitive.Thumb
         className={cn(
           'block size-3 rounded-full bg-on-accent shadow-thumb',
-          'outline-none transition-transform active:scale-[0.94]',
+          'outline-none transition-transform duration-fast hover:scale-110 active:scale-[0.94]',
           'focus-visible:ring-2 focus-visible:ring-accent',
         )}
       />
