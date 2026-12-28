@@ -10,7 +10,7 @@ export const classroomView = defineView({
   pages: {
     classroom: { component: ClassroomView, nav: { label: '课堂视频', icon: MonitorPlay } },
   },
-  settings: { storage: ClassroomStorage },
+  settings: { campusPrefs: ClassroomStorage },
   start() {
     subscribe(classroomContract, window.dela?.bridge, 'downloadEnded', ({ name, state }) =>
       showToast(

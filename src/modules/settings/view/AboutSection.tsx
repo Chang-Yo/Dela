@@ -1,7 +1,18 @@
-import { Feather, Globe, Heart } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
+import { Feather, Globe, Heart } from 'lucide-react';
+import privacy from '../../../../docs/privacy.md?raw';
+import terms from '../../../../docs/terms.md?raw';
+import { errorMessage } from '../../../core/protocol/contract';
 import { Button } from '../../../ui/button';
+import { InfoTip } from '../../../ui/info-tip';
+import { Switch } from '../../../ui/switch';
+import { showToast } from '../../../ui/toast';
+import { settingsClient } from './client';
 import { DelaBrand } from './dela-brand';
+import { LegalMarkdown } from './legal-markdown';
+import { SettingRow } from './SettingRow';
+import { SettingsGroup } from './SettingsGroup';
 import {
   creditSections,
   type CreditPerson,
@@ -180,7 +191,51 @@ function CreditSectionBlock({ section }: { section: CreditSection }) {
   );
 }
 
+function LegalDocDialog({
+  label,
+  markdown,
+  title,
+}: {
+  label: string;
+  markdown: string;
+  title: string;
+}) {
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="secondary">
+          {label}
+        </Button>
+      </DialogTrigger>
+      <DialogContent size="xl" scroll>
+        <DialogHeader>
+          <DialogTitle className="tracking-tight">{title}</DialogTitle>
+          <DialogClose />
+        </DialogHeader>
+        <article className="mt-4 text-sm leading-relaxed text-ink-2">
+          <LegalMarkdown markdown={markdown} />
+        </article>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function AboutSection() {
+  const queryClient = useQueryClient();
+  const usage = useQuery({
+    queryKey: ['settings', 'usageStatistics'],
+    queryFn: () => settingsClient.usageStatistics(),
+    enabled: Boolean(window.dela),
+  });
+  const updateUsage = useMutation({
+    mutationFn: (enabled: boolean) => settingsClient.setUsageStatistics(enabled),
+    onSuccess: (value) => {
+      queryClient.setQueryData(['settings', 'usageStatistics'], value);
+    },
+    onError: (cause) => {
+      showToast({ variant: 'error', title: '保存失败', description: errorMessage(cause) });
+    },
+  });
   const authorSection = creditSections.find((section) => section.title === 'Author');
   const contributorsSection = creditSections.find((section) => section.title === 'Contributors');
   const sponsorsSection = creditSections.find((section) => section.title === 'Sponsors');
@@ -202,6 +257,35 @@ export function AboutSection() {
           ))}
         </div>
       </section>
+      <SettingsGroup title="隐私与条款">
+        <SettingRow
+          settingId="usage-statistics"
+          title={
+            <span className="inline-flex items-center gap-1">
+              使用统计
+              <InfoTip label="使用统计说明" align="start">
+                {usage.data?.available === false
+                  ? '此版本不上报统计。'
+                  : '每天首次使用时向官网发送日期和当天的随机编号。'}
+              </InfoTip>
+            </span>
+          }
+          description={usage.isError && '读取失败'}
+        >
+          <Switch
+            aria-label="使用统计"
+            checked={usage.data?.enabled ?? false}
+            disabled={!usage.data || updateUsage.isPending}
+            onCheckedChange={(next) => updateUsage.mutate(next)}
+          />
+        </SettingRow>
+        <SettingRow settingId="privacy" title="隐私条款" description="数据存放与外发说明">
+          <LegalDocDialog label="查看" markdown={privacy} title="隐私条款" />
+        </SettingRow>
+        <SettingRow settingId="terms" title="使用条款" description="使用本软件的责任划分">
+          <LegalDocDialog label="查看" markdown={terms} title="使用条款" />
+        </SettingRow>
+      </SettingsGroup>
       {authorSection ? <CreditSectionBlock section={authorSection} /> : null}
       {contributorsSection ? <CreditSectionBlock section={contributorsSection} /> : null}
       {sponsorsSection ? <CreditSectionBlock section={sponsorsSection} /> : null}

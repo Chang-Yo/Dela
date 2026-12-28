@@ -29,43 +29,41 @@ export interface TaskNotificationPrefs {
 
 export type SettingsSectionId =
   | 'general'
-  | 'browser'
   | 'appearance'
   | 'shortcuts'
   | 'notifications'
-  | 'storage'
-  | 'connections'
   | 'providers'
   | 'capabilities'
   | 'commands'
   | 'skills'
   | 'mcp'
+  | 'connections'
+  | 'campusPrefs'
+  | 'workspaceStorage'
   | 'remotes'
   | 'archived'
-  | 'about'
+  | 'browser'
   | 'demos'
-  | 'privacy'
-  | 'terms';
+  | 'about';
 
 export const settingsSectionLabels: Record<SettingsSectionId, string> = {
-  general: '通用',
-  browser: '浏览器',
+  general: '常规',
   appearance: '外观',
   shortcuts: '快捷键',
   notifications: '通知',
-  storage: '存储',
-  connections: '凭据',
   providers: '模型服务',
   capabilities: '内置能力',
-  commands: '自定义指令',
+  commands: '指令与提示',
   skills: 'Skills',
   mcp: 'MCP',
-  remotes: '远程',
+  connections: '账号与连接',
+  campusPrefs: '服务偏好',
+  workspaceStorage: '项目与数据',
+  remotes: '远程主机',
   archived: '已归档对话',
-  about: '关于',
+  browser: '浏览器',
   demos: '功能演示',
-  privacy: '隐私条款',
-  terms: '使用条款',
+  about: '关于',
 };
 
 export type BackupResult =

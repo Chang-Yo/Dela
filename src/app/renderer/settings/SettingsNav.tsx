@@ -1,57 +1,62 @@
 import {
   Archive,
   Bell,
-  Blocks,
-  Bot,
   CirclePlay,
-  Cloud,
+  Cpu,
+  Database,
   Globe,
-  HardDrive,
+  IdCard,
   Info,
-  KeyRound,
   Keyboard,
+  Landmark,
   Palette,
-  Puzzle,
-  ScrollText,
-  ServerPlus,
-  ShieldCheck,
-  SlidersHorizontal,
+  Server,
+  Settings2,
   Terminal,
+  WandSparkles,
+  Workflow,
+  Wrench,
   type LucideIcon,
 } from 'lucide-react';
+import { views } from '../../views';
 import { settingsSectionLabels, type SettingsSectionId } from '../../../modules/settings/contract';
 import { navIcon, navRow, navSectionTitle } from '../navigation/nav-styles';
 
+const hasCredentials = views.some((view) => Boolean(view.settings?.credentials));
+const hasCampusPrefs = views.some((view) => Boolean(view.settings?.campusPrefs));
+
 const sections: Array<{ id: SettingsSectionId; group: string; icon: LucideIcon }> = [
-  { id: 'general', group: '通用', icon: SlidersHorizontal },
-  { id: 'browser', group: '通用', icon: Globe },
+  { id: 'general', group: '通用', icon: Settings2 },
   { id: 'appearance', group: '通用', icon: Palette },
   { id: 'shortcuts', group: '通用', icon: Keyboard },
   { id: 'notifications', group: '通用', icon: Bell },
-  { id: 'storage', group: '通用', icon: HardDrive },
-  { id: 'connections', group: '通用', icon: KeyRound },
-  { id: 'providers', group: 'Agent', icon: Bot },
-  { id: 'capabilities', group: 'Agent', icon: Blocks },
+  { id: 'providers', group: 'Agent', icon: Cpu },
+  { id: 'capabilities', group: 'Agent', icon: Wrench },
   { id: 'commands', group: 'Agent', icon: Terminal },
-  { id: 'skills', group: 'Agent', icon: Puzzle },
-  { id: 'mcp', group: 'Agent', icon: ServerPlus },
-  { id: 'remotes', group: '工作区', icon: Cloud },
+  { id: 'skills', group: 'Agent', icon: WandSparkles },
+  { id: 'mcp', group: 'Agent', icon: Workflow },
+  { id: 'connections', group: '校园服务', icon: IdCard },
+  { id: 'campusPrefs', group: '校园服务', icon: Landmark },
+  { id: 'workspaceStorage', group: '工作区', icon: Database },
+  { id: 'remotes', group: '工作区', icon: Server },
   { id: 'archived', group: '工作区', icon: Archive },
-  { id: 'about', group: '其他', icon: Info },
-  { id: 'demos', group: '其他', icon: CirclePlay },
-  { id: 'privacy', group: '其他', icon: ShieldCheck },
-  { id: 'terms', group: '其他', icon: ScrollText },
+  { id: 'browser', group: '工作区', icon: Globe },
+  { id: 'demos', group: '关于', icon: CirclePlay },
+  { id: 'about', group: '关于', icon: Info },
 ];
 
-const sectionGroups = sections.reduce<Array<{ title: string; items: typeof sections }>>(
-  (groups, section) => {
+const sectionGroups = sections
+  .filter(({ id }) => {
+    if (id === 'connections') return hasCredentials;
+    if (id === 'campusPrefs') return hasCampusPrefs;
+    return true;
+  })
+  .reduce<Array<{ title: string; items: typeof sections }>>((groups, section) => {
     const last = groups.at(-1);
     if (last && last.title === section.group) last.items.push(section);
     else groups.push({ title: section.group, items: [section] });
     return groups;
-  },
-  [],
-);
+  }, []);
 
 type SettingsNavProps = {
   value: SettingsSectionId;

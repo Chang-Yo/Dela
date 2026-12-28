@@ -1,19 +1,18 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '../../../ui/button';
-import { InfoTip } from '../../../ui/info-tip';
 import { Switch } from '../../../ui/switch';
+import { UpdateControl } from '../../update/view';
+import { AgentProxySetting } from './AgentProxySetting';
 import { FeedbackDialog } from './FeedbackDialog';
 import { SectionHeader } from './SectionHeader';
 import { SettingRow } from './SettingRow';
 import { SettingsGroup } from './SettingsGroup';
 import { settingsClient } from './client';
 import { showToast } from '../../../ui/toast';
-import { UpdateControl } from '../../update/view';
-import { MagpieControl } from '../../onboarding/view';
 import { errorMessage } from '../../../core/protocol/contract';
 
-export function GeneralSection() {
+export function GeneralSection({ browserProxy }: { browserProxy?: ReactNode }) {
   const queryClient = useQueryClient();
   // 未读到当前状态（data 为 undefined）时开关保持禁用，避免闪烁出错误的默认值。
   const openAtLogin = useQuery({
@@ -23,20 +22,6 @@ export function GeneralSection() {
   }).data;
   const [busy, setBusy] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
-  const usage = useQuery({
-    queryKey: ['settings', 'usageStatistics'],
-    queryFn: () => settingsClient.usageStatistics(),
-    enabled: Boolean(window.dela),
-  });
-  const updateUsage = useMutation({
-    mutationFn: (enabled: boolean) => settingsClient.setUsageStatistics(enabled),
-    onSuccess: (value) => {
-      queryClient.setQueryData(['settings', 'usageStatistics'], value);
-    },
-    onError: (cause) => {
-      showToast({ variant: 'error', title: '保存失败', description: errorMessage(cause) });
-    },
-  });
   const openWithMenu = useQuery({
     queryKey: ['settings', 'openWithMenu'],
     queryFn: () => settingsClient.openWithMenu(),
@@ -72,7 +57,7 @@ export function GeneralSection() {
 
   return (
     <div className="grid gap-10">
-      <SectionHeader title="通用" />
+      <SectionHeader title="常规" />
       <SettingsGroup title="启动">
         <SettingRow settingId="open-at-login" title="开机自启动">
           <Switch
@@ -101,30 +86,12 @@ export function GeneralSection() {
           />
         </SettingRow>
       </SettingsGroup>
-      <SettingsGroup title="隐私">
-        <SettingRow
-          settingId="usage-statistics"
-          title={
-            <span className="inline-flex items-center gap-1">
-              使用统计
-              <InfoTip label="使用统计说明" align="start">
-                {usage.data?.available === false
-                  ? '此版本不上报统计。'
-                  : '每天首次使用时向官网发送日期和当天的随机编号。'}
-              </InfoTip>
-            </span>
-          }
-          description={usage.isError && '读取失败'}
-        >
-          <Switch
-            aria-label="使用统计"
-            checked={usage.data?.enabled ?? false}
-            disabled={!usage.data || updateUsage.isPending}
-            onCheckedChange={(next) => updateUsage.mutate(next)}
-          />
-        </SettingRow>
-      </SettingsGroup>
-      <MagpieControl />
+      {window.dela && (
+        <>
+          <AgentProxySetting />
+          {browserProxy}
+        </>
+      )}
       <UpdateControl />
       <SettingsGroup>
         <SettingRow settingId="feedback" title="反馈">

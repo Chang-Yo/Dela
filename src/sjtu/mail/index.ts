@@ -112,7 +112,7 @@ export const mailModule = defineModule({
     });
     registerSettingsSearch({
       id: 'mail-trash-retention',
-      section: 'storage',
+      section: 'campusPrefs',
       title: '已删除邮件保留',
       keywords: ['邮件', '邮箱', '删除', '回收站', '保留', 'trash'],
     });

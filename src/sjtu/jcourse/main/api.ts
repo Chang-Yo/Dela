@@ -28,7 +28,7 @@ export async function jcourseRequest(
   { key, query, method, body }: RequestOptions = {},
 ): Promise<unknown> {
   const apiKey = key ?? readCredential(jcourseCredential);
-  if (!apiKey) throw new Error('请先在 Dela「设置 → 凭据」中填写选课社区 API Key');
+  if (!apiKey) throw new Error('请先在 Dela「设置 › 账号与连接」中填写选课社区 API Key');
   const url = new URL(`https://course.sjtu.plus/api/${path}`);
   for (const [name, value] of Object.entries(query ?? {})) {
     if (value === undefined) continue;

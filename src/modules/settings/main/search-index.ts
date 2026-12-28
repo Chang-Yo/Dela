@@ -36,7 +36,7 @@ const settingsSearchItems: SettingsSearchItem[] = [
   },
   {
     id: 'usage-statistics',
-    section: 'general',
+    section: 'about',
     title: '使用统计',
     keywords: ['隐私', '活跃设备', '日活', '数据收集', '上报', 'Cloudflare', 'analytics'],
   },
@@ -72,7 +72,7 @@ const settingsSearchItems: SettingsSearchItem[] = [
   },
   {
     id: 'browser-proxy',
-    section: 'browser',
+    section: 'general',
     title: '浏览器代理',
     keywords: ['网络', '系统代理', '直连', '手动', 'HTTP', 'HTTPS', 'proxy'],
   },
@@ -129,9 +129,9 @@ const settingsSearchItems: SettingsSearchItem[] = [
   },
   {
     id: 'magpie-plugin',
-    section: 'general',
+    section: 'providers',
     title: 'magpie 插件',
-    keywords: ['通用', '插件', 'magpie', 'plugin', '模型', 'MCP'],
+    keywords: ['插件', 'magpie', 'plugin', '模型', 'MCP'],
   },
   {
     id: 'check-update',
@@ -141,7 +141,7 @@ const settingsSearchItems: SettingsSearchItem[] = [
   },
   {
     id: 'cache-usage',
-    section: 'storage',
+    section: 'workspaceStorage',
     title: '缓存占用',
     keywords: ['缓存', '清理', '清除', '空间', '占用', '磁盘', 'cache'],
   },
@@ -201,13 +201,13 @@ const settingsSearchItems: SettingsSearchItem[] = [
   },
   {
     id: 'work-directory',
-    section: 'storage',
+    section: 'workspaceStorage',
     title: '工作目录',
     keywords: ['存储', '工作区', '目录', '文件夹', '保存位置', '笔记位置', 'folder'],
   },
   {
     id: 'reset-layout',
-    section: 'appearance',
+    section: 'workspaceStorage',
     title: '布局重置',
     keywords: ['外观', '工作区', '布局', '重置', '分屏', '标签', 'reset'],
   },
@@ -231,7 +231,7 @@ const settingsSearchItems: SettingsSearchItem[] = [
   },
   {
     id: 'agent-proxy',
-    section: 'capabilities',
+    section: 'general',
     title: 'Agent 代理',
     keywords: ['代理', '网络', '自动检测', 'proxy', 'http', 'https'],
   },
@@ -245,8 +245,8 @@ const settingsSearchItems: SettingsSearchItem[] = [
   {
     id: 'commands',
     section: 'commands',
-    title: '自定义指令',
-    keywords: ['插件', '指令', '提示词', 'prompt', '斜杠', '命令', 'command'],
+    title: '指令与提示',
+    keywords: ['自定义指令', '插件', '指令', '提示词', 'prompt', '斜杠', '命令', 'command'],
   },
   {
     id: 'instruction',
@@ -281,13 +281,13 @@ const settingsSearchItems: SettingsSearchItem[] = [
   },
   {
     id: 'privacy',
-    section: 'privacy',
+    section: 'about',
     title: '隐私条款',
     keywords: ['隐私', '数据', '安全', '条款', 'privacy'],
   },
   {
     id: 'terms',
-    section: 'terms',
+    section: 'about',
     title: '使用条款',
     keywords: ['条款', '责任', '免责', '许可', '开源', 'terms'],
   },
@@ -298,24 +298,23 @@ export function registerSettingsSearch(item: SettingsSearchItem): void {
 }
 
 export const settingsSectionSummaries: Record<SettingsSectionId, string> = {
-  general: '开机自启动、右键菜单、使用统计、导航入口与软件更新',
-  browser: '搜索引擎、语言、下载、图形加速、代理与浏览数据',
-  appearance: '主题、缩放、字体、字号、图标与布局',
+  general: '开机自启动、右键菜单、网络代理、软件更新与反馈',
+  appearance: '主题、壁纸、缩放、字体、字号与图标',
   shortcuts: '查看与修改快捷键',
   notifications: '系统通知、新消息与任务提醒',
-  storage: '工作目录、缓存与本机数据',
-  connections: '外部服务的账号连接',
-  providers: 'AI 模型与 API 提供商',
+  providers: 'AI 模型、API 提供商与 magpie 插件',
   capabilities: '内置 Agent 能力开关',
   commands: '全局指令与快捷指令模板',
   skills: '工作目录中的技能',
   mcp: 'MCP 服务器与工具',
+  connections: '外部服务的账号与凭据连接',
+  campusPrefs: '扩展服务的偏好设置',
+  workspaceStorage: '工作目录、布局重置、云盘同步与本机缓存',
   remotes: 'SSH 远程主机与连接',
   archived: '恢复或永久删除已归档对话',
-  about: '版本信息',
+  browser: '搜索引擎、语言、下载、图形加速与浏览数据',
   demos: '查看历次更新中的功能演示视频',
-  privacy: '数据存放与外发说明',
-  terms: '使用本软件的责任划分',
+  about: '版本信息、使用统计、隐私条款与使用条款',
 };
 
 export function settingsSectionsMatching(query: string): SettingsSectionId[] {

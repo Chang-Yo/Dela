@@ -40,7 +40,7 @@ export const classroomModule = defineModule({
   register() {
     registerSettingsSearch({
       id: 'video-download-directory',
-      section: 'storage',
+      section: 'campusPrefs',
       title: '视频默认下载目录',
       keywords: ['课堂', '录像', '下载', '目录', '交大视频', 'vsjtu', 'classroom', 'download'],
     });
