@@ -91,6 +91,7 @@ export interface ViewDefinition {
   settings?: {
     credentials?: ComponentType<{ navigate: Navigate }>;
     storage?: ComponentType;
+    campusPrefs?: ComponentType;
   };
   /** 首启向导中本模块的一步，完成或跳过后调用 onDone。 */
   onboarding?: OnboardingStep;

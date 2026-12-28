@@ -1,7 +1,7 @@
 const browserErrorRules: Array<[RegExp, string]> = [
   [/ERR_NAME_NOT_RESOLVED/i, '找不到该网站，请检查网址拼写或网络连接'],
   [/ERR_INTERNET_DISCONNECTED/i, '当前未连接到网络，请检查网络设置后重试'],
-  [/ERR_PROXY_CONNECTION_FAILED/i, '代理连接失败，请检查「设置 › 浏览器」中的代理配置'],
+  [/ERR_PROXY_CONNECTION_FAILED/i, '代理连接失败，请检查「设置 › 常规」中的代理配置'],
   [/ERR_CONNECTION_REFUSED/i, '目标服务器拒绝连接，服务可能未启动或地址有误'],
   [/ERR_CONNECTION_TIMED_OUT|ERR_TIMED_OUT/i, '连接超时，请检查网络状况后重试'],
   [/ERR_CONNECTION_RESET|ERR_CONNECTION_CLOSED/i, '连接被意外中断，请重试'],

@@ -72,7 +72,7 @@ export function CommandsSection() {
 
   return (
     <div className="grid gap-10">
-      <SectionHeader title="自定义指令" />
+      <SectionHeader title="指令与提示" />
       {!window.dela ? (
         <p className="text-sm text-ink-3">指令配置仅在桌面端可用。</p>
       ) : (
