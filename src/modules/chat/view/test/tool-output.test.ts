@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { editLineCounts, parseReadOutput, parseWebSearch } from '../tool-output';
+import { editStat, parseReadOutput, parseWebSearch } from '../tool-output';
 
 it('搜索来源只对常规 HTTPS 域名请求图标，图标地址不含结果页路径和查询参数', () => {
   const urls = [
@@ -24,13 +24,13 @@ it('搜索来源只对常规 HTTPS 域名请求图标，图标地址不含结果
   expect(search.results.slice(1).flatMap((item) => item.iconUrls)).toEqual([]);
 });
 
-it('edit 只统计真正变动的行，首尾相同的行不计', () => {
-  expect(editLineCounts([{ oldText: 'a\nb\nc\nd\ne', newText: 'a\nb\nX\nd\ne' }])).toEqual({
-    added: 1,
-    deleted: 1,
-  });
-  expect(editLineCounts([{ oldText: '', newText: 'x\ny' }])).toEqual({ added: 2, deleted: 0 });
-  expect(editLineCounts([{ oldText: 'x\ny', newText: 'x' }])).toEqual({ added: 0, deleted: 1 });
+it('编辑只取已应用的差异，保留两个修改之间的相同行', () => {
+  const step = { id: 'a', name: 'edit', input: {}, finishedAt: 1 };
+  const patch = '--- a\n+++ a\n@@ -1,3 +1,3 @@\n-a\n+b\n keep\n-c\n+d\n';
+  const output = { text: '', details: { patch } };
+  expect(editStat({ ...step, output })).toEqual({ added: 2, deleted: 2 });
+  expect(editStat({ ...step, output: { ...output, isError: true } })).toBeNull();
+  expect(editStat(step)).toBeNull();
 });
 
 it('read 拆出 Pi 追加在尾部的截断提示，并还原行范围', () => {

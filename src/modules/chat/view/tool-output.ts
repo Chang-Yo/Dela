@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { browserReadResultSchema } from '../../../core/protocol/agent';
+import { browserReadResultSchema, type AgentToolResult } from '../../../core/protocol/agent';
+import { diffStatOf, type DiffStat } from '../../../core/protocol/diff';
 
 // 工具输出的解析：Pi 内置工具把提示拼在文本尾部，web_search 返回 JSON；格式见各函数注释。
 
@@ -10,25 +11,12 @@ export function lineCount(text: string) {
   return text ? lines(text).length - (text.endsWith('\n') ? 1 : 0) : 0;
 }
 
-/** edit 的增删行数：每组前后文本先去掉首尾相同的行，只数真正变动的行。 */
-export function editLineCounts(edits: { oldText?: string; newText?: string }[]) {
-  const total = { added: 0, deleted: 0 };
-  for (const { oldText = '', newText = '' } of edits) {
-    const before = oldText ? lines(oldText) : [];
-    const after = newText ? lines(newText) : [];
-    let head = 0;
-    while (head < before.length && head < after.length && before[head] === after[head]) head++;
-    let tail = 0;
-    while (
-      tail < before.length - head &&
-      tail < after.length - head &&
-      before.at(-1 - tail) === after.at(-1 - tail)
-    )
-      tail++;
-    total.deleted += before.length - head - tail;
-    total.added += after.length - head - tail;
-  }
-  return total;
+/** 子调用保留实际补丁的统计，旧的直接调用保留补丁本身。 */
+export function editStat(result: AgentToolResult) {
+  if (result.name !== 'edit' || result.output?.isError || result.finishedAt === undefined)
+    return null;
+  const details = result.output?.details as { stat?: DiffStat; patch?: string } | undefined;
+  return details?.stat ?? diffStatOf(details?.patch ?? null);
 }
 
 const readNotice =
