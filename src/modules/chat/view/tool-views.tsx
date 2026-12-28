@@ -447,6 +447,19 @@ const toolEntries: Record<string, ToolEntry> = {
     body: genericBody,
   },
   // 状态与展开内容由 task-step.tsx 呈现，这里只给名称与对象；运行中由颜色与动画表示，名称不变。
+  task_append: {
+    icon: <Bot />,
+    doing: '补充指令',
+    done: '补充指令',
+    noun: '条指令',
+    target: (result) => ({
+      text: inputText(result, 'content'),
+      title: inputText(result, 'content'),
+      key: 'content',
+    }),
+    meta: () => undefined,
+    body: () => null,
+  },
   task: {
     icon: <Bot />,
     doing: '子 Agent',

@@ -31,14 +31,22 @@ export const BackgroundTaskContext = createContext<BackgroundTaskState>({
 
 export function backgroundTaskState(chat: WorkspaceChat): BackgroundTaskState {
   const finished = new Map<string, TaskOutcome>();
-  for (const { task, content } of chat.messages) {
+  // 同一个子会话可以多次启动。每次派发和追加都对应它之后的第一条完成通知。
+  const outcomes = new Map<string, TaskOutcome>();
+  for (let i = chat.messages.length - 1; i >= 0; i--) {
+    const { task, content, toolResults } = chat.messages[i]!;
     if (task)
-      finished.set(task.taskId, {
+      outcomes.set(task.taskId, {
         status: task.status,
         durationMs: task.durationMs,
         exitCode: task.exitCode,
         body: content,
       });
+    for (const result of toolResults ?? []) {
+      const details = result.output?.details as SubagentDetails | BackgroundBashDetails | undefined;
+      const outcome = details?.background && outcomes.get(details.taskId);
+      if (outcome) finished.set(result.id, outcome);
+    }
   }
   return {
     running: new Map((chat.tasks ?? []).map((task) => [task.id, task.startedAt])),
@@ -68,10 +76,10 @@ export const TASK_STATUS_LABEL: Record<TaskNoticeDetails['status'], string> = {
 function backgroundRun(result: AgentToolResult, tasks: BackgroundTaskState): TaskRun | undefined {
   const details = result.output?.details as SubagentDetails | BackgroundBashDetails | undefined;
   if (!details?.background) return undefined;
+  const outcome = tasks.finished.get(result.id);
+  if (outcome) return { kind: 'ended', ...outcome };
   const since = tasks.running.get(details.taskId);
-  if (since !== undefined) return { kind: 'running', since, background: true };
-  const outcome = tasks.finished.get(details.taskId);
-  return outcome ? { kind: 'ended', ...outcome } : { kind: 'unknown' };
+  return since !== undefined ? { kind: 'running', since, background: true } : { kind: 'unknown' };
 }
 
 function subagentRun(result: AgentToolResult, live: boolean): TaskRun {
@@ -96,13 +104,16 @@ function subagentRun(result: AgentToolResult, live: boolean): TaskRun {
   };
 }
 
+export const isSubagentCall = (name: string) => name === 'task' || name === 'task_append';
+
 export function taskRun(
   result: AgentToolResult,
   live: boolean,
   tasks: BackgroundTaskState,
 ): TaskRun | undefined {
   return (
-    backgroundRun(result, tasks) ?? (result.name === 'task' ? subagentRun(result, live) : undefined)
+    backgroundRun(result, tasks) ??
+    (isSubagentCall(result.name) ? subagentRun(result, live) : undefined)
   );
 }
 
