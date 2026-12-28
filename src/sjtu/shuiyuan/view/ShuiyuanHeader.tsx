@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { cn } from '../../../ui/lib/cn';
 import { useShuiyuan, type ListSelection } from './store';
 import { Button } from '../../../ui/button';
+import { Tooltip } from '../../../ui/tooltip';
 import { listKey, useCounts, useSelectList, useSiteStructure } from './use-shuiyuan';
 
 const SEARCH_DEBOUNCE_MS = 400;
@@ -28,20 +29,21 @@ function PersonalButton({
   onClick: () => void;
 }) {
   return (
-    <Button
-      variant="ghost"
-      size="icon-md"
-      aria-current={active ? 'page' : undefined}
-      aria-label={label}
-      className="relative"
-      onClick={onClick}
-      title={label}
-    >
-      <Icon strokeWidth={1.8} />
-      {count && count > 0 ? (
-        <Badge variant="count" className="absolute -right-1.5 -top-1" count={count} />
-      ) : null}
-    </Button>
+    <Tooltip content={label}>
+      <Button
+        variant="ghost"
+        size="icon-md"
+        aria-current={active ? 'page' : undefined}
+        aria-label={label}
+        className="relative"
+        onClick={onClick}
+      >
+        <Icon strokeWidth={1.8} />
+        {count && count > 0 ? (
+          <Badge variant="count" className="absolute -right-1.5 -top-1" count={count} />
+        ) : null}
+      </Button>
+    </Tooltip>
   );
 }
 
@@ -59,6 +61,8 @@ export function ShuiyuanHeader() {
   // 显式切换取消待发的搜索，到点不再抢回列表。
   const selectList = (next: ListSelection) => {
     window.clearTimeout(searchTimer.current);
+    setSearch('');
+    setBeforeSearch(null);
     choose(next);
   };
 
@@ -80,10 +84,7 @@ export function ShuiyuanHeader() {
     );
   };
 
-  const feedKind =
-    list.kind === 'bookmarks' || list.kind === 'messages' || list.kind === 'notifications'
-      ? 'latest'
-      : list.kind;
+  const feedKind = list.kind === 'latest' || list.kind === 'featured' ? list.kind : null;
   const categoryValue = list.kind === 'category' ? String(list.categoryId) : 'all';
   const tagValue = list.kind === 'tag' ? list.tag : 'all';
   const roots = (structure?.categories ?? []).filter((category) => category.parentId === null);
@@ -182,18 +183,19 @@ export function ShuiyuanHeader() {
               ))}
             </SelectContent>
           </Select>
-          <Button
-            variant="ghost"
-            size="icon-md"
-            aria-label="刷新"
-            onClick={() => {
-              selectList(list);
-              void queryClient.invalidateQueries({ queryKey: ['shuiyuan', 'counts'] });
-            }}
-            title="刷新"
-          >
-            <RefreshCw className={cn(listLoading && 'animate-spin')} strokeWidth={1.8} />
-          </Button>
+          <Tooltip content="刷新">
+            <Button
+              variant="ghost"
+              size="icon-md"
+              aria-label="刷新"
+              onClick={() => {
+                selectList(list);
+                void queryClient.invalidateQueries({ queryKey: ['shuiyuan', 'counts'] });
+              }}
+            >
+              <RefreshCw className={cn(listLoading && 'animate-spin')} strokeWidth={1.8} />
+            </Button>
+          </Tooltip>
         </div>
       </div>
     </header>

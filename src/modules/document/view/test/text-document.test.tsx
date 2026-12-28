@@ -165,12 +165,12 @@ it.each([false, true])('文本默认只读，切换复用同一编辑器（文�
   const editor = container.querySelector('textarea')!;
   expect(editor.readOnly).toBe(true);
   await act(async () => {
-    container.querySelector<HTMLButtonElement>('[aria-label="切换到代码"]')!.click();
+    container.querySelector<HTMLButtonElement>('[aria-label="编辑文件"]')!.click();
   });
   expect(container.querySelector('textarea')).toBe(editor);
   expect(editor.readOnly).toBe(readOnly);
   await act(async () => {
-    container.querySelector<HTMLButtonElement>('[aria-label="切换到预览"]')!.click();
+    container.querySelector<HTMLButtonElement>('[aria-label="切换到只读"]')!.click();
   });
   expect(editor.readOnly).toBe(true);
   expect(editor.value).toBe('正文');

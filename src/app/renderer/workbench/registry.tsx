@@ -101,7 +101,7 @@ export const registry: Record<TabKind, TabDescriptor> = {
     title: (tabId, client) => entryTitleOf(payloadOf(tabId), client),
   },
   review: { component: ReviewTab, icon: ReviewTabIcon, title: reviewTabTitle },
-  terminal: { component: TerminalTab, icon: TerminalTabIcon, title: () => 'Terminal' },
+  terminal: { component: TerminalTab, icon: TerminalTabIcon, title: () => '终端' },
   browser: {
     component: BrowserTabContent,
     icon: BrowserTabIcon,

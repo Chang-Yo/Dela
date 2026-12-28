@@ -3,7 +3,7 @@ import type { EditorView } from '@codemirror/view';
 import { DocumentFind } from './DocumentFind';
 import { MarkdownOutline } from './DocumentOutline';
 import { useQuery } from '@tanstack/react-query';
-import { Copy } from 'lucide-react';
+import { CopyAction } from '../../../ui/agent/copy-action';
 
 import { Button } from '../../../ui/button';
 import { Card } from '../../../ui/card';
@@ -180,25 +180,7 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
         }
       : undefined;
   const copyTool =
-    content.text !== undefined ? (
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        title="复制全文"
-        aria-label="复制全文"
-        onClick={() =>
-          void navigator.clipboard.writeText(content.text!).catch((cause) =>
-            showToast({
-              variant: 'error',
-              title: '复制失败',
-              description: errorMessage(cause),
-            }),
-          )
-        }
-      >
-        <Copy />
-      </Button>
-    ) : null;
+    content.text !== undefined ? <CopyAction label="复制全文" text={content.text} /> : null;
   const toolbar = ({ tools, ...slots }: DocumentToolbarSlots = {}) => (
     <DocumentToolbar
       {...slots}

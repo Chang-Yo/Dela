@@ -24,6 +24,8 @@ import { Resizable } from '../../../ui/resizable';
 import { Button } from '../../../ui/button';
 import { PanelHeader } from '../../../ui/panel-header';
 import { cn } from '../../../ui/lib/cn';
+import { ConfirmDialog } from '../../../ui/dialog';
+import { Tooltip } from '../../../ui/tooltip';
 import { ConnectCard } from '../../../ui/connect-card';
 import { useMediaQuery } from '../../../ui/hooks/use-media-query';
 import { useMailPreferences } from './store';
@@ -481,35 +483,61 @@ function DesktopMailView({
     setMobileReading(false);
   };
 
-  const handlePurge = async (item: MailTrashItem) => {
-    if (!window.confirm('彻底删除这封邮件？此操作不可恢复。')) return;
-    try {
-      const result = await mailClient.purgeMessage(item.id);
-      if (!result.ok) {
-        showToast({ variant: 'error', title: '彻底删除失败', description: result.error });
-        return;
-      }
-      clearReading(item.id);
-      queryClient.setQueryData<MailTrashItem[]>(trashKey, (prev) =>
-        prev?.filter((row) => row.id !== item.id),
-      );
-    } catch (reason) {
-      showToast({ variant: 'error', title: '彻底删除失败', description: errorMessage(reason) });
-    }
+  const [confirmAction, setConfirmAction] = useState<
+    | { kind: 'purge'; item: MailTrashItem }
+    | { kind: 'emptyTrash' }
+    | { kind: 'deleteDraft'; id: string; subject: string }
+    | null
+  >(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+
+  const handlePurge = (item: MailTrashItem) => {
+    setConfirmAction({ kind: 'purge', item });
   };
 
-  const handleEmptyTrash = async () => {
-    if (!window.confirm('清空全部已删除邮件？此操作不可恢复。')) return;
+  const handleEmptyTrash = () => {
+    setConfirmAction({ kind: 'emptyTrash' });
+  };
+
+  const executeConfirm = async () => {
+    if (!confirmAction || confirmBusy) return;
+    setConfirmBusy(true);
     try {
-      const result = await mailClient.emptyTrash();
-      if (!result.ok) {
-        showToast({ variant: 'error', title: '清空回收站失败', description: result.error });
-        return;
+      if (confirmAction.kind === 'purge') {
+        const result = await mailClient.purgeMessage(confirmAction.item.id);
+        if (!result.ok) {
+          showToast({ variant: 'error', title: '彻底删除失败', description: result.error });
+          return;
+        }
+        clearReading(confirmAction.item.id);
+        queryClient.setQueryData<MailTrashItem[]>(trashKey, (prev) =>
+          prev?.filter((row) => row.id !== confirmAction.item.id),
+        );
+      } else if (confirmAction.kind === 'emptyTrash') {
+        const result = await mailClient.emptyTrash();
+        if (!result.ok) {
+          showToast({ variant: 'error', title: '清空已删除失败', description: result.error });
+          return;
+        }
+        if (selectedMessageId !== null) clearReading(selectedMessageId);
+        queryClient.setQueryData<MailTrashItem[]>(trashKey, []);
+      } else {
+        await mailClient.deleteDraft(confirmAction.id);
+        queryClient.setQueryData<typeof localDrafts>([...draftsKey, accountAddress], (items) =>
+          items?.filter((row) => row.id !== confirmAction.id),
+        );
       }
-      if (selectedMessageId !== null) clearReading(selectedMessageId);
-      queryClient.setQueryData<MailTrashItem[]>(trashKey, []);
+      setConfirmAction(null);
     } catch (reason) {
-      showToast({ variant: 'error', title: '清空回收站失败', description: errorMessage(reason) });
+      const title =
+        confirmAction.kind === 'purge'
+          ? '彻底删除失败'
+          : confirmAction.kind === 'emptyTrash'
+            ? '清空已删除失败'
+            : '删除草稿失败';
+      showToast({ variant: 'error', title, description: errorMessage(reason) });
+    } finally {
+      setConfirmBusy(false);
     }
   };
 
@@ -695,32 +723,22 @@ function DesktopMailView({
                       {new Date(item.updatedAt).toLocaleString('zh-CN')}
                     </span>
                   </button>
-                  <Button
-                    aria-label="删除草稿"
-                    title="删除草稿"
-                    size="icon-md"
-                    variant="ghost"
-                    onClick={() => {
-                      if (!window.confirm('删除这份本地草稿？')) return;
-                      void mailClient
-                        .deleteDraft(item.id)
-                        .then(() =>
-                          queryClient.setQueryData<typeof localDrafts>(
-                            [...draftsKey, accountAddress],
-                            (items) => items?.filter((row) => row.id !== item.id),
-                          ),
-                        )
-                        .catch((reason) =>
-                          showToast({
-                            variant: 'error',
-                            title: '删除草稿失败',
-                            description: errorMessage(reason),
-                          }),
-                        );
-                    }}
-                  >
-                    <Trash2 />
-                  </Button>
+                  <Tooltip content="删除草稿">
+                    <Button
+                      aria-label="删除草稿"
+                      size="icon-md"
+                      variant="ghost"
+                      onClick={() =>
+                        setConfirmAction({
+                          kind: 'deleteDraft',
+                          id: item.id,
+                          subject: item.subject || '(无主题)',
+                        })
+                      }
+                    >
+                      <Trash2 />
+                    </Button>
+                  </Tooltip>
                 </div>
               ))}
             </div>
@@ -815,6 +833,32 @@ function DesktopMailView({
           />,
           drawerContainer,
         )}
+      <ConfirmDialog
+        busy={confirmBusy}
+        confirmLabel={confirmAction?.kind === 'emptyTrash' ? '全部删除' : '删除'}
+        description={
+          confirmAction?.kind === 'purge'
+            ? `「${confirmAction.item.subject || '(无主题)'}」将被永久删除，此操作不可恢复。`
+            : confirmAction?.kind === 'emptyTrash'
+              ? `全部 ${trashItems.length} 封已删除邮件将被永久删除，此操作不可恢复。`
+              : confirmAction?.kind === 'deleteDraft'
+                ? `本地草稿「${confirmAction.subject}」将被永久删除，此操作不可恢复。`
+                : ''
+        }
+        destructive
+        onConfirm={() => void executeConfirm()}
+        onOpenChange={(open) => {
+          if (!open && !confirmBusy) setConfirmAction(null);
+        }}
+        open={confirmAction !== null}
+        title={
+          confirmAction?.kind === 'purge'
+            ? '彻底删除这封邮件？'
+            : confirmAction?.kind === 'emptyTrash'
+              ? '清空已删除邮件？'
+              : '删除这份本地草稿？'
+        }
+      />
     </div>
   );
 }

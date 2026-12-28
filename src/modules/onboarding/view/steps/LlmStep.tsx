@@ -11,6 +11,7 @@ import type { LlmCatalogProvider, LlmVerifyResult } from '../../../../core/proto
 import { ErrorText } from '../../../../ui/error-text';
 import { Spinner } from '../../../../ui/spinner';
 import { Button } from '../../../../ui/button';
+import { Tooltip } from '../../../../ui/tooltip';
 import { Collapsible } from '../../../../ui/collapsible';
 import { Input } from '../../../../ui/input';
 import { llmClient } from '../../../chat/view';
@@ -143,7 +144,7 @@ export function LlmStep({ onDone }: { onDone: () => void }) {
       <header className="grid gap-2">
         <h2 className="text-2xl font-semibold tracking-tight">配置模型服务</h2>
         <p className="text-sm leading-relaxed text-ink-3">
-          选择 Pi 内置的厂商，或自定义 OpenAI 兼容端点，密钥加密保存于本机。
+          选择内置服务商，或自定义 OpenAI 兼容端点，密钥仅保存在本机。
         </p>
       </header>
       <StepGuide
@@ -214,27 +215,29 @@ export function LlmStep({ onDone }: { onDone: () => void }) {
                     value={apiKey}
                   />
                   <div className="absolute inset-y-0 right-0.5 flex items-center gap-1">
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="检测连接"
-                      className="hover:text-ink-2 disabled:cursor-not-allowed"
-                      disabled={verifyBusy || (vendor ? !selected : !baseUrl.trim())}
-                      onClick={() => void verify()}
-                      title="检测连接"
-                    >
-                      {verifyBusy ? <Spinner /> : <PlugZap aria-hidden="true" />}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={showKey ? '隐藏 API Key' : '显示 API Key'}
-                      className="hover:text-ink-2"
-                      onClick={() => setShowKey((value) => !value)}
-                      title={showKey ? '隐藏 API Key' : '显示 API Key'}
-                    >
-                      {showKey ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-                    </Button>
+                    <Tooltip content="检测连接">
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="检测连接"
+                        className="hover:text-ink-2 disabled:cursor-not-allowed"
+                        disabled={verifyBusy || (vendor ? !selected : !baseUrl.trim())}
+                        onClick={() => void verify()}
+                      >
+                        {verifyBusy ? <Spinner /> : <PlugZap aria-hidden="true" />}
+                      </Button>
+                    </Tooltip>
+                    <Tooltip content={showKey ? '隐藏 API Key' : '显示 API Key'}>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={showKey ? '隐藏 API Key' : '显示 API Key'}
+                        className="hover:text-ink-2"
+                        onClick={() => setShowKey((value) => !value)}
+                      >
+                        {showKey ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                      </Button>
+                    </Tooltip>
                   </div>
                 </div>
                 {(verifyResult || importNotice) && (
@@ -307,9 +310,9 @@ export function LlmStep({ onDone }: { onDone: () => void }) {
                 <StepButton
                   busyLabel="保存中…"
                   disabled={options.length === 0}
-                  idleLabel="保存并完成"
+                  idleLabel="保存并继续"
                   state={state}
-                  successLabel="已保存，完成设置"
+                  successLabel="已保存，下一步"
                 />
               </div>
             ),

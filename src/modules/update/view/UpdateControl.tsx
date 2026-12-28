@@ -39,7 +39,7 @@ export function UpdateControl() {
                   rel="noreferrer"
                   target="_blank"
                 >
-                  feedback
+                  反馈问题
                 </a>
               </Button>
             )}

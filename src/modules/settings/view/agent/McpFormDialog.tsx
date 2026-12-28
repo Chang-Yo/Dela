@@ -122,7 +122,7 @@ export function McpFormDialog({
           </Field>
           {transport === 'stdio' ? (
             <>
-              <Field label="command">
+              <Field label="命令">
                 <Input
                   autoComplete="off"
                   onChange={(event) => setCommand(event.target.value)}
