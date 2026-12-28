@@ -93,6 +93,10 @@ const deliveryBadgeLabel: Record<WebsiteTrackerDeliveryMode, string> = {
   weekly_digest: '每周汇总',
 };
 
+function isPostUpdated(post: WebsiteTrackerPost): boolean {
+  return post.changes.length > 0 || post.textChangePendingReview;
+}
+
 function triggerFeedDownload(result: WebsiteTrackerFeedExportResult) {
   const blob = new Blob([result.content], { type: result.mimeType });
   const url = URL.createObjectURL(blob);
@@ -100,7 +104,7 @@ function triggerFeedDownload(result: WebsiteTrackerFeedExportResult) {
   anchor.href = url;
   anchor.download = result.filename;
   anchor.click();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   showToast({
     variant: 'success',
     title: `已导出 ${result.format === 'atom' ? 'Atom' : 'JSON Feed'}`,
@@ -284,7 +288,7 @@ function SiteGroupCard({
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const posts = (card.digest?.posts ?? []).filter((post) => {
-    if (onlyUpdates && !post.isNew && post.changes.length === 0) return false;
+    if (onlyUpdates && !post.isNew && !isPostUpdated(post)) return false;
     if (!searchQuery) return true;
     const q = searchQuery.toLowerCase();
     return (
@@ -380,9 +384,9 @@ export function WebsiteTrackerView({ target }: { target: { subscriptionId?: stri
   const [search, setSearch] = useState('');
   const [onlyUpdates, setOnlyUpdates] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
-  const [prefCard, setPrefCard] = useState<WebsiteTrackerCard | null>(null);
-  const [settingsCard, setSettingsCard] = useState<WebsiteTrackerCard | null>(null);
-  const [removeCard, setRemoveCard] = useState<WebsiteTrackerCard | null>(null);
+  const [prefSubId, setPrefSubId] = useState<string | null>(null);
+  const [settingsSubId, setSettingsSubId] = useState<string | null>(null);
+  const [removeSubId, setRemoveSubId] = useState<string | null>(null);
   const [selectedPost, setSelectedPost] = useState<WebsiteTrackerPost | null>(null);
 
   if (prevTarget !== target) {
@@ -408,12 +412,22 @@ export function WebsiteTrackerView({ target }: { target: { subscriptionId?: stri
 
   const refreshAll = useMutation({
     mutationFn: async (items: readonly WebsiteTrackerCard[]) => {
+      const failures: string[] = [];
       for (const item of items) {
         if (item.status !== 'scanning') {
-          await client.refresh(item.subscriptionId);
+          try {
+            await client.refresh(item.subscriptionId);
+          } catch (error) {
+            failures.push(`${hostOf(item.entryUrl)}：${errorMessage(error)}`);
+          }
         }
       }
-      return client.list();
+      const latest = await client.list();
+      queryClient.setQueryData(cardsQueryKey, latest);
+      if (failures.length > 0) {
+        throw new Error(`部分站点刷新失败（${failures.length} 个）：${failures[0]}`);
+      }
+      return latest;
     },
     onSuccess: (nextCards) => {
       queryClient.setQueryData(cardsQueryKey, nextCards);
@@ -425,7 +439,7 @@ export function WebsiteTrackerView({ target }: { target: { subscriptionId?: stri
     onSuccess: (nextCards, removedId) => {
       queryClient.setQueryData(cardsQueryKey, nextCards);
       if (selectedSiteId === removedId) setSelectedSiteId('all');
-      setRemoveCard(null);
+      setRemoveSubId(null);
     },
   });
 
@@ -457,6 +471,9 @@ export function WebsiteTrackerView({ target }: { target: { subscriptionId?: stri
   });
 
   const siteList = cards.data ?? [];
+  const prefCard = siteList.find((c) => c.subscriptionId === prefSubId) ?? null;
+  const settingsCard = siteList.find((c) => c.subscriptionId === settingsSubId) ?? null;
+  const removeCard = siteList.find((c) => c.subscriptionId === removeSubId) ?? null;
   const activeSiteId =
     selectedSiteId !== 'all' && siteList.some((c) => c.subscriptionId === selectedSiteId)
       ? selectedSiteId
@@ -468,8 +485,8 @@ export function WebsiteTrackerView({ target }: { target: { subscriptionId?: stri
 
   const allPosts = siteList.flatMap((card) => card.digest?.posts ?? []);
   const newTotal = allPosts.filter((post) => post.isNew).length;
-  const updatedTotal = allPosts.filter((post) => post.changes.length > 0).length;
-  const updatesPostsCount = allPosts.filter((post) => post.isNew || post.changes.length > 0).length;
+  const updatedTotal = allPosts.filter(isPostUpdated).length;
+  const updatesPostsCount = allPosts.filter((post) => post.isNew || isPostUpdated(post)).length;
   const activeOnlyUpdates = onlyUpdates && updatesPostsCount > 0;
   const anyScanning = refreshAll.isPending || siteList.some((card) => card.status === 'scanning');
 
@@ -482,7 +499,7 @@ export function WebsiteTrackerView({ target }: { target: { subscriptionId?: stri
   const visiblePosts = scopedCards
     .flatMap((card) => card.digest?.posts ?? [])
     .filter((post) => {
-      if (activeOnlyUpdates && !post.isNew && post.changes.length === 0) return false;
+      if (activeOnlyUpdates && !post.isNew && !isPostUpdated(post)) return false;
       if (!queryText) return true;
       return (
         post.title.toLowerCase().includes(queryText) ||
@@ -759,9 +776,9 @@ export function WebsiteTrackerView({ target }: { target: { subscriptionId?: stri
               onlyUpdates={activeOnlyUpdates}
               searchQuery={queryText}
               onDismissPost={(post) => dismissPost.mutate(post)}
-              onEditPreference={setPrefCard}
-              onOpenSettings={setSettingsCard}
-              onRequestRemove={setRemoveCard}
+              onEditPreference={(item) => setPrefSubId(item.subscriptionId)}
+              onOpenSettings={(item) => setSettingsSubId(item.subscriptionId)}
+              onRequestRemove={(item) => setRemoveSubId(item.subscriptionId)}
               onSelectPost={setSelectedPost}
             />
           ))
@@ -770,9 +787,9 @@ export function WebsiteTrackerView({ target }: { target: { subscriptionId?: stri
             {selectedSiteCard && (
               <SiteControlPanel
                 card={selectedSiteCard}
-                onEditPreference={setPrefCard}
-                onOpenSettings={setSettingsCard}
-                onRequestRemove={setRemoveCard}
+                onEditPreference={(item) => setPrefSubId(item.subscriptionId)}
+                onOpenSettings={(item) => setSettingsSubId(item.subscriptionId)}
+                onRequestRemove={(item) => setRemoveSubId(item.subscriptionId)}
               />
             )}
 
@@ -834,10 +851,10 @@ export function WebsiteTrackerView({ target }: { target: { subscriptionId?: stri
         onOpenChange={setAddOpen}
       />
       <PreferenceDialog
-        key={prefCard?.subscriptionId ?? 'none'}
+        key={prefSubId ?? 'none'}
         card={prefCard}
         onOpenChange={(open) => {
-          if (!open) setPrefCard(null);
+          if (!open) setPrefSubId(null);
         }}
         onPreview={(input) => client.previewPreference(input)}
         onSave={(input) => client.updatePreference(input)}
@@ -846,7 +863,7 @@ export function WebsiteTrackerView({ target }: { target: { subscriptionId?: stri
         }}
       />
       <SiteSettingsDialog
-        key={settingsCard?.subscriptionId ?? 'none'}
+        key={settingsSubId ?? 'none'}
         actions={{
           setSignalLevel: (input) => client.setSignalLevel(input),
           configureDelivery: (input) => client.configureDelivery(input),
@@ -861,7 +878,7 @@ export function WebsiteTrackerView({ target }: { target: { subscriptionId?: stri
           queryClient.setQueryData(cardsQueryKey, nextCards);
         }}
         onOpenChange={(open) => {
-          if (!open) setSettingsCard(null);
+          if (!open) setSettingsSubId(null);
         }}
       />
       <ConfirmDialog
@@ -879,7 +896,7 @@ export function WebsiteTrackerView({ target }: { target: { subscriptionId?: stri
           if (removeCard) remove.mutate(removeCard.subscriptionId);
         }}
         onOpenChange={(open) => {
-          if (!open) setRemoveCard(null);
+          if (!open) setRemoveSubId(null);
         }}
       />
       <PostDetailDialog

@@ -113,7 +113,11 @@ export function SiteSettingsDialog({
   const savePolicy = useMutation({
     mutationFn: async () => {
       if (!card) return [];
-      await actions.setSignalLevel({ subscriptionId: card.subscriptionId, signalLevel });
+      const afterSignal = await actions.setSignalLevel({
+        subscriptionId: card.subscriptionId,
+        signalLevel,
+      });
+      onCardsUpdated(afterSignal);
       return actions.configureDelivery({
         subscriptionId: card.subscriptionId,
         mode: deliveryMode,

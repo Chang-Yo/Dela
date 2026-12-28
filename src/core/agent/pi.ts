@@ -638,6 +638,8 @@ export async function completeWithProvider(input: {
       signal: input.signal,
     },
   );
-  if (reply.stopReason === 'error') throw new Error(reply.errorMessage ?? '模型请求失败');
+  input.signal?.throwIfAborted();
+  if (reply.stopReason === 'error' || reply.stopReason === 'aborted')
+    throw new Error(reply.errorMessage ?? '模型请求失败');
   return reply.content.map((block) => (block.type === 'text' ? block.text : '')).join('');
 }

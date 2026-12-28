@@ -2,16 +2,18 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  addSuppressionRule,
   beginSubscription,
   commitAcquisition,
   createTopicAlert,
   evaluateTopicAlerts,
   openTrackerDatabase,
   publishDigest,
+  updateTopicAlert,
 } from '@uni-watch/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { websiteTrackerCommands } from '../skill/scripts/commands';
-import { queryTrackedNotices } from '../skill/scripts/store';
+import { listTrackedTopics, queryTopicMatches, queryTrackedNotices } from '../skill/scripts/store';
 
 const tempDirs: string[] = [];
 const originalDelaUserData = process.env.DELA_USER_DATA;
@@ -287,6 +289,14 @@ describe('website-tracker skill commands', () => {
     });
     expect(decayed.items.map((item) => item.originalUrl)).toEqual([seeded.recentUrl]);
     expect(decayed.items[0]?.archiveOnly).toBe(true);
+    expect(decayed.items[0]?.isNew).toBe(false);
+
+    const decayedNewOnly = queryTrackedNotices({
+      asOfUtc: '2026-12-10T08:00:00Z',
+      includeArchive: true,
+      onlyNew: true,
+    });
+    expect(decayedNewOnly.items).toEqual([]);
 
     const detail = websiteTrackerCommands.read_notice.execute({
       originalUrl: seeded.recentUrl,
@@ -312,11 +322,51 @@ describe('website-tracker skill commands', () => {
     ).toThrow('未在本地缓存中找到该官网公告');
   });
 
-  it('lists v0.6.0 topic alerts and returns public matches only', () => {
+  it('lists v0.6.0 topic alerts and enforces expiry, scope, suppression, and rule version', () => {
     const seeded = setupTempUniwatchDb();
     const db = openTrackerDatabase(join(process.env.DELA_USER_DATA!, 'uniwatch.sqlite'));
     let topicId = '';
+    const liveNow = new Date();
+    const liveYmd = liveNow.toISOString().slice(0, 10);
+    const liveExpiryDate = new Date(liveNow.getTime() + 13 * 86_400_000);
+    const liveExpiryYmd = liveExpiryDate.toISOString().slice(0, 10);
+    const liveUrl = 'https://jwc.sjtu.edu.cn/info/1001/9002.htm';
+
     try {
+      const prefId = (
+        db
+          .prepare('SELECT active_preference_version_id AS prefId FROM subscriptions WHERE id = ?')
+          .get(seeded.subscriptionId) as { prefId: string }
+      ).prefId;
+      const scanId = (
+        db
+          .prepare('SELECT id FROM scan_runs WHERE subscription_id = ? LIMIT 1')
+          .get(seeded.subscriptionId) as { id: string }
+      ).id;
+      db.prepare(
+        `INSERT INTO messages (
+          id, subscription_id, canonical_url, content_fingerprint, title, published_at,
+          published_precision, published_evidence, last_major_update_at, effective_at, key_dates_json,
+          content_scope, access_level, cleaned_body, attachments_json, source_channels_json,
+          evaluated_pref_version_id, admission_status, first_seen_scan_id, last_seen_scan_id, expires_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 'date', ?, NULL, ?, '{}', 'full_body', 'public', ?, '[]', ?, ?, 'included', ?, ?, ?)`,
+      ).run(
+        'msg-live',
+        seeded.subscriptionId,
+        liveUrl,
+        'fp-live',
+        '奖学金动态测试通知',
+        liveYmd,
+        'list:date_block',
+        liveYmd,
+        '当前有效期的奖学金测试公告。',
+        JSON.stringify(['https://jwc.sjtu.edu.cn/index/mxxsdtz.htm']),
+        prefId,
+        scanId,
+        scanId,
+        liveExpiryYmd,
+      );
+
       const topic = createTopicAlert(db, {
         name: '奖学金',
         queryText: '奖学金',
@@ -329,29 +379,81 @@ describe('website-tracker skill commands', () => {
         nowIso: '2026-12-03T08:00:00Z',
         includeAuthenticated: false,
       });
+      evaluateTopicAlerts(db, {
+        topicAlertId: topic.id,
+        nowIso: liveNow.toISOString(),
+        includeAuthenticated: false,
+      });
     } finally {
       db.close();
     }
 
-    const topics = websiteTrackerCommands.list_topics.execute({}) as {
+    const liveTopics = websiteTrackerCommands.list_topics.execute({}) as {
       topics: Array<{ id: string; name: string; matchCount: number }>;
       coverage: { complete: boolean };
     };
-    expect(topics.coverage.complete).toBe(true);
-    expect(topics.topics).toEqual([
+    expect(liveTopics.coverage.complete).toBe(true);
+    expect(liveTopics.topics).toEqual([
       expect.objectContaining({ id: topicId, name: '奖学金', matchCount: 1 }),
     ]);
 
-    const matches = websiteTrackerCommands.query_topic_matches.execute({
+    const liveMatches = websiteTrackerCommands.query_topic_matches.execute({
       topicAlertId: topicId,
     }) as {
       items: Array<{ originalUrl: string; topicName: string }>;
       total: number;
     };
-    expect(matches.total).toBe(1);
-    expect(matches.items[0]).toMatchObject({
-      originalUrl: seeded.recentUrl,
+    expect(liveMatches.total).toBe(1);
+    expect(liveMatches.items[0]).toMatchObject({
+      originalUrl: liveUrl,
       topicName: '奖学金',
     });
+
+    const activeAtSeed = listTrackedTopics(undefined, '2026-12-03T08:00:00Z');
+    expect(activeAtSeed.topics).toEqual([expect.objectContaining({ id: topicId, matchCount: 1 })]);
+    const matchedAtSeed = queryTopicMatches({
+      topicAlertId: topicId,
+      asOfUtc: '2026-12-03T08:00:00Z',
+    });
+    expect(matchedAtSeed.items.map((item) => item.originalUrl)).toEqual([seeded.recentUrl]);
+
+    const afterExpiry = queryTopicMatches({
+      topicAlertId: topicId,
+      asOfUtc: '2026-12-20T08:00:00Z',
+    });
+    expect(afterExpiry.items).toEqual([]);
+
+    const db2 = openTrackerDatabase(join(process.env.DELA_USER_DATA!, 'uniwatch.sqlite'));
+    try {
+      const scoped = updateTopicAlert(db2, topicId, { subscriptionIds: ['other-sub'] });
+      expect(scoped.ruleVersion).toBeGreaterThanOrEqual(1);
+      expect(
+        queryTopicMatches({ topicAlertId: topicId, asOfUtc: '2026-12-03T08:00:00Z' }).items,
+      ).toEqual([]);
+
+      updateTopicAlert(db2, topicId, { subscriptionIds: null, queryText: '资助' });
+      expect(
+        queryTopicMatches({ topicAlertId: topicId, asOfUtc: '2026-12-03T08:00:00Z' }).items,
+      ).toEqual([]);
+
+      const dbRule = addSuppressionRule(db2, {
+        subscriptionId: seeded.subscriptionId,
+        kind: 'title_keyword',
+        pattern: '奖学金动态',
+        sourceAccessLevel: null,
+      });
+      expect(dbRule.id).toBeTruthy();
+      updateTopicAlert(db2, topicId, { queryText: '奖学金' });
+      evaluateTopicAlerts(db2, {
+        topicAlertId: topicId,
+        nowIso: liveNow.toISOString(),
+        includeAuthenticated: false,
+      });
+      expect(
+        queryTopicMatches({ topicAlertId: topicId, asOfUtc: liveNow.toISOString() }).items,
+      ).toEqual([]);
+    } finally {
+      db2.close();
+    }
   });
 });

@@ -189,9 +189,22 @@ function countAtomEntries(xml: string): number {
   return (xml.match(/<entry(?:\s|>)/g) ?? []).length;
 }
 
+const DELIVERY_FLUSH_INTERVAL_MS = 15 * 60 * 1000;
+
 let enginePromise: Promise<TrackerEngine> | undefined;
 let activeEngine: TrackerEngine | undefined;
 let unbindPowerMonitor: (() => void) | undefined;
+let deliveryFlushTimer: ReturnType<typeof setInterval> | undefined;
+let stopRequested = false;
+
+function clearLifecycleHandles(): void {
+  if (deliveryFlushTimer) {
+    clearInterval(deliveryFlushTimer);
+    deliveryFlushTimer = undefined;
+  }
+  unbindPowerMonitor?.();
+  unbindPowerMonitor = undefined;
+}
 
 async function ensureEngine(): Promise<TrackerEngine> {
   if (activeEngine) return activeEngine;
@@ -259,103 +272,117 @@ async function ensureEngine(): Promise<TrackerEngine> {
 
     engine.on('digest.updated', ({ subscriptionId }) => {
       void (async () => {
-        const status = await engine.getSubscriptionStatus(subscriptionId);
-        if (status) {
-          const [digest, deliveryPolicy] = await Promise.all([
-            engine.getActiveDigest(subscriptionId, { asOfUtc: new Date().toISOString() }),
-            engine.getDeliveryPolicy(subscriptionId),
-          ]);
-          const scanMaterials =
-            digest && !digest.renderData
-              ? await engine.getScanMaterials(subscriptionId, digest.scanRunId)
-              : undefined;
-          const card = toWebsiteTrackerCard(status, digest, scanMaterials, deliveryPolicy);
-          if (card.digest) {
-            const host = hostOf(card.entryUrl);
-            const noticeId = `website:${subscriptionId}:${card.digest.id}`;
-            upsertNotification(
-              'website',
-              ACCOUNT_KEY,
-              noticeId,
-              host,
-              card.digest.brief,
-              card.digest.createdAt,
-              { subscriptionId },
-              'message',
-              card.digest.confirmedCount + card.digest.uncertainCount,
-            );
-            saveNotificationRefresh('website', ACCOUNT_KEY, null);
-            publishNotificationState();
+        try {
+          const status = await engine.getSubscriptionStatus(subscriptionId);
+          if (status) {
+            const [digest, deliveryPolicy] = await Promise.all([
+              engine.getActiveDigest(subscriptionId, { asOfUtc: new Date().toISOString() }),
+              engine.getDeliveryPolicy(subscriptionId),
+            ]);
+            const scanMaterials =
+              digest && !digest.renderData
+                ? await engine.getScanMaterials(subscriptionId, digest.scanRunId)
+                : undefined;
+            const card = toWebsiteTrackerCard(status, digest, scanMaterials, deliveryPolicy);
+            if (card.digest) {
+              const host = hostOf(card.entryUrl);
+              const noticeId = `website:${subscriptionId}:${card.digest.id}`;
+              upsertNotification(
+                'website',
+                ACCOUNT_KEY,
+                noticeId,
+                host,
+                card.digest.brief,
+                card.digest.createdAt,
+                { subscriptionId },
+                'message',
+                card.digest.confirmedCount + card.digest.uncertainCount,
+              );
+              saveNotificationRefresh('website', ACCOUNT_KEY, null);
+              publishNotificationState();
+            }
+          }
+          await broadcastList();
+        } catch (error) {
+          if (activeEngine === engine) {
+            console.error('Website tracker digest.updated handler failed', error);
           }
         }
-        await broadcastList();
       })();
     });
 
     engine.on('alert.triggered', (event) => {
       void (async () => {
-        if (event.kind === 'topic') {
-          const topic = event.topicAlertId
-            ? await engine.getTopicAlert(event.topicAlertId)
+        try {
+          if (event.kind === 'topic') {
+            const topic = event.topicAlertId
+              ? await engine.getTopicAlert(event.topicAlertId)
+              : undefined;
+            const topicName = topic?.name ?? '主题追踪';
+            const description = summarizeAlertCounts(event);
+            const primarySubId = event.subscriptionIds[0] ?? event.topicAlertId ?? 'topic';
+            const noticeId = `website-topic:${event.topicAlertId ?? 'all'}:${event.createdAt}`;
+            upsertNotification(
+              'website',
+              ACCOUNT_KEY,
+              noticeId,
+              `主题：${topicName}`,
+              description,
+              event.createdAt,
+              { subscriptionId: event.subscriptionIds[0] },
+              'message',
+              Math.max(1, event.newCount),
+            );
+            publishNotificationState();
+            systemNotifyItem(
+              {
+                id: noticeId,
+                source: 'website',
+                title: `主题「${topicName}」有新匹配`,
+                href: { subscriptionId: event.subscriptionIds[0] },
+              },
+              description,
+            );
+            emit(websiteTrackerContract, 'alert', {
+              kind: 'topic',
+              subscriptionId: primarySubId,
+              topicAlertId: event.topicAlertId,
+              host: topicName,
+              title: `主题「${topicName}」有新匹配`,
+              description,
+            });
+            return;
+          }
+
+          const primarySubId = event.subscriptionIds[0];
+          const status = primarySubId
+            ? await engine.getSubscriptionStatus(primarySubId)
             : undefined;
-          const topicName = topic?.name ?? '主题追踪';
+          const host = status ? hostOf(status.entryUrl) : '官网汇总';
+          const title = event.kind === 'combined' ? '多站点官网汇总更新' : `${host} 有新公告`;
           const description = summarizeAlertCounts(event);
-          const primarySubId = event.subscriptionIds[0] ?? event.topicAlertId ?? 'topic';
-          const noticeId = `website-topic:${event.topicAlertId ?? 'all'}:${event.createdAt}`;
-          upsertNotification(
-            'website',
-            ACCOUNT_KEY,
-            noticeId,
-            `主题：${topicName}`,
-            description,
-            event.createdAt,
-            { subscriptionId: event.subscriptionIds[0] },
-            'message',
-            Math.max(1, event.newCount),
-          );
-          publishNotificationState();
+          const noticeId = `website-alert:${primarySubId ?? 'combined'}:${event.digestId ?? event.createdAt}`;
           systemNotifyItem(
             {
               id: noticeId,
               source: 'website',
-              title: `主题「${topicName}」有新匹配`,
-              href: { subscriptionId: event.subscriptionIds[0] },
+              title,
+              href: { subscriptionId: primarySubId },
             },
             description,
           );
           emit(websiteTrackerContract, 'alert', {
-            kind: 'topic',
-            subscriptionId: primarySubId,
-            topicAlertId: event.topicAlertId,
-            host: topicName,
-            title: `主题「${topicName}」有新匹配`,
+            kind: 'updates',
+            subscriptionId: primarySubId ?? 'combined',
+            host,
+            title,
             description,
           });
-          return;
+        } catch (error) {
+          if (activeEngine === engine) {
+            console.error('Website tracker alert.triggered handler failed', error);
+          }
         }
-
-        const primarySubId = event.subscriptionIds[0];
-        const status = primarySubId ? await engine.getSubscriptionStatus(primarySubId) : undefined;
-        const host = status ? hostOf(status.entryUrl) : '官网汇总';
-        const title = event.kind === 'combined' ? '多站点官网汇总更新' : `${host} 有新公告`;
-        const description = summarizeAlertCounts(event);
-        const noticeId = `website-alert:${primarySubId ?? 'combined'}:${event.digestId ?? event.createdAt}`;
-        systemNotifyItem(
-          {
-            id: noticeId,
-            source: 'website',
-            title,
-            href: { subscriptionId: primarySubId },
-          },
-          description,
-        );
-        emit(websiteTrackerContract, 'alert', {
-          kind: 'updates',
-          subscriptionId: primarySubId ?? 'combined',
-          host,
-          title,
-          description,
-        });
       })();
     });
 
@@ -364,30 +391,42 @@ async function ensureEngine(): Promise<TrackerEngine> {
     engine.on('scan.failed', () => void broadcastList());
     engine.on('auth.expired', ({ subscriptionId }) => {
       void (async () => {
-        const status = await engine.getSubscriptionStatus(subscriptionId);
-        const host = status ? hostOf(status.entryUrl) : subscriptionId;
-        emit(websiteTrackerContract, 'alert', {
-          kind: 'auth_required',
-          subscriptionId,
-          host,
-          title: `${host} 需要重新登录`,
-          description: '校园登录会话已失效，请在官网追踪页完成登录后手动刷新。',
-        });
-        await broadcastList();
+        try {
+          const status = await engine.getSubscriptionStatus(subscriptionId);
+          const host = status ? hostOf(status.entryUrl) : subscriptionId;
+          emit(websiteTrackerContract, 'alert', {
+            kind: 'auth_required',
+            subscriptionId,
+            host,
+            title: `${host} 需要重新登录`,
+            description: '校园登录会话已失效，请在官网追踪页完成登录后手动刷新。',
+          });
+          await broadcastList();
+        } catch (error) {
+          if (activeEngine === engine) {
+            console.error('Website tracker auth.expired handler failed', error);
+          }
+        }
       })();
     });
     engine.on('consent.required', ({ subscriptionId }) => {
       void (async () => {
-        const status = await engine.getSubscriptionStatus(subscriptionId);
-        const host = status ? hostOf(status.entryUrl) : subscriptionId;
-        emit(websiteTrackerContract, 'alert', {
-          kind: 'consent_required',
-          subscriptionId,
-          host,
-          title: `${host} 等待授权生成摘要`,
-          description: '受限校园公告外发云端模型前需要你确认授权。',
-        });
-        await broadcastList();
+        try {
+          const status = await engine.getSubscriptionStatus(subscriptionId);
+          const host = status ? hostOf(status.entryUrl) : subscriptionId;
+          emit(websiteTrackerContract, 'alert', {
+            kind: 'consent_required',
+            subscriptionId,
+            host,
+            title: `${host} 等待授权生成摘要`,
+            description: '受限校园公告外发云端模型前需要你确认授权。',
+          });
+          await broadcastList();
+        } catch (error) {
+          if (activeEngine === engine) {
+            console.error('Website tracker consent.required handler failed', error);
+          }
+        }
       })();
     });
 
@@ -396,8 +435,7 @@ async function ensureEngine(): Promise<TrackerEngine> {
     activeEngine = engine;
     return engine;
   })().catch((error) => {
-    unbindPowerMonitor?.();
-    unbindPowerMonitor = undefined;
+    clearLifecycleHandles();
     enginePromise = undefined;
     throw error;
   });
@@ -726,21 +764,32 @@ export async function exportWebsiteFeed(input: {
 }
 
 export async function startWebsiteTracker(): Promise<void> {
+  stopRequested = false;
   const engine = await ensureEngine();
+  if (stopRequested) return;
   await engine.start();
+  if (stopRequested || activeEngine !== engine) return;
   void engine.flushDueDeliveries().catch(() => {
     // Ignore transient delivery errors during startup.
   });
+  if (deliveryFlushTimer) clearInterval(deliveryFlushTimer);
+  deliveryFlushTimer = setInterval(() => {
+    void activeEngine?.flushDueDeliveries().catch((error: unknown) => {
+      console.error('Website tracker scheduled delivery flush failed', error);
+    });
+  }, DELIVERY_FLUSH_INTERVAL_MS);
 }
 
 export async function stopWebsiteTracker(): Promise<void> {
-  unbindPowerMonitor?.();
-  unbindPowerMonitor = undefined;
-  if (!activeEngine) return;
+  stopRequested = true;
+  clearLifecycleHandles();
   const current = activeEngine;
+  const pending = !current ? enginePromise : undefined;
   activeEngine = undefined;
   enginePromise = undefined;
-  await current.pauseAndShutdown();
+  const target = current ?? (pending ? await pending.catch(() => undefined) : undefined);
+  if (!target) return;
+  await target.pauseAndShutdown();
 }
 
 export const websiteTrackerNoticeSource: NoticeSource = {

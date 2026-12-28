@@ -66,6 +66,136 @@ function safeJsonParse<T>(raw: string | null | undefined): T | undefined {
   }
 }
 
+interface SuppressionRuleRow {
+  subscriptionId: string | null;
+  kind: string;
+  pattern: string;
+}
+
+function loadActiveSuppressionRules(db: Database.Database): SuppressionRuleRow[] {
+  if (!hasTable(db, 'suppression_rules')) return [];
+  return db
+    .prepare<[], SuppressionRuleRow>(
+      `SELECT subscription_id AS subscriptionId, kind, pattern FROM suppression_rules`,
+    )
+    .all();
+}
+
+function matchesSuppressionRule(
+  rule: SuppressionRuleRow,
+  candidate: {
+    readonly messageId: string;
+    readonly originalUrl: string;
+    readonly title: string;
+    readonly sourceChannels: readonly string[];
+  },
+): boolean {
+  const needle = rule.pattern.trim().toLowerCase();
+  if (!needle) return false;
+  switch (rule.kind) {
+    case 'message_id':
+      return candidate.messageId === rule.pattern.trim();
+    case 'url_pattern':
+      return candidate.originalUrl.toLowerCase().includes(needle);
+    case 'title_keyword':
+      return candidate.title.normalize('NFKC').toLowerCase().includes(needle.normalize('NFKC'));
+    case 'channel_url':
+      return candidate.sourceChannels.some((ch) => ch.toLowerCase().includes(needle));
+    default:
+      return false;
+  }
+}
+
+interface ValidTopicMatchRow {
+  topicAlertId: string;
+  topicName: string;
+  messageId: string;
+  subscriptionId: string;
+  entryUrl: string;
+  siteTimezone: string;
+  title: string;
+  publishedAt: string | null;
+  effectiveAt: string;
+  expiresAt: string | null;
+  originalUrl: string;
+  contentScope: string;
+  sourceChannelsJson: string;
+  subscriptionIdsJson: string | null;
+  matchedAt: string;
+}
+
+function loadValidPublicTopicMatches(
+  db: Database.Database,
+  opts: { readonly topicAlertId?: string; readonly nowDate?: Date } = {},
+): ValidTopicMatchRow[] {
+  const hasRuleVersion =
+    hasColumn(db, 'topic_alert_matches', 'rule_version') &&
+    hasColumn(db, 'topic_alerts', 'rule_version');
+  const hasSubscriptionIds = hasColumn(db, 'topic_alerts', 'subscription_ids_json');
+  const hasExpiresAt = hasColumn(db, 'messages', 'expires_at');
+
+  const whereClauses = [
+    `m.access_level = 'public'`,
+    `m.admission_status <> 'excluded'`,
+    `(? IS NULL OR tam.topic_alert_id = ?)`,
+  ];
+  if (hasRuleVersion) {
+    whereClauses.push(`tam.rule_version = ta.rule_version`);
+  }
+
+  const rows = db
+    .prepare<[string | null, string | null], ValidTopicMatchRow>(
+      `SELECT tam.topic_alert_id AS topicAlertId, ta.name AS topicName,
+              m.id AS messageId, m.subscription_id AS subscriptionId,
+              s.entry_url AS entryUrl, s.site_timezone AS siteTimezone,
+              m.title, m.published_at AS publishedAt, m.effective_at AS effectiveAt,
+              ${hasExpiresAt ? 'm.expires_at' : 'NULL'} AS expiresAt,
+              m.canonical_url AS originalUrl, m.content_scope AS contentScope,
+              m.source_channels_json AS sourceChannelsJson,
+              ${hasSubscriptionIds ? 'ta.subscription_ids_json' : 'NULL'} AS subscriptionIdsJson,
+              tam.matched_at AS matchedAt
+       FROM topic_alert_matches tam
+       JOIN topic_alerts ta ON ta.id = tam.topic_alert_id
+       JOIN messages m ON m.id = tam.message_id
+       JOIN subscriptions s ON s.id = m.subscription_id
+       WHERE ${whereClauses.join(' AND ')}
+       ORDER BY m.effective_at DESC, tam.matched_at DESC`,
+    )
+    .all(opts.topicAlertId ?? null, opts.topicAlertId ?? null);
+
+  const suppressionRules = loadActiveSuppressionRules(db);
+  const nowDate = opts.nowDate ?? new Date();
+
+  return rows.filter((row) => {
+    const allowedSubs = safeJsonParse<string[]>(row.subscriptionIdsJson);
+    if (Array.isArray(allowedSubs) && allowedSubs.length > 0) {
+      if (!allowedSubs.includes(row.subscriptionId)) return false;
+    }
+
+    if (row.expiresAt !== null) {
+      const localDate = localYmdInTimezone(nowDate, row.siteTimezone);
+      if (row.expiresAt < localDate || row.effectiveAt > localDate) return false;
+    }
+
+    if (suppressionRules.length > 0) {
+      const sourceChannels = safeJsonParse<string[]>(row.sourceChannelsJson) ?? [];
+      const suppressed = suppressionRules.some(
+        (rule) =>
+          (rule.subscriptionId === null || rule.subscriptionId === row.subscriptionId) &&
+          matchesSuppressionRule(rule, {
+            messageId: row.messageId,
+            originalUrl: row.originalUrl,
+            title: row.title,
+            sourceChannels,
+          }),
+      );
+      if (suppressed) return false;
+    }
+
+    return true;
+  });
+}
+
 function hasTable(db: Database.Database, table: string): boolean {
   const row = db
     .prepare<[string], { name: string }>(
@@ -322,8 +452,9 @@ export function queryTrackedNotices(input: QueryTrackedNoticesInput, dbPath?: st
             ? 'uncertain'
             : 'included';
 
+        const isNew = !isArchive && mat.isNew;
         if (input.onlyFocus && !focus) continue;
-        if (input.onlyNew && !mat.isNew) continue;
+        if (input.onlyNew && !isNew) continue;
         if (
           keyword &&
           !match(mat.title, keyword) &&
@@ -345,7 +476,7 @@ export function queryTrackedNotices(input: QueryTrackedNoticesInput, dbPath?: st
           contentScope: mat.contentScope,
           decision,
           focus,
-          isNew: mat.isNew,
+          isNew,
           archiveOnly: isArchive,
           attachmentCount: isArchive ? 0 : mat.attachmentUrls.length,
           changes: isArchive ? [] : mat.changes,
@@ -491,18 +622,24 @@ export function readTrackedNotice(
   return result;
 }
 
-export function listTrackedTopics(dbPath?: string) {
+export function listTrackedTopics(dbPath?: string, asOfUtc?: string) {
+  const nowDate = asOfUtc ? new Date(asOfUtc) : new Date();
+  if (Number.isNaN(nowDate.getTime())) {
+    throw toolError('INVALID_INPUT', 'asOfUtc must be a valid ISO timestamp.');
+  }
   const data = withReadonlyUniwatchDb((db) => {
     if (!hasTable(db, 'topic_alerts')) {
       return { topics: [], supported: false };
     }
-    const countStmt = hasTable(db, 'topic_alert_matches')
-      ? db.prepare<[string], { cnt: number }>(
-          `SELECT COUNT(*) AS cnt FROM topic_alert_matches tam
-           JOIN messages m ON m.id = tam.message_id
-           WHERE tam.topic_alert_id = ? AND m.access_level = 'public'`,
-        )
-      : undefined;
+    const countsByTopic = new Map<string, number>();
+    if (hasTable(db, 'topic_alert_matches')) {
+      for (const matchRow of loadValidPublicTopicMatches(db, { nowDate })) {
+        countsByTopic.set(
+          matchRow.topicAlertId,
+          (countsByTopic.get(matchRow.topicAlertId) ?? 0) + 1,
+        );
+      }
+    }
     const rows = db
       .prepare<
         [],
@@ -531,7 +668,7 @@ export function listTrackedTopics(dbPath?: string) {
         deliveryMode: row.deliveryMode,
         enabled: row.enabled === 1,
         lastEvaluatedAt: row.lastEvaluatedAt,
-        matchCount: countStmt ? (countStmt.get(row.id)?.cnt ?? 0) : 0,
+        matchCount: countsByTopic.get(row.id) ?? 0,
       })),
     };
   }, dbPath);
@@ -551,45 +688,28 @@ export function listTrackedTopics(dbPath?: string) {
 }
 
 export function queryTopicMatches(
-  input: { readonly topicAlertId?: string; readonly limit?: number; readonly offset?: number },
+  input: {
+    readonly topicAlertId?: string;
+    readonly limit?: number;
+    readonly offset?: number;
+    readonly asOfUtc?: string;
+  },
   dbPath?: string,
 ) {
+  const nowDate = input.asOfUtc ? new Date(input.asOfUtc) : new Date();
+  if (Number.isNaN(nowDate.getTime())) {
+    throw toolError('INVALID_INPUT', 'asOfUtc must be a valid ISO timestamp.');
+  }
   const limit = input.limit ?? 20;
   const offset = input.offset ?? 0;
   const data = withReadonlyUniwatchDb((db) => {
     if (!hasTable(db, 'topic_alerts') || !hasTable(db, 'topic_alert_matches')) {
       return { supported: false, items: [] };
     }
-    const rows = db
-      .prepare<
-        [string | null, string | null],
-        {
-          topicAlertId: string;
-          topicName: string;
-          messageId: string;
-          subscriptionId: string;
-          entryUrl: string;
-          title: string;
-          publishedAt: string | null;
-          effectiveAt: string;
-          originalUrl: string;
-          contentScope: string;
-          matchedAt: string;
-        }
-      >(
-        `SELECT tam.topic_alert_id AS topicAlertId, ta.name AS topicName,
-                m.id AS messageId, m.subscription_id AS subscriptionId,
-                s.entry_url AS entryUrl, m.title, m.published_at AS publishedAt,
-                m.effective_at AS effectiveAt, m.canonical_url AS originalUrl,
-                m.content_scope AS contentScope, tam.matched_at AS matchedAt
-         FROM topic_alert_matches tam
-         JOIN topic_alerts ta ON ta.id = tam.topic_alert_id
-         JOIN messages m ON m.id = tam.message_id
-         JOIN subscriptions s ON s.id = m.subscription_id
-         WHERE m.access_level = 'public' AND (? IS NULL OR tam.topic_alert_id = ?)
-         ORDER BY m.effective_at DESC, tam.matched_at DESC`,
-      )
-      .all(input.topicAlertId ?? null, input.topicAlertId ?? null);
+    const rows = loadValidPublicTopicMatches(db, {
+      topicAlertId: input.topicAlertId,
+      nowDate,
+    });
     return {
       supported: true,
       items: rows.map((row) => ({
