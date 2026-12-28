@@ -597,7 +597,7 @@ export function PdfReader({
           <MoveHorizontal />
         </Button>
       </Tooltip>
-      <div className="ml-1.5 flex items-center gap-1 border-l pl-2 pr-1.5 text-xs tabular-nums text-ink-2 @max-lg:hidden">
+      <div className="ml-1.5 flex items-center gap-1 border-l pl-2 pr-1.5 text-xs tabular-nums text-ink-2 @max-sm:hidden">
         <Input
           key={currentPage}
           aria-label="PDF 页码"

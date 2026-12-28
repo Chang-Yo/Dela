@@ -6,6 +6,7 @@ import {
   ArrowRight,
   ArrowUp,
   CaseSensitive,
+  ChevronDown,
   Ellipsis,
   Regex,
   Replace,
@@ -69,6 +70,7 @@ export function DocumentFind({
   const { open, focus, show, close: hide, seedRef } = useDocumentFind();
   const [query, setQuery] = useState(() => new SearchQuery({ search: '', literal: true }));
   const [replacement, setReplacement] = useState('');
+  const [replaceOpen, setReplaceOpen] = useState(false);
   const [result, setResult] = useState<FindCount | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -156,6 +158,7 @@ export function DocumentFind({
         return;
       }
       const destination = action === 'replace-in-document' ? 'replace' : 'find';
+      if (destination === 'replace') setReplaceOpen(true);
       if (open) {
         seedQuery();
         const field = destination === 'replace' ? replaceInput.current : input.current;
@@ -204,7 +207,12 @@ export function DocumentFind({
   const availableOptions = options.filter(([key]) => key !== 'regexp' || !pdf);
   const replaceBox = (
     <div
-      className={cn(box, fieldBorder, 'outline-none @2xl:flex-9')}
+      className={cn(
+        box,
+        fieldBorder,
+        'outline-none @2xl:flex-9',
+        !replaceOpen && '@max-2xl:hidden',
+      )}
       tabIndex={blocked ? -1 : undefined}
     >
       <Input
@@ -253,6 +261,7 @@ export function DocumentFind({
           // 查找始终占用工具栏原位，窄栏仅让替换行浮在正文上。
           open &&
             canReplace &&
+            replaceOpen &&
             '@max-2xl:rounded-b-control @max-2xl:bg-floating-panel @max-2xl:shadow-card',
         )}
       >
@@ -374,6 +383,25 @@ export function DocumentFind({
               >
                 {status}
               </span>
+              {canReplace && (
+                <Tooltip content={replaceOpen ? '收起替换' : '展开替换'}>
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    className="@2xl:hidden"
+                    aria-label={replaceOpen ? '收起替换' : '展开替换'}
+                    aria-expanded={replaceOpen}
+                    onClick={() => setReplaceOpen((value) => !value)}
+                  >
+                    <ChevronDown
+                      className={cn(
+                        'transition-transform duration-base',
+                        replaceOpen && 'rotate-180',
+                      )}
+                    />
+                  </Button>
+                </Tooltip>
+              )}
               <Tooltip content="关闭查找" shortcut={['Esc']}>
                 <Button size="icon-xs" variant="ghost" aria-label="关闭查找" onClick={close}>
                   <X />

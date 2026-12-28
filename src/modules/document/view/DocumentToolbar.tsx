@@ -92,7 +92,7 @@ export function DocumentToolbar({
         inert={open}
         className={cn(
           'min-w-0 flex-1 items-center gap-1 transition-[opacity,translate] duration-slow ease-out-strong motion-reduce:transition-none',
-          actions ? 'grid grid-cols-[1fr_auto_1fr]' : 'flex',
+          actions ? 'flex @md:grid @md:grid-cols-[1fr_auto_1fr]' : 'flex',
           open && '-translate-x-1 opacity-0',
         )}
       >
@@ -102,7 +102,7 @@ export function DocumentToolbar({
           </div>
         )}
         {actions && (
-          <div role="toolbar" aria-label="画布调整" className="col-start-2 flex items-center">
+          <div role="toolbar" aria-label="画布调整" className="flex items-center @md:col-start-2">
             <div className="hidden items-center gap-1 @xs:flex">{actions}</div>
             <Popover>
               <Tooltip content="缩放选项">
@@ -123,7 +123,7 @@ export function DocumentToolbar({
         )}
         <div
           className={cn(
-            'col-start-3 ml-auto flex items-center justify-end gap-1',
+            'ml-auto flex items-center justify-end gap-1 @md:col-start-3',
             !actions && 'min-w-0',
           )}
         >
@@ -158,29 +158,37 @@ export function DocumentToolbar({
                 </Button>
               </Tooltip>
             )}
-            <DropdownMenu>
-              <Tooltip content="更多">
-                <DropdownMenuTrigger asChild>
-                  <Button size="icon-sm" variant="ghost" aria-label="更多文件操作">
-                    <MoreHorizontal />
-                  </Button>
-                </DropdownMenuTrigger>
-              </Tooltip>
-              <DropdownMenuContent align="end">
-                {onOpenInFolder && (
-                  <DropdownMenuItem onSelect={onOpenInFolder}>
-                    <FolderOpen />
-                    在文件夹中显示
-                  </DropdownMenuItem>
-                )}
-                {children}
-                {children && <DropdownMenuSeparator />}
-                <DropdownMenuItem onSelect={onReload}>
+            {!onOpenInFolder && !children ? (
+              <Tooltip content="重新载入">
+                <Button size="icon-sm" variant="ghost" aria-label="重新载入" onClick={onReload}>
                   <RefreshCw />
-                  重新载入
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+                </Button>
+              </Tooltip>
+            ) : (
+              <DropdownMenu>
+                <Tooltip content="更多">
+                  <DropdownMenuTrigger asChild>
+                    <Button size="icon-sm" variant="ghost" aria-label="更多文件操作">
+                      <MoreHorizontal />
+                    </Button>
+                  </DropdownMenuTrigger>
+                </Tooltip>
+                <DropdownMenuContent align="end">
+                  {onOpenInFolder && (
+                    <DropdownMenuItem onSelect={onOpenInFolder}>
+                      <FolderOpen />
+                      在文件夹中显示
+                    </DropdownMenuItem>
+                  )}
+                  {children}
+                  {children && <DropdownMenuSeparator />}
+                  <DropdownMenuItem onSelect={onReload}>
+                    <RefreshCw />
+                    重新载入
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </div>
         </div>
       </div>

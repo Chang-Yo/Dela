@@ -14,7 +14,6 @@ import { Dialog, DialogContent, DialogFooter, DialogTitle } from '../../../ui/di
 import { ErrorText } from '../../../ui/error-text';
 import { Field } from '../../../ui/field';
 import { Input } from '../../../ui/input';
-import { cn } from '../../../ui/lib/cn';
 import { PanelHeader } from '../../../ui/panel-header';
 import { SubagentBanner, type SubagentStatus } from '../../../ui/agent/subagent-banner';
 import { ChatComposer } from './ChatComposer';
@@ -215,11 +214,7 @@ function ChatComposerArea({
         <div className="pointer-events-auto">{composer}</div>
       </div>
     );
-  return (
-    <div className={cn('mx-auto w-full shrink-0 p-3', hero ? 'max-w-3xl' : 'max-w-chat')}>
-      {composer}
-    </div>
-  );
+  return <div className="mx-auto w-full max-w-chat shrink-0 p-3">{composer}</div>;
 }
 
 const noReferences: ChatReference[] = [];

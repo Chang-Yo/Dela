@@ -579,7 +579,7 @@ export function ChatComposer({
                   </Button>
                 </PopoverTrigger>
               </Tooltip>
-              <PopoverContent align="start" className="w-64" side="bottom">
+              <PopoverContent align="start" className="w-64" side={hero ? 'bottom' : 'top'}>
                 {searchEntries === null ? (
                   <p className="px-2 py-3 text-xs text-ink-3">
                     {searchFailed ? '搜索配置加载失败' : '正在加载搜索配置…'}
@@ -659,7 +659,7 @@ export function ChatComposer({
                   </PromptInputTrigger>
                 </PopoverTrigger>
               </Tooltip>
-              <PopoverContent align="end" className="w-80" side="bottom">
+              <PopoverContent align="end" className="w-80" side={hero ? 'bottom' : 'top'}>
                 {providers === null ? (
                   providersFailed ? (
                     <p className="px-2 py-3 text-xs text-ink-3">模型列表加载失败</p>
@@ -693,10 +693,7 @@ export function ChatComposer({
             <Popover onOpenChange={setEffortPickerOpen} open={effortPickerOpen}>
               <Tooltip content="思考强度">
                 <PopoverTrigger asChild>
-                  <PromptInputTrigger
-                    aria-label="思考强度"
-                    className="@max-[260px]:px-1.5 @max-[160px]:hidden"
-                  >
+                  <PromptInputTrigger aria-label="思考强度" className="@max-[260px]:px-1.5">
                     <span className="truncate @max-[260px]:hidden">{effort ?? '默认'}</span>
                     <Sparkles className="hidden size-4 @max-[260px]:block" />
                     <ChevronDown className="size-3 @max-[260px]:hidden" />
@@ -706,7 +703,7 @@ export function ChatComposer({
               <PopoverContent
                 align="end"
                 className={effortLevels.length ? 'w-32' : 'w-80'}
-                side="bottom"
+                side={hero ? 'bottom' : 'top'}
               >
                 {effortLevels.length === 0 ? (
                   <PromptInputSetup

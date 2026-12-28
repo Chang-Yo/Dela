@@ -464,7 +464,7 @@ export function LlmSection() {
   };
 
   return (
-    <div className="grid gap-10" data-setting-id="providers">
+    <div className="@container grid gap-10" data-setting-id="providers">
       <SectionHeader
         action={
           <Button onClick={() => setSelection({ mode: 'create' })} size="sm">
@@ -474,7 +474,7 @@ export function LlmSection() {
         }
         title="模型服务"
       />
-      <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6">
+      <div className="grid gap-4 @3xl:grid-cols-[15rem_minmax(0,1fr)] @3xl:gap-6">
         <div className="grid content-start gap-1">
           {groups.map(({ label, items }) =>
             items.length ? (
@@ -831,7 +831,7 @@ function ProviderDetail({
             </p>
           </div>
         ) : piProvider ? (
-          <p className="text-xs text-ink-3 [overflow-wrap:anywhere]">
+          <p className="text-xs text-ink-3 wrap-anywhere">
             {vendor?.name ?? piProvider} · {provider.baseUrl}
           </p>
         ) : null}
@@ -918,7 +918,7 @@ function ProviderDetail({
           {verifyResult && (
             <p
               className={cn(
-                'flex flex-wrap items-center gap-1.5 text-xs [overflow-wrap:anywhere]',
+                'flex flex-wrap items-center gap-1.5 text-xs wrap-anywhere',
                 verifyResult.ok ? 'text-success' : 'text-danger',
               )}
               role="status"
@@ -1012,7 +1012,7 @@ function ProviderDetail({
                   {result && result !== 'pending' && (
                     <p
                       className={cn(
-                        'text-xs [overflow-wrap:anywhere]',
+                        'text-xs wrap-anywhere',
                         result.ok ? 'text-success' : 'text-danger',
                       )}
                       role="status"

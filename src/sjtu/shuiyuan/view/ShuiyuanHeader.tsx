@@ -92,10 +92,10 @@ export function ShuiyuanHeader() {
     (structure?.categories ?? []).filter((category) => category.parentId === parentId);
 
   return (
-    <header className="border-b border-line bg-surface/95 px-4 py-2 backdrop-blur max-md:px-3">
-      <div className="flex flex-col gap-2 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:items-center">
-        <div className="flex items-center gap-2.5 lg:contents">
-          <div className="flex flex-wrap items-center gap-0.5 lg:col-start-1 lg:row-start-1 lg:justify-self-start">
+    <header className="@container sticky-bar border-b border-line px-4 py-2 max-md:px-3">
+      <div className="flex flex-col gap-2 @4xl:grid @4xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @4xl:items-center">
+        <div className="flex items-center gap-2.5 @4xl:contents">
+          <div className="flex flex-wrap items-center gap-0.5 @4xl:col-start-1 @4xl:row-start-1 @4xl:justify-self-start">
             <PersonalButton
               active={list.kind === 'bookmarks'}
               count={null}
@@ -118,7 +118,7 @@ export function ShuiyuanHeader() {
               onClick={() => selectList({ kind: 'messages' })}
             />
           </div>
-          <div className="ml-auto flex flex-1 flex-wrap items-center justify-end gap-2.5 lg:col-start-3 lg:row-start-1 lg:ml-0 lg:justify-self-end">
+          <div className="ml-auto flex flex-1 flex-wrap items-center justify-end gap-2.5 @4xl:col-start-3 @4xl:row-start-1 @4xl:ml-0 @4xl:justify-self-end">
             <SearchInput
               aria-label="搜索水源"
               className="min-w-32 max-w-56 flex-1"
@@ -129,7 +129,7 @@ export function ShuiyuanHeader() {
             />
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5 lg:col-start-2 lg:row-start-1 lg:justify-self-center">
+        <div className="flex flex-wrap items-center gap-2.5 @4xl:col-start-2 @4xl:row-start-1 @4xl:justify-self-center">
           <SegmentedControl
             aria-label="信息流类型"
             labels={feedLabels}

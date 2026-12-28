@@ -110,7 +110,7 @@ export function ChatHistory({
     <nav
       aria-label="对话历史"
       className={cn(
-        'pointer-events-none absolute inset-y-16 left-2 hidden w-8 flex-col justify-center @5xl:flex',
+        'pointer-events-none absolute inset-y-16 left-2 hidden w-8 flex-col justify-center @4xl:flex',
         current === null && 'invisible',
       )}
       style={{ anchorScope: '--chat-tick' }}
