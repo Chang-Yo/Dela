@@ -64,10 +64,14 @@
   *::after {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
   }
 
   .animate-spin {
     animation-duration: 1s !important;
+    animation-iteration-count: infinite !important;
   }
 }

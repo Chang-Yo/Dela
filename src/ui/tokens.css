@@ -29,11 +29,14 @@
 
   /* semantic */
   --success: oklch(0.603 0.155 150.883);
+  --success-ink: oklch(0.455 0.125 151);
   --important: oklch(0.51 0.197 298);
   --success-tint: oklch(0.958 0.017 159.118);
   --warning: oklch(0.689 0.179 49.902);
+  --warning-ink: oklch(0.495 0.142 50);
   --warning-tint: oklch(0.964 0.021 67.581);
-  --danger: oklch(0.621 0.192 23.042);
+  --danger: oklch(0.555 0.195 23.042);
+  --danger-ink: oklch(0.495 0.175 23);
   --danger-tint: oklch(0.956 0.017 17.462);
 
   --tooltip-bg: oklch(0.272 0.008 264.435);
@@ -136,11 +139,14 @@
   --accent-tint: oklch(0.68 0.173 253.301 / 0.16);
 
   --success: oklch(0.705 0.154 153.814);
+  --success-ink: oklch(0.79 0.125 153);
   --important: oklch(0.78 0.135 298);
   --success-tint: oklch(0.705 0.154 153.814 / 0.14);
   --warning: oklch(0.746 0.156 55.642);
+  --warning-ink: oklch(0.81 0.13 55);
   --warning-tint: oklch(0.746 0.156 55.642 / 0.14);
-  --danger: oklch(0.666 0.18 21.433);
+  --danger: oklch(0.565 0.185 21.433);
+  --danger-ink: oklch(0.76 0.145 21);
   --danger-tint: oklch(0.666 0.18 21.433 / 0.14);
 
   --tooltip-bg: #303232;
@@ -212,23 +218,18 @@
   --color-accent-ink: var(--accent-ink);
   --color-accent-tint: var(--accent-tint);
   --color-success: var(--success);
+  --color-success-ink: var(--success-ink);
   --color-important: var(--important);
   --color-success-tint: var(--success-tint);
   --color-warning: var(--warning);
+  --color-warning-ink: var(--warning-ink);
   --color-warning-tint: var(--warning-tint);
   --color-danger: var(--danger);
+  --color-danger-ink: var(--danger-ink);
   --color-danger-tint: var(--danger-tint);
   --color-code: var(--syntax-bg);
-
-  --color-background: var(--surface);
-  --color-foreground: var(--ink);
-  --color-border: var(--line);
-  --color-muted: var(--inset);
-  --color-muted-foreground: var(--ink-3);
-  --color-sidebar: var(--syntax-bg);
-  --color-sidebar-border: var(--line);
-  --color-primary: var(--accent);
-  --color-primary-foreground: oklch(1 0 0);
+  --color-tooltip-bg: var(--tooltip-bg);
+  --color-tooltip-fg: var(--tooltip-fg);
 
   /* 遮罩随主题调整不透明度；视频底色及压在它们上面的前景不随主题变化。 */
   --color-scrim: var(--scrim);
@@ -319,10 +320,14 @@
   --animate-stroke-draw: stroke-draw 500ms ease-out backwards;
   --animate-blur-deepen: blur-deepen 1400ms ease-in-out 3200ms backwards;
 
-  /* pill-* 是旁问面板，view-in 是主视图切换 */
+  /* pill-* 是旁问面板，view-in 是主视图切换，slide-* 与 panel-* 是浮窗进出 */
   --animate-pill-in: pill-in 200ms cubic-bezier(0.23, 1, 0.32, 1) 40ms both;
   --animate-pill-out: pill-out 120ms ease-in both;
   --animate-view-in: view-in 160ms ease-out backwards;
+  --animate-slide-in-right: slide-in-right 200ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  --animate-slide-out-right: slide-out-right 150ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  --animate-panel-grow: panel-grow 200ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  --animate-panel-shrink: panel-shrink 150ms cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 
 @keyframes shimmer-text {
@@ -346,11 +351,11 @@
 @keyframes pop-in {
   from {
     opacity: 0;
-    transform: scale(0.95);
+    scale: 0.95;
   }
   to {
     opacity: 1;
-    transform: scale(1);
+    scale: 1;
   }
 }
 
@@ -472,5 +477,31 @@
   from {
     opacity: 0;
     translate: 0 4px;
+  }
+}
+
+@keyframes slide-in-right {
+  from {
+    translate: calc(100% + 0.75rem) 0;
+  }
+}
+
+@keyframes slide-out-right {
+  to {
+    translate: calc(100% + 0.75rem) 0;
+  }
+}
+
+@keyframes panel-shrink {
+  to {
+    opacity: 0;
+    scale: 0.4;
+  }
+}
+
+@keyframes panel-grow {
+  from {
+    opacity: 0;
+    scale: 0.4;
   }
 }

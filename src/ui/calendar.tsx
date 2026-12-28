@@ -25,15 +25,15 @@ function Calendar({
   value,
   onValueChange,
   className,
-}: {
+  ...props
+}: Omit<React.ComponentProps<'div'>, 'onChange'> & {
   value: Date | null;
   onValueChange: (date: Date) => void;
-  className?: string;
 }) {
   const today = new Date(useNow(60_000));
   const [month, setMonth] = useState(value ?? today);
   return (
-    <div className={cn('w-56', className)} data-slot="calendar">
+    <div className={cn('w-56', className)} data-slot="calendar" {...props}>
       <div className="flex items-center justify-between pb-1">
         <Button
           aria-label="上个月"
@@ -69,7 +69,7 @@ function Calendar({
               aria-label={`${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`}
               aria-pressed={selected}
               className={cn(
-                'grid size-8 place-items-center rounded-control text-sm tabular-nums outline-none transition-colors duration-fast hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent',
+                'grid size-8 place-items-center rounded-control text-sm tabular-nums outline-none transition-colors duration-fast hover:bg-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-accent',
                 date.getMonth() !== month.getMonth() && 'text-ink-3',
                 sameDay(date, today) && 'font-semibold text-accent-ink',
                 selected && 'bg-ink text-surface hover:bg-ink',

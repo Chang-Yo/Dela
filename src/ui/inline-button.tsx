@@ -6,7 +6,7 @@ function InlineButton({ className, type, ...props }: React.ComponentProps<'butto
   return (
     <button
       className={cn(
-        'rounded-chip underline underline-offset-2 outline-none transition-opacity duration-base hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-50',
+        'rounded-chip underline underline-offset-2 outline-none transition-opacity duration-base hover:opacity-80 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-50',
         className,
       )}
       data-slot="inline-button"

@@ -53,7 +53,7 @@ function StepperInput({
     if (next !== value) onValueChange(next);
   };
   return (
-    <span className="flex h-8 min-w-16 items-center justify-end gap-0.5 rounded-control bg-field pl-2 pr-1.5 text-sm font-medium tabular-nums text-ink shadow-hairline">
+    <span className="flex h-8 min-w-16 items-center justify-end gap-0.5 rounded-control bg-field pl-2 pr-1.5 text-sm font-medium tabular-nums text-ink shadow-hairline transition-shadow duration-base focus-within:shadow-focus">
       <input
         aria-label={label}
         className="w-6 bg-transparent text-right outline-none"
@@ -106,7 +106,7 @@ function Stepper({
       <Button
         aria-label={`减少${label}`}
         disabled={!canDecrease}
-        size="icon-sm"
+        size="icon-md"
         variant="ghost"
         {...decrease}
       >
@@ -129,7 +129,7 @@ function Stepper({
       <Button
         aria-label={`增加${label}`}
         disabled={!canIncrease}
-        size="icon-sm"
+        size="icon-md"
         variant="ghost"
         {...increase}
       >

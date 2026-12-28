@@ -34,6 +34,7 @@
   --color-muted-foreground: var(--ink-3);
   --color-border: var(--line);
   --color-sidebar: var(--page);
+  --color-sidebar-border: var(--line);
   --color-primary: var(--ink);
   --color-primary-foreground: var(--surface);
   --radius-md: 0.5rem;
@@ -385,27 +386,4 @@ button:hover .sidebar-title {
 
 ::highlight(dela-reply-comment) {
   background-color: color-mix(in oklch, var(--accent) 24%, transparent);
-}
-
-@keyframes slide-in-right {
-  from {
-    translate: calc(100% + 0.75rem) 0;
-  }
-}
-@keyframes slide-out-right {
-  to {
-    translate: calc(100% + 0.75rem) 0;
-  }
-}
-@keyframes panel-shrink {
-  to {
-    opacity: 0;
-    scale: 0.4;
-  }
-}
-@keyframes panel-grow {
-  from {
-    opacity: 0;
-    scale: 0.4;
-  }
 }
