@@ -15,26 +15,24 @@ import { ChatMarkdown } from './markdown';
 import {
   TASK_STATUS_LABEL,
   TASK_STEP_STATUS,
+  isSubagentCall,
   taskMeta,
   taskStepStatus,
   type TaskRun,
 } from './task-run';
 import { BashView, openSubagent, toolEntry } from './tool-views';
 
-/**
- * 子 Agent 或后台命令从派出到结束都是这一行：只报状态与用时，原地更新；子 Agent 行尾随时可以打开它的会话。
- * 后台命令展开只有命令本身，输出随完成通知送达。
- */
 export function TaskStep({ result, run }: { result: AgentToolResult; run: TaskRun }) {
   const { navigate } = useChatTabSource();
   const now = useNow(1000, run.kind === 'running');
   const status = taskStepStatus(run);
   const entry = toolEntry(result.name);
   const target = entry.target(result);
-  const subagent = result.name === 'task';
+  const subagent = isSubagentCall(result.name);
   const details = result.output?.details as SubagentDetails | undefined;
-  const input = (result.input ?? {}) as { prompt?: unknown; command?: unknown };
-  const prompt = typeof input.prompt === 'string' ? input.prompt : '';
+  const input = (result.input ?? {}) as { prompt?: unknown; command?: unknown; content?: unknown };
+  const instruction = result.name === 'task_append' ? input.content : input.prompt;
+  const prompt = typeof instruction === 'string' ? instruction : '';
   const command = typeof input.command === 'string' ? input.command : '';
   const reply = run.kind === 'ended' ? run.body : undefined;
   return (

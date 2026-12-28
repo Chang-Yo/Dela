@@ -1,4 +1,4 @@
-// 内置工具登记与开关。基础读写工具不可关闭，模块工具按本地会话加载。
+// 内置工具登记与开关。基础、搜索与工作区工具不可关闭，模块工具按本地会话加载。
 import { z } from 'zod';
 import type { AgentCapabilityView } from '../protocol/capabilities';
 import { hostPorts } from '../ports';
@@ -7,9 +7,23 @@ import type { Operation } from './domain-tools';
 type BuiltinTool = Omit<AgentCapabilityView, 'enabled' | 'lockedReason'> & Operation;
 const registeredTools: BuiltinTool[] = [];
 
+const LOCKED_REASONS: Record<string, string> = {
+  core: 'Agent 最小工具集，不可关闭',
+  search: '代码与文件检索基础能力，不可关闭',
+  workspace: '工作区与资源读取基础能力，不可关闭',
+};
+
+function withLock(
+  tool: Omit<AgentCapabilityView, 'enabled'>,
+): Omit<AgentCapabilityView, 'enabled'> {
+  const lockedReason = LOCKED_REASONS[tool.domain];
+  return lockedReason ? { ...tool, lockedReason } : tool;
+}
+
 export function registerBuiltinTool(tool: BuiltinTool): void {
   registeredTools.push(tool);
   const { name, label, domain, domainLabel } = tool;
+  const lockedReason = LOCKED_REASONS[domain];
   tools.push({
     name,
     label,
@@ -18,6 +32,7 @@ export function registerBuiltinTool(tool: BuiltinTool): void {
     },
     domain,
     domainLabel,
+    ...(lockedReason ? { lockedReason } : {}),
   });
 }
 
@@ -112,15 +127,11 @@ const tools: Omit<AgentCapabilityView, 'enabled'>[] = [
   {
     name: 'task',
     label: '派发子 Agent',
-    description: '派出上下文独立的子 Agent 并行处理子任务，可在后台运行',
+    description: '派出独立的子 Agent，可在后台运行，也能向同一个子 Agent 追加指令',
     domain: 'subagent',
     domainLabel: '子 Agent',
   },
-].map((tool) =>
-  ['read', 'write', 'edit', 'bash'].includes(tool.name)
-    ? { ...tool, lockedReason: 'Agent 最小工具集，不可关闭' }
-    : tool,
-);
+].map(withLock);
 
 export function readDisabledTools(): Set<string> {
   const row = hostPorts()

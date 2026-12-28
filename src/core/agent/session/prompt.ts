@@ -80,9 +80,7 @@ export function composePrompt(
       : 'read_document to load';
   const sessions = input.sessions ?? [];
   const capabilities = input.capabilities ?? [];
-  const servers = capabilities
-    .filter((item) => item.kind === 'mcp')
-    .map((item) => `[MCP ${item.name}]`);
+  const servers = capabilities.filter((item) => item.kind === 'mcp').map((item) => item.name);
   const meta = {
     turnId,
     body: userText,
@@ -107,16 +105,16 @@ export function composePrompt(
     encodeMeta(meta),
     materialsBlock(input.materials),
     servers.length
-      ? `Use tools whose descriptions start with the requested MCP labels ${JSON.stringify(servers)}. If unavailable, tell the user.\n`
+      ? `Use tool_search with server set to each requested MCP server name ${JSON.stringify(servers)}, then call the matching tools in run_code. If unavailable, tell the user.\n`
       : '',
-    sourcesBlock(files, 'read to load'),
+    sourcesBlock(files, 'tools.read in run_code'),
     sourcesBlock(documents, documentAction),
     sessions.length
-      ? `Conversations (session_read to load):\n${sessions.map((s) => `- ${s.title} (sessionId: ${s.id})`).join('\n')}\n`
+      ? `Conversations (tools.session_read in run_code):\n${sessions.map((s) => `- ${s.title} (sessionId: ${s.id})`).join('\n')}\n`
       : '',
     ...attachments.map(
       ({ name, path, kind }) =>
-        `Attachment (${kind === 'document' ? documentAction : 'read to load'}): ${JSON.stringify({ name, path: displayPath(path!) })}\n`,
+        `Attachment (${kind === 'document' ? documentAction : 'tools.read in run_code'}): ${JSON.stringify({ name, path: displayPath(path!) })}\n`,
     ),
     comments.some((item) => !item.source) ? 'Comments quote earlier conversation replies.\n' : '',
     hasWeb

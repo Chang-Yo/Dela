@@ -222,7 +222,9 @@ function AssistantMessage({
   const parts = split.parts;
   const reason = message.interrupted ? (split.reason ?? '未知错误') : null;
   const empty = !parts.some((part) =>
-    part.type === 'tools' ? part.results.length > 0 : Boolean(part.text.trim()),
+    part.type === 'tools'
+      ? part.results.length > 0
+      : part.type === 'text' && Boolean(part.text.trim()),
   );
   const tools = parts.flatMap((part) => (part.type === 'tools' ? part.results : []));
   const content = reason
@@ -233,15 +235,13 @@ function AssistantMessage({
     <AssistantMessageFrame data-reply-live={live || undefined}>
       {live && empty && (
         <p className="h-7 text-sm leading-7" role="status">
-          <Shimmer>正在思考</Shimmer>
+          <Shimmer>正在处理</Shimmer>
         </p>
       )}
       <ReplyTrace
         key={message.startedAt}
         live={live}
         parts={parts}
-        startedAt={message.startedAt}
-        finishedAt={message.finishedAt}
         renderText={(text) => (
           <ChatMarkdown
             rehypePlugins={

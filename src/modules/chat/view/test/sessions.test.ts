@@ -29,6 +29,7 @@ const { invoke, listeners } = vi.hoisted(() => {
 });
 import { openSidechat, poolKey, useSessions } from '../sessions';
 import { useChatDrafts } from '../drafts';
+import { backgroundTaskState, taskRun } from '../task-run';
 
 const pushUpdate = (sessionId: string, chat: WorkspaceChat) =>
   listeners['agent:session-update']![0]!({ sessionId, chat });
@@ -56,6 +57,42 @@ function chat(sessionId: string, messageCount: number): WorkspaceChat {
     })),
   };
 }
+
+it('同一子会话的追加与派发分别显示所属轮次的完成通知', () => {
+  const taskId = 'child';
+  const call = (id: string, name: string) => ({
+    id,
+    name,
+    input: {},
+    output: { text: '', details: { taskId, background: true } },
+  });
+  const first = call('a', 'task');
+  const more = call('b', 'task_append');
+  const resumed = call('c', 'task_append');
+  const view = chat('parent', 0);
+  const task = {
+    taskId,
+    kind: 'subagent' as const,
+    label: '阅读',
+    status: 'completed' as const,
+    durationMs: 100,
+    noticeId: 'n1',
+  };
+  view.messages = [
+    { role: 'assistant', content: '', toolResults: [first, more] },
+    { role: 'assistant', content: '前言和总结', task },
+    { role: 'assistant', content: '', toolResults: [resumed] },
+  ];
+  view.tasks = [{ id: taskId, kind: 'subagent', label: '阅读', startedAt: 123 }];
+  const pending = backgroundTaskState(view);
+  expect(taskRun(first, false, pending)).toMatchObject({ kind: 'ended', body: '前言和总结' });
+  expect(taskRun(resumed, false, pending)).toMatchObject({ kind: 'running' });
+  view.tasks = [];
+  view.messages.push({ role: 'assistant', content: '附录', task: { ...task, noticeId: 'n2' } });
+  const done = backgroundTaskState(view);
+  expect(taskRun(more, false, done)).toMatchObject({ kind: 'ended', body: '前言和总结' });
+  expect(taskRun(resumed, false, done)).toMatchObject({ kind: 'ended', body: '附录' });
+});
 
 describe('sessions mirror store', () => {
   it('连续旁问追加引用和问题，保留已有草稿，并按返回的旁问编号激活标签', async () => {

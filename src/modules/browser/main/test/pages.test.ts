@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { basename } from 'node:path';
 import type { WebContents, WebPreferences } from 'electron';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -8,13 +9,14 @@ const electron = vi.hoisted(() => ({
   registerPreviewHost: vi.fn(),
   settings: new Map<string, string>(),
   pages: {
+    on: vi.fn(),
     cookies: {
       get: vi.fn(),
       on: vi.fn(),
       flushStore: vi.fn(),
     },
     flushStorageData: vi.fn(),
-    getUserAgent: vi.fn(),
+    getUserAgent: vi.fn(() => 'Chromium'),
     setUserAgent: vi.fn(),
     setDownloadPath: vi.fn(),
     setProxy: vi.fn(),
@@ -27,6 +29,7 @@ const electron = vi.hoisted(() => ({
   },
   emit: vi.fn(),
   openExternal: vi.fn(),
+  showItemInFolder: vi.fn(),
 }));
 vi.mock('electron', () => ({
   app: {
@@ -34,7 +37,7 @@ vi.mock('electron', () => ({
     getPath: () => 'downloads',
     isHardwareAccelerationEnabled: () => true,
   },
-  shell: { openExternal: electron.openExternal },
+  shell: { openExternal: electron.openExternal, showItemInFolder: electron.showItemInFolder },
   session: { fromPartition: () => electron.pages },
   webContents: {
     fromId: (id: number) => electron.contents.get(id),
@@ -61,6 +64,7 @@ import {
   openWebLink,
   readBrowser,
 } from '../../index';
+import type { BrowserDownload } from '../../contract';
 import { watchBrowserCookies } from '../site-data';
 
 function attachPage() {
@@ -178,6 +182,49 @@ it('内置网页默认跟随系统，保存代理后切断旧连接并保留 Age
   await ipc.call('setProxy', initial);
   expect(electron.pages.setProxy).toHaveBeenLastCalledWith({ mode: 'system' });
   expect(electron.settings.get('agent-proxy')).toBe(agent);
+});
+
+it('同名网页下载独立推进，只能按任务定位完成后实际保存的文件', async () => {
+  await configureBrowserSession();
+  const ipc = browserModule.ipc!;
+  const [, start] = electron.pages.on.mock.calls.find(([name]) => name === 'will-download')!;
+  const list = () => ipc.call('downloads', undefined) as BrowserDownload[];
+  const begin = () => {
+    const item = Object.assign(new EventEmitter(), {
+      getFilename: () => 'notes.pdf',
+      getSavePath: vi.fn(() => ''),
+      getReceivedBytes: vi.fn(() => 0),
+      getTotalBytes: () => 0,
+      getState: () => 'progressing',
+      isPaused: () => false,
+      cancel: vi.fn(),
+    });
+    start({}, item);
+    return item;
+  };
+  const first = begin();
+  const second = begin();
+  const [latest, previous] = list();
+  expect(latest!.id).not.toBe(previous!.id);
+  first.getReceivedBytes.mockReturnValue(42);
+  first.emit('updated', {}, 'progressing');
+  expect(electron.emit).toHaveBeenLastCalledWith(ipc.contract, 'downloads', [
+    latest,
+    { ...previous, received: 42 },
+  ]);
+  await ipc.call('downloadAction', { id: latest!.id, action: 'cancel' });
+  expect(second.cancel).toHaveBeenCalledOnce();
+  expect(first.cancel).not.toHaveBeenCalled();
+  second.emit('done', {}, 'cancelled');
+  await expect(ipc.call('downloadAction', { id: latest!.id, action: 'reveal' })).rejects.toThrow();
+  first.getSavePath.mockReturnValue(import.meta.filename);
+  first.emit('done', {}, 'completed');
+  expect(list()).toEqual([
+    { ...previous, received: 42, state: 'completed', name: basename(import.meta.filename) },
+    { ...latest, state: 'cancelled' },
+  ]);
+  await ipc.call('downloadAction', { id: previous!.id, action: 'reveal', path: 'other.pdf' });
+  expect(electron.showItemInFolder).toHaveBeenCalledExactlyOnceWith(import.meta.filename);
 });
 
 it('单独清除网页缓存保留浏览器登录数据', async () => {

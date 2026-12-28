@@ -2,12 +2,12 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import {
   Bot,
   CodeXml,
-  FilePen,
   FilePlus,
   FileSearch,
   FileText,
   FolderOpen,
   Globe,
+  PenLine,
   Search,
   SquareTerminal,
   TextSearch,
@@ -26,7 +26,7 @@ import { useSessions } from './sessions';
 import { formatDuration } from './format-duration';
 import {
   bashExitCode,
-  editLineCounts,
+  editStat,
   lineCount,
   listingCount,
   parseBrowserRead,
@@ -268,7 +268,7 @@ function genericBody(result: AgentToolResult, failed: boolean) {
 
 const pathTarget = (result: AgentToolResult): ToolTarget => {
   const path = inputText(result, 'path');
-  return { text: basename(path) || '.', title: path, key: 'path' };
+  return { text: basename(path) || (result.name === 'ls' ? '.' : ''), title: path, key: 'path' };
 };
 
 const patternTarget = (result: AgentToolResult): ToolTarget => {
@@ -289,7 +289,37 @@ const listingBody =
     return text ? <TextView failed={failed} text={text} title={title(result)} /> : null;
   };
 
+const action = (icon: ReactNode, done: string, target: ToolEntry['target']): ToolEntry => ({
+  icon,
+  doing: `正在${done}`,
+  done,
+  noun: '次',
+  target,
+  meta: () => undefined,
+  body: () => null,
+});
+
+const taskTarget = (result: AgentToolResult) => ({ text: inputText(result, 'taskId') });
+
 const toolEntries: Record<string, ToolEntry> = {
+  run_code: {
+    ...action(<CodeXml />, '运行代码', () => ({ text: '' })),
+    doing: '正在准备工具调用',
+    body: (result) => (result.output?.image ? <ImageView result={result} /> : null),
+  },
+  tool_search: action(<Search />, '查找工具', (result) => ({
+    text: inputText(result, 'query') || inputText(result, 'server'),
+  })),
+  read_skills: action(<FileText />, '读取技能', (result) => {
+    const names = inputOf(result).names;
+    return { text: Array.isArray(names) ? names.join('、') : '' };
+  }),
+  read_document: action(<FileText />, '读取文档', (result) =>
+    inputText(result, 'path') ? pathTarget(result) : { text: inputText(result, 'ref') },
+  ),
+  task_query: action(<Bot />, '查询任务', taskTarget),
+  task_output: action(<Bot />, '查看任务输出', taskTarget),
+  task_stop: action(<Bot />, '停止任务', taskTarget),
   read: {
     icon: <FileText />,
     doing: '正在读取',
@@ -305,7 +335,10 @@ const toolEntries: Record<string, ToolEntry> = {
     body: (result, failed) => {
       if (result.output?.image) return <ImageView result={result} />;
       const text = outputText(result);
-      if (!text) return null;
+      if (!text) {
+        const path = inputText(result, 'path');
+        return path !== basename(path) ? <Caption>{path}</Caption> : null;
+      }
       const offset = readOffset(result);
       return (
         <ReadView
@@ -328,18 +361,21 @@ const toolEntries: Record<string, ToolEntry> = {
       const lines = lineCount(inputText(result, 'content'));
       return lines ? `${lines} 行` : undefined;
     },
-    body: (result, failed) => <WriteView failed={failed} result={result} />,
+    body: (result, failed) =>
+      typeof inputOf(result).content === 'string' ? (
+        <WriteView failed={failed} result={result} />
+      ) : null,
   },
   edit: {
-    icon: <FilePen />,
+    icon: <PenLine />,
     doing: '正在编辑',
     done: '编辑',
     noun: '个文件',
     reasonOutside: true,
     target: pathTarget,
     meta: (result) => {
-      const edits = editsOf(result);
-      return edits.length ? <DiffStat counts={editLineCounts(edits)} /> : undefined;
+      const counts = editStat(result);
+      return counts ? <DiffStat counts={counts} hideZero /> : undefined;
     },
     body: (result, failed) =>
       editsOf(result).length ? <EditView failed={failed} result={result} /> : null,
@@ -447,6 +483,19 @@ const toolEntries: Record<string, ToolEntry> = {
     body: genericBody,
   },
   // 状态与展开内容由 task-step.tsx 呈现，这里只给名称与对象；运行中由颜色与动画表示，名称不变。
+  task_append: {
+    icon: <Bot />,
+    doing: '补充指令',
+    done: '补充指令',
+    noun: '条指令',
+    target: (result) => ({
+      text: inputText(result, 'content'),
+      title: inputText(result, 'content'),
+      key: 'content',
+    }),
+    meta: () => undefined,
+    body: () => null,
+  },
   task: {
     icon: <Bot />,
     doing: '子 Agent',
@@ -463,11 +512,13 @@ const toolEntries: Record<string, ToolEntry> = {
 };
 
 export function toolEntry(name: string): ToolEntry {
+  if (!name) return toolEntries.run_code!;
+  const label = name.startsWith('mcp__') ? name.slice(5).split('__').join(' · ') : name;
   return (
     toolEntries[name] ?? {
       icon: <Wrench />,
-      doing: `正在调用 ${name}`,
-      done: `调用 ${name}`,
+      doing: `正在调用 ${label}`,
+      done: `调用 ${label}`,
       noun: '次',
       target: (result) => {
         const key = ['query', 'url', 'path', 'name'].find((field) => inputText(result, field));
@@ -475,7 +526,7 @@ export function toolEntry(name: string): ToolEntry {
         return { text, title: text, key };
       },
       meta: () => undefined,
-      body: genericBody,
+      body: (result, failed) => (result.output ? genericBody(result, failed) : null),
     }
   );
 }
@@ -499,7 +550,7 @@ export function toolStepContent(entry: ToolEntry, result: AgentToolResult, statu
         body: <TextView title={data.url} text={data.text || '没有可读取的文字'} failed={false} />,
       };
   }
-  if (result.name === 'web_search' && status === 'done') {
+  if (result.name === 'web_search' && status === 'done' && result.output) {
     const items = parseWebSearch(outputText(result))?.results;
     if (!items) return { meta: '无法解析结果', body: null };
     if (!items.length) return { meta: '无结果', body: null };

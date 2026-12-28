@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { randomUUID } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import type { StoredLlmProvider } from '../agent/llm-config';
 import { coreSchema } from '../data/schema';
@@ -39,6 +40,14 @@ export async function stopMockModel(
   db?.close();
   rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
+
+export const toolCall = (name: string, args: object, id: string = randomUUID()) => ({
+  kind: 'sse' as const,
+  frames: [
+    mockFrames.toolCallDelta({ index: 0, id, name, arguments: JSON.stringify(args) }),
+    mockFrames.finishFrame('tool_calls'),
+  ],
+});
 
 export const reply = (text: string, delayMs = 0) => ({
   kind: 'sse' as const,

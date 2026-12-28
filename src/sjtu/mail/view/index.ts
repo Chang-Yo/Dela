@@ -14,7 +14,7 @@ export const mailView = defineView({
     mail: { component: MailPage, nav: { label: '邮箱', icon: Mail }, drawer: true },
   },
   notices: { mail: { label: '邮件', icon: Mail } },
-  settings: { credentials: MailCredential, storage: MailStorage },
+  settings: { credentials: MailCredential, campusPrefs: MailStorage },
   onboarding: { component: MailOnboardingStep },
   leaveGuard: leaveComposer,
   async beforeInstall() {

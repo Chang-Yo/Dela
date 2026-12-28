@@ -1,10 +1,10 @@
-// 远端工具保留同名覆盖，本地会话提供模块工具与脚本环境。
+// 远端工具使用同一份开关，本地会话额外提供模块工具与脚本环境。
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 
 const state = vi.hoisted(() => ({
   remote: true,
-  disabled: new Set<string>(['web_fetch', 'read']),
+  disabled: new Set<string>(['web_fetch', 'grep']),
 }));
 
 vi.mock('electron', () => ({ app: { getPath: () => 'C:\\data' } }));
@@ -56,7 +56,7 @@ const names = (tools: ToolDefinition[]) => tools.map((tool) => tool.name).sort()
 
 beforeEach(() => {
   state.remote = true;
-  state.disabled = new Set(['web_fetch', 'read']);
+  state.disabled = new Set(['web_fetch', 'grep']);
 });
 
 describe('远程会话环境', () => {
@@ -81,8 +81,7 @@ describe('远程会话环境', () => {
     expect(options.commandPrefix).toBeUndefined();
     expect(options.mapToolPath?.('C:\\root\\proj\\notes.md')).toBe('/root/proj/notes.md');
     expect(options.remoteContext).toBeTypeOf('function');
-    // web_fetch 仍按用户设置剔除；read 是内置名，必须保留（否则同名覆盖失效）。
-    expect([...options.disabledTools]).toEqual(['web_fetch']);
+    expect(options.disabledTools).toEqual(['web_fetch', 'grep']);
   });
 });
 

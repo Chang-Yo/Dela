@@ -257,7 +257,10 @@ it('主对话与旁问显式使用选中的技能和 MCP，历史只显示用户
     capabilities: ask.capabilities,
   });
   expect(sent(main.requests[0]!).at(-1)).toContain('SKILL_BODY_ONLY');
-  expect(sent(main.requests[0]!).at(-1)).toContain('[MCP notes]');
+  const [part] = JSON.parse(sent(main.requests[0]!).at(-1)!);
+  expect(part.text).toContain(
+    'Use tool_search with server set to each requested MCP server name ["notes"]',
+  );
   await openSidechat(id);
   server.enqueue(reply('旁问完成'));
   const side = await capture(() => askSidechat(id, ask));

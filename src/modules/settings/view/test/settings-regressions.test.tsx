@@ -15,6 +15,7 @@ const { api, bridge, invoke } = vi.hoisted(() => {
   window.dela = { bridge } as unknown as NonNullable<typeof window.dela>;
   return { api, bridge, invoke };
 });
+import { AboutSection } from '../AboutSection';
 import { FeedbackDialog } from '../FeedbackDialog';
 import { LlmSection } from '../agent/LlmSection';
 import { DemosSection } from '../DemosSection';
@@ -49,6 +50,7 @@ it('登录项等待系统批准时保持关闭、说明原因，批准后可重�
   const routes: Record<string, (input: unknown) => unknown> = {
     'settings:openAtLogin': () => false,
     'settings:setOpenAtLogin': setOpenAtLogin,
+    'settings:agentProxy': () => ({ mode: 'off', url: '' }),
     'settings:usageStatistics': () => ({ enabled: true, available: false }),
     'settings:openWithMenu': () => ({ enabled: false, available: false }),
     'settings:taskNotifications': () => ({ failed: true, completed: false }),
@@ -75,20 +77,18 @@ it('登录项等待系统批准时保持关闭、说明原因，批准后可重�
   expect(setOpenAtLogin).toHaveBeenNthCalledWith(2, true);
 });
 
-it('通用设置可关闭使用统计，保存失败时保留原来的状态并提示', async () => {
+it('关于设置可关闭使用统计，保存失败时保留原来的状态并提示', async () => {
   window.dela = { bridge } as unknown as NonNullable<typeof window.dela>;
   const save = vi
     .fn()
     .mockRejectedValueOnce(new Error('写入失败'))
     .mockResolvedValue({ enabled: false, available: true });
-  api['settings:openAtLogin'] = () => false;
   api['settings:usageStatistics'] = () => ({ enabled: true, available: true });
   api['settings:setUsageStatistics'] = save;
-  api['settings:openWithMenu'] = () => ({ enabled: false, available: false });
   await act(async () =>
     root.render(
       <QueryClientProvider client={new QueryClient()}>
-        <GeneralSection />
+        <AboutSection />
       </QueryClientProvider>,
     ),
   );
@@ -114,6 +114,7 @@ it('通用设置可关闭使用统计，保存失败时保留原来的状态并�
 it('右键菜单开关只在 Windows 安装版可用，不可用时禁用并说明原因', async () => {
   window.dela = { bridge } as unknown as NonNullable<typeof window.dela>;
   api['settings:openAtLogin'] = () => false;
+  api['settings:agentProxy'] = () => ({ mode: 'off', url: '' });
   api['settings:openWithMenu'] = () => ({ enabled: false, available: false });
   await act(async () =>
     root.render(
@@ -136,6 +137,7 @@ it('Windows 安装版可以保存右键菜单开关，失败时保留原状态�
     .mockRejectedValueOnce(new Error('写入右键菜单失败，请重试。'))
     .mockResolvedValue({ enabled: true, available: true });
   api['settings:openAtLogin'] = () => false;
+  api['settings:agentProxy'] = () => ({ mode: 'off', url: '' });
   api['settings:openWithMenu'] = () => ({ enabled: false, available: true });
   api['settings:setOpenWithMenu'] = save;
   await act(async () =>
