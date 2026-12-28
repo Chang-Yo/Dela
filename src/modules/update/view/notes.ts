@@ -1,4 +1,8 @@
 import changelog from '../../../../CHANGELOG.md?raw';
+import browser from '../../../../assets/release-notes/browser.webm';
+import browserPoster from '../../../../assets/release-notes/browser.webp';
+import wallpaper from '../../../../assets/release-notes/wallpaper.webm';
+import wallpaperPoster from '../../../../assets/release-notes/wallpaper.webp';
 import openWith from '../../../../assets/release-notes/open-with.webm';
 import openWithPoster from '../../../../assets/release-notes/open-with.webp';
 import customFonts from '../../../../assets/release-notes/custom-fonts.webm';
@@ -42,6 +46,22 @@ export interface Highlight {
 
 // 新介绍放在最前。afterVersion 填上一个已发布的版本，发版时无需提前猜测新版本号。
 export const highlights: readonly Highlight[] = [
+  {
+    afterVersion: '3.6.0',
+    video: browser,
+    image: browserPoster,
+    title: '在内置浏览器中边看边问',
+    description:
+      '点击对话中的链接，选择「内置浏览器」。用地址栏旁的「选取网页元素」选中题目，点击「✓」添加到对话，再让 AI 读取网页上的测量记录。',
+  },
+  {
+    afterVersion: '3.6.0',
+    video: wallpaper,
+    image: wallpaperPoster,
+    title: '切换内置壁纸',
+    description:
+      '在「设置 → 外观 → 壁纸」中选择晨曦、潮汐、林间或暮色。也可以点击「自定义」使用本地图片，切换后再点缩略图就能恢复。',
+  },
   {
     afterVersion: '3.5.2',
     video: openWith,
