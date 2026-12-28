@@ -56,3 +56,28 @@ it('新键已存在时不再读旧键', async () => {
   expect(state.shellSidebarCollapsed).toBe(false);
   expect(localStorage.getItem('dela.shell.sidebar-collapsed')).toBe('true');
 });
+
+it('空分组重启后保留，重命名和移除同步更新组内项目并保留置顶', async () => {
+  const preferences = (await loadPreferences()).getState();
+  preferences.createProjectSection('课程');
+  preferences.createProjectSection('社团', 'p3');
+
+  const restored = await loadPreferences();
+  expect(restored.getState().projectSections).toEqual(['课程', '社团']);
+  const { patchProjectNav, renameProjectSection } = restored.getState();
+  patchProjectNav('p1', { section: '课程' });
+  patchProjectNav('p2', { section: '课程', pinned: true });
+  renameProjectSection('课程', '专业课');
+  expect(restored.getState().projectSections).toEqual(['专业课', '社团']);
+  expect(restored.getState().projectNav.p2).toEqual({ section: '专业课', pinned: true });
+
+  renameProjectSection('专业课', '');
+  expect((await loadPreferences()).getState()).toMatchObject({
+    projectSections: ['社团'],
+    projectNav: {
+      p1: { section: '' },
+      p2: { section: '', pinned: true },
+      p3: { section: '社团' },
+    },
+  });
+});

@@ -14,6 +14,7 @@ const defaults = {
   workspaceSidebarCollapsed: false,
   hiddenNavEntries: [] as string[],
   projectNav: {} as Record<string, ProjectNavPreference>,
+  projectSections: [] as string[],
   remoteLastDirectory: {} as Record<string, string>,
 };
 
@@ -23,6 +24,8 @@ type PreferencesStore = PreferenceValues & {
   setPreference: <K extends keyof PreferenceValues>(key: K, value: PreferenceValues[K]) => void;
   setNavEntryVisible: (id: string, visible: boolean) => void;
   patchProjectNav: (id: string, patch: ProjectNavPreference) => void;
+  createProjectSection: (name: string, projectId?: string) => void;
+  renameProjectSection: (from: string, to: string) => void;
 };
 
 const storageKey = 'dela.preferences';
@@ -84,6 +87,7 @@ function migrateLegacyPreferences(): string {
       defaults.hiddenNavEntries,
     projectNav:
       readLegacyJson('dela.project-nav', legacyProjectNav)?.state.projects ?? defaults.projectNav,
+    projectSections: defaults.projectSections,
     remoteLastDirectory:
       readLegacyJson('dela.remote.lastDirectory', legacyRemoteDirectories) ??
       defaults.remoteLastDirectory,
@@ -109,6 +113,26 @@ export const usePreferences = create<PreferencesStore>()(
         set((state) => ({
           projectNav: { ...state.projectNav, [id]: { ...state.projectNav[id], ...patch } },
         })),
+      createProjectSection: (name, projectId) =>
+        set(({ projectSections, projectNav }) => ({
+          projectSections: [...projectSections, name],
+          projectNav: projectId
+            ? { ...projectNav, [projectId]: { ...projectNav[projectId], section: name } }
+            : projectNav,
+        })),
+      renameProjectSection: (from, to) =>
+        set(({ projectSections, projectNav }) => {
+          const updated = { ...projectNav };
+          for (const [id, pref] of Object.entries(projectNav)) {
+            if (pref.section === from) updated[id] = { ...pref, section: to };
+          }
+          return {
+            projectSections: projectSections
+              .map((name) => (name === from ? to : name))
+              .filter(Boolean),
+            projectNav: updated,
+          };
+        }),
     }),
     {
       name: storageKey,
