@@ -3,7 +3,7 @@ import { Folder } from 'lucide-react';
 import type { WorkbenchLayout } from '../../../../modules/workspace/contract';
 import { Button } from '../../../../ui/button';
 import { InlineConfirm } from '../../../../ui/inline-confirm';
-import { SectionHeader, SettingRow, SettingsGroup } from '../../../../modules/settings/view';
+import { SettingRow } from '../../../../modules/settings/view';
 import { showToast } from '../../../../ui/toast';
 import { workspaceClient, useWorkspaceStore } from '../../../../modules/workspace/view';
 import { errorMessage } from '../../../../core/protocol/contract';
@@ -21,10 +21,8 @@ function currentProjectId(): string | null {
   return raw ? raw : null;
 }
 
-export function WorkspaceSection() {
+export function WorkDirectoryRow() {
   const directory = useWorkspaceStore((state) => state.workspace.directory);
-  const [busy, setBusy] = useState(false);
-  const [resetConfirm, setResetConfirm] = useState(false);
 
   const chooseDirectory = () => {
     if (!window.dela) return;
@@ -35,6 +33,25 @@ export function WorkspaceSection() {
         showToast({ variant: 'error', title: '选择目录失败', description: errorMessage(cause) }),
       );
   };
+
+  return (
+    <SettingRow settingId="work-directory" title="工作目录">
+      <div className="flex items-center justify-end gap-3">
+        <span className="truncate text-xs text-ink-3" title={directory || undefined}>
+          {directory || '未选择'}
+        </span>
+        <Button onClick={chooseDirectory} size="sm" variant="secondary">
+          <Folder />
+          选择
+        </Button>
+      </div>
+    </SettingRow>
+  );
+}
+
+export function ResetLayoutRow() {
+  const [busy, setBusy] = useState(false);
+  const [resetConfirm, setResetConfirm] = useState(false);
 
   const resetLayout = async () => {
     if (!window.dela || busy) return;
@@ -50,44 +67,28 @@ export function WorkspaceSection() {
   };
 
   return (
-    <div className="grid gap-10">
-      <SectionHeader title="工作区" />
-      <SettingsGroup>
-        <SettingRow settingId="work-directory" title="工作目录">
-          <div className="flex items-center justify-end gap-3">
-            <span className="truncate text-xs text-ink-3" title={directory || undefined}>
-              {directory || '未选择'}
-            </span>
-            <Button onClick={chooseDirectory} size="sm" variant="secondary">
-              <Folder />
-              选择
-            </Button>
-          </div>
-        </SettingRow>
-        <SettingRow settingId="reset-layout" title="布局重置">
-          <div className="grid content-start justify-items-end gap-1.5">
-            {resetConfirm ? (
-              <InlineConfirm
-                busy={busy}
-                confirmLabel={busy ? '重置中…' : '确认重置'}
-                onCancel={() => setResetConfirm(false)}
-                onConfirm={() => void resetLayout()}
-              />
-            ) : (
-              <Button
-                disabled={busy || !window.dela}
-                onClick={() => {
-                  setResetConfirm(true);
-                }}
-                size="sm"
-                variant="secondary"
-              >
-                重置当前项目布局
-              </Button>
-            )}
-          </div>
-        </SettingRow>
-      </SettingsGroup>
-    </div>
+    <SettingRow settingId="reset-layout" title="布局重置">
+      <div className="grid content-start justify-items-end gap-1.5">
+        {resetConfirm ? (
+          <InlineConfirm
+            busy={busy}
+            confirmLabel={busy ? '重置中…' : '确认重置'}
+            onCancel={() => setResetConfirm(false)}
+            onConfirm={() => void resetLayout()}
+          />
+        ) : (
+          <Button
+            disabled={busy || !window.dela}
+            onClick={() => {
+              setResetConfirm(true);
+            }}
+            size="sm"
+            variant="secondary"
+          >
+            重置当前项目布局
+          </Button>
+        )}
+      </div>
+    </SettingRow>
   );
 }

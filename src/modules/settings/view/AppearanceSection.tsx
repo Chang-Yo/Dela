@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentProps } from 'react';
+import { useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ImagePlus } from 'lucide-react';
 import {
@@ -265,6 +265,7 @@ function useFontInput(name: 'contentFont' | 'codeFont', family: string) {
 
 export function AppearanceSection({
   fontSize,
+  footer,
   onFontSizeChange,
   onThemeChange,
   onZoomChange,
@@ -272,6 +273,7 @@ export function AppearanceSection({
   zoom,
 }: {
   fontSize: number;
+  footer?: ReactNode;
   onFontSizeChange: (size: number) => Promise<void>;
   onThemeChange: (theme: ThemePreference) => Promise<void>;
   onZoomChange: (zoom: ZoomPreference) => Promise<void>;
@@ -456,6 +458,7 @@ export function AppearanceSection({
           </code>
         </div>
       </SettingsGroup>
+      {footer && <SettingsGroup>{footer}</SettingsGroup>}
     </div>
   );
 }
