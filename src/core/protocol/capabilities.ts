@@ -73,6 +73,7 @@ export interface AgentCapabilityView {
 /** WebSearch 搜索服务配置条目（同类型可存多条）；当前使用哪条由聊天输入框的选择记录，设置页只做增删改。 */
 export type WebSearchEntry =
   | { id: string; name: string; provider: 'brave'; apiKey: string }
+  | { id: string; name: string; provider: 'keenable'; apiKey: string }
   | { id: string; name: string; provider: 'google'; apiKey: string; cx: string }
   | {
       id: string;

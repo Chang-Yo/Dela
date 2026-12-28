@@ -159,7 +159,7 @@ export function LlmStep({ onDone }: { onDone: () => void }) {
                   key={catalog === null ? 'loading' : 'ready'}
                   label="服务商"
                   onValueChange={chooseVendor}
-                  placeholder="正在读取厂商目录…"
+                  placeholder="正在读取服务商目录…"
                   value={catalog === null ? undefined : vendorId}
                 >
                   {catalog?.map((item) => (

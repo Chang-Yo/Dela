@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentProps } from 'react';
+import { useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ImagePlus } from 'lucide-react';
 import {
@@ -195,7 +195,7 @@ function WallpaperPicker() {
         ))}
         <AppearanceChoice
           disabled={busy || isLoading}
-          label={busy ? '处理中…' : custom ? '更换图片' : '自定义'}
+          label={busy ? '导入中…' : custom ? '更换图片' : '自定义'}
           onClick={() => (image && !custom ? select(image) : picker.current?.click())}
           selected={custom}
           title={image && !custom ? '使用上次的自定义壁纸' : '选择本地 JPG、PNG 或 WebP 图片'}
@@ -265,6 +265,7 @@ function useFontInput(name: 'contentFont' | 'codeFont', family: string) {
 
 export function AppearanceSection({
   fontSize,
+  footer,
   onFontSizeChange,
   onThemeChange,
   onZoomChange,
@@ -272,6 +273,7 @@ export function AppearanceSection({
   zoom,
 }: {
   fontSize: number;
+  footer?: ReactNode;
   onFontSizeChange: (size: number) => Promise<void>;
   onThemeChange: (theme: ThemePreference) => Promise<void>;
   onZoomChange: (zoom: ZoomPreference) => Promise<void>;
@@ -456,6 +458,7 @@ export function AppearanceSection({
           </code>
         </div>
       </SettingsGroup>
+      {footer && <SettingsGroup>{footer}</SettingsGroup>}
     </div>
   );
 }

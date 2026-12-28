@@ -656,7 +656,7 @@ export function ChatComposer({
                 ) : providers.length === 0 ? (
                   <PromptInputSetup
                     actionLabel="打开设置 › 模型服务"
-                    message="还没有启用的模型供应商，可在设置 › 模型服务 中添加或启用。"
+                    message="还没有启用的模型服务商，可在设置 › 模型服务 中添加或启用。"
                     onAction={() => {
                       setModelPickerOpen(false);
                       navigate({ page: 'settings', section: 'providers' });
@@ -725,10 +725,17 @@ export function ChatComposer({
             </Popover>
           )}
           <PromptInputSubmit
+            canStop={busy && !sidechat && canSend}
             onSend={send}
             onStop={onStop}
             sendable={sendable}
-            sendTitle={modelUnavailable ? '这个会话的模型已停用，请先另选模型' : '发送'}
+            sendTitle={
+              modelUnavailable
+                ? '这个会话的模型已停用，请先另选模型'
+                : busy && !sidechat && canSend
+                  ? '插队发送'
+                  : '发送'
+            }
             stoppable={stoppable}
           />
         </PromptInputToolbar>

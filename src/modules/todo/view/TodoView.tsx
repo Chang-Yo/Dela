@@ -355,6 +355,11 @@ export function TodoView({ target }: { target: NavTargets['todo'] }) {
   };
   const stepMonth = (amount: number) =>
     setMonth(new Date(month.getFullYear(), month.getMonth() + amount, 1));
+  const unscheduledCount = items.filter((item) => !item.time).length;
+  const resetToAll = () => {
+    setFilter('all');
+    useTodoPreferences.setState({ showCompleted: true });
+  };
   return (
     <div className="relative mx-auto flex h-full w-full max-w-6xl flex-col overflow-hidden px-6 py-6 max-md:px-4">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
@@ -380,6 +385,17 @@ export function TodoView({ target }: { target: NavTargets['todo'] }) {
                 onClick={() => stepMonth(1)}
               >
                 <ChevronRight className="size-4" />
+              </Button>
+              <Button
+                className="ml-1"
+                onClick={() => {
+                  const today = new Date();
+                  setMonth(new Date(today.getFullYear(), today.getMonth(), 1));
+                }}
+                size="sm"
+                variant="outline"
+              >
+                今天
               </Button>
             </span>
           )}
@@ -461,17 +477,50 @@ export function TodoView({ target }: { target: NavTargets['todo'] }) {
             {window.dela ? '正在加载…' : '请在 Dela 桌面端使用 TODO'}
           </p>
         ) : view === 'calendar' ? (
-          <TodoCalendar
-            items={items}
-            month={month}
-            todayKey={dateKey(new Date(now))}
-            onCreate={(start, end) => {
-              if (window.dela) startCreating({ start, end });
-            }}
-            onOpenItem={(item) => openItem(item.id)}
-          />
+          <div className="flex flex-col gap-3">
+            <TodoCalendar
+              items={items}
+              month={month}
+              todayKey={dateKey(new Date(now))}
+              onCreate={(start, end) => {
+                if (window.dela) startCreating({ start, end });
+              }}
+              onOpenItem={(item) => openItem(item.id)}
+            />
+            {unscheduledCount > 0 && (
+              <div className="flex items-center justify-center gap-2 pb-2 text-xs text-ink-3">
+                <span>另有 {unscheduledCount} 项未设日期</span>
+                <Button onClick={() => setView('list')} size="xs" variant="ghost">
+                  在列表中查看
+                </Button>
+              </div>
+            )}
+          </div>
         ) : !items.length ? (
-          <EmptyState title="暂无符合条件的待办" />
+          <EmptyState
+            action={
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {(filter !== 'all' || !showCompleted) && (
+                  <Button onClick={resetToAll} size="sm" variant="outline">
+                    查看全部待办
+                  </Button>
+                )}
+                {window.dela && (
+                  <Button
+                    onClick={() => {
+                      const today = startOfDay(new Date());
+                      startCreating({ start: today, end: today });
+                    }}
+                    size="sm"
+                  >
+                    <Plus className="size-4" />
+                    新建待办
+                  </Button>
+                )}
+              </div>
+            }
+            title="暂无符合条件的待办"
+          />
         ) : (
           <ul className="space-y-1">
             {items.map((item) => {

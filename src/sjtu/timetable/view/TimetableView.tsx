@@ -113,6 +113,7 @@ function DesktopTimetableView() {
         return;
       }
       await reload();
+      showToast({ variant: 'success', title: '课表已同步' });
     };
     await syncTimetable().finally(() => setBusy(false));
   };

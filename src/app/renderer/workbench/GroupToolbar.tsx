@@ -100,7 +100,7 @@ export function GroupToolbar({ group }: { group: GroupNode }) {
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={newSession}>
             <SquarePen />
-            新增会话
+            新建对话
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={!parentId}

@@ -98,11 +98,11 @@ export function NewMessageDialog({
           <div className="grid gap-2 text-sm">
             <div className="flex items-center justify-between">
               正文
-              <Tooltip content={preview ? '切换到代码' : '切换到只读预览'}>
+              <Tooltip content={preview ? '编辑正文' : '预览'}>
                 <Button
                   size="icon-sm"
                   variant="ghost"
-                  aria-label={preview ? '切换到代码' : '切换到只读预览'}
+                  aria-label={preview ? '编辑正文' : '预览'}
                   aria-pressed={preview}
                   onClick={() => setPreview(!preview)}
                 >

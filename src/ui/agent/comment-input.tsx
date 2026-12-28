@@ -43,7 +43,7 @@ function CommentInput({
     >
       <textarea
         disabled={disabled}
-        aria-label="评论"
+        aria-label="评注"
         className="block max-h-32 w-full resize-none bg-transparent py-1 pl-2 pr-10 text-sm leading-5 text-ink outline-none field-sizing-content placeholder:text-ink-3"
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {

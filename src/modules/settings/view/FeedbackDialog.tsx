@@ -321,7 +321,18 @@ export function FeedbackDialog({ onClose }: { onClose: () => void }) {
           <div className="mt-5 grid min-h-0 flex-1 auto-rows-max content-start gap-2.5 overflow-y-auto">
             {update.isError && <ErrorText>刷新失败</ErrorText>}
             {records.isError && <ErrorText>记录读取失败</ErrorText>}
-            {records.data?.length === 0 && <EmptyState icon={History} title="暂无反馈" />}
+            {records.data?.length === 0 && (
+              <EmptyState
+                action={
+                  <Button onClick={() => setHistory(false)} size="sm" variant="outline">
+                    去提交反馈
+                  </Button>
+                }
+                description="提交的问题或建议会记录在这里，方便查看处理进度。"
+                icon={History}
+                title="暂无反馈"
+              />
+            )}
             {records.data?.map((item) => (
               <FeedbackRecord key={item.id} item={item} />
             ))}
@@ -370,7 +381,7 @@ export function FeedbackDialog({ onClose }: { onClose: () => void }) {
                     onClick={() => picker.current?.click()}
                   >
                     <ImagePlus />
-                    {addImages.isPending ? '处理中…' : '添加截图'}
+                    {addImages.isPending ? '添加中…' : '添加截图'}
                   </Button>
                   <Input
                     hidden

@@ -15,6 +15,7 @@ import { ErrorText } from '../../../ui/error-text';
 import { Field } from '../../../ui/field';
 import { Input } from '../../../ui/input';
 import { PanelHeader } from '../../../ui/panel-header';
+import { Skeleton } from '../../../ui/skeleton';
 import { SubagentBanner, type SubagentStatus } from '../../../ui/agent/subagent-banner';
 import { ChatComposer } from './ChatComposer';
 import { ChatDropArea } from './ChatDropArea';
@@ -375,7 +376,16 @@ function ChatSessionView({
           </Button>
         </div>
       )}
-      {conversation ? (
+      {!chat ? (
+        <div
+          aria-label="正在加载对话"
+          className="mx-auto flex w-full max-w-chat flex-1 flex-col justify-center gap-4 px-4"
+          role="status"
+        >
+          <Skeleton className="h-7 w-48 self-center" />
+          <Skeleton className="h-24 w-full rounded-card" />
+        </div>
+      ) : conversation ? (
         <ChatThread
           chat={chat}
           footer={

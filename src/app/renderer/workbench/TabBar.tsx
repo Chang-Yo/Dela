@@ -108,6 +108,7 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
   const copyPath = (text: string) =>
     void navigator.clipboard
       .writeText(text)
+      .then(() => showToast({ variant: 'success', title: '路径已复制' }))
       .catch((cause: unknown) =>
         showToast({ variant: 'error', title: '复制路径失败', description: errorMessage(cause) }),
       );

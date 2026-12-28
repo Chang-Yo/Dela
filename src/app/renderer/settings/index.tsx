@@ -12,7 +12,7 @@ import { NewRemoteProjectDialog } from '../workspace/remote/NewRemoteProjectDial
 import { ArchivedSection } from '../../../modules/chat/view';
 import { BrowserSection } from './sections/BrowserSection';
 import { ShortcutsSection } from './sections/ShortcutsSection';
-import { WorkspaceSection } from './sections/WorkspaceSection';
+import { ResetLayoutRow, WorkDirectoryRow } from './sections/workspace-rows';
 
 export function SettingsPage(props: {
   section: SettingsSectionId;
@@ -29,11 +29,11 @@ export function SettingsPage(props: {
   return (
     <SettingsView
       {...props}
+      appearanceFooter={<ResetLayoutRow />}
       navigate={navigate}
       shellSections={{
         browser: <BrowserSection />,
         shortcuts: <ShortcutsSection />,
-        workspace: <WorkspaceSection />,
         archived: <ArchivedSection navigate={navigate} />,
         remotes: (
           <RemoteSection
@@ -43,6 +43,7 @@ export function SettingsPage(props: {
           />
         ),
       }}
+      storageExtra={<WorkDirectoryRow />}
       views={views}
     />
   );

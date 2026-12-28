@@ -161,12 +161,18 @@ export function SkillsTab() {
       )}
       {skills?.length === 0 && (
         <SettingsGroup>
-          <div className="grid gap-1 py-3.5">
-            <span className="text-sm font-medium text-ink">还没有发现 Skill</span>
-            <span className="text-xs leading-relaxed text-ink-3">
-              在用户主目录的 .dela/skills 或 .agents/skills，或项目里的 .agents/skills 放入包含
-              SKILL.md 的子文件夹（frontmatter 带 name 与 description），回到此页刷新。
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-3 py-3.5">
+            <div className="grid min-w-0 flex-1 gap-1">
+              <span className="text-sm font-medium text-ink">还没有发现 Skill</span>
+              <span className="text-xs leading-relaxed text-ink-3">
+                在用户主目录的 .dela/skills 或 .agents/skills，或项目里的 .agents/skills 放入包含
+                SKILL.md 的文件夹（文件顶部需声明 name 与 description），回到此页刷新。
+              </span>
+            </div>
+            <Button onClick={refresh} size="sm" variant="outline">
+              <RefreshCw />
+              刷新
+            </Button>
           </div>
         </SettingsGroup>
       )}

@@ -242,13 +242,13 @@ export function EntryDialogs({
         <DialogDescription>
           {request?.action === 'remove'
             ? !details.data
-              ? '正在读取条目信息…'
+              ? '正在读取文件信息…'
               : details.data.kind === 'project'
                 ? details.data.remoteId
-                  ? '从 Dela 移除项目并删除其全部聊天记录；远端目录与文件保留。'
-                  : '从 Dela 移除项目并删除其全部聊天记录；目录与文件保留。'
+                  ? '从 Dela 移除项目并删除其全部对话；远程目录与文件保留。'
+                  : '从 Dela 移除项目并删除其全部对话；目录与文件保留。'
                 : permanent
-                  ? '永久删除远端文件或文件夹及其内容，不会进入回收站，无法恢复。'
+                  ? '永久删除远程文件或文件夹及其内容，不会进入回收站，无法恢复。'
                   : '将文件或文件夹移至系统回收站。'
             : request?.action === 'link'
               ? '将独立副本写入项目根目录。'
@@ -256,7 +256,7 @@ export function EntryDialogs({
                 ? '文件名原样使用，笔记请以 .md 结尾；可用 / 写子路径，如 课程/第一周.md。'
                 : request?.action === 'project'
                   ? '新建空项目，或导入电脑上已有的文件夹。'
-                  : '按自己的主题组织内容。'}
+                  : null}
         </DialogDescription>
         {request?.action === 'remove' && (
           <div className="max-h-48 overflow-y-auto break-all text-sm">
@@ -398,7 +398,15 @@ export function EntryDialogs({
               variant={request?.action === 'remove' ? 'destructive' : undefined}
             >
               {busy
-                ? '处理中…'
+                ? permanent
+                  ? '删除中…'
+                  : request?.action === 'remove'
+                    ? details.data?.kind === 'project'
+                      ? '移除中…'
+                      : '移动中…'
+                    : moving
+                      ? '移动中…'
+                      : '保存中…'
                 : permanent
                   ? '永久删除'
                   : request?.action === 'remove'

@@ -372,7 +372,7 @@ export function WorkbenchExplorer({
   const effectiveWidth = Math.min(maxWidth, Math.max(minWidth, width));
   const personalOpen = expanded.includes(personalLibraryId) || Boolean(query.trim());
   const searchLabel = remoteRoot
-    ? '查找远端文件'
+    ? '查找远程文件'
     : projectId === null
       ? '筛选资料'
       : '筛选项目文件';
@@ -505,9 +505,9 @@ export function WorkbenchExplorer({
               )}
               {remoteRoot && rootId && (
                 <>
-                  <Tooltip content="预览远端端口">
+                  <Tooltip content="预览远程端口">
                     <Button
-                      aria-label="预览远端端口"
+                      aria-label="预览远程端口"
                       className="hover:bg-hover-strong"
                       onClick={() => setPortsForProject(rootId)}
                       size="icon-xs"
@@ -517,10 +517,10 @@ export function WorkbenchExplorer({
                     </Button>
                   </Tooltip>
                   <DropdownMenu>
-                    <Tooltip content="传输远端项目文件">
+                    <Tooltip content="传输远程项目文件">
                       <DropdownMenuTrigger asChild>
                         <Button
-                          aria-label="传输远端项目文件"
+                          aria-label="传输远程项目文件"
                           className="hover:bg-hover-strong"
                           size="icon-xs"
                           variant="ghost"

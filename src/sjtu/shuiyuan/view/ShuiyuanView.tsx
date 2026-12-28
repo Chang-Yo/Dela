@@ -17,8 +17,8 @@ export function ShuiyuanView() {
   if (!window.dela) {
     return (
       <DesktopOnlyNotice
-        description="水源的授权密钥只在主进程保存和使用，不会暴露给浏览器。"
-        title="水源仅在 Dela 桌面端可用"
+        description="水源社区的授权密钥只在主进程保存和使用，不会暴露给浏览器。"
+        title="水源社区仅在 Dela 桌面端可用"
       />
     );
   }

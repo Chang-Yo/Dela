@@ -144,7 +144,7 @@ export function TextDocument({
     return (
       <div className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-sm text-ink-3">
         <p>
-          “{draft.content.title}”不是 UTF-8 文本，或超过 {TEXT_FILE_MAX_MB} MB，无法在应用内打开。
+          「{draft.content.title}」不是 UTF-8 文本，或超过 {TEXT_FILE_MAX_MB} MB，无法在应用内打开。
         </p>
         <Button
           variant="secondary"

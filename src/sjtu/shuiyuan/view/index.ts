@@ -14,14 +14,14 @@ export const shuiyuanView = defineView({
   pages: {
     shuiyuan: {
       component: ShuiyuanView,
-      nav: { label: '水源(beta)', icon: ShuiyuanIcon },
+      nav: { label: '水源社区', icon: ShuiyuanIcon },
       open({ topicId, postNumber, postId }) {
         if (topicId !== undefined) openTopic(topicId, postNumber);
         else if (postId !== undefined) openPost(postId);
       },
     },
   },
-  notices: { shuiyuan: { label: '水源', icon: ShuiyuanIcon } },
+  notices: { shuiyuan: { label: '水源社区', icon: ShuiyuanIcon } },
   settings: { credentials: ShuiyuanCredential },
   onboarding: { component: ShuiyuanOnboardingStep },
 
