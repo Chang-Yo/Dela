@@ -2,12 +2,12 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import {
   Bot,
   CodeXml,
-  FilePen,
   FilePlus,
   FileSearch,
   FileText,
   FolderOpen,
   Globe,
+  PenLine,
   Search,
   SquareTerminal,
   TextSearch,
@@ -367,7 +367,7 @@ const toolEntries: Record<string, ToolEntry> = {
       ) : null,
   },
   edit: {
-    icon: <FilePen />,
+    icon: <PenLine />,
     doing: '正在编辑',
     done: '编辑',
     noun: '个文件',
