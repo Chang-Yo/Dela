@@ -1,34 +1,21 @@
 import { use, type ReactNode } from 'react';
-import { Layers } from 'lucide-react';
 import type { AgentToolResult, WorkspaceChat } from '../../../core/protocol/agent';
-import { Reasoning } from '../../../ui/agent/reasoning';
+import { DiffStat } from '../../../ui/agent/diff-stat';
 import { ToolGroup } from '../../../ui/agent/tool-group';
 import { ToolStep, type ToolStepStatus } from '../../../ui/agent/tool-step';
-import { Trace, type TraceFold } from '../../../ui/agent/trace';
-import { formatDuration } from './format-duration';
+import { Trace } from '../../../ui/agent/trace';
 import { ChatMarkdown } from './markdown';
 import { ReferenceIcon } from './ReferenceIcon';
-import { BackgroundTaskContext, taskRun } from './task-run';
+import { BackgroundTaskContext, taskRun, taskStepStatus, type TaskRun } from './task-run';
 import { TaskStep } from './task-step';
+import { editStat } from './tool-output';
 import { toolEntry, toolStepContent } from './tool-views';
 
-// 思考与工具步骤按发生顺序夹在正文之间。整轮折叠后，仍在运行的任务由折叠行尾报出。
-
 type ChatParts = NonNullable<WorkspaceChat['messages'][number]['parts']>;
-type Part = ChatParts[number];
+type Step = { result: AgentToolResult; run?: TaskRun; status: ToolStepStatus };
 
-function ChatToolStep({ result, live }: { result: AgentToolResult; live: boolean }) {
-  const run = taskRun(result, live, use(BackgroundTaskContext));
+function ChatToolStep({ result, run, status }: Step) {
   if (run) return <TaskStep result={result} run={run} />;
-  const failed = Boolean(result.output?.isError);
-  const status: ToolStepStatus =
-    live && result.finishedAt === undefined
-      ? 'running'
-      : failed
-        ? 'error'
-        : !live && result.finishedAt === undefined
-          ? 'interrupted'
-          : 'done';
   const entry = toolEntry(result.name);
   const target = entry.target(result);
   const { meta, variant, body } = toolStepContent(entry, result, status);
@@ -58,124 +45,139 @@ function ChatToolStep({ result, live }: { result: AgentToolResult; live: boolean
   );
 }
 
-function summarize(results: AgentToolResult[]): string {
-  const counts = new Map<string, number>();
-  for (const result of results) counts.set(result.name, (counts.get(result.name) ?? 0) + 1);
-  return [...counts]
-    .map(([name, count]) => `${toolEntry(name).done} ${count} ${toolEntry(name).noun}`)
+function summarize(results: AgentToolResult[]) {
+  const kinds = new Map<string, AgentToolResult[]>();
+  for (const result of results) {
+    const group = kinds.get(result.name);
+    if (group) group.push(result);
+    else kinds.set(result.name, [result]);
+  }
+  return [...kinds]
+    .map(([name, calls]) => {
+      const entry = toolEntry(name);
+      const target = entry.target(calls[0]!);
+      const files = target.key === 'path' && name !== 'ls';
+      const count = files
+        ? new Set(calls.map((call) => entry.target(call).title || call.id)).size
+        : calls.length;
+      if (count === 1 && (kinds.size === 1 || name === 'edit'))
+        return [entry.done, target.text].filter(Boolean).join(' ');
+      return `${entry.done} ${count} ${entry.noun}`;
+    })
     .join('，');
 }
 
-// 步骤少时折叠省不了几行，却多一次点击。
-const FOLD_MIN_STEPS = 4;
+function editTotals(results: AgentToolResult[]) {
+  const paths = new Set<string>();
+  const total = { added: 0, deleted: 0 };
+  for (const result of results) {
+    if (result.name !== 'edit' || result.output?.isError) continue;
+    const path = toolEntry(result.name).target(result).title;
+    const stat = editStat(result);
+    // 同一文件多次改写不能相加，整轮净改动由末尾的文件快照提供。
+    if (!stat || !path || paths.has(path)) return null;
+    paths.add(path);
+    total.added += stat.added;
+    total.deleted += stat.deleted;
+  }
+  return paths.size ? total : null;
+}
 
-/** live 是整条回复是否在运行；正在增长的最后一组不折叠。 */
-function ChatToolGroup({
-  results,
-  live,
-  last,
-}: {
-  results: AgentToolResult[];
-  live: boolean;
-  last: boolean;
-}) {
+function ChatToolGroup({ results, live }: { results: AgentToolResult[]; live: boolean }) {
   const tasks = use(BackgroundTaskContext);
-  const fold = !(live && last) && results.length >= FOLD_MIN_STEPS;
-  const running = results.some((result) => taskRun(result, live, tasks)?.kind === 'running');
-  const failed = results.some((result) => result.output?.isError);
+  const steps = results.map((result): Step => {
+    const run = taskRun(result, live, tasks);
+    if (run) return { result, run, status: taskStepStatus(run) };
+    const status = result.output?.isError
+      ? 'error'
+      : result.finishedAt !== undefined
+        ? 'done'
+        : live
+          ? 'running'
+          : 'interrupted';
+    return { result, status };
+  });
+  const current =
+    steps.findLast(
+      ({ status, result }) => status === 'running' && result.startedAt !== undefined,
+    ) ?? steps.findLast(({ status }) => status === 'running');
+  const failed = steps.filter(({ status }) => status === 'error').length;
+  const interrupted = steps.some(({ status }) => status === 'interrupted');
+  const counts = !current && editTotals(results);
+  const single = steps.length === 1 ? steps[0] : undefined;
+  if (single?.run) return <TaskStep result={single.result} run={single.run} />;
+  const entry = toolEntry(current?.result.name ?? results[0]!.name);
+  const detail = single && toolStepContent(entry, single.result, single.status);
+  let summary: string;
+  if (current) {
+    summary = [entry.doing, entry.target(current.result).text].filter(Boolean).join(' ');
+  } else {
+    const completed = !failed && !interrupted && results[0]?.name !== 'task';
+    summary = (completed ? '已' : '') + summarize(results);
+  }
   return (
     <ToolGroup
-      icon={<Layers />}
-      meta={running ? '运行中' : failed ? '有失败' : undefined}
-      summary={fold ? summarize(results) : undefined}
-      tone={running ? 'accent' : failed ? 'danger' : 'neutral'}
+      icon={entry.icon}
+      running={Boolean(current)}
+      meta={
+        failed ? (
+          `${failed} 项失败`
+        ) : interrupted ? (
+          '未完成'
+        ) : counts ? (
+          <DiffStat counts={counts} hideZero />
+        ) : (
+          detail?.meta
+        )
+      }
+      summary={summary}
+      tone={failed ? 'danger' : current ? 'accent' : 'neutral'}
     >
-      {results.map((result) => (
-        <ChatToolStep key={result.id} live={live} result={result} />
-      ))}
+      {single ? detail?.body : steps.map((step) => <ChatToolStep key={step.result.id} {...step} />)}
     </ToolGroup>
   );
 }
 
-/** 回复正文与轨迹：相邻工具合并为一块；块 key 取首个 part 的索引，流式增长不重建。 */
 export function ReplyTrace({
   parts,
   live,
-  startedAt,
-  finishedAt,
   renderText,
 }: {
   parts: ChatParts;
   live: boolean;
-  /** 本轮的起止时刻（用户发问到回复落定）；旧会话没有，折叠行只报状态。 */
-  startedAt?: number;
-  finishedAt?: number;
   renderText?: (text: string) => ReactNode;
 }) {
-  const tasks = use(BackgroundTaskContext);
-  const blocks: { key: number; part: Part }[] = [];
+  const blocks: { key: number; part: Exclude<ChatParts[number], { type: 'reasoning' }> }[] = [];
   parts.forEach((part, index) => {
+    if (part.type === 'reasoning') return;
+    if (part.type === 'text') {
+      if (part.text.trim()) blocks.push({ key: index, part });
+      return;
+    }
+    if (!part.results.length) return;
     const last = blocks.at(-1);
-    if (part.type === 'tools' && last?.part.type === 'tools')
-      blocks[blocks.length - 1] = {
-        key: last.key,
-        part: { type: 'tools', results: [...last.part.results, ...part.results] },
-      };
-    else if (part.type === 'tools' ? part.results.length : part.text.trim())
-      blocks.push({ key: index, part });
+    if (last?.part.type === 'tools') last.part.results.push(...part.results);
+    else blocks.push({ key: index, part: { type: 'tools', results: [...part.results] } });
   });
-  const lastIndex = blocks.length - 1;
-  const renderBlock = ({ part }: (typeof blocks)[number], index: number) => {
-    const blockLive = live && index === lastIndex;
-    if (part.type === 'text')
-      return (
-        <div
-          data-assistant-body
-          className="my-3 min-w-0 font-content text-sm leading-7 text-ink first:mt-0"
-        >
-          {renderText ? (
-            renderText(part.text)
-          ) : (
-            <ChatMarkdown animated={false}>{part.text}</ChatMarkdown>
-          )}
-        </div>
-      );
-    if (part.type === 'reasoning')
-      return (
-        <Reasoning
-          label={
-            part.startedAt !== undefined && part.finishedAt !== undefined
-              ? `思考了 ${formatDuration(part.finishedAt - part.startedAt)}`
-              : undefined
-          }
-          live={blockLive}
-        >
-          {part.text}
-        </Reasoning>
-      );
-    return <ChatToolGroup last={index === lastIndex} live={live} results={part.results} />;
-  };
-  const foldable = !live && blocks.length > 1 && blocks[lastIndex]!.part.type === 'text';
-  let fold: TraceFold | undefined;
-  if (foldable) {
-    const results = blocks.flatMap(({ part }) => (part.type === 'tools' ? part.results : []));
-    const duration =
-      startedAt !== undefined && finishedAt !== undefined && finishedAt > startedAt
-        ? formatDuration(finishedAt - startedAt)
-        : null;
-    const running = results.filter(
-      (result) => taskRun(result, live, tasks)?.kind === 'running',
-    ).length;
-    fold = {
-      label: `${results.length ? '已处理' : '已思考'}${duration ? ` · 用时 ${duration}` : ''}`,
-      meta: running ? `${running} 个后台任务运行中` : undefined,
-      tone: 'accent',
-    };
-  }
   return (
-    <Trace
-      blocks={blocks.map((block, index) => ({ key: block.key, node: renderBlock(block, index) }))}
-      fold={fold}
-    />
+    <Trace>
+      {blocks.map(({ key, part }) =>
+        part.type === 'tools' ? (
+          <ChatToolGroup key={key} live={live} results={part.results} />
+        ) : (
+          <div
+            key={key}
+            data-assistant-body
+            className="my-3 min-w-0 font-content text-sm leading-7 text-ink first:mt-0"
+          >
+            {renderText ? (
+              renderText(part.text)
+            ) : (
+              <ChatMarkdown animated={false}>{part.text}</ChatMarkdown>
+            )}
+          </div>
+        ),
+      )}
+    </Trace>
   );
 }
