@@ -94,6 +94,7 @@ function PromptInputTrigger({ className, ...props }: ComponentProps<'button'>) {
 
 function PromptInputSubmit({
   stoppable,
+  canStop,
   sendable,
   sendTitle,
   onSend,
@@ -102,6 +103,7 @@ function PromptInputSubmit({
   ...props
 }: Omit<ComponentProps<'button'>, 'onClick' | 'title' | 'disabled' | 'children'> & {
   stoppable: boolean;
+  canStop?: boolean;
   sendable: boolean;
   sendTitle: string;
   onSend: () => void;
@@ -139,12 +141,23 @@ function PromptInputSubmit({
       <ArrowUp strokeWidth={2.4} />
     </Button>
   );
-  return sendable ? (
+  const submit = sendable ? (
     <Tooltip content={sendTitle}>{sendButton}</Tooltip>
   ) : (
     <Tooltip content={sendTitle}>
       <span className="inline-flex">{sendButton}</span>
     </Tooltip>
+  );
+  if (!canStop) return submit;
+  return (
+    <div className="flex items-center gap-1">
+      <Tooltip content="停止执行">
+        <Button aria-label="停止执行" onClick={onStop} size="icon-sm" variant="secondary">
+          <Square className="size-3 fill-current" />
+        </Button>
+      </Tooltip>
+      {submit}
+    </div>
   );
 }
 

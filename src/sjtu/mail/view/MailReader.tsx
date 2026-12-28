@@ -4,7 +4,8 @@ import { Button } from '../../../ui/button';
 import type { MailMessageDetail, MailAttachmentInfo, MailAddress } from '../contract';
 import { formatMailAddress, formatFullDate, formatSize } from './mail-format';
 import { MailHtmlBody } from './MailHtmlBody';
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip';
+import { Tooltip } from '../../../ui/tooltip';
+import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
 import { cn } from '../../../ui/lib/cn';
 import { showToast } from '../../../ui/toast';
 import { errorMessage } from '../../../core/protocol/contract';
@@ -47,19 +48,22 @@ function RecipientRow({
       <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-sm leading-5">
         <span className="break-all">{formatMailAddress(self.name, self.address)}</span>
         {foldedCount > 0 && (
-          <Tooltip>
-            <TooltipTrigger asChild>
+          <Popover>
+            <PopoverTrigger asChild>
               <button
                 className="inline-flex items-center rounded-control border border-line px-2 py-0.5 text-xs text-ink-3 transition-colors hover:bg-hover-strong"
                 type="button"
               >
                 +{foldedCount} 收件者
               </button>
-            </TooltipTrigger>
-            <TooltipContent className="max-h-64 max-w-80 overflow-y-auto">
+            </PopoverTrigger>
+            <PopoverContent
+              align="start"
+              className="max-h-64 w-80 overflow-y-auto p-3 text-xs select-text"
+            >
               <div className="space-y-2">
                 <div className="space-y-0.5">
-                  <p className="opacity-70">收件人</p>
+                  <p className="text-ink-3">收件人</p>
                   {to.map((item) => (
                     <p className="break-all" key={`${item.address}-${item.name}`}>
                       {formatMailAddress(item.name, item.address)}
@@ -68,7 +72,7 @@ function RecipientRow({
                 </div>
                 {cc.length > 0 && (
                   <div className="space-y-0.5">
-                    <p className="opacity-70">抄送</p>
+                    <p className="text-ink-3">抄送</p>
                     {cc.map((item) => (
                       <p className="break-all" key={`${item.address}-${item.name}`}>
                         {formatMailAddress(item.name, item.address)}
@@ -77,8 +81,8 @@ function RecipientRow({
                   </div>
                 )}
               </div>
-            </TooltipContent>
-          </Tooltip>
+            </PopoverContent>
+          </Popover>
         )}
       </span>
     </div>

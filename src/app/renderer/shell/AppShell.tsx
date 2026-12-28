@@ -340,12 +340,14 @@ export function AppShell({
   };
 
   const stepZoom = (direction: 1 | -1 | 0) => {
-    if (direction === 0) {
-      onZoomChange(1);
-      return;
-    }
-    const index = zoomLevels.indexOf(zoom);
-    onZoomChange(zoomLevels[Math.max(0, Math.min(index + direction, zoomLevels.length - 1))]!);
+    const next =
+      direction === 0
+        ? 1
+        : zoomLevels[
+            Math.max(0, Math.min(zoomLevels.indexOf(zoom) + direction, zoomLevels.length - 1))
+          ]!;
+    onZoomChange(next);
+    showToast({ variant: 'neutral', title: `界面缩放 ${Math.round(next * 100)}%` });
   };
 
   const runShortcut = useEffectEvent((event: KeyboardEvent) => {
@@ -373,9 +375,15 @@ export function AppShell({
       case 'zoom-reset':
         stepZoom(0);
         break;
-      case 'toggle-word-wrap':
+      case 'toggle-word-wrap': {
         useEditorSettings.getState().toggleWordWrap();
+        const wrapped = useEditorSettings.getState().wordWrap;
+        showToast({
+          variant: 'neutral',
+          title: wrapped ? '已开启自动换行' : '已关闭自动换行',
+        });
         break;
+      }
       case 'open-settings':
         navigate('settings');
         break;
@@ -673,11 +681,11 @@ export function AppShell({
             </div>
           )}
           {view === 'workbench' && projectId === null && window.dela && (
-            <Tooltip content="新聊天">
+            <Tooltip content="新对话">
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label="新聊天"
+                aria-label="新对话"
                 className="[-webkit-app-region:no-drag] mr-1"
                 onClick={() => void useNavigationStore.getState().newChat(null)}
               >

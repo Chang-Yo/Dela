@@ -63,7 +63,14 @@ export function SessionRow({
     setBusy(true);
     try {
       if (archive) {
-        if (onDelete) await onDelete(session.id);
+        if (onDelete) {
+          await onDelete(session.id);
+          showToast({
+            variant: 'success',
+            title: '已归档对话',
+            description: '可在「设置 › 已归档对话」中恢复。',
+          });
+        }
       } else await updateSession(session.id, { pinned: !session.pinned });
     } catch (cause) {
       showToast({ variant: 'error', title: '会话操作失败', description: errorMessage(cause) });

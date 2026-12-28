@@ -41,6 +41,7 @@ export function CanvasLibrary(props: LibraryProps) {
     };
     try {
       await syncAll();
+      showToast({ variant: 'success', title: '课程资料已更新' });
     } catch (cause) {
       showToast({ variant: 'error', title: '同步课程资料失败', description: errorMessage(cause) });
     }

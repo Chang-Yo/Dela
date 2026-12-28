@@ -389,7 +389,10 @@ export function Player({
             variant="ghost"
             size="icon-sm"
             aria-label={playing ? '暂停' : '播放'}
-            onClick={togglePlay}
+            onClick={() => {
+              togglePlay();
+              rootRef.current?.focus();
+            }}
           >
             {playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
           </Button>
