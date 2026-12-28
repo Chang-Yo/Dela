@@ -19,7 +19,7 @@ export function ShuiyuanOnboardingStep({ onDone }: { onDone: () => void }) {
   if (!window.dela) {
     return (
       <DesktopOnlyNotice
-        description="水源的授权会话不会暴露给浏览器。"
+        description="水源社区的授权会话不会暴露给浏览器。"
         title="水源社区仅在 Dela 桌面端可用"
       />
     );
@@ -54,7 +54,7 @@ export function ShuiyuanOnboardingStep({ onDone }: { onDone: () => void }) {
     <div className="grid gap-7">
       <header className="grid gap-2">
         <h2 className="text-2xl font-semibold tracking-tight">连接水源社区</h2>
-        <p className="text-sm leading-relaxed text-ink-3">绑定后可浏览水源并回复、发私信。</p>
+        <p className="text-sm leading-relaxed text-ink-3">绑定后可浏览水源社区并回复、发私信。</p>
       </header>
       <StepGuide
         steps={[

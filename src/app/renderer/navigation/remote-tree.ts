@@ -213,7 +213,7 @@ export function useRemoteTree(
   const degradedText = unavailable
     ? `${unavailable.destination} 的远程项目暂时不可用：${unavailable.reason}`
     : reconnecting
-      ? `与 ${reconnecting.destination} 的连接中断，正在重连；远端正在运行的命令不受影响`
+      ? `与 ${reconnecting.destination} 的连接中断，正在重连；远程正在运行的命令不受影响`
       : null;
 
   const connecting = rootActivity?.phase === 'connecting' && items.length === 0;

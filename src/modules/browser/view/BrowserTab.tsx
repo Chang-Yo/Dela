@@ -21,6 +21,7 @@ import { Tooltip } from '../../../ui/tooltip';
 import { DesktopOnlyNotice } from '../../../ui/desktop-only-notice';
 import { EmptyState } from '../../../ui/empty-state';
 import { Input } from '../../../ui/input';
+import { friendlyBrowserError } from '../../../ui/lib/friendly-error';
 import { PanelHeader } from '../../../ui/panel-header';
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '../../../ui/popover';
 import { matchShortcut, type KeybindingMap } from '../../settings/contract';
@@ -328,6 +329,12 @@ export function BrowserTab({
           </>
         )}
       </PanelHeader>
+      {live?.loading && (
+        <div
+          aria-hidden="true"
+          className="h-0.5 w-full shrink-0 animate-pulse bg-accent/70 motion-reduce:animate-none"
+        />
+      )}
       {picking && ready && (
         <BrowserPicker
           tabId={tabId}
@@ -384,17 +391,26 @@ export function BrowserTab({
             </div>
           )}
         {live?.error && (
-          <Alert
-            role="alert"
-            className="floating-panel absolute inset-x-2 top-2 mx-auto w-fit max-w-full"
+          <EmptyState
             action={
-              <Button size="sm" variant="ghost" onClick={() => view?.reload()}>
-                重试
-              </Button>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Button onClick={() => view?.reload()} size="sm" variant="default">
+                  重试
+                </Button>
+                {isWebPage && (
+                  <Button onClick={openExternal} size="sm" variant="outline">
+                    <ExternalLink />
+                    用系统浏览器打开
+                  </Button>
+                )}
+              </div>
             }
-          >
-            无法打开网页（{live.error}）
-          </Alert>
+            className="absolute inset-0 z-10 bg-surface"
+            description={friendlyBrowserError(live.error)}
+            icon={Globe}
+            role="alert"
+            title="页面无法加载"
+          />
         )}
       </div>
     </div>

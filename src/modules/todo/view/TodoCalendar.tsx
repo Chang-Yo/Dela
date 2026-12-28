@@ -21,6 +21,7 @@ function TodoChip({ item, onOpen }: { item: TodoItem; onOpen: (item: TodoItem) =
       )}
       onClick={() => onOpen(item)}
       onMouseDown={(event) => event.stopPropagation()}
+      onMouseUp={(event) => event.stopPropagation()}
       style={calendarColorStyle(todoCalendarColor(item))}
       title={`${group} · ${item.title}${time ? ` · ${time}` : ''}`}
     >

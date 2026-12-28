@@ -71,7 +71,7 @@ export function DisconnectButton({
       </Button>
       <ConfirmDialog
         busy={disconnect.isPending}
-        confirmLabel={disconnect.isPending ? '处理中…' : label}
+        confirmLabel={disconnect.isPending ? '解绑中…' : label}
         description={description}
         destructive
         onConfirm={() => disconnect.mutate()}

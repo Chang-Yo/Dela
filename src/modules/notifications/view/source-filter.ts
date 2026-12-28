@@ -4,6 +4,7 @@ import { create } from 'zustand';
 interface SourceFilterState {
   hidden: readonly string[];
   toggleSource: (source: string, all: readonly string[]) => void;
+  resetSources: () => void;
 }
 
 export const useNotificationSourceFilter = create<SourceFilterState>()((set) => ({
@@ -14,4 +15,5 @@ export const useNotificationSourceFilter = create<SourceFilterState>()((set) => 
       if (all.every((value) => value === source || hidden.includes(value))) return {};
       return { hidden: [...hidden, source] };
     }),
+  resetSources: () => set({ hidden: [] }),
 }));

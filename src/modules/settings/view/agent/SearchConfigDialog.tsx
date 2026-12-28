@@ -107,9 +107,7 @@ export function SearchConfigDialog({ onClose }: { onClose: () => void }) {
         ) : (
           <>
             <DialogTitle>搜索服务</DialogTitle>
-            <DialogDescription>
-              管理搜索服务配置；当前使用哪一条在聊天输入框左下角选择。
-            </DialogDescription>
+            <DialogDescription>在聊天输入框左下角切换当前使用的搜索服务。</DialogDescription>
             <ul className="mt-4 flex flex-col gap-2">
               {(entries ?? []).map((entry) => (
                 <li
@@ -452,7 +450,7 @@ function EntryForm({
               <div className="grid gap-0.5">
                 <span className="text-sm font-medium">网页读取也使用 DeepSeek</span>
                 <span className="text-xs leading-relaxed text-ink-3">
-                  web_fetch 改走官方接口，取不到正文或 PDF 时回退本地抓取；同样按次计费。
+                  网页读取改走官方接口，取不到正文或 PDF 时回退本地抓取；同样按次计费。
                 </span>
               </div>
               <Switch

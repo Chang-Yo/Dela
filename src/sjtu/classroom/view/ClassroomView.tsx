@@ -19,6 +19,7 @@ import { Player } from './Player';
 import { useClassroomPreferences } from './store';
 import { useConnect, useCourses, useSelection } from './use-classroom';
 import { Spinner } from '../../../ui/spinner';
+import { Skeleton } from '../../../ui/skeleton';
 import { Tooltip } from '../../../ui/tooltip';
 
 export function ClassroomView() {
@@ -68,8 +69,18 @@ function DesktopClassroomView() {
   return (
     <div className="relative flex h-full min-h-0">
       {phase === 'loading' && (
-        <div className="grid h-full flex-1 place-items-center text-sm text-ink-3">
-          正在连接交大视频…
+        <div aria-label="正在连接交大视频" className="flex h-full min-h-0 flex-1" role="status">
+          <div className="flex w-64 shrink-0 flex-col gap-3 border-r border-line p-3 max-md:hidden">
+            <Skeleton className="h-6 w-24" />
+            {Array.from({ length: 6 }, (_, index) => (
+              <Skeleton className="h-10 w-full rounded-card" key={index} />
+            ))}
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col gap-3 p-4">
+            <Skeleton className="h-5 w-1/3" />
+            <Skeleton className="min-h-48 flex-1 rounded-card" />
+            <Skeleton className="h-8 w-full rounded-control" />
+          </div>
         </div>
       )}
       {phase === 'connect' && (

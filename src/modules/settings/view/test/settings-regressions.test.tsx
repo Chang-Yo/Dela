@@ -387,7 +387,7 @@ it('adopts the versioned API base discovered while creating a provider', async (
     },
   });
   await renderLlm();
-  await act(async () => button('添加提供商').click());
+  await act(async () => button('添加服务商').click());
   await fill(container.querySelector<HTMLInputElement>('input')!, '自建网关');
   await fill(
     container.querySelector<HTMLInputElement>('input[type="url"]')!,

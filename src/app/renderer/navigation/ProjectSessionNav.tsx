@@ -506,6 +506,12 @@ export function ProjectSessionNav({
                     ids.forEach((id) => closeTabEverywhere(`chat:${id}`));
                     await refreshSessionLists();
                     setConfirmArchive(null);
+                    if (ids.length > 0)
+                      showToast({
+                        variant: 'success',
+                        title: `已归档 ${ids.length} 条对话`,
+                        description: '可在「设置 › 已归档对话」中恢复。',
+                      });
                   } catch (cause) {
                     setArchiving(false);
                     throw cause;

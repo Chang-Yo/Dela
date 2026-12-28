@@ -12,7 +12,9 @@ import { Button } from '../../../../ui/button';
 import { Tooltip } from '../../../../ui/tooltip';
 import { PanelHeader } from '../../../../ui/panel-header';
 import { PanelToggle } from '../../../../ui/panel-toggle';
+import { Skeleton } from '../../../../ui/skeleton';
 import { errorMessage } from '../../../../core/protocol/contract';
+import { friendlyError } from '../../../../ui/lib/friendly-error';
 
 const REASON_TEXT = {
   'not-git': '此目录不是 Git 仓库',
@@ -80,7 +82,7 @@ export function UncommittedReview({ sessionId }: { sessionId: string }) {
     staleTime: Infinity,
   });
   const detail = detailRead.data;
-  const detailError = detailRead.error ? errorMessage(detailRead.error) : null;
+  const detailError = detailRead.error ? friendlyError(errorMessage(detailRead.error)) : null;
 
   const shell = (children: ReactNode) => (
     <section aria-label="工作区改动" className="@container flex min-h-0 min-w-0 flex-1 flex-col">
@@ -143,10 +145,26 @@ export function UncommittedReview({ sessionId }: { sessionId: string }) {
     return shell(
       <Centered>
         <TriangleAlert aria-hidden className="size-4 text-ink-3" />
-        {errorMessage(changes.error)}
+        {friendlyError(errorMessage(changes.error))}
       </Centered>,
     );
-  if (!summary) return shell(<Centered role="status">正在读取改动…</Centered>);
+  if (!summary)
+    return shell(
+      <div aria-label="正在读取改动" className="flex min-h-0 flex-1" role="status">
+        <div className="flex w-60 max-w-1/2 shrink-0 flex-col gap-2 border-r border-line p-3 @max-lg:hidden">
+          {Array.from({ length: 5 }, (_, index) => (
+            <Skeleton className="h-6 w-full" key={index} />
+          ))}
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-2.5 p-4">
+          <Skeleton className="h-5 w-40" />
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-11/12" />
+          <Skeleton className="h-4 w-4/5" />
+          <Skeleton className="h-4 w-3/4" />
+        </div>
+      </div>,
+    );
   if (!summary.available)
     return shell(<Centered>{REASON_TEXT[summary.reason ?? 'not-git']}</Centered>);
   if (files.length === 0)
@@ -217,7 +235,12 @@ export function UncommittedReview({ sessionId }: { sessionId: string }) {
             )}
           </>
         ) : (
-          <Centered role="status">正在读取差异…</Centered>
+          <div aria-label="正在读取差异" className="flex flex-col gap-2.5 p-4" role="status">
+            <Skeleton className="h-5 w-40" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-11/12" />
+            <Skeleton className="h-4 w-4/5" />
+          </div>
         )}
       </div>
     </div>,

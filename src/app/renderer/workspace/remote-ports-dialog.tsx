@@ -81,16 +81,16 @@ export function RemotePortsDialog({
     >
       <DialogContent className="p-5">
         <div className="grid gap-1">
-          <DialogTitle className="text-sm">远端端口</DialogTitle>
+          <DialogTitle className="text-sm">远程端口</DialogTitle>
           <DialogDescription>
-            选择网页服务的端口，在本机浏览器打开。「停止」只断开预览连接，不会停止远端服务。
+            选择网页服务的端口，在本机浏览器打开。「停止」只断开预览连接，不会停止远程服务。
           </DialogDescription>
         </div>
         <div className="mt-4 grid max-h-80 min-h-0 content-start gap-0.5 overflow-y-auto">
           {state === null && !error ? (
             <p className="flex items-center gap-2 py-4 text-xs text-ink-3" role="status">
               <Spinner size="sm" />
-              正在读取远端端口…
+              正在读取远程端口…
             </p>
           ) : (
             state?.ports.map((entry) => {

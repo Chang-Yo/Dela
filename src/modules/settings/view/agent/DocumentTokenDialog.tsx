@@ -53,7 +53,7 @@ export function DocumentTokenDialog({
         >
           <DialogTitle>MinerU Token</DialogTitle>
           <DialogDescription>
-            read_document 会把文档上传到 MinerU 解析；Token 加密保存在本机，保存后自动开启。
+            文档解析会将文档上传到 MinerU；Token 加密保存在本机，保存后自动开启。
           </DialogDescription>
           <div className="mt-4 flex flex-col gap-3">
             <Button

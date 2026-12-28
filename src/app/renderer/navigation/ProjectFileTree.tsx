@@ -74,7 +74,7 @@ function ConnectingHint() {
   return (
     <p className="flex items-center gap-2 px-3 py-3 text-xs text-ink-3" role="status">
       <Spinner size="sm" />
-      正在连接远端…
+      正在连接远程…
     </p>
   );
 }

@@ -211,7 +211,7 @@ export function ConnectionForm({
           confirmLabel="删除连接"
           description={
             projects.length
-              ? `删除连接将同时移除 ${projects.length} 个项目并删除其全部聊天记录；远端目录与文件保留。此操作无法撤销。`
+              ? `删除连接将同时移除 ${projects.length} 个项目并删除其全部对话；远程目录与文件保留。此操作无法撤销。`
               : '删除连接后，需要时重新添加即可。'
           }
           destructive
@@ -243,7 +243,7 @@ export function ConnectionForm({
           </Button>
           <Button disabled={busy} type="submit">
             {busy && <Spinner />}
-            {connection ? '保存' : '保存并连接'}
+            {busy ? '保存中…' : '保存'}
           </Button>
         </div>
       </div>

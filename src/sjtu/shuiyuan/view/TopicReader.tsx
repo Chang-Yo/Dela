@@ -37,6 +37,8 @@ import { FloorCapsule, TopicTimeline } from './TopicTimeline';
 import { errorMessage } from '../../../core/protocol/contract';
 import type { ShuiyuanPost } from '../contract';
 import { Alert } from '../../../ui/alert';
+import { Skeleton } from '../../../ui/skeleton';
+import { friendlyError } from '../../../ui/lib/friendly-error';
 
 function quoteText(cooked: string): string {
   const doc = new DOMParser().parseFromString(cooked, 'text/html');
@@ -356,6 +358,7 @@ export function TopicReader({ reading }: { reading: Reading }) {
   const placeholder = replyTarget ? `回复 @${replyTarget.username}…` : isPM ? '回复私信…' : '回复…';
   const composer = (
     <ReplyComposer
+      isPrivateMessage={isPM}
       onChange={(text) => saveDraft(topicId, { text })}
       onClose={() => setComposerOpen(false)}
       onClearReplyTarget={() => saveDraft(topicId, { target: null })}
@@ -403,9 +406,35 @@ export function TopicReader({ reading }: { reading: Reading }) {
           ref={scrollRef}
         >
           <div className="mx-auto w-full max-w-2xl px-5 pt-5 pb-14 max-md:px-4 @min-[62rem]:pb-5">
-            {topic.error ? <Alert role="alert">{errorMessage(topic.error)}</Alert> : null}
+            {topic.error ? (
+              <Alert
+                action={
+                  <Button onClick={() => void topic.refetch()} size="sm" variant="outline">
+                    重试
+                  </Button>
+                }
+                role="alert"
+              >
+                {friendlyError(errorMessage(topic.error))}
+              </Alert>
+            ) : null}
             {!detail && !topic.error ? (
-              <p className="py-8 text-center text-sm text-ink-3">正在加载帖子…</p>
+              <div aria-label="正在加载帖子" className="grid gap-6 py-2" role="status">
+                <div className="grid gap-3 border-b border-line pb-4">
+                  <Skeleton className="h-6 w-3/4" />
+                  <Skeleton className="h-3.5 w-48" />
+                </div>
+                {Array.from({ length: 3 }, (_, index) => (
+                  <div className="flex gap-3" key={index}>
+                    <Skeleton className="size-9 shrink-0 rounded-full" />
+                    <div className="grid min-w-0 flex-1 gap-2">
+                      <Skeleton className="h-3.5 w-32" />
+                      <Skeleton className="h-4 w-full" />
+                      <Skeleton className="h-4 w-5/6" />
+                    </div>
+                  </div>
+                ))}
+              </div>
             ) : null}
             {detail ? (
               // 标题区与哨兵不参与滚动锚定，否则向上补楼时浏览器会以它们为锚、不回补。

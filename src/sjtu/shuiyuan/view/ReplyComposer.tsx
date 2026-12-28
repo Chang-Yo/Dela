@@ -29,6 +29,7 @@ type ReplyComposerProps = {
   submitLabel: string;
   replyTarget: { postNumber: number; username: string } | null;
   onClearReplyTarget: () => void;
+  isPrivateMessage?: boolean;
 };
 
 function readAsBase64(file: File): Promise<string> {
@@ -63,6 +64,7 @@ export function ReplyComposer({
   submitLabel,
   replyTarget,
   onClearReplyTarget,
+  isPrivateMessage = false,
 }: ReplyComposerProps) {
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -196,14 +198,16 @@ export function ReplyComposer({
         <span className="min-w-0 truncate text-sm font-medium tabular-nums">
           {replyTarget
             ? `回复 @${replyTarget.username} · 第 ${replyTarget.postNumber} 楼`
-            : '回复帖子'}
+            : isPrivateMessage
+              ? '回复私信'
+              : '回复帖子'}
         </span>
         {replyTarget ? (
-          <Tooltip content="改为回复帖子">
+          <Tooltip content={isPrivateMessage ? '改为回复私信' : '改为回复帖子'}>
             <Button
               variant="ghost"
               size="icon-2xs"
-              aria-label="改为回复帖子"
+              aria-label={isPrivateMessage ? '改为回复私信' : '改为回复帖子'}
               onClick={onClearReplyTarget}
             >
               <X />
@@ -211,11 +215,11 @@ export function ReplyComposer({
           </Tooltip>
         ) : null}
         <div className="flex-1" />
-        <Tooltip content={preview ? '切换到代码' : '切换到只读预览'}>
+        <Tooltip content={preview ? '编辑正文' : '预览'}>
           <Button
             size="icon-sm"
             variant="ghost"
-            aria-label={preview ? '切换到代码' : '切换到只读预览'}
+            aria-label={preview ? '编辑正文' : '预览'}
             aria-pressed={preview}
             onClick={() => setPreview(!preview)}
           >

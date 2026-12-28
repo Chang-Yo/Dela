@@ -120,7 +120,7 @@ export function ShuiyuanHeader() {
           </div>
           <div className="ml-auto flex flex-1 flex-wrap items-center justify-end gap-2.5 @4xl:col-start-3 @4xl:row-start-1 @4xl:ml-0 @4xl:justify-self-end">
             <SearchInput
-              aria-label="搜索水源"
+              aria-label="搜索水源社区"
               className="min-w-32 max-w-56 flex-1"
               onChange={(event) => changeSearch(event.target.value)}
               placeholder="搜索帖子"

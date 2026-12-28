@@ -4,7 +4,7 @@ import type { MailFolderInfo, MailMessageSummary } from '../contract';
 import { senderLabel, formatMailDate } from './mail-format';
 import { cn } from '../../../ui/lib/cn';
 import { PanelHeader } from '../../../ui/panel-header';
-import { Shimmer } from '../../../ui/shimmer';
+import { Skeleton } from '../../../ui/skeleton';
 import { SearchInput } from '../../../ui/search-input';
 import { Button } from '../../../ui/button';
 import { Tooltip } from '../../../ui/tooltip';
@@ -136,10 +136,22 @@ export function MailMessageList({
         </Tooltip>
       </PanelHeader>
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-1.5 py-1">
-        {listLoading && (
-          <p className="p-4 text-xs">
-            <Shimmer>加载中</Shimmer>
-          </p>
+        {listLoading && filteredMessages.length === 0 && (
+          <div aria-label="正在加载邮件" className="grid gap-1 py-1" role="status">
+            {Array.from({ length: 5 }, (_, index) => (
+              <div className="flex gap-2.5 px-2.5 py-2" key={index}>
+                <Skeleton className="mt-1.5 size-1.5 shrink-0 rounded-full" />
+                <div className="grid min-w-0 flex-1 gap-1.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <Skeleton className="h-3.5 w-2/5" />
+                    <Skeleton className="h-3 w-12 shrink-0" />
+                  </div>
+                  <Skeleton className="h-3.5 w-3/4" />
+                  <Skeleton className="h-3 w-11/12" />
+                </div>
+              </div>
+            ))}
+          </div>
         )}
         {!listLoading && filteredMessages.length === 0 && (
           <p className="p-4 text-xs text-ink-3">{search ? '没有匹配的邮件' : '此文件夹暂无邮件'}</p>

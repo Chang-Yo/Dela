@@ -5,6 +5,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { onTerminalEvent, terminalClient } from './client';
 import { useTerminalStore } from './store';
 import { parseTerminalTabId } from '../contract';
+import { Button } from '../../../ui/button';
 import { ErrorText } from '../../../ui/error-text';
 import { cn } from '../../../ui/lib/cn';
 import { errorMessage } from '../../../core/protocol/contract';
@@ -32,6 +33,7 @@ export function TerminalTab({ tabId }: { tabId: string }) {
   const exited = useTerminalStore((state) => state.sessions[terminalId]?.exitCode ?? null);
   const buffered = useTerminalStore((state) => Boolean(state.output[terminalId]));
   const [reported, setReported] = useState<string | null>(null);
+  const [restarting, setRestarting] = useState(false);
   const host = useRef<HTMLDivElement>(null);
   const screen = useRef<Terminal | null>(null);
 
@@ -57,6 +59,18 @@ export function TerminalTab({ tabId }: { tabId: string }) {
       : '内置终端仅在桌面应用中可用'
     : '终端标签格式无效';
 
+  const restart = async () => {
+    if (restarting || !projectId || !terminalId) return;
+    setRestarting(true);
+    setReported(null);
+    try {
+      await useTerminalStore.getState().close(terminalId);
+      await useTerminalStore.getState().create(projectId, terminalId);
+    } catch (cause) {
+      setReported(errorMessage(cause));
+    }
+    setRestarting(false);
+  };
   const copy = async () => {
     const text = screen.current?.getSelection();
     if (!text) return;
@@ -186,9 +200,12 @@ export function TerminalTab({ tabId }: { tabId: string }) {
         </ErrorText>
       )}
       {exited !== null && (
-        <p className="shrink-0 px-3 py-1 text-xs text-ink-3">
-          进程已结束，退出码 {exited}。关闭标签后可新建终端。
-        </p>
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line bg-inset px-3 py-1.5 text-xs text-ink-3">
+          <span>进程已结束，退出码 {exited}。</span>
+          <Button disabled={restarting} onClick={() => void restart()} size="xs" variant="outline">
+            {restarting ? '启动中…' : '重新启动'}
+          </Button>
+        </div>
       )}
       {!buffered && (
         <div className="flex flex-1 items-center justify-center text-sm text-ink-3">
