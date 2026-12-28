@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SESSION_LIST_LIMIT, type ContextUsageView } from '../../../../core/protocol/agent';
 
 // 契约客户端在模块加载时取 bridge，须先于导入装好。
-vi.hoisted(() => {
+const dela = vi.hoisted(() => {
   window.dela = {
     bridge: {
       invoke: async (channel: string) =>
@@ -14,12 +14,13 @@ vi.hoisted(() => {
       subscribe: () => () => {},
     },
   } as unknown as NonNullable<typeof window.dela>;
+  return window.dela;
 });
 import { ChatComposer, cacheHitRateText } from '../ChatComposer';
 import { ChatDropArea } from '../ChatDropArea';
 import { browserTabId } from '../../../browser/contract';
 import { useBrowserStore } from '../../../browser/view';
-import { chatClient, capabilitiesClient } from '../client';
+import { chatClient, capabilitiesClient, llmClient } from '../client';
 import { referencePayload, referenceText } from '../reference-tokens';
 import { explorerFileDragType } from '../../../workspace/view';
 import { useChatDrafts } from '../drafts';
@@ -143,6 +144,7 @@ function typeText(text: string) {
 }
 
 beforeEach(() => {
+  window.dela = dela;
   useChatDrafts.setState({ drafts: {} });
   HTMLElement.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -451,6 +453,24 @@ it('命中率文本只在拿到两个累计字段且分母大于 0 时才算数�
   // 上报过缓存写、但当次没命中：这是真实的 0%，要和「没有数据」区分开。
   expect(cacheHitRateText(usage({ inputTokens: 1000, cachedTokens: 0 }))).toBe('0.0%');
   expect(cacheHitRateText(usage({ inputTokens: 1, cachedTokens: 2 }))).toBe('66.7%');
+});
+
+it('旁问里的模型列表加载失败后能原地重试，保留正在输入的问题', async () => {
+  const list = vi
+    .spyOn(llmClient, 'list')
+    .mockRejectedValueOnce(new Error('ETIMEDOUT'))
+    .mockResolvedValue([]);
+  await act(async () => root.render(<Harness sidechat contextUsage={usage()} />));
+  typeText('继续追问');
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('button[aria-label="模型服务"]')!.click(),
+  );
+  const dialog = document.querySelector('[role="dialog"]')!;
+  expect(dialog.querySelector('[role="alert"]')?.textContent).toContain('请求超时');
+  await act(async () => dialog.querySelector<HTMLButtonElement>('[role="alert"] button')!.click());
+  expect(list).toHaveBeenCalledTimes(2);
+  expect(dialog.textContent).toContain('打开设置');
+  expect(host.querySelector('textarea')!.value).toBe('继续追问');
 });
 
 it('运行中输入框有内容时同时显示停止与插队发送，清空后仅保留停止；旁问运行中始终仅显示停止', async () => {

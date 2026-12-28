@@ -5,9 +5,11 @@ import { MarkdownOutline } from './DocumentOutline';
 import { useQuery } from '@tanstack/react-query';
 import { CopyAction } from '../../../ui/agent/copy-action';
 
+import { Alert } from '../../../ui/alert';
 import { Button } from '../../../ui/button';
 import { Card } from '../../../ui/card';
 import { HtmlFrame } from '../../../ui/html-frame';
+import { friendlyError } from '../../../ui/lib/friendly-error';
 import { showToast } from '../../../ui/toast';
 import { TextEditor } from './TextEditor';
 import { TextDocument } from './TextDocument';
@@ -120,7 +122,7 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
         showToast({
           variant: 'error',
           title: '重新读取文件失败',
-          description: errorMessage(result.error),
+          description: friendlyError(result.error),
         });
     });
 
@@ -145,14 +147,19 @@ export function DocumentTab({ tabId, groupId }: { tabId: TabId; groupId: string 
     return (
       <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-6 text-sm text-ink-3">
         {error ? (
-          <div role="alert" className="min-w-0">
-            <p className="break-words">
-              {error.startsWith('ENOENT:') ? '找不到原文件，可能已被移动或删除。' : error}
-            </p>
-            <Button variant="ghost" onClick={() => load()}>
-              重试
-            </Button>
-          </div>
+          <Alert
+            role="alert"
+            className="min-w-0 max-w-md items-center"
+            action={
+              <Button size="sm" variant="outline" onClick={load}>
+                重试
+              </Button>
+            }
+          >
+            {error.startsWith('ENOENT:')
+              ? '找不到原文件。请将文件放回原位置后重试。'
+              : friendlyError(error)}
+          </Alert>
         ) : (
           <>
             <Spinner className="mr-2" />

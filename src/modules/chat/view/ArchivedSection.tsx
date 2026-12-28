@@ -154,8 +154,7 @@ export function ArchivedSection({ navigate }: { navigate: Navigate }) {
               </Button>
             </div>
             <p className="text-xs text-ink-3">
-              共 {sessions?.length ?? 0}{' '}
-              条。恢复或永久删除主会话时，会一并处理其旁问。永久删除无法撤销。
+              共 {sessions?.length ?? 0} 条。旁问随主对话一起恢复或永久删除。永久删除无法撤销。
             </p>
             <ConfirmDialog
               busy={busy}

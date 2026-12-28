@@ -30,6 +30,8 @@ import {
 } from '../../../ui/agent/prompt-input';
 import { QueuedMessages } from '../../../ui/agent/queued-messages';
 import { Button } from '../../../ui/button';
+import { ErrorCard } from '../../../ui/agent/error-card';
+import { Skeleton } from '../../../ui/skeleton';
 import { Tooltip } from '../../../ui/tooltip';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover';
 import { type ReferenceSearch, useChatTabSource } from './chat-source';
@@ -57,7 +59,7 @@ import {
   llmClient,
   onWebSearchChanged,
 } from './client';
-import { errorMessage } from '../../../core/protocol/contract';
+import { friendlyError } from '../../../ui/lib/friendly-error';
 
 type MenuState = { kind: 'slash' | 'mention' | 'session'; query: string; start: number } | null;
 
@@ -223,7 +225,6 @@ export function ChatComposer({
     enabled: Boolean(window.dela) && modelPickerOpen,
   });
   const providers = providerQuery.data?.filter((view) => view.enabled) ?? null;
-  const providersFailed = providerQuery.isError;
   const [effortPickerOpen, setEffortPickerOpen] = useState(false);
   // 首轮发送后输入框会重新挂载，需读回上次选择的搜索服务。服务配置由设置页管理。
   const [searchPickerOpen, setSearchPickerOpen] = useState(false);
@@ -368,7 +369,7 @@ export function ChatComposer({
       try {
         staged.push(await stageAttachmentFile(file));
       } catch (error) {
-        setFileError(errorMessage(error));
+        setFileError(friendlyError(error));
       }
     }
     addViews(staged);
@@ -407,7 +408,7 @@ export function ChatComposer({
     try {
       addViews(await chatClient.pickMedia());
     } catch (error) {
-      setFileError(errorMessage(error));
+      setFileError(friendlyError(error));
     }
   };
 
@@ -444,8 +445,8 @@ export function ChatComposer({
     value.trim().length > 0 || images.length > 0 || attachments.length > 0 || comments.length > 0;
 
   const sendable = configured && !modelUnavailable && canSend;
-  // 主会话运行中输入框有内容就是插队发送；旁问不插队，运行中始终是停止。
-  const stoppable = busy && (sidechat || !canSend);
+  // 主对话可以边回答边插队发送，旁问运行时只提供停止。
+  const canSteer = busy && !sidechat && canSend;
 
   const openSearchPicker = (open: boolean) => {
     setSearchPickerOpen(open);
@@ -459,7 +460,7 @@ export function ChatComposer({
       void refreshSearch();
       setSearchPickerOpen(false);
     } catch (cause) {
-      setFileError(errorMessage(cause));
+      setFileError(friendlyError(cause));
       setSearchPickerOpen(false);
     }
   };
@@ -546,7 +547,7 @@ export function ChatComposer({
           referenceOptions={referenceOptions}
           value={value}
         />
-        <PromptInputToolbar className="@max-3xs:flex-wrap @max-3xs:gap-0.5 @max-3xs:px-1.5">
+        <PromptInputToolbar className="@max-sm:gap-0.5 @max-sm:px-1.5 @max-2xs:flex-wrap @max-2xs:justify-end @max-3xs:gap-x-0">
           <Tooltip content="添加图片或附件">
             <Button variant="ghost" size="icon-sm" aria-label="添加图片或附件" onClick={pickFiles}>
               <Paperclip />
@@ -634,24 +635,36 @@ export function ChatComposer({
                   <PromptInputTrigger
                     aria-label="模型服务"
                     className={cn(
-                      '@max-3xs:w-7 @max-3xs:shrink-0 @max-3xs:px-0',
+                      '@max-2xs:w-7 @max-2xs:shrink-0 @max-2xs:px-0',
                       modelUnavailable && 'text-danger hover:text-danger',
                     )}
                   >
-                    <span className="truncate @max-3xs:hidden">
+                    <span className="truncate @max-2xs:hidden">
                       {modelUnavailable ? `${model} · 已停用` : model}
                     </span>
-                    <Bot className="hidden size-4 @max-3xs:block" />
-                    <ChevronDown className="size-3 @max-3xs:hidden" />
+                    <Bot className="hidden size-4 @max-2xs:block" />
+                    <ChevronDown className="size-3 @max-2xs:hidden" />
                   </PromptInputTrigger>
                 </PopoverTrigger>
               </Tooltip>
               <PopoverContent align="end" className="w-80" side={hero ? 'bottom' : 'top'}>
                 {providers === null ? (
-                  providersFailed ? (
-                    <p className="px-2 py-3 text-xs text-ink-3">模型列表加载失败</p>
+                  providerQuery.isError ? (
+                    <ErrorCard
+                      className="my-0"
+                      reason={friendlyError(providerQuery.error)}
+                      onRetry={() => void providerQuery.refetch()}
+                    />
                   ) : (
-                    <p className="px-2 py-3 text-xs text-ink-3">正在加载模型列表…</p>
+                    <div
+                      aria-label="正在加载模型列表"
+                      role="status"
+                      className="grid gap-3 px-2 py-3"
+                    >
+                      <Skeleton className="h-3 w-1/3" />
+                      <Skeleton className="h-4 w-3/4" />
+                      <Skeleton className="h-4 w-3/5" />
+                    </div>
                   )
                 ) : providers.length === 0 ? (
                   <PromptInputSetup
@@ -682,11 +695,11 @@ export function ChatComposer({
                 <PopoverTrigger asChild>
                   <PromptInputTrigger
                     aria-label="思考强度"
-                    className="@max-2xs:w-7 @max-2xs:shrink-0 @max-2xs:px-0"
+                    className="shrink-0 @max-xs:w-7 @max-xs:px-0"
                   >
-                    <span className="truncate @max-2xs:hidden">{effort ?? '默认'}</span>
-                    <Sparkles className="hidden size-4 @max-2xs:block" />
-                    <ChevronDown className="size-3 @max-2xs:hidden" />
+                    <span className="@max-xs:hidden">{effort ?? '默认'}</span>
+                    <Sparkles className="hidden size-4 @max-xs:block" />
+                    <ChevronDown className="size-3 @max-xs:hidden" />
                   </PromptInputTrigger>
                 </PopoverTrigger>
               </Tooltip>
@@ -725,18 +738,14 @@ export function ChatComposer({
             </Popover>
           )}
           <PromptInputSubmit
-            canStop={busy && !sidechat && canSend}
+            canStop={canSteer}
             onSend={send}
             onStop={onStop}
             sendable={sendable}
             sendTitle={
-              modelUnavailable
-                ? '这个会话的模型已停用，请先另选模型'
-                : busy && !sidechat && canSend
-                  ? '插队发送'
-                  : '发送'
+              modelUnavailable ? '当前模型已停用，请先另选模型' : canSteer ? '插队发送' : '发送'
             }
-            stoppable={stoppable}
+            stoppable={busy && !canSteer}
           />
         </PromptInputToolbar>
         {menuOpen && (

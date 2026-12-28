@@ -1,6 +1,7 @@
 // 顶部功能入口与按项目分组的会话历史；会话数据与运行徽标由接入方注入。
 import { useId, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { SESSION_LIST_LIMIT } from '../../../core/protocol/agent';
 import { Button } from '../../../ui/button';
 import { Tooltip } from '../../../ui/tooltip';
 import { InlineConfirm } from '../../../ui/inline-confirm';
@@ -351,6 +352,8 @@ export function ProjectSessionNav({
     const Icon = project.remoteId ? Server : expanded ? FolderOpen : Folder;
     const accent = project.remoteId ? { color: remoteAccent(project.remoteId, 'text') } : undefined;
     const full = fullSessionLists.includes(key);
+    // 归档返回的编号还包含旁问和子 Agent。历史列表达到上限后，界面只说明范围。
+    const archiveScope = sessions.length < SESSION_LIST_LIMIT ? ` ${sessions.length} 条` : '全部';
     const unpinned = sessions.filter((session) => !session.pinned);
     const visible = full ? unpinned : unpinned.slice(0, RECENT_SESSIONS);
     // 会话行已高亮时项目行不再叠加底色：位置强调只落在最深的一个可见行上。
@@ -495,11 +498,11 @@ export function ProjectSessionNav({
           <div className="flex items-center py-1 pl-8">
             <InlineConfirm
               busy={archiving}
-              confirmLabel={`确认归档 ${sessions.length} 条`}
+              confirmLabel={`确认归档${archiveScope}`}
               onCancel={() => setConfirmArchive(null)}
               onConfirm={() =>
                 void runAction('归档失败', async () => {
-                  if (!window.dela) throw new Error('会话管理仅在桌面端可用');
+                  if (!window.dela) throw new Error('对话管理仅在桌面端可用');
                   setArchiving(true);
                   try {
                     const ids = await chatClient.archiveProject(key);
@@ -509,7 +512,7 @@ export function ProjectSessionNav({
                     if (ids.length > 0)
                       showToast({
                         variant: 'success',
-                        title: `已归档 ${ids.length} 条对话`,
+                        title: `已归档${archiveScope}对话`,
                         description: '可在「设置 › 已归档对话」中恢复。',
                       });
                   } catch (cause) {

@@ -24,7 +24,7 @@ import {
 import type { ReferenceSource } from './chat-source';
 import { releaseChatMedia } from './media';
 import { referenceContext, referencePayload, savedReferenceOptions } from './reference-tokens';
-import { errorMessage } from '../../../core/protocol/contract';
+import { friendlyError } from '../../../ui/lib/friendly-error';
 
 export type { ChatReference };
 
@@ -95,15 +95,11 @@ export function useChat(
 
   // 快照种子：镜像未缓存（应用启动后首次打开）时经 open-session 读取一次，不产生执行；
   // 缓存被清（会话在别处被删）后再次尝试读取，读到「会话不存在」即就地报错。
-  useQuery({
+  const session = useQuery({
     queryKey: ['chat-session-seed', sessionId],
     enabled: !chat && Boolean(window.dela),
     queryFn: async () => {
-      try {
-        useSessions.getState().putChat(sessionId, await agentClient['open-session']({ sessionId }));
-      } catch (e) {
-        setError(errorMessage(e));
-      }
+      useSessions.getState().putChat(sessionId, await agentClient['open-session']({ sessionId }));
       return null;
     },
   });
@@ -156,7 +152,7 @@ export function useChat(
         }
       }
     } catch (e) {
-      showToast({ variant: 'error', title: '发送失败', description: errorMessage(e) });
+      showToast({ variant: 'error', title: '发送失败', description: friendlyError(e) });
       return;
     }
     setPending((count) => count + 1);
@@ -175,7 +171,7 @@ export function useChat(
       if (result.sessionId) useSessions.getState().putChat(result.sessionId, result);
     } catch (e) {
       // ask 抛错前 run 的终态推送已更新镜像：结果照常写共享缓存，其他入口不受影响。
-      setError(errorMessage(e));
+      setError(friendlyError(e));
       if (isSessionViewed(requested)) {
         // 消息未上屏（未配置模型、引用读取失败等发生在持久化前）时恢复输入，避免重打。
         const fresh = await agentClient['open-session']({ sessionId: requested }).catch(() => null);
@@ -226,7 +222,7 @@ export function useChat(
         });
       }
     } catch (e) {
-      setError(errorMessage(e));
+      setError(friendlyError(e));
       if (isSessionViewed(requested)) updateDraft(requested, { prompt: text });
     } finally {
       setPending((count) => Math.max(0, count - 1));
@@ -259,13 +255,13 @@ export function useChat(
     void agentClient['withdraw-queued']({ sessionId: requested })
       .then((queued) => restoreQueued(requested, queued))
       .catch((e) =>
-        showToast({ variant: 'error', title: '撤回失败', description: errorMessage(e) }),
+        showToast({ variant: 'error', title: '撤回失败', description: friendlyError(e) }),
       );
   };
 
   const stopTask = (taskId: string) => {
     void agentClient['stop-task']({ sessionId, taskId }).catch((e) =>
-      showToast({ variant: 'error', title: '停止失败', description: errorMessage(e) }),
+      showToast({ variant: 'error', title: '停止失败', description: friendlyError(e) }),
     );
   };
 
@@ -290,7 +286,7 @@ export function useChat(
       if (result.sessionId) useSessions.getState().putChat(result.sessionId, result);
     } catch (e) {
       if (isSessionViewed(requested))
-        showToast({ variant: 'error', title: '重新生成失败', description: errorMessage(e) });
+        showToast({ variant: 'error', title: '重新生成失败', description: friendlyError(e) });
     } finally {
       setPending((count) => Math.max(0, count - 1));
     }
@@ -311,7 +307,7 @@ export function useChat(
     });
     void agentClient['set-model']({ sessionId, providerId: provider.id, model })
       .catch((e) =>
-        showToast({ variant: 'error', title: '切换模型失败', description: errorMessage(e) }),
+        showToast({ variant: 'error', title: '切换模型失败', description: friendlyError(e) }),
       )
       .finally(refresh);
   };
@@ -321,7 +317,7 @@ export function useChat(
     optimisticChat({ effort: level });
     void agentClient['set-effort']({ sessionId, level })
       .catch((e) =>
-        showToast({ variant: 'error', title: '切换思考强度失败', description: errorMessage(e) }),
+        showToast({ variant: 'error', title: '切换思考强度失败', description: friendlyError(e) }),
       )
       .finally(refresh);
   };
@@ -335,19 +331,15 @@ export function useChat(
         navigate({ page: 'chat', projectId: forked.projectId, sessionId: forked.sessionId! });
       })
       .catch((e) =>
-        showToast({ variant: 'error', title: '分支失败', description: errorMessage(e) }),
+        showToast({ variant: 'error', title: '分支失败', description: friendlyError(e) }),
       );
   };
 
-  const refresh = () => {
-    if (!window.dela) return;
-    void agentClient['open-session']({ sessionId })
-      .then((value) => useSessions.getState().putChat(sessionId, value))
-      .catch(() => {});
-  };
+  const refresh = () => void session.refetch();
 
   return {
     chat,
+    loadError: session.isError && !session.isFetching ? friendlyError(session.error) : null,
     busy,
     setPrompt,
     setComments,

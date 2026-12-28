@@ -18,7 +18,7 @@ export function ChatComments({
         const items = comments.filter(include);
         const element = type === 'web-element';
         let Icon = MessageSquareText;
-        let label = `${items.length} 条批注`;
+        let label = `${items.length} 条评注`;
         let preview: string | undefined;
         if (type) {
           Icon = element ? SquareDashedMousePointer : Globe;

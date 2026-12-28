@@ -104,7 +104,7 @@ export function GroupToolbar({ group }: { group: GroupNode }) {
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={!parentId}
-            title={parentId ? undefined : '请先选中主会话'}
+            title={parentId ? undefined : '请先打开主对话'}
             onSelect={() => {
               if (parentId)
                 afterMenuClose.defer(
@@ -113,7 +113,7 @@ export function GroupToolbar({ group }: { group: GroupNode }) {
             }}
           >
             <MessageSquareDot />
-            新增旁问对话
+            新建旁问
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={!projectId}

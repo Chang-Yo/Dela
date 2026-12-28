@@ -8,9 +8,11 @@ import {
   type WorkspaceChat,
 } from '../../../core/protocol/agent';
 import { chatClient } from './client';
+import { ErrorCard } from '../../../ui/agent/error-card';
 import { Button } from '../../../ui/button';
 import { Tooltip } from '../../../ui/tooltip';
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from '../../../ui/dialog';
+import { EmptyState } from '../../../ui/empty-state';
 import { ErrorText } from '../../../ui/error-text';
 import { Field } from '../../../ui/field';
 import { Input } from '../../../ui/input';
@@ -34,7 +36,7 @@ import { useWorkspaceStore } from '../../workspace/view';
 import { showToast } from '../../../ui/toast';
 import { reviewTabId } from './review/tab-id';
 import { SessionOverview } from './SessionOverview';
-import { errorMessage } from '../../../core/protocol/contract';
+import { friendlyError } from '../../../ui/lib/friendly-error';
 import { parseChatTabId, type TabId } from '../../../core/protocol/workbench';
 
 export function RenameSessionDialog({
@@ -61,11 +63,11 @@ export function RenameSessionDialog({
       onClose();
       return null;
     } catch (cause) {
-      return { name, message: errorMessage(cause) };
+      return { name, message: friendlyError(cause) };
     }
   }, null);
   const error = tooLong
-    ? `会话名称最多 ${SESSION_TITLE_LIMIT} 个字符`
+    ? `对话名称最多 ${SESSION_TITLE_LIMIT} 个字符`
     : failure?.name === name && failure.message;
 
   return (
@@ -76,9 +78,9 @@ export function RenameSessionDialog({
       }}
     >
       <DialogContent size="sm" aria-describedby={undefined} onCloseAutoFocus={restoreFocus}>
-        <DialogTitle>重命名会话</DialogTitle>
+        <DialogTitle>重命名对话</DialogTitle>
         <form action={save} className="mt-4">
-          <Field label="会话名称">
+          <Field label="对话名称">
             <Input
               aria-describedby={error ? errorId : undefined}
               aria-invalid={Boolean(error)}
@@ -124,7 +126,7 @@ export function ChatTab({ tabId }: { tabId: TabId }) {
   if (sessionId === null) {
     return (
       <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-6 text-center text-sm text-ink-3">
-        无效的会话标签
+        无效的对话标签
       </div>
     );
   }
@@ -257,9 +259,9 @@ function ChatSessionView({
     setExporting(true);
     try {
       const { saved } = await chatClient.export(active);
-      if (saved) showToast({ variant: 'success', title: '会话已导出' });
+      if (saved) showToast({ variant: 'success', title: '对话已导出' });
     } catch (error) {
-      showToast({ variant: 'error', title: '会话导出失败', description: errorMessage(error) });
+      showToast({ variant: 'error', title: '导出对话失败', description: friendlyError(error) });
     }
     setExporting(false);
   };
@@ -295,16 +297,16 @@ function ChatSessionView({
       <PanelHeader size="sm" className="@container">
         <div className="flex min-w-0 items-center gap-1">
           {sidechat ? (
-            <Tooltip content="返回主会话">
+            <Tooltip content="返回主对话">
               <Button
                 variant="ghost"
                 size="sm"
-                aria-label="返回主会话"
+                aria-label="返回主对话"
                 className="min-w-0 shrink"
                 onClick={() => openSession(sidechat.parentId)}
               >
                 <ArrowUpLeft />
-                <span className="truncate">主会话</span>
+                <span className="truncate">主对话</span>
               </Button>
             </Tooltip>
           ) : (
@@ -335,11 +337,11 @@ function ChatSessionView({
         {chat && (
           <div className="flex items-center gap-1">
             {chat.messages.length > 0 && (
-              <Tooltip content="导出会话 ZIP">
+              <Tooltip content="导出对话 ZIP">
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label="导出会话"
+                  aria-label="导出对话"
                   disabled={busy || chat.running || chat.compacting || exporting}
                   onClick={() => void saveConversation()}
                 >
@@ -355,7 +357,7 @@ function ChatSessionView({
       </PanelHeader>
       {subagent && (
         <SubagentBanner
-          backLabel="父会话"
+          backLabel="主对话"
           className="mx-auto w-full max-w-chat shrink-0 px-4 py-2"
           onBack={() => openSession(subagent.parentId)}
           onStop={chatState.stop}
@@ -376,7 +378,11 @@ function ChatSessionView({
           </Button>
         </div>
       )}
-      {!chat ? (
+      {!chat && chatState.loadError ? (
+        <div className="mx-auto flex w-full max-w-chat flex-1 items-center px-4">
+          <ErrorCard className="w-full" reason={chatState.loadError} onRetry={chatState.refresh} />
+        </div>
+      ) : !chat ? (
         <div
           aria-label="正在加载对话"
           className="mx-auto flex w-full max-w-chat flex-1 flex-col justify-center gap-4 px-4"
@@ -413,13 +419,12 @@ function ChatSessionView({
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-10 pt-10">
           <div className="my-auto">
             {sidechat ? (
-              <div className="mb-2 text-center">
-                <h1 className="flex items-center justify-center gap-2 text-lg font-medium">
-                  <MessageSquareDot className="size-5 text-ink-3" />
-                  旁问
-                </h1>
-                <p className="mt-1 text-xs text-ink-3">沿用创建时的主会话上下文，回答单独保存</p>
-              </div>
+              <EmptyState
+                className="px-3 pt-0 pb-4"
+                icon={MessageSquareDot}
+                title="旁问"
+                description="可以多次选中主对话里的文字，一起提问。"
+              />
             ) : (
               <h1 className="mb-6 text-center text-3xl font-semibold tracking-tight @max-[400px]:text-2xl">
                 现在想聊些什么？

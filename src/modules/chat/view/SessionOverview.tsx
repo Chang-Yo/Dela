@@ -1,12 +1,16 @@
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, GalleryVerticalEnd, MessageSquareDot, Plus } from 'lucide-react';
+import { GalleryVerticalEnd, MessageSquareDot, Plus } from 'lucide-react';
 import type { SubagentDetails, WorkspaceChat } from '../../../core/protocol/agent';
 import { BackgroundTasks, type BackgroundTaskItem } from '../../../ui/agent/background-tasks';
+import { ErrorCard } from '../../../ui/agent/error-card';
 import { Badge } from '../../../ui/badge';
 import { Button } from '../../../ui/button';
+import { Collapsible, CollapsibleChevron } from '../../../ui/collapsible';
 import { useAfterMenuClose } from '../../../ui/dropdown-menu';
+import { friendlyError } from '../../../ui/lib/friendly-error';
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '../../../ui/popover';
+import { Skeleton } from '../../../ui/skeleton';
 import { StatusDot } from '../../../ui/status-dot';
 import { Tooltip } from '../../../ui/tooltip';
 import { useChatTabSource } from './chat-source';
@@ -36,7 +40,7 @@ function SidechatRow({ parentId, id, title }: { parentId: string; id: string; ti
         >
           <MessageSquareDot className="size-3.5 text-ink-3" />
           <span className="truncate">{label}</span>
-          {running && <span className="ml-auto text-xs text-ink-3">回答中</span>}
+          {running && <span className="ml-auto shrink-0 text-xs text-ink-3">回答中…</span>}
         </Button>
       </PopoverClose>
     </li>
@@ -44,7 +48,7 @@ function SidechatRow({ parentId, id, title }: { parentId: string; id: string; ti
 }
 
 function Sidechats({ parentId, onCreate }: { parentId: string; onCreate: () => void }) {
-  const { data, isError, refetch } = useQuery({
+  const { data, isPending, isError, error, refetch } = useQuery({
     queryKey: ['chat', 'sidechats', parentId],
     queryFn: () => agentClient['list-sidechats']({ parentId }),
     gcTime: 0,
@@ -56,28 +60,30 @@ function Sidechats({ parentId, onCreate }: { parentId: string; onCreate: () => v
         {data && data.length > 0 && (
           <Badge variant="count" className="bg-fill text-ink-2" count={data.length} />
         )}
-        <Tooltip content="新增旁问对话（/btw）">
+        <Tooltip content="新建旁问（/btw）">
           <PopoverClose asChild>
             <Button
               variant="ghost"
-              size="icon-xs"
+              size="xs"
               className="ml-auto"
-              aria-label="新增旁问对话"
+              aria-label="新建旁问"
               onClick={onCreate}
             >
-              <Plus />
+              <Plus className="size-3.5" />
+              新建
             </Button>
           </PopoverClose>
         </Tooltip>
       </div>
-      {isError ? (
-        <Button size="sm" variant="ghost" onClick={() => void refetch()}>
-          加载失败，点击重试
-        </Button>
-      ) : !data?.length ? (
-        <p className="px-2 py-1.5 text-xs text-ink-3">
-          {data ? '选中回复中的文字即可旁问' : '正在加载…'}
-        </p>
+      {isPending ? (
+        <div role="status" aria-label="正在加载旁问" className="flex h-9 items-center gap-2 px-2">
+          <Skeleton className="size-3.5" />
+          <Skeleton className="h-4 w-3/5" />
+        </div>
+      ) : isError ? (
+        <ErrorCard className="my-1" reason={friendlyError(error)} onRetry={() => void refetch()} />
+      ) : data.length === 0 ? (
+        <p className="px-2 py-1.5 text-xs text-ink-3">选中回复中的文字也能发起旁问</p>
       ) : (
         <ul className="max-h-64 overflow-y-auto">
           {data.map((item) => (
@@ -110,9 +116,11 @@ function OverviewSection({
       >
         {title}
         <Badge variant="count" className="bg-fill text-ink-2" count={count} />
-        <ChevronDown className={expanded ? 'size-3.5' : 'size-3.5 -rotate-90'} />
+        <CollapsibleChevron open={expanded} />
       </Button>
-      {expanded && <div className="max-h-64 overflow-y-auto">{children}</div>}
+      <Collapsible open={expanded}>
+        <div className="max-h-64 overflow-y-auto">{children}</div>
+      </Collapsible>
     </section>
   );
 }
@@ -224,11 +232,6 @@ function OverviewTasks({
             </OverviewSection>
           ),
       )}
-      {tasks.length === 0 && (
-        <p className="mt-1.5 border-t border-line px-2 pt-3 pb-1.5 text-xs text-ink-3">
-          暂无后台任务
-        </p>
-      )}
     </>
   );
 }
@@ -257,11 +260,11 @@ export function SessionOverview({
   };
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <Tooltip content={tasks.length ? `会话资料 · ${tasks.length} 个后台任务运行中` : '会话资料'}>
+      <Tooltip content={tasks.length ? `对话资料 · ${tasks.length} 个后台任务运行中` : '对话资料'}>
         <PopoverTrigger asChild>
           <Button
             ref={observeTrigger}
-            aria-label="会话资料"
+            aria-label="对话资料"
             className="relative @max-xs:hidden"
             size="icon-sm"
             variant="ghost"
@@ -273,7 +276,7 @@ export function SessionOverview({
       </Tooltip>
       <PopoverContent
         align="end"
-        aria-label="会话资料"
+        aria-label="对话资料"
         className="w-xs p-2"
         onCloseAutoFocus={afterClose.onCloseAutoFocus}
       >

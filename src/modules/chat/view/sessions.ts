@@ -8,7 +8,7 @@ import type {
 } from '../../../core/protocol/agent';
 import { agentClient, chatClient, onAgentEvent } from './client';
 import type { Navigate } from '../../../app/module';
-import { errorMessage } from '../../../core/protocol/contract';
+import { friendlyError } from '../../../ui/lib/friendly-error';
 import { showToast } from '../../../ui/toast';
 import { addDraftComment, useChatDrafts } from './drafts';
 
@@ -179,7 +179,7 @@ export async function openSidechat(
       ? await agentClient['open-session']({ sessionId: options.sessionId })
       : await agentClient['create-sidechat']({ parentId });
     const { sessionId, projectId } = chat;
-    if (!sessionId || chat.sidechat?.parentId !== parentId) throw new Error('找不到这个会话的旁问');
+    if (!sessionId || chat.sidechat?.parentId !== parentId) throw new Error('找不到这条旁问');
     useSessions.getState().putChat(sessionId, chat);
     if (options.quote) addDraftComment(sessionId, { quote: options.quote, comment: '' });
     if (options.prompt) {
@@ -197,7 +197,7 @@ export async function openSidechat(
     if (opened && !options.sessionId) useChatDrafts.setState({ focusSessionId: sessionId });
     return opened;
   } catch (error) {
-    showToast({ variant: 'error', title: '打开旁问失败', description: errorMessage(error) });
+    showToast({ variant: 'error', title: '打开旁问失败', description: friendlyError(error) });
     return false;
   }
 }
@@ -219,7 +219,7 @@ export async function updateSession(
   sessionId: string,
   patch: { archived?: boolean; pinned?: boolean },
 ): Promise<void> {
-  if (!window.dela) throw new Error('会话管理仅在桌面端可用');
+  if (!window.dela) throw new Error('对话管理仅在桌面端可用');
   await chatClient.update({ id: sessionId, patch });
   await refreshSessionLists();
 }

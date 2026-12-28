@@ -519,7 +519,7 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
                       <ContextMenuItem
                         onSelect={() => afterMenuClose.defer(() => setRenameTab(tab))}
                       >
-                        重命名会话
+                        重命名对话
                       </ContextMenuItem>
                     </>
                   )}
