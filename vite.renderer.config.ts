@@ -71,6 +71,6 @@ export default defineConfig({
       },
     },
   ],
-  build: { target: 'chrome152', outDir: '../../../out/renderer', emptyOutDir: true },
+  build: { target: 'chrome156', outDir: '../../../out/renderer', emptyOutDir: true },
   server: { host: '127.0.0.1', port: 5173, strictPort: true },
 });
