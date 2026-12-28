@@ -44,11 +44,8 @@ import { ErrorText } from '../../../ui/error-text';
 
 const MESSAGE_LIMIT = 200;
 
-// 分级降档阈值按 grid 容器实测宽度计算；自动折叠阈值随 listWidth 浮动，
-// 固定常数会在列表被拖宽时漏判，把阅读区挤到不可读。
+// 容器宽度低于此阈值时合并列表与阅读区为单列，由顶部返回按钮切换。
 const STACKED_THRESHOLD = 760;
-const FOLDERS_WIDTH = 220;
-const READER_COMFORT_WIDTH = 459;
 const NARROW_MEDIA_QUERY = '(max-width: 767px)';
 
 /** 回复预填不是本地草稿：不带 savedLocally，避免触发既有草稿的覆盖保存/发送后删除。 */
@@ -586,10 +583,6 @@ function DesktopMailView({
   const syncBusy = sync?.phase === 'syncing' || sync?.phase === 'connecting';
 
   const stacked = narrow || contentWidth < STACKED_THRESHOLD;
-  // 非窄屏但容器偏窄时强制折叠文件夹栏，不改持久化偏好；阈值随当前列表宽度浮动。
-  const autoCollapseFolders =
-    !narrow && contentWidth < FOLDERS_WIDTH + listWidth + 1 + READER_COMFORT_WIDTH;
-  const effectiveFoldersCollapsed = foldersCollapsed || autoCollapseFolders;
   const stackedPlacement = narrow ? 'col-span-full row-start-2' : 'col-start-2';
 
   const listLoading = messagesQuery.isFetching;
@@ -641,12 +634,12 @@ function DesktopMailView({
             ? 'grid-cols-1 grid-rows-[auto_minmax(0,1fr)]'
             : stacked
               ? 'grid-cols-[var(--folder-width)_minmax(0,1fr)]'
-              : 'grid-cols-[var(--folder-width)_minmax(320px,var(--list-width))_auto_minmax(0,1fr)]',
+              : 'grid-cols-[var(--folder-width)_minmax(240px,var(--list-width))_auto_minmax(0,1fr)]',
           listResizing && 'transition-none',
         )}
         style={
           {
-            '--folder-width': effectiveFoldersCollapsed ? 'calc(3rem + 1px)' : '13.75rem',
+            '--folder-width': foldersCollapsed ? 'calc(3rem + 1px)' : '13.75rem',
             '--list-width': `${listWidth}px`,
           } as CSSProperties
         }
@@ -655,7 +648,7 @@ function DesktopMailView({
           <MailFolders
             confirmingDisconnect={confirmingDisconnect}
             folders={folders}
-            foldersCollapsed={effectiveFoldersCollapsed}
+            foldersCollapsed={foldersCollapsed}
             handleDisconnect={handleDisconnect}
             composing={composing}
             selection={selection}
@@ -665,8 +658,6 @@ function DesktopMailView({
             onCompose={handleCompose}
             account={account}
             sync={sync}
-            // 自动折叠期间隐藏开关,避免用户展开后又被强制折叠;宽度恢复后开关随用户偏好回归。
-            hideHeader={autoCollapseFolders}
             setFoldersCollapsed={setFoldersCollapsed}
           />
         )}
