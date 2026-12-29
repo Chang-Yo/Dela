@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as fsPromises from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { diffStatOf } from '../../protocol/diff';
 import { remotePath } from '../../remote/operations';
@@ -394,6 +395,39 @@ it.each(['autocrlf', 'attributes'])('工作区 diff 遵循 Git 换行转换：%s
   expect(diffStatOf(result.patch)).toEqual({ added: 1, deleted: 1 });
   expect(result.after).toContain('\r\n');
   expect(git('status', '--porcelain=v1')).toBe(status);
+});
+
+it('本地工具混用路径写入和编辑同一文件时，只记录一次并保留最后内容', async () => {
+  const turnId = randomUUID();
+  beginTurnTracking({
+    sessionId,
+    turnId,
+    cwd,
+    isRemote: false,
+    startedAt: '2026-10-19T00:00:00.000Z',
+  });
+  const name = '笔记 1.md';
+  const target = join(cwd, name);
+  const shellPath = target.replaceAll('\\', '/').replace(/^([a-z]):/i, '/$1');
+  const editPath = process.platform === 'win32' ? `/mnt${shellPath}` : pathToFileURL(target).href;
+
+  await simulateTool(turnId, 'write', { path: shellPath, content: 'first' }, () => {
+    writeFileSync(target, 'first');
+  });
+  await simulateTool(turnId, 'edit', { path: editPath }, () => {
+    writeFileSync(target, 'final');
+  });
+  await simulateTool(turnId, 'write', { path: '@extra.txt', content: 'extra' }, () => {
+    writeFileSync(join(cwd, 'extra.txt'), 'extra');
+  });
+  await finishTurnTracking(sessionId, turnId, 'completed');
+
+  const summary = await readTurnChanges(sessionId, turnId);
+  expect(summary?.files.map((file) => file.path).sort()).toEqual(['extra.txt', name]);
+  expect(await readTurnFileChange(sessionId, turnId, name)).toMatchObject({
+    before: null,
+    after: 'final',
+  });
 });
 
 it('工作目录为符号链接或路径别名时仍能追踪相对与绝对写文件', async () => {
