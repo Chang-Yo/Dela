@@ -3,7 +3,14 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { toolFilePath } from './session-path';
-import { registerProgramTools, searchSources, type ProgramDetails } from './program-tools';
+import {
+  BASH_OUTPUT_LIMIT,
+  BASH_OUTPUT_TOTAL_LIMIT,
+  bashOutputPreview,
+  registerProgramTools,
+  searchSources,
+  type ProgramDetails,
+} from './program-tools';
 import { createLogger } from '../observability';
 import {
   runPostToolUseHooks,
@@ -591,17 +598,33 @@ export async function openPiSession(input: OpenSessionInput) {
           toolStarts.delete(event.toolCallId);
           const durationMs = startedAt !== undefined ? Date.now() - startedAt : undefined;
           let details: unknown = event.details;
-          if (event.parentToolCallId && !event.isError) {
+          if (event.parentToolCallId) {
             const program = programs.get(event.parentToolCallId) ?? {};
-            if (pi.isEditToolResult(event)) {
+            if (!event.isError && pi.isEditToolResult(event)) {
               const stat = diffStatOf(event.details?.patch ?? null);
               if (stat && typeof event.input.path === 'string')
                 (program.edits ??= {})[event.toolCallId] = { path: event.input.path, stat };
-            } else if (event.toolName === 'web_search') {
+            } else if (!event.isError && event.toolName === 'web_search') {
               const sources = searchSources(event.structuredContent);
               if (sources) (program.searches ??= {})[event.toolCallId] = sources;
+            } else if (event.toolName === 'bash') {
+              const used = Object.values(program.bashes ?? {}).reduce(
+                (sum, item) => sum + item.length,
+                0,
+              );
+              const remaining = BASH_OUTPUT_TOTAL_LIMIT - used;
+              if (remaining >= 256) {
+                const preview = bashOutputPreview(
+                  event.content,
+                  event.isError,
+                  event.details,
+                  Math.min(BASH_OUTPUT_LIMIT, remaining),
+                );
+                if (preview !== undefined) (program.bashes ??= {})[event.toolCallId] = preview;
+              }
             }
-            if (program.edits || program.searches) programs.set(event.parentToolCallId, program);
+            if (program.edits || program.searches || program.bashes)
+              programs.set(event.parentToolCallId, program);
           }
           let programPatched = false;
           if (event.toolName === 'run_code') {

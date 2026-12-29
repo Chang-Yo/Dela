@@ -16,7 +16,7 @@ import type {
 import { emit } from '../../ports';
 import { agentContract } from '../../protocol/agent';
 import { diffStatOf } from '../../protocol/diff';
-import { searchSources, type ProgramDetails } from '../program-tools';
+import { bashOutputPreview, searchSources, type ProgramDetails } from '../program-tools';
 import { runningTasks } from '../tasks';
 import { live, visibleBranch, type Live } from './live';
 import {
@@ -125,12 +125,13 @@ export function projectMessages(
             complete: message.nestedCalls.complete,
           };
           if (step.name === 'run_code' && message.nestedCalls.calls.length) {
-            const { edits, searches } = (message.details ?? {}) as ProgramDetails;
+            const { edits, searches, bashes } = (message.details ?? {}) as ProgramDetails;
             actions.set(
               step,
               message.nestedCalls.calls.map((call) => {
                 const edit = edits?.[call.id];
                 const sources = searches?.[call.id];
+                const bashOutput = bashes?.[call.id];
                 return {
                   id: call.id,
                   name: call.name,
@@ -140,8 +141,10 @@ export function projectMessages(
                     startedAt: message.timestamp - call.durationMs,
                   }),
                   ...(call.status === 'error' && {
-                    output: { text: call.error ?? '', isError: true },
+                    output: { text: bashOutput ?? call.error ?? '', isError: true },
                   }),
+                  ...(call.status !== 'error' &&
+                    bashOutput !== undefined && { output: { text: bashOutput } }),
                   ...(edit && { output: { text: '', details: { stat: edit.stat } } }),
                   ...(sources && { output: { text: sources } }),
                 };
@@ -313,11 +316,30 @@ export function createReplyStream(session: AgentSession, read = () => liveMessag
             input: event.args,
             startedAt: Date.now(),
           });
+        } else if (event.type === 'tool_execution_update') {
+          const call = parent.children?.find((child) => child.id === event.toolCallId);
+          if (call?.name === 'bash') {
+            const preview = bashOutputPreview(
+              event.partialResult?.content,
+              false,
+              event.partialResult?.details,
+            );
+            if (preview !== undefined) call.output = { text: preview };
+          }
         } else if (event.type === 'tool_execution_end') {
           const call = parent.children?.find((child) => child.id === event.toolCallId);
           if (!call) return;
           call.finishedAt = Date.now();
-          if (event.isError)
+          if (call.name === 'bash') {
+            const preview = bashOutputPreview(
+              event.result?.content,
+              event.isError,
+              event.result?.details,
+            );
+            if (event.isError) call.output = { text: preview ?? '', isError: true };
+            else if (preview !== undefined) call.output = { text: preview };
+            else delete call.output;
+          } else if (event.isError)
             call.output = { text: textOf(event.result.content).slice(0, 500), isError: true };
           else if (call.name === 'edit') {
             const stat = diffStatOf(event.result.details?.patch ?? null);
@@ -429,7 +451,7 @@ export function streamMessageFingerprint(message: ChatMessage): string {
     .map((part) => {
       if (part.type === 'text') return `t:${part.text.length}`;
       if (part.type === 'reasoning') return 'r';
-      return `g:${part.results.map((step) => `${step.id}:${step.finishedAt ?? ''}:${step.output?.text.length ?? 0}:${step.output?.isError ? 1 : 0}`).join(',')}`;
+      return `g:${part.results.map((step) => `${step.id}:${step.finishedAt ?? ''}:${step.output?.text.length ?? 0}:${step.output?.text.slice(-16) ?? ''}:${step.output?.isError ? 1 : 0}`).join(',')}`;
     })
     .join('|');
   return `${parts}#${message.content.length}#${message.stopped ? 1 : 0}`;

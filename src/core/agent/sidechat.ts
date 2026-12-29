@@ -134,7 +134,8 @@ function onEvent(parentId: string, side: Side, event: AgentSessionEvent) {
       else publish(parentId, side);
       break;
     case 'tool_execution_update':
-      if (event.parentToolCallId || event.toolName === 'run_code') break;
+      if (event.toolName === 'run_code') break;
+      if (event.parentToolCallId && event.toolName !== 'bash') break;
       side.run?.reply.trackTool(event);
       stream(parentId, side);
       break;

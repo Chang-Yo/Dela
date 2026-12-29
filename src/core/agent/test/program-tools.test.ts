@@ -10,6 +10,7 @@ import { provideTestHostPorts } from '../../test/host-mock';
 import { agentEnvironment } from '../environment';
 import { reply, startMockModel, stopMockModel, toolCall } from '../../test/mock-model';
 import { loadPi, openPiSession } from '../pi';
+import { BASH_OUTPUT_LIMIT, bashOutputPreview } from '../program-tools';
 import { createReplyStream, projectMessages } from '../session/projection';
 
 it('旧会话恢复与搜索 200 个 MCP 工具均不扩大顶层声明，子调用可独立失败和取消', async () => {
@@ -251,3 +252,120 @@ it('程序从工作区结果里挑选图片，工具的其余内容留在程序�
     await stopMockModel(mock, cwd);
   }
 }, 30000);
+
+it('bashOutputPreview 跳过空输出与后台回执，换行归一化，超长保留头尾退出码', () => {
+  expect(bashOutputPreview([{ type: 'text', text: '(no output)\n' }], false)).toBeUndefined();
+  expect(
+    bashOutputPreview([{ type: 'text', text: 'Started background task' }], false, {
+      background: true,
+    }),
+  ).toBeUndefined();
+  expect(bashOutputPreview([{ type: 'text', text: 'a\r\nb\r\n' }], false)).toBe('a\nb');
+  const longText = `HEAD\n${'x'.repeat(BASH_OUTPUT_LIMIT + 500)}\nCommand exited with code 7`;
+  const preview = bashOutputPreview([{ type: 'text', text: longText }], true)!;
+  expect(preview.startsWith('HEAD\n')).toBe(true);
+  expect(preview).toContain('…（已省略');
+  expect(preview.endsWith('Command exited with code 7')).toBe(true);
+});
+
+it('run_code 内的 bash 输出在流式与回放中保持一致，失败保留尾部退出码且不回灌模型', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'dela-program-bash-'));
+  const mock = await startMockModel();
+  const { server, provider } = mock;
+  const pi = await loadPi();
+  const history = pi.SessionManager.inMemory(cwd);
+  const longFailBody = `START\n${'z'.repeat(BASH_OUTPUT_LIMIT + 400)}\nCommand exited with code 7`;
+  const mockBash: ToolDefinition = {
+    name: 'bash',
+    label: 'bash',
+    description: 'Run bash',
+    parameters: z.toJSONSchema(z.object({ command: z.string() }), {
+      io: 'input',
+    }) as ToolDefinition['parameters'],
+    outputSchema: z.toJSONSchema(
+      z.object({ output: z.string(), exit_code: z.number(), truncated: z.boolean() }),
+      { io: 'input' },
+    ) as ToolDefinition['parameters'],
+    async execute(_id, { command }: { command: string }, _signal, onUpdate) {
+      if (command === 'ok') {
+        onUpdate?.({ content: [{ type: 'text', text: 'PARTIAL_LINE' }], details: undefined });
+        return {
+          content: [{ type: 'text', text: 'PRIVATE_STDOUT\nline-2\n' }],
+          structuredContent: { output: 'PRIVATE_STDOUT\nline-2\n', exit_code: 0, truncated: false },
+          details: undefined,
+        };
+      }
+      return {
+        content: [{ type: 'text', text: longFailBody }],
+        structuredContent: { output: longFailBody, exit_code: 7, truncated: false },
+        details: undefined,
+        isError: true,
+      };
+    },
+  };
+  const { session, refreshContext } = await openPiSession({
+    cwd,
+    inMemory: history,
+    selection: { provider, model: 'mock-model', effort: null },
+    appendSystemPrompt: [],
+    customTools: [mockBash],
+    shellPath: 'bash',
+    noDefaultSkills: true,
+    skillPaths: [],
+    globalSkillDirs: [],
+    disabledSkills: new Set(),
+    disabledTools: [],
+  });
+  try {
+    await refreshContext();
+    const stream = createReplyStream(session, () => session.messages);
+    const liveOutputs = new Map<string, { text?: string; isError?: boolean }>();
+    const streamingSeen: string[] = [];
+    session.subscribe((event) => {
+      stream.trackTool(event);
+      if (event.type === 'tool_execution_update' && event.toolName === 'bash') {
+        const part = stream.update(true)?.parts?.at(-1);
+        if (part?.type === 'tools') {
+          const text = part.results.find((r) => r.id === event.toolCallId)?.output?.text;
+          if (text) streamingSeen.push(text);
+        }
+      }
+      if (event.type !== 'tool_execution_end' || event.toolName !== 'bash') return;
+      const part = stream.update(true)?.parts?.at(-1);
+      if (part?.type === 'tools') {
+        const found = part.results.find((r) => r.id === event.toolCallId);
+        liveOutputs.set(event.toolCallId, {
+          text: found?.output?.text,
+          isError: found?.output?.isError,
+        });
+      }
+    });
+    server.enqueue(
+      toolCall('run_code', {
+        code: 'await tools.bash({command:"ok"}); await tools.bash({command:"fail"}); return "done";',
+      }),
+    );
+    server.enqueue(reply('完成'));
+    await session.prompt('运行命令');
+
+    expect(streamingSeen).toContain('PARTIAL_LINE');
+    const saved = projectMessages(history.buildSessionProjection().messages).at(-1);
+    const actions = saved?.parts?.flatMap((part) => (part.type === 'tools' ? part.results : []));
+    expect(actions).toHaveLength(2);
+
+    const [okAction, failAction] = actions!;
+    expect(okAction?.output?.text).toBe('PRIVATE_STDOUT\nline-2');
+    expect(okAction?.output?.text).toBe(liveOutputs.get(okAction!.id)?.text);
+    expect(okAction?.output?.isError).toBeUndefined();
+
+    expect(failAction?.output?.isError).toBe(true);
+    expect(failAction?.output?.text).toBe(liveOutputs.get(failAction!.id)?.text);
+    expect(failAction?.output?.text?.startsWith('START\n')).toBe(true);
+    expect(failAction?.output?.text?.endsWith('Command exited with code 7')).toBe(true);
+
+    expect(JSON.stringify(server.requests)).not.toContain('PRIVATE_STDOUT');
+  } finally {
+    session.dispose();
+    await stopMockModel(mock, cwd);
+  }
+}, 20000);

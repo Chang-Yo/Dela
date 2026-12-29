@@ -303,7 +303,8 @@ function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
       else stream(id, entry, true);
       break;
     case 'tool_execution_update':
-      if (event.parentToolCallId || event.toolName === 'run_code') break;
+      if (event.toolName === 'run_code') break;
+      if (event.parentToolCallId && event.toolName !== 'bash') break;
       reply?.trackTool(event);
       if (event.toolName === 'task') schedulePublish(id);
       else stream(id, entry);
