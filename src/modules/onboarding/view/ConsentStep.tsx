@@ -67,7 +67,7 @@ export function ConsentStep({ canBackup, onAgree }: ConsentStepProps) {
       <OnboardingWindowBar />
 
       <div className="grid min-h-0 place-items-center overflow-y-auto px-6 py-8">
-        <div className="grid w-full max-w-lg gap-6 rounded-card border border-line bg-surface p-7 shadow-card">
+        <div className="grid w-full max-w-xl gap-6 rounded-card border border-line bg-surface p-7 shadow-card">
           <header className="grid gap-3">
             <img alt="Dela" className="size-11" src={logo} />
             <div className="grid gap-1.5">
