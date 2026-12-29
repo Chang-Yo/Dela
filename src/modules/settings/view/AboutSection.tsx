@@ -1,16 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { Feather, Globe, Heart } from 'lucide-react';
-import privacy from '../../../../docs/privacy.md?raw';
-import terms from '../../../../docs/terms.md?raw';
 import { errorMessage } from '../../../core/protocol/contract';
 import { Button } from '../../../ui/button';
 import { InfoTip } from '../../../ui/info-tip';
 import { Switch } from '../../../ui/switch';
 import { showToast } from '../../../ui/toast';
+import { browserClient } from '../../browser/view';
+import { legalLinks } from '../contract';
 import { settingsClient } from './client';
 import { DelaBrand } from './dela-brand';
-import { LegalMarkdown } from './legal-markdown';
 import { SettingRow } from './SettingRow';
 import { SettingsGroup } from './SettingsGroup';
 import {
@@ -191,34 +190,10 @@ function CreditSectionBlock({ section }: { section: CreditSection }) {
   );
 }
 
-function LegalDocDialog({
-  label,
-  markdown,
-  title,
-}: {
-  label: string;
-  markdown: string;
-  title: string;
-}) {
-  return (
-    <Dialog>
-      <DialogTrigger asChild>
-        <Button size="sm" variant="secondary">
-          {label}
-        </Button>
-      </DialogTrigger>
-      <DialogContent size="xl" scroll>
-        <DialogHeader>
-          <DialogTitle className="tracking-tight">{title}</DialogTitle>
-          <DialogClose />
-        </DialogHeader>
-        <article className="mt-4 text-sm leading-relaxed text-ink-2">
-          <LegalMarkdown markdown={markdown} />
-        </article>
-      </DialogContent>
-    </Dialog>
-  );
-}
+const legalEntries: { id: 'terms' | 'privacy'; label: string; url: string }[] = [
+  { id: 'terms', label: '使用条款', url: legalLinks.terms },
+  { id: 'privacy', label: '隐私条款', url: legalLinks.privacy },
+];
 
 export function AboutSection() {
   const queryClient = useQueryClient();
@@ -257,7 +232,7 @@ export function AboutSection() {
           ))}
         </div>
       </section>
-      <SettingsGroup title="隐私与条款">
+      <SettingsGroup title="隐私">
         <SettingRow
           settingId="usage-statistics"
           title={
@@ -279,16 +254,31 @@ export function AboutSection() {
             onCheckedChange={(next) => updateUsage.mutate(next)}
           />
         </SettingRow>
-        <SettingRow settingId="privacy" title="隐私条款" description="数据存放与外发说明">
-          <LegalDocDialog label="查看" markdown={privacy} title="隐私条款" />
-        </SettingRow>
-        <SettingRow settingId="terms" title="使用条款" description="使用本软件的责任划分">
-          <LegalDocDialog label="查看" markdown={terms} title="使用条款" />
-        </SettingRow>
       </SettingsGroup>
       {authorSection ? <CreditSectionBlock section={authorSection} /> : null}
       {contributorsSection ? <CreditSectionBlock section={contributorsSection} /> : null}
       {sponsorsSection ? <CreditSectionBlock section={sponsorsSection} /> : null}
+      <footer className="flex items-center justify-center gap-4 border-t border-line pt-6 text-xs text-ink-3">
+        {legalEntries.map(({ id, label, url }, index) => (
+          <span className="inline-flex items-center gap-4" key={id}>
+            {index > 0 && <span aria-hidden="true">·</span>}
+            <a
+              className="rounded-chip underline underline-offset-4 transition-colors hover:text-ink"
+              data-setting-id={id}
+              href={url}
+              onClick={(event) => {
+                if (!window.dela) return;
+                event.preventDefault();
+                void browserClient.openExternal(url);
+              }}
+              rel="noreferrer"
+              target="_blank"
+            >
+              {label}
+            </a>
+          </span>
+        ))}
+      </footer>
     </div>
   );
 }
