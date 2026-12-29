@@ -10,7 +10,7 @@ import { useNavigationStore } from '../navigation/view';
 import { purgeRemovedEntries } from '../workbench/removed-cleanup';
 import { NewRemoteProjectDialog } from '../workspace/remote/NewRemoteProjectDialog';
 import { ArchivedSection } from '../../../modules/chat/view';
-import { BrowserSection } from './sections/BrowserSection';
+import { BrowserProxySetting, BrowserSection } from './sections/BrowserSection';
 import { ShortcutsSection } from './sections/ShortcutsSection';
 import { ResetLayoutRow, WorkDirectoryRow } from './sections/workspace-rows';
 
@@ -29,7 +29,7 @@ export function SettingsPage(props: {
   return (
     <SettingsView
       {...props}
-      appearanceFooter={<ResetLayoutRow />}
+      browserProxy={<BrowserProxySetting />}
       navigate={navigate}
       shellSections={{
         browser: <BrowserSection />,
@@ -43,7 +43,12 @@ export function SettingsPage(props: {
           />
         ),
       }}
-      storageExtra={<WorkDirectoryRow />}
+      storageExtra={
+        <>
+          <WorkDirectoryRow />
+          <ResetLayoutRow />
+        </>
+      }
       views={views}
     />
   );

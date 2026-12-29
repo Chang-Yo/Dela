@@ -4,15 +4,14 @@ import { AboutSection } from './AboutSection';
 import { AppearanceSection } from './AppearanceSection';
 import { CapabilitiesSection } from './agent/CapabilitiesSection';
 import { CommandsSection } from './agent/CommandsSection';
+import { CampusPrefsSection } from './CampusPrefsSection';
 import { DemosSection } from './DemosSection';
 import { GeneralSection } from './GeneralSection';
 import { LlmSection } from './agent/LlmSection';
 import { McpSection } from './agent/McpSection';
 import { NotificationsSection } from './NotificationsSection';
-import { PrivacySection } from './PrivacySection';
 import { SkillsSection } from './agent/SkillsSection';
 import { StorageSection } from './StorageSection';
-import { TermsSection } from './TermsSection';
 import { ConnectionsSection } from './ConnectionsSection';
 import type { SettingsSectionId, ThemePreference, ZoomPreference } from '../contract';
 
@@ -21,7 +20,7 @@ type SettingsViewProps = {
   views: ViewDefinition[];
   navigate: Navigate;
   shellSections: Partial<Record<SettingsSectionId, ReactNode>>;
-  appearanceFooter?: ReactNode;
+  browserProxy?: ReactNode;
   storageExtra?: ReactNode;
   fontSize: number;
   onFontSizeChange: (size: number) => Promise<void>;
@@ -36,7 +35,7 @@ export function SettingsView({
   views,
   navigate,
   shellSections,
-  appearanceFooter,
+  browserProxy,
   storageExtra,
   fontSize,
   onFontSizeChange,
@@ -48,11 +47,10 @@ export function SettingsView({
   return (
     <div className="settings-view min-h-0 min-w-0 flex-1 overflow-y-auto scrollbar-gutter-stable">
       <div className="mx-auto w-full max-w-228 px-4 pb-8 pt-5 md:px-8 lg:px-10 lg:pt-8">
-        {section === 'general' && <GeneralSection />}
+        {section === 'general' && <GeneralSection browserProxy={browserProxy} />}
         {section === 'appearance' && (
           <AppearanceSection
             fontSize={fontSize}
-            footer={appearanceFooter}
             onFontSizeChange={onFontSizeChange}
             onThemeChange={onThemeChange}
             onZoomChange={onZoomChange}
@@ -61,9 +59,10 @@ export function SettingsView({
           />
         )}
         {section === 'notifications' && <NotificationsSection />}
-        {section === 'storage' && <StorageSection extra={storageExtra} views={views} />}
+        {section === 'workspaceStorage' && <StorageSection extra={storageExtra} views={views} />}
         {shellSections[section]}
         {section === 'connections' && <ConnectionsSection navigate={navigate} views={views} />}
+        {section === 'campusPrefs' && <CampusPrefsSection views={views} />}
         {section === 'providers' && <LlmSection />}
         {section === 'capabilities' && <CapabilitiesSection />}
         {section === 'commands' && <CommandsSection />}
@@ -71,8 +70,6 @@ export function SettingsView({
         {section === 'mcp' && <McpSection />}
         {section === 'about' && <AboutSection />}
         {section === 'demos' && <DemosSection />}
-        {section === 'privacy' && <PrivacySection />}
-        {section === 'terms' && <TermsSection />}
       </div>
     </div>
   );

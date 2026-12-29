@@ -31,6 +31,23 @@ import {
 } from '../../../../ui/select';
 import { showToast } from '../../../../ui/toast';
 
+export function BrowserProxySetting() {
+  return (
+    <ProxySetting
+      title="浏览器代理"
+      settingId="browser-proxy"
+      read={() => browserClient.proxy()}
+      write={(next) => browserClient.setProxy(next)}
+      notice="保存后网页将重新连接，下载可能中断。"
+      help={() => (
+        <p>
+          仅用于内置浏览器。跟随系统时，未设置代理则直连。代理可看到访问的域名，请选择可信的服务。
+        </p>
+      )}
+    />
+  );
+}
+
 export function BrowserSection() {
   const queryClient = useQueryClient();
   const engine = useQuery(searchEngineQuery).data;
@@ -208,20 +225,6 @@ export function BrowserSection() {
           />
         </SettingRow>
       </SettingsGroup>
-      {window.dela && (
-        <ProxySetting
-          title="浏览器代理"
-          settingId="browser-proxy"
-          read={() => browserClient.proxy()}
-          write={(next) => browserClient.setProxy(next)}
-          notice="保存后网页将重新连接，下载可能中断。"
-          help={() => (
-            <p>
-              仅用于内置浏览器。跟随系统时，未设置代理则直连。代理可看到访问的域名，请选择可信的服务。
-            </p>
-          )}
-        />
-      )}
       <SettingsGroup title="隐私与数据">
         <SettingRow settingId="browser-sites" title="网站数据">
           <Button

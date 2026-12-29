@@ -50,18 +50,16 @@ function LogDirectoryRow() {
 }
 
 export function StorageSection({ extra, views }: { extra?: ReactNode; views: ViewDefinition[] }) {
+  const syncEntries = views.flatMap(({ settings }, index) => {
+    const Storage = settings?.storage;
+    return Storage ? [<Storage key={index} />] : [];
+  });
+
   return (
-    <div className="grid gap-10">
-      <SectionHeader title="存储" />
-      <div className="grid gap-2">
-        <SettingsGroup>
-          {extra}
-          {views.map(({ settings }, index) => {
-            const Storage = settings?.storage;
-            return Storage && <Storage key={index} />;
-          })}
-        </SettingsGroup>
-      </div>
+    <div className="grid gap-10" data-setting-id="workspaceStorage">
+      <SectionHeader title="项目与数据" />
+      {extra && <SettingsGroup title="工作区">{extra}</SettingsGroup>}
+      {syncEntries.length > 0 && <SettingsGroup title="云盘同步">{syncEntries}</SettingsGroup>}
       <CacheUsage />
       <LogDirectoryRow />
     </div>

@@ -102,7 +102,7 @@ export const panModule = (() => {
     register() {
       registerSettingsSearch({
         id: 'pan',
-        section: 'storage',
+        section: 'workspaceStorage',
         title: '启动时自动拉取云盘项目',
         keywords: ['云盘', '同步', '启动', '自动', '拉取', 'cloud'],
       });

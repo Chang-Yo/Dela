@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Lock, Pencil, PlugZap, Plus, Search, Trash2 } from 'lucide-react';
+import { MagpieControl } from '../../../onboarding/view';
 import { Badge } from '../../../../ui/badge';
 import { Switch } from '../../../../ui/switch';
 import { Button } from '../../../../ui/button';
@@ -475,6 +476,7 @@ export function LlmSection() {
         }
         title="模型服务"
       />
+      <MagpieControl />
       <div className="grid gap-4 @3xl:grid-cols-[15rem_minmax(0,1fr)] @3xl:gap-6">
         <div className="grid content-start gap-1">
           {groups.map(({ label, items }) =>

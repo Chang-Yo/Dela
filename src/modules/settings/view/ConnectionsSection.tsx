@@ -11,7 +11,7 @@ export function ConnectionsSection({
 }) {
   return (
     <div className="grid gap-10">
-      <SectionHeader title="凭据" />
+      <SectionHeader title="账号与连接" />
       <SettingsGroup>
         <ul className="grid">
           {views.map(({ settings }, index) => {
