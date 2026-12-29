@@ -1,6 +1,7 @@
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { z } from 'zod';
 import type { TaskStatus, SubagentDetails } from '../protocol/agent';
+import { SUBAGENT_LIMIT } from '../protocol/capabilities';
 import { hostPorts } from '../ports';
 import { createLogger } from '../observability';
 import { live } from './session/live';
@@ -9,7 +10,6 @@ import { insertChildSession, row } from './session/store';
 import { appendBeforeStart, taskRunning, trackTask, type TaskParent } from './tasks';
 
 const LIMIT_KEY = 'subagent-limit';
-const SUBAGENT_LIMIT = { min: 1, max: 16, default: 4 };
 const limitSchema = z.number().int().min(SUBAGENT_LIMIT.min).max(SUBAGENT_LIMIT.max);
 
 export function readSubagentLimit(): number {

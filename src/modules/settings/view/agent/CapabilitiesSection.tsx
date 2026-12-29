@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Lock, SlidersHorizontal } from 'lucide-react';
-import type { AgentCapabilityView } from '../../../../core/protocol/capabilities';
+import { SUBAGENT_LIMIT, type AgentCapabilityView } from '../../../../core/protocol/capabilities';
 import { Button } from '../../../../ui/button';
 import { Tooltip } from '../../../../ui/tooltip';
 import { Input } from '../../../../ui/input';
@@ -50,7 +50,11 @@ function SubagentLimit() {
         await capabilitiesClient.setSubagentLimit(limit),
       );
     } catch {
-      showToast({ variant: 'error', title: '保存失败', description: '上限须为 1 到 16 的整数' });
+      showToast({
+        variant: 'error',
+        title: '保存失败',
+        description: `上限须为 ${SUBAGENT_LIMIT.min} 到 ${SUBAGENT_LIMIT.max} 的整数`,
+      });
     }
     setEdited(null);
   };
@@ -68,8 +72,8 @@ function SubagentLimit() {
       <Input
         aria-label="子 Agent 同时运行上限"
         className="w-16 shrink-0"
-        max="16"
-        min="1"
+        max={SUBAGENT_LIMIT.max}
+        min={SUBAGENT_LIMIT.min}
         step="1"
         type="number"
         value={draft}
