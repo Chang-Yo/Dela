@@ -1,23 +1,9 @@
-import { useEffect, useRef, useState, useTransition } from 'react';
-import privacy from '../../../../docs/privacy.md?raw';
-import terms from '../../../../docs/terms.md?raw';
-import { LegalMarkdown } from '../../settings/view';
-import { OnboardingWindowBar } from './onboarding-window-bar';
+import { useState, useTransition } from 'react';
+import logo from '../../../../assets/Dela_Logo.png';
 import { Button } from '../../../ui/button';
 import { settingsClient } from '../../settings/view';
-
-const documents = [
-  { key: 'terms', title: '使用条款', markdown: terms },
-  { key: 'privacy', title: '隐私条款', markdown: privacy },
-] as const;
-
-// 滚动位置的浮点误差与浏览器取整能差几个像素，留一点容差，别让按钮卡在临界点上。
-const bottomSlackPx = 8;
-
-// 读到底就不再回退：导出提示出现、窗口变矮这类只改变文本框高度的抖动不该把已经读完的人
-// 重新锁住——正文没变，读过的就是读过了，否则刚点完导出还得再滚一下才能同意。
-const reachedEnd = (box: HTMLElement) =>
-  box.scrollHeight - box.scrollTop - box.clientHeight <= bottomSlackPx;
+import { ConsentCheckboxes } from './ConsentCheckboxes';
+import { OnboardingWindowBar } from './onboarding-window-bar';
 
 type BackupState =
   | { kind: 'idle' }
@@ -31,42 +17,19 @@ type ConsentStepProps = {
 };
 
 /**
- * 条款接受页：「同意并继续」滚到底部前禁用。「不同意并退出」走 window.quit() 真正结束进程；
- * 窗口栏关闭走 close()，只把窗口收进托盘（既有约定）。
+ * 老用户条款更新页：「同意并继续」在双勾选完成前禁用。
+ * 「不同意并退出」走 window.quit() 真正结束进程；窗口栏关闭只收进托盘。
  */
 export function ConsentStep({ canBackup, onAgree }: ConsentStepProps) {
   const [pending, startTransition] = useTransition();
   const [saveFailed, setSaveFailed] = useState(false);
-  const [index, setIndex] = useState(0);
-  const [readToEnd, setReadToEnd] = useState(false);
+  const [termsChecked, setTermsChecked] = useState(false);
+  const [riskChecked, setRiskChecked] = useState(false);
   const [backup, setBackup] = useState<BackupState>({ kind: 'idle' });
-  const boxRef = useRef<HTMLDivElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
-  const current = documents[index]!;
-  const isLast = index === documents.length - 1;
-  // 界面里能拿到 window.dela 才谈得上导出；浏览器预览下这一页仍然只是只读正文。
   const offersBackup = canBackup && Boolean(window.dela);
 
-  // 文本框与正文都要观察：窗口仅横向拉宽时文本框高度不变而正文重排，没有滚动事件可听。
-  // 换条款时把焦点交给正文：禁用的按钮会丢焦点，键盘与读屏用户就此失去位置；首屏不抢焦点。
-  useEffect(() => {
-    const box = boxRef.current;
-    if (!box) return;
-    const sync = () => setReadToEnd((was) => was || reachedEnd(box));
-    sync();
-    if (index > 0) box.focus();
-    const observer = new ResizeObserver(sync);
-    observer.observe(box);
-    if (contentRef.current) observer.observe(contentRef.current);
-    return () => observer.disconnect();
-  }, [index]);
-
   const agree = () => {
-    if (!isLast) {
-      setIndex(index + 1);
-      setReadToEnd(false);
-      return;
-    }
+    setSaveFailed(false);
     startTransition(() => settingsClient.recordConsent().then(onAgree, () => setSaveFailed(true)));
   };
 
@@ -88,8 +51,6 @@ export function ConsentStep({ canBackup, onAgree }: ConsentStepProps) {
     if (backup.kind === 'failed')
       return backup.reason ? `导出失败：${backup.reason}` : '导出失败，可以稍后重试。';
     if (backup.kind === 'exported') {
-      // 只报事实，不猜原因：复制失败可能来自占用，也可能来自权限、磁盘空间或符号链接，
-      // 主进程一律按「这个条目没复制成功」回报。
       const skipped = backup.skipped.length
         ? `；以下数据没有复制成功：${backup.skipped.join('、')}，导出内容可能不完整`
         : '';
@@ -98,71 +59,68 @@ export function ConsentStep({ canBackup, onAgree }: ConsentStepProps) {
     return '导出内容包含凭据与密钥，建议保存到本机位置。';
   };
 
-  const hint = backupHint();
   const busy = pending || backup.kind === 'running';
+  const canContinue = termsChecked && riskChecked && !busy;
 
   return (
-    <div className="grid h-dvh grid-rows-[auto_1fr_auto] theme-light bg-surface text-ink">
+    <div className="grid h-dvh grid-rows-[auto_1fr] theme-light bg-page text-ink">
       <OnboardingWindowBar />
 
-      <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] justify-items-center gap-4 px-6 pt-8">
-        <header className="grid w-full max-w-168 gap-2">
-          <h1 className="text-2xl font-semibold tracking-tight">{current.title}</h1>
-          <p className="text-sm leading-relaxed text-ink-3">
-            第 {index + 1} 份，共 {documents.length} 份 · 阅读至底部后即可继续
-          </p>
-        </header>
-        <div
-          aria-label={`${current.title}正文`}
-          className="w-full max-w-168 min-h-0 overflow-y-auto overscroll-contain rounded-card border border-line bg-page px-5 py-4 text-sm leading-relaxed text-ink-2"
-          data-consent-text=""
-          key={current.key}
-          onScroll={(event) => {
-            const box = event.currentTarget;
-            setReadToEnd((was) => was || reachedEnd(box));
-          }}
-          ref={boxRef}
-          role="region"
-          tabIndex={0}
-        >
-          <div ref={contentRef}>
-            <LegalMarkdown markdown={current.markdown} />
-          </div>
-        </div>
-      </div>
+      <div className="grid min-h-0 place-items-center overflow-y-auto px-6 py-8">
+        <div className="grid w-full max-w-lg gap-6 rounded-card border border-line bg-surface p-7 shadow-card">
+          <header className="grid gap-3">
+            <img alt="Dela" className="size-11" src={logo} />
+            <div className="grid gap-1.5">
+              <h1 className="text-xl font-semibold tracking-tight text-ink">条款已更新</h1>
+              <p className="text-sm leading-relaxed text-ink-2">
+                我们的条款做了一些更改。请先阅读新版条款，勾选确认后继续使用 Dela。
+              </p>
+            </div>
+          </header>
 
-      <div className="grid gap-3 px-6 pb-6 pt-5">
-        {saveFailed && !pending && (
-          <p role="alert" className="text-sm text-danger">
-            同意记录保存失败，请重试。
-          </p>
-        )}
-        {offersBackup ? (
-          <p className="mx-auto w-full max-w-168 text-sm leading-relaxed text-ink-3" role="status">
-            {hint}
-          </p>
-        ) : null}
-        <div className="mx-auto flex w-full max-w-168 items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            {offersBackup ? (
-              <Button disabled={busy} onClick={() => void runBackup()} size="lg" variant="outline">
-                导出本机数据
-              </Button>
-            ) : null}
-            <Button
+          <div className="rounded-card border border-line bg-inset p-4">
+            <ConsentCheckboxes
               disabled={busy}
-              onClick={() => {
-                window.dela?.window.quit();
-              }}
-              size="lg"
-              variant="outline"
-            >
-              不同意并退出
+              onRiskChange={setRiskChecked}
+              onTermsChange={setTermsChecked}
+              riskChecked={riskChecked}
+              termsChecked={termsChecked}
+            />
+          </div>
+
+          {saveFailed && !pending && (
+            <p className="text-sm text-danger" role="alert">
+              同意记录保存失败，请重试。
+            </p>
+          )}
+
+          {offersBackup && (
+            <p className="text-xs leading-relaxed text-ink-3" role="status">
+              {backupHint()}
+            </p>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex items-center gap-2.5">
+              {offersBackup && (
+                <Button disabled={busy} onClick={() => void runBackup()} variant="outline">
+                  导出本机数据
+                </Button>
+              )}
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  window.dela?.window.quit();
+                }}
+                variant="outline"
+              >
+                不同意并退出
+              </Button>
+            </div>
+            <Button disabled={!canContinue} onClick={agree}>
+              同意并继续
             </Button>
           </div>
-          <Button disabled={!readToEnd || busy} onClick={agree} size="lg">
-            同意并继续
-          </Button>
         </div>
       </div>
     </div>

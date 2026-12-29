@@ -21,6 +21,17 @@ export const editorFontSizeDefault = 14;
 export const fontFamilySchema = z.string().trim().max(128);
 export const editorFontSizeSchema = z.int().min(editorFontSizeMin).max(editorFontSizeMax);
 
+export const legalLinks = {
+  terms: 'https://dela.changyo.me/terms',
+  privacy: 'https://dela.changyo.me/privacy',
+} as const;
+
+/** 条款实质修订日期；全文托管在官网，仅实质性法律变更时更新以触发重签。 */
+export const legalRevisions = {
+  terms: '2026-12-29',
+  privacy: '2026-12-29',
+} as const;
+
 /** Agent 任务（Run 终态）的系统提醒偏好；failed 默认开、completed 默认关（低干扰）。 */
 export interface TaskNotificationPrefs {
   completed: boolean;
@@ -204,7 +215,7 @@ export const settingsContract = defineContract('settings', {
   setInstruction: { input: z.string(), output: z.string() },
   agentProxy: { input: z.undefined(), output: proxySchema },
   setAgentProxy: { input: proxySchema, output: proxySchema },
-  /** 条款接受记录只追加；revision 是正文顶部的「最后更新」日期。 */
+  /** 条款接受记录只追加；revision 取自 legalRevisions，实质性条款更新时升版。 */
   recordConsent: {
     input: z.undefined(),
     output: z.void(),

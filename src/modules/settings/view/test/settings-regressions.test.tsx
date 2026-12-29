@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { LlmProviderView, LlmSaveInput, LlmVerifyResult } from '../../../../core/protocol/llm';
 import type { FeedbackInput } from '../../contract';
+import { legalLinks } from '../../contract';
 
 // 契约客户端在模块加载时取 bridge，须先于导入页面装好；设置用例替换 invoke 的实现，
 // 模型用例经 stubLlm 按通道登记 handler。
@@ -86,6 +87,7 @@ it('关于设置可关闭使用统计，保存失败时保留原来的状态并�
     .mockResolvedValue({ enabled: false, available: true });
   api['settings:usageStatistics'] = () => ({ enabled: true, available: true });
   api['settings:setUsageStatistics'] = save;
+  api['browser:openExternal'] = () => undefined;
   await act(async () =>
     root.render(
       <QueryClientProvider client={new QueryClient()}>
@@ -110,6 +112,12 @@ it('关于设置可关闭使用统计，保存失败时保留原来的状态并�
   await settle();
   expect(save).toHaveBeenLastCalledWith(false);
   expect(toggle.getAttribute('aria-checked')).toBe('false');
+  const termsLink = container.querySelector<HTMLAnchorElement>('[data-setting-id="terms"]')!;
+  const privacyLink = container.querySelector<HTMLAnchorElement>('[data-setting-id="privacy"]')!;
+  await act(async () => termsLink.click());
+  await act(async () => privacyLink.click());
+  expect(invoke).toHaveBeenCalledWith('browser:openExternal', legalLinks.terms);
+  expect(invoke).toHaveBeenCalledWith('browser:openExternal', legalLinks.privacy);
 });
 
 it('右键菜单开关只在 Windows 安装版可用，不可用时禁用并说明原因', async () => {
