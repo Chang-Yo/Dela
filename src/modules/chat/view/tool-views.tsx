@@ -480,7 +480,7 @@ const toolEntries: Record<string, ToolEntry> = {
       return { text: url.replace(/^https?:\/\//i, ''), title: url, key: 'url' };
     },
     meta: () => undefined,
-    body: genericBody,
+    body: (result, failed) => (failed ? genericBody(result, failed) : null),
   },
   // 状态与展开内容由 task-step.tsx 呈现，这里只给名称与对象；运行中由颜色与动画表示，名称不变。
   task_append: {
@@ -531,7 +531,6 @@ export function toolEntry(name: string): ToolEntry {
   );
 }
 
-/** 折叠行的结果数和展开后的来源共用同一份搜索结果。 */
 export function toolStepContent(entry: ToolEntry, result: AgentToolResult, status: ToolStepStatus) {
   if (result.name === 'browser_read' && status === 'done') {
     const data = parseBrowserRead(outputText(result));
@@ -555,7 +554,7 @@ export function toolStepContent(entry: ToolEntry, result: AgentToolResult, statu
     if (!items) return { meta: '无法解析结果', body: null };
     if (!items.length) return { meta: '无结果', body: null };
     return {
-      meta: `${items.length} 个结果`,
+      meta: undefined,
       variant: 'prominent' as const,
       body: <SourceList items={items} />,
     };

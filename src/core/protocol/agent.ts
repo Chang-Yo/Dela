@@ -47,6 +47,11 @@ export const browserReadResultSchema = z.union([
 ]);
 export type BrowserReadResult = z.infer<typeof browserReadResultSchema>;
 
+export const webSearchSourcesSchema = z.object({
+  query: z.string(),
+  results: z.array(z.object({ url: z.string(), title: z.string() })),
+});
+
 export const chatCommentSchema = z.object({
   quote: z.string().trim().min(1).max(20000),
   comment: z.string().max(20000),

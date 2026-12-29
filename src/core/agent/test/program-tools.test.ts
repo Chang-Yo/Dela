@@ -2,14 +2,15 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { registerBuiltinTool } from '../../capabilities/tools';
+import * as web from '../../capabilities/web-search';
 import { provideTestHostPorts } from '../../test/host-mock';
 import { agentEnvironment } from '../environment';
 import { reply, startMockModel, stopMockModel, toolCall } from '../../test/mock-model';
 import { loadPi, openPiSession } from '../pi';
-import { projectMessages } from '../session/projection';
+import { createReplyStream, projectMessages } from '../session/projection';
 
 it('旧会话恢复与搜索 200 个 MCP 工具均不扩大顶层声明，子调用可独立失败和取消', async () => {
   const cwd = mkdtempSync(join(tmpdir(), 'dela-program-'));
@@ -142,6 +143,63 @@ it('旧会话恢复与搜索 200 个 MCP 工具均不扩大顶层声明，子调
     await cancelled;
     await turn;
   } finally {
+    session.dispose();
+    await stopMockModel(mock, cwd);
+  }
+}, 20000);
+
+it('并行搜索的来源按调用保留，执行中和回放一致，摘要留在程序内', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'dela-program-search-'));
+  const mock = await startMockModel();
+  const { server, db, provider } = mock;
+  provideTestHostPorts({ paths: { userData: () => cwd, home: () => cwd }, database: () => db });
+  const history = (await loadPi()).SessionManager.inMemory(cwd);
+  const { session, refreshContext } = await openPiSession({
+    ...(await agentEnvironment().sessionOptions(null, cwd)),
+    disabledTools: [],
+    cwd,
+    inMemory: history,
+    selection: { provider, model: 'mock-model', effort: null },
+  });
+  const source = (query: string) => ({ title: query, url: 'https://example.org/' + query });
+  const search = vi.spyOn(web, 'webSearch').mockImplementation(async (query) => ({
+    query,
+    provider: 'brave',
+    results: [{ ...source(query), snippet: 'PRIVATE_SNIPPET' }],
+  }));
+  try {
+    await refreshContext();
+    const stream = createReplyStream(session, () => session.messages);
+    const live = new Map<string, string | undefined>();
+    session.subscribe((event) => {
+      stream.trackTool(event);
+      if (event.type !== 'tool_execution_end' || event.toolName !== 'web_search') return;
+      const part = stream.update(true)?.parts?.at(-1);
+      if (part?.type === 'tools')
+        live.set(
+          event.toolCallId,
+          part.results.find((r) => r.id === event.toolCallId)?.output?.text,
+        );
+    });
+    server.enqueue(
+      toolCall('run_code', {
+        code: 'const pages = await Promise.all(["a","b"].map(query => tools.web_search({query}))); return pages.length;',
+      }),
+    );
+    server.enqueue(reply('完成'));
+    await session.prompt('搜索');
+    const saved = projectMessages(history.buildSessionProjection().messages).at(-1);
+    const actions = saved?.parts?.flatMap((part) => (part.type === 'tools' ? part.results : []));
+    expect(actions).toHaveLength(2);
+    for (const action of actions!) {
+      const { query } = action.input as { query: string };
+      expect(action.output?.text).toEqual(live.get(action.id));
+      expect(JSON.parse(action.output!.text)).toEqual({ query, results: [source(query)] });
+    }
+    expect(JSON.stringify(server.requests)).not.toContain('example.org/');
+    expect(JSON.stringify(saved)).not.toContain('PRIVATE_SNIPPET');
+  } finally {
+    search.mockRestore();
     session.dispose();
     await stopMockModel(mock, cwd);
   }

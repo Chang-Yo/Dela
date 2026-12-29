@@ -163,22 +163,63 @@ it('跨屏选中后立即复制会包含中途未显示的消息，取消选择�
   expect(questions[42]!.textContent).toBe('');
 });
 
+function showReply(
+  parts: WorkspaceChat['messages'][number]['parts'],
+  running = true,
+  activeTool?: string,
+) {
+  return act(async () =>
+    root.render(
+      <ChatThread
+        chat={{
+          ...chat,
+          running,
+          activeTool,
+          messages: [chat.messages[0]!, { role: 'assistant', content: '', startedAt: 1, parts }],
+        }}
+      />,
+    ),
+  );
+}
+
+it('没有工具时思考提示不可展开，有工具时复用最后一组标题，回放只显示工具', async () => {
+  const status = () => host.querySelector('[role="status"]');
+  const reasoning = { type: 'reasoning' as const, text: '隐含推理' };
+  const text = { type: 'text' as const, text: '进度' };
+  const file = { id: 'r', name: 'read', input: { path: 'src/a.ts' }, startedAt: 1 };
+  const done = { type: 'tools' as const, results: [{ ...file, finishedAt: 2 }] };
+  await showReply([]);
+  expect(status()).not.toBeNull();
+  const label = status()!.textContent;
+  await showReply([text, reasoning]);
+  expect(status()).not.toBeNull();
+  expect(status()!.closest('button')).toBeNull();
+  expect(host.textContent).not.toContain(reasoning.text);
+  await showReply([text, reasoning, { type: 'tools', results: [file] }]);
+  expect(status()).toBeNull();
+  await showReply([done], true, 'run_code');
+  expect(status()).toBeNull();
+  await showReply([done]);
+  expect(status()).toBeNull();
+  const row = host.querySelector<HTMLButtonElement>('[data-slot="tool-group"] button')!;
+  expect(row.textContent).toBe(label);
+  await showReply([done, reasoning]);
+  await act(async () => row.click());
+  const actions = host.querySelectorAll('[data-slot="tool-step"]');
+  expect(actions).toHaveLength(1);
+  expect(actions[0]!.textContent).toContain('a.ts');
+  expect(host.textContent).not.toContain(reasoning.text);
+  await showReply([done, reasoning, text]);
+  expect(host.querySelector('[data-assistant-body]')?.textContent).toBe(text.text);
+  await showReply([done, reasoning], false);
+  expect(host.querySelector('[data-slot="tool-group"]')?.textContent).toContain('a.ts');
+  expect(host.textContent).not.toContain(label);
+});
+
 it('多个动作共用一个折叠行，用户展开后直到正文出现都保留原位', async () => {
   const file = { id: 'r', name: 'read', input: { path: 'src/a.ts' }, startedAt: 1 };
   const edit = { id: 'e', name: 'edit', input: { path: 'src/b.ts' }, startedAt: 3 };
-  const show = async (parts: WorkspaceChat['messages'][number]['parts'], running = true) =>
-    act(async () =>
-      root.render(
-        <ChatThread
-          chat={{
-            ...chat,
-            running,
-            messages: [chat.messages[0]!, { role: 'assistant', content: '', startedAt: 1, parts }],
-          }}
-        />,
-      ),
-    );
-  await show([{ type: 'tools', results: [file] }]);
+  await showReply([{ type: 'tools', results: [file] }]);
   const row = () => host.querySelector<HTMLButtonElement>('[data-slot="tool-group"] button')!;
   const first = row();
   expect(first.textContent).toContain('a.ts');
@@ -186,18 +227,21 @@ it('多个动作共用一个折叠行，用户展开后直到正文出现都保�
     { type: 'tools' as const, results: [{ ...file, finishedAt: 2 }] },
     { type: 'reasoning' as const, text: '思考片段' },
   ];
-  await show([...prior, { type: 'tools', results: [edit] }]);
+  await showReply(prior);
+  expect(row()).toBe(first);
+  expect(first.getAttribute('aria-expanded')).toBe('false');
+  await act(async () => first.click());
+  await showReply([...prior, { type: 'tools', results: [edit] }]);
   expect(row()).toBe(first);
   expect(first.textContent).toContain('b.ts');
-  expect(first.getAttribute('aria-expanded')).toBe('false');
+  expect(first.getAttribute('aria-expanded')).toBe('true');
   expect(host.querySelectorAll('[data-slot="tool-group"]')).toHaveLength(1);
-  await act(async () => first.click());
   const finished = {
     ...edit,
     finishedAt: 4,
     output: { text: '', details: { stat: { added: 12, deleted: 1 } } },
   };
-  await show(
+  await showReply(
     [...prior, { type: 'tools', results: [finished] }, { type: 'text', text: '完成' }],
     false,
   );
@@ -220,24 +264,7 @@ it('网页搜索默认折叠，展开后只列出全部来源链接，保留同�
     finishedAt: 2,
     output: { text: JSON.stringify({ query, results }) },
   };
-  await act(async () =>
-    root.render(
-      <ChatThread
-        chat={{
-          ...chat,
-          messages: [
-            chat.messages[0]!,
-            {
-              role: 'assistant',
-              content: '',
-              startedAt: 1,
-              parts: [{ type: 'tools', results: [search] }],
-            },
-          ],
-        }}
-      />,
-    ),
-  );
+  await showReply([{ type: 'tools', results: [search] }], false);
   const step = host.querySelector('[data-slot="tool-group"]')!;
   const toggle = step.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
@@ -249,6 +276,42 @@ it('网页搜索默认折叠，展开后只列出全部来源链接，保留同�
   expect(sources.textContent).toBe(links.map((link) => link.textContent).join(''));
   await act(async () => toggle.click());
   expect(step.querySelectorAll('a')).toHaveLength(0);
+
+  const failed = {
+    id: 'command',
+    name: 'bash',
+    input: { command: 'date' },
+    finishedAt: 1,
+    output: { text: 'Command exited with code 1', isError: true },
+  };
+  const fetch = {
+    id: 'fetch',
+    name: 'web_fetch',
+    input: { url: results[0]!.url, offset: 42 },
+    finishedAt: 3,
+    output: { text: '网页正文' },
+  };
+  const pending = { id: search.id, name: search.name, input: search.input, startedAt: 1 };
+  await showReply([{ type: 'tools', results: [failed, pending] }], true, 'web_search');
+  await act(async () => toggle.click());
+  const statuses = () =>
+    Array.from(step.querySelectorAll('[data-slot="tool-step"]'), (row) =>
+      row.getAttribute('data-status'),
+    );
+  expect(statuses()).toEqual(['error', 'running']);
+  const done = { type: 'tools' as const, results: [failed, search, fetch] };
+  await showReply([done]);
+  expect(statuses()).toEqual(['error', 'done', 'done']);
+  const actions = step.querySelectorAll<HTMLButtonElement>(
+    '[data-slot="tool-step"][data-status="done"] button',
+  );
+  expect(actions).toHaveLength(1);
+  expect(actions[0]!.getAttribute('aria-expanded')).toBe('false');
+  await act(async () => actions[0]!.click());
+  await showReply([done], false);
+  expect(Array.from(step.querySelectorAll('a'), (link) => link.href)).toEqual(
+    results.map((item) => item.url),
+  );
 });
 
 it('整轮失败显示错误卡与重试，重试以原文重发', async () => {

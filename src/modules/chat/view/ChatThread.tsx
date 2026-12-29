@@ -15,7 +15,6 @@ import { ChatComments } from './ChatComments';
 import { SystemMessage } from '../../../ui/agent/system-message';
 import { UserMessage as UserMessageFrame, UserMessageBubble } from '../../../ui/agent/user-message';
 import { UserMessageEditor } from '../../../ui/agent/user-message-editor';
-import { Shimmer } from '../../../ui/shimmer';
 import type { ChatComment, WorkspaceChat } from '../../../core/protocol/agent';
 import { Button } from '../../../ui/button';
 import { Tooltip } from '../../../ui/tooltip';
@@ -193,7 +192,7 @@ function AssistantMessage({
   live,
   turnEnd,
   animate,
-  activeTool,
+  modelActive,
   sessionId,
   reviewEnabled,
   onSaveNote,
@@ -206,7 +205,7 @@ function AssistantMessage({
   turnEnd: boolean;
   /** 挂载时回复尚未开始：只有本次视图里新产生的正文才播渐入动画。 */
   animate: boolean;
-  activeTool: string | undefined;
+  modelActive: boolean;
   /** 所属会话 id；本轮改动卡片的读取与打开动作都按它路由到冻结记录与 cwd。 */
   sessionId: string | null;
   reviewEnabled: boolean;
@@ -221,11 +220,17 @@ function AssistantMessage({
   const split = splitInterrupt(message.parts ?? []);
   const parts = split.parts;
   const reason = message.interrupted ? (split.reason ?? '未知错误') : null;
-  const empty = !parts.some((part) =>
-    part.type === 'tools'
-      ? part.results.length > 0
-      : part.type === 'text' && Boolean(part.text.trim()),
+  const last = parts.findLast((part) =>
+    part.type === 'tools' ? part.results.length > 0 : part.type === 'reasoning' || part.text.trim(),
   );
+  // 部分模型没有思考增量，首字和工具返回后的等待也需要提示。
+  const thinking =
+    modelActive &&
+    !message.stopped &&
+    !message.interrupted &&
+    (!last ||
+      last.type === 'reasoning' ||
+      (last.type === 'tools' && last.results.every((result) => result.finishedAt !== undefined)));
   const tools = parts.flatMap((part) => (part.type === 'tools' ? part.results : []));
   const content = reason
     ? parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n\n')
@@ -233,14 +238,10 @@ function AssistantMessage({
 
   return (
     <AssistantMessageFrame data-reply-live={live || undefined}>
-      {live && empty && (
-        <p className="h-7 text-sm leading-7" role="status">
-          <Shimmer>正在处理</Shimmer>
-        </p>
-      )}
       <ReplyTrace
         key={message.startedAt}
         live={live}
+        thinking={thinking}
         parts={parts}
         renderText={(text) => (
           <ChatMarkdown
@@ -250,7 +251,7 @@ function AssistantMessage({
                 : undefined
             }
             mode={live ? 'streaming' : 'static'}
-            isAnimating={live && !activeTool}
+            isAnimating={modelActive && !thinking}
             animated={live && animate && !reduced ? textAnimation : false}
           >
             {text}
@@ -481,6 +482,7 @@ export function ChatThread({
               {messages.map((message, index) => {
                 const question = message.role === 'user' && !chat.subagent;
                 const height = rowHeight(index);
+                const live = streaming && index === messages.length - 1;
                 return (
                   <div
                     key={`${chat.sessionId}:${index}`}
@@ -524,7 +526,7 @@ export function ChatThread({
                         sessionId={chat.sessionId}
                         reviewEnabled={chat.projectId != null}
                         onRetry={index === messages.length - 1 && !streaming ? retry : undefined}
-                        live={streaming && index === messages.length - 1}
+                        live={live}
                         turnEnd={
                           !chat.sidechat &&
                           message.turnId !== undefined &&
@@ -532,7 +534,7 @@ export function ChatThread({
                         }
                         animate={message.startedAt !== resumedReplyAt}
                         message={message}
-                        activeTool={chat.activeTool}
+                        modelActive={live && !chat.activeTool && !chat.compacting}
                         onSaveNote={onSaveNote}
                         onFork={streaming ? undefined : onFork}
                       />
