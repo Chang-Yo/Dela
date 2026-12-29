@@ -19,6 +19,7 @@ const { api, bridge, invoke } = vi.hoisted(() => {
 import { AboutSection } from '../AboutSection';
 import { FeedbackDialog } from '../FeedbackDialog';
 import { LlmSection } from '../agent/LlmSection';
+import { McpTab } from '../agent/McpTab';
 import { DemosSection } from '../DemosSection';
 import { GeneralSection } from '../GeneralSection';
 import { StorageSection } from '../StorageSection';
@@ -440,4 +441,82 @@ it('项目与数据设置展示日志通道信息并可打开日志目录', asyn
   expect(container.textContent).toContain('开发版日志（debug）');
   await act(async () => button('打开日志目录').click());
   expect(openLogDirectory).toHaveBeenCalledOnce();
+});
+
+it('MCP 按服务来源分组，复制配置时只导出选中的内置服务', async () => {
+  window.dela = { bridge } as unknown as NonNullable<typeof window.dela>;
+  vi.stubGlobal('matchMedia', () => ({
+    matches: true,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  const state = {
+    transport: 'stdio',
+    enabled: true,
+    status: 'disconnected',
+    hasLogin: false,
+    hasHeaders: false,
+    error: null,
+    toolCount: null,
+  };
+  api['capabilities:listMcpServers'] = () => [
+    { ...state, id: 'dela-a', name: 'dela-a' },
+    {
+      ...state,
+      id: 'dela-b',
+      name: 'dela-b',
+      builtin: 'B',
+      toolCount: 1,
+      tools: [{ name: 'query_course', description: '获取课程列表' }],
+    },
+    {
+      ...state,
+      id: 'other',
+      name: 'other',
+      status: 'connected',
+      toolCount: 1,
+      tools: [{ name: 'echo', description: '回显消息' }],
+    },
+  ];
+  const json = JSON.stringify({ mcpServers: { 'dela-b': { command: 'test' } } });
+  const exportConfig = vi.fn().mockResolvedValue(json);
+  api['capabilities:builtinMcpConfig'] = exportConfig;
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={new QueryClient()}>
+        <McpTab />
+      </QueryClientProvider>,
+    ),
+  );
+  await settle();
+  const external = container.querySelector('[aria-label="编辑 dela-a"]')!.closest('section');
+  const copy = container.querySelector<HTMLButtonElement>(
+    '[aria-label="复制 dela-b 的 MCP 配置"]',
+  )!;
+  expect(external).toBe(container.querySelector('[aria-label="编辑 other"]')!.closest('section'));
+  expect(copy.closest('section')).not.toBe(external);
+  const builtin = copy.closest('section')!;
+  const toggle = builtin.querySelector<HTMLButtonElement>(
+    'button[aria-expanded][type="button"]:not([aria-haspopup])',
+  )!;
+  const externalToggles = external!.querySelectorAll<HTMLButtonElement>('button[aria-expanded]');
+  expect(externalToggles).toHaveLength(1);
+  await act(async () => toggle.click());
+  expect(builtin.textContent).toContain('query_course');
+  expect(builtin.textContent).toContain('获取课程列表');
+  await act(async () => externalToggles[0]!.click());
+  expect(external?.textContent).toContain('回显消息');
+  await act(async () => toggle.click());
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(externalToggles[0]?.getAttribute('aria-expanded')).toBe('true');
+  const info = container.querySelector<HTMLButtonElement>('[aria-label="内置服务说明"]')!;
+  expect(info.closest('section')).toBe(copy.closest('section'));
+  await act(async () => info.click());
+  expect(info.getAttribute('aria-expanded')).toBe('true');
+  await act(async () => info.click());
+  await act(async () => copy.click());
+  expect(exportConfig).toHaveBeenCalledWith('dela-b');
+  expect(writeText).toHaveBeenCalledWith(json);
 });

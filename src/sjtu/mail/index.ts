@@ -1,6 +1,6 @@
 import { migrateMailCredentials } from './main/credentials';
 import { defineModule } from '../../app/module';
-import { registerBuiltinSkill } from '../../core/capabilities/skills';
+import { registerBuiltinMcp } from '../../core/capabilities/mcp';
 import { registerResourceResolver } from '../../core/capabilities/resources';
 import { emit, registerSecretLabel } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
@@ -15,7 +15,7 @@ import {
   pickComposeAttachments,
   setComposeActive,
 } from './main/actions';
-import { mailSkill } from './main/agent';
+import { mailMcp } from './main/agent';
 import {
   configureMailAccount,
   deleteMailMessage,
@@ -117,7 +117,7 @@ export const mailModule = defineModule({
       keywords: ['邮件', '邮箱', '删除', '回收站', '保留', 'trash'],
     });
     registerSecretLabel('mail-credentials', '邮箱凭据');
-    registerBuiltinSkill(mailSkill);
+    registerBuiltinMcp(mailMcp);
     registerResourceResolver('mail', mailResourceResolver);
     registerResourceResolver('attachment', attachmentResourceResolver);
     registerSearchProvider(mailSearch);

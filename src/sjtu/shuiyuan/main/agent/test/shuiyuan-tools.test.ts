@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShuiyuanPost, ShuiyuanTopicDetail, ShuiyuanTopicSummary } from '../../../contract';
 import { tmpdir } from 'node:os';
-import { shuiyuanCommands } from '../skill/scripts/commands';
+import { shuiyuanCommands } from '../commands';
 
 vi.mock('../../api', () => ({
   getShuiyuanState: vi.fn(),

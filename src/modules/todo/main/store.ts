@@ -225,10 +225,7 @@ export function todoNotifications(): TaskNotice[] {
   });
 }
 
-/**
- * 技能脚本在独立进程里同步来源时没有通知监听，新条目只写下 notice_at。
- * 主进程察觉外部写入后调用这里，为启动后产生、尚未弹过且未读的通知补弹一次。
- */
+/** MCP 服务写入通知后，主进程为本次启动后产生且尚未弹过的未读通知补弹一次。 */
 export function announceExternalNotices(): void {
   if (!noticeListener) return;
   const list = owners();
@@ -246,7 +243,7 @@ export function announceExternalNotices(): void {
   }
 }
 
-/** 技能脚本在独立进程里改待办或同步作业：补弹它们产生的通知，再把最新状态推给界面。 */
+/** 其他进程同步作业后，补弹新通知并推送最新状态。 */
 export function watchExternalTodoWrites(): () => void {
   return onExternalWrites(() => {
     announceExternalNotices();

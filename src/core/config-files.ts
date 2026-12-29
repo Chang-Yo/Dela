@@ -73,9 +73,13 @@ export function readConfigFile(name: ConfigFileName): JsonObject {
 }
 
 /** 整份替换写入，外部工具不会读到写了一半的文件；Key 是明文，文件只给本人读写。 */
-export function updateConfigFile(name: ConfigFileName, update: (config: JsonObject) => void): void {
+export function updateConfigFile(
+  name: ConfigFileName,
+  update: (config: JsonObject) => void | false,
+): void {
   const config = readConfigFile(name);
-  update(config);
+  // 自动登记的内容没变时跳过写入，避免反复触发配置监听。
+  if (update(config) === false) return;
   const path = configFilePath(name);
   mkdirSync(configDirectory(), { recursive: true });
   const temporary = `${path}.${process.pid}.tmp`;

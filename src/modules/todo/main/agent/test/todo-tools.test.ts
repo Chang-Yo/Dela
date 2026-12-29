@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TodoItem, TodoState } from '../../../contract';
-import { todoCommands } from '../skill/scripts/commands';
+import { todoCommands } from '../commands';
 
 vi.mock('../../store', () => ({
   getTodoState: vi.fn(),
@@ -64,9 +64,9 @@ beforeEach(() => {
   state.mockReturnValue(todoState());
 });
 
-describe('query_todos', () => {
+describe('todo_query', () => {
   it('returns the unified list without source HTML bodies', () => {
-    const result = todoCommands.query_todos.execute({}) as {
+    const result = todoCommands.todo_query.execute({}) as {
       items: { id: string; bodyHtml?: unknown }[];
       total: number;
       freshness: unknown;
@@ -79,19 +79,19 @@ describe('query_todos', () => {
   });
 
   it('filters by keyword, group and completion; unknown counts as neither', () => {
-    const byGroup = todoCommands.query_todos.execute({ query: '操作系统' }) as {
+    const byGroup = todoCommands.todo_query.execute({ query: '操作系统' }) as {
       total: number;
     };
     expect(byGroup.total).toBe(1);
-    const done = todoCommands.query_todos.execute({ query: '', completed: true }) as {
+    const done = todoCommands.todo_query.execute({ query: '', completed: true }) as {
       total: number;
     };
     expect(done.total).toBe(1);
-    const open = todoCommands.query_todos.execute({ query: '', completed: false }) as {
+    const open = todoCommands.todo_query.execute({ query: '', completed: false }) as {
       total: number;
     };
     expect(open.total).toBe(1);
-    const ranged = todoCommands.query_todos.execute({
+    const ranged = todoCommands.todo_query.execute({
       startAt: '2026-10-01T00:00:00.000Z',
       endAt: '2026-10-02T00:00:00.000Z',
     }) as { items: { id: string }[] };
@@ -102,7 +102,7 @@ describe('query_todos', () => {
     state.mockReturnValue(
       todoState({ sources: [{ ...source, connected: false, syncedAt: null }] }),
     );
-    const result = todoCommands.query_todos.execute({}) as {
+    const result = todoCommands.todo_query.execute({}) as {
       coverage: { complete: boolean; warnings: string[] };
     };
     expect(result.coverage.complete).toBe(false);
@@ -110,14 +110,14 @@ describe('query_todos', () => {
   });
 });
 
-describe('save_todo', () => {
+describe('todo_save', () => {
   it('maps a missing target id to NOT_FOUND', () => {
     save.mockImplementation(() => {
       throw new Error('待办不存在，外部来源的条目只能通过同步更新');
     });
     let caught: unknown;
     try {
-      todoCommands.save_todo.execute({
+      todoCommands.todo_save.execute({
         id: '00000000-0000-4000-8000-000000000000',
         title: 'x',
       });
@@ -128,11 +128,11 @@ describe('save_todo', () => {
   });
 });
 
-describe('remove_todo', () => {
+describe('todo_remove', () => {
   it('refuses source items and unknown ids', () => {
     let caught: unknown;
     try {
-      todoCommands.remove_todo.execute({ id: 'canvas:owner:1:2' });
+      todoCommands.todo_remove.execute({ id: 'canvas:owner:1:2' });
     } catch (error) {
       caught = error;
     }
@@ -141,7 +141,7 @@ describe('remove_todo', () => {
 
     caught = undefined;
     try {
-      todoCommands.remove_todo.execute({ id: 'nope' });
+      todoCommands.todo_remove.execute({ id: 'nope' });
     } catch (error) {
       caught = error;
     }

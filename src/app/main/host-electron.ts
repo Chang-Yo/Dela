@@ -18,6 +18,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { publishBuiltinMcpServers } from '../../core/capabilities/mcp';
 import { protectCredentialValue } from '../../core/observability';
 import {
   CredentialDecryptionError,
@@ -78,8 +79,7 @@ const bundledInRepo: Record<BundledResource, string> = {
   'dela-helper': join('vendor', 'dela-helper'),
   'remote-rg': join('.build', 'remote-rg'),
   openssh: join('vendor', 'openssh'),
-  skills: join('out', 'skills'),
-  'node-modules': 'node_modules',
+  mcp: 'out/mcp',
 };
 
 const clients = new Set<WebContents>();
@@ -127,9 +127,12 @@ export const electronPorts: HostPorts = {
     documents: () => app.getPath('documents'),
     temp: () => app.getPath('temp'),
     storage: storageDirectory,
-    setStorage: setStorageDirectory,
+    setStorage(path) {
+      setStorageDirectory(path);
+      publishBuiltinMcpServers();
+    },
     bundled: (name) =>
-      name === 'skills' || name === 'node-modules'
+      name === 'mcp'
         ? join(app.getAppPath(), bundledInRepo[name])
         : app.isPackaged
           ? join(process.resourcesPath, name)

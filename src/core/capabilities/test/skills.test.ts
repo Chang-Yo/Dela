@@ -13,23 +13,8 @@ const projectPort = { find: () => null, local: () => localProjects, remoteOf: ()
 vi.mock('electron', () => ({ app: { getPath: () => home }, shell: {} }));
 
 import { provideTestHostPorts } from '../../test/host-mock';
-import { registerBuiltinSkill } from '../skills';
+import { delaSkillPaths } from '../skills';
 import { listSkills, readDisabledSkillPaths, readDisabledSkills, setSkillEnabled } from '../skills';
-
-function registerBuiltins(register: typeof registerBuiltinSkill) {
-  for (const name of ['canvas']) {
-    const content = `---
-name: ${name}
-description: ${name} skill
----
-`;
-    register({
-      name,
-      files: [{ path: 'SKILL.md', content }],
-    });
-  }
-}
-registerBuiltins(registerBuiltinSkill);
 
 function writeSkill(dir: string, name: string) {
   const path = join(dir, name, 'SKILL.md');
@@ -94,18 +79,17 @@ describe('分组', () => {
   });
 });
 
-it('restores user-edited builtin skills to the bundled version', async () => {
-  const path = join(home, '.dela', 'skills', 'canvas', 'SKILL.md');
-  const bundled = readFileSync(path, 'utf8');
-  writeFileSync(path, `${bundled}\n用户补充的指引\n`);
-  vi.resetModules();
-  const { provideTestHostPorts: provideAfterReset } = await import('../../test/host-mock');
-  provideAfterReset({
-    paths: { userData: () => home, home: () => home },
-    database: () => database as never,
-    projects: projectPort,
-  });
-  registerBuiltins((await import('../skills')).registerBuiltinSkill);
-  (await import('../skills')).ensureBuiltinSkills();
-  expect(readFileSync(path, 'utf8')).toBe(bundled);
+it('忽略旧版生成的脚本，保留文件与用户同名 Skill', async () => {
+  const root = join(home, '.dela', 'skills');
+  const file = writeSkill(root, 'canvas');
+  const script = join(root, 'canvas', 'scripts');
+  mkdirSync(script);
+  writeFileSync(join(script, 'run.cjs'), '');
+  expect(delaSkillPaths()).toContain(dirname(file));
+  const previous = 'ELECTRON_RUN_AS_NODE=1 "$DELA_EXECUTABLE"';
+  writeFileSync(file, previous);
+  const custom = writeSkill(join(home, '.agents', 'skills'), 'canvas');
+  expect(delaSkillPaths()).not.toContain(dirname(file));
+  expect((await byName('canvas')).map((skill) => skill.path)).toEqual([custom]);
+  expect(readFileSync(file, 'utf8')).toBe(previous);
 });

@@ -1,4 +1,4 @@
-// 远端工具使用同一份开关，本地会话额外提供模块工具与脚本环境。
+// 远端工具使用同一份开关，本地会话额外提供模块工具。
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 
@@ -19,8 +19,7 @@ vi.mock('../../../../core/agent/remote-tools', () => ({
     })),
 }));
 vi.mock('../../../../core/capabilities/skills', () => ({
-  builtinSkillsDirectory: () => 'C:\\skills',
-  ensureBuiltinSkills: () => {},
+  delaSkillPaths: () => [],
   readDisabledSkills: () => new Set<string>(),
   globalSkillDirectories: () => ['C:\\skills'],
   readDisabledSkillPaths: () => new Set<string>(),
@@ -86,7 +85,7 @@ describe('远程会话环境', () => {
 });
 
 describe('本地会话环境', () => {
-  it('提供本地脚本环境与内置工具', async () => {
+  it('提供内置工具，不向 Bash 注入应用路径', async () => {
     state.remote = false;
     const options = await agentEnvironment().sessionOptions('p-local', 'E:\\proj');
     expect(names(options.customTools)).toEqual([
@@ -97,8 +96,6 @@ describe('本地会话环境', () => {
       'web_fetch',
       'web_search',
     ]);
-    expect(options.commandPrefix).toContain('DELA_EXECUTABLE');
-    expect(options.commandPrefix).toContain('DELA_USER_DATA');
-    expect(options.commandPrefix).toContain('NODE_PATH');
+    expect(options.commandPrefix).toBeUndefined();
   });
 });

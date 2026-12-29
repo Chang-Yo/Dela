@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { academicsCommands as commands } from '../skill/scripts/commands';
+import { academicsCommands as commands } from '../commands';
 
 vi.mock('../../../../../core/data/credentials', () => ({ readCredential: () => null }));
 const fetchMock = vi.fn<typeof fetch>();

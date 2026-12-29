@@ -47,6 +47,7 @@ import { remoteProjectOf } from '../../modules/workspace';
 import {
   addMcpServer,
   cancelMcpSignIn,
+  builtinMcpConfig,
   listMcpServers,
   mcpServerInputSchema,
   mcpServerPatchSchema,
@@ -153,6 +154,7 @@ const capabilities = implement(capabilitiesContract, {
         overwrite,
       });
     }),
+  builtinMcpConfig,
   listMcpServers,
   addMcpServer: (config) => invalidating(() => addMcpServer(mcpServerInputSchema.parse(config))),
   updateMcpServer: ({ id, patch }) =>

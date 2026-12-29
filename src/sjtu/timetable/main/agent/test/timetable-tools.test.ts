@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { requestTeachingScript } from '../../../../campus/runtime';
-import { timetableCommands } from '../skill/scripts/commands';
+import { timetableCommands } from '../commands';
 
 vi.mock('../../store', async () => {
   const { z } = await import('zod');

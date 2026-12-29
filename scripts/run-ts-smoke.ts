@@ -9,7 +9,7 @@ interface SmokeConfig {
 }
 
 const smokes: Record<string, SmokeConfig> = {
-  'skills-smoke': { external: ['node-pty', /^@earendil-works\//], timeout: 60000 },
+  'mcp-smoke': { external: ['node-pty', /^@earendil-works\//], timeout: 60000 },
   'runtime-smoke': {
     external: ['node-pty', /^@earendil-works\//],
     timeout: 45000,
