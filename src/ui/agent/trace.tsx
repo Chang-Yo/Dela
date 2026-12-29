@@ -82,6 +82,7 @@ function TraceToggle({ open, className, ...props }: ComponentProps<'button'> & {
 function TraceDisclosure({
   icon,
   head,
+  openHead,
   meta,
   variant,
   tone = 'neutral',
@@ -93,6 +94,7 @@ function TraceDisclosure({
   VariantProps<typeof chevronVariants> & {
     icon?: ReactNode;
     head: ReactNode;
+    openHead?: ReactNode;
     meta?: ReactNode;
     tone?: TraceTone;
     action?: ReactNode;
@@ -100,11 +102,12 @@ function TraceDisclosure({
   }) {
   const [open, setOpen] = useState(false);
   const prominent = variant === 'prominent';
+  const activeHead = open && openHead !== undefined ? openHead : head;
   const content = (
     <>
       {icon && <TraceIcon tone={tone}>{icon}</TraceIcon>}
       <span className="flex min-w-0 items-center gap-1.5">
-        {head}
+        {activeHead}
         {meta && <TraceMeta tone={tone}>{meta}</TraceMeta>}
       </span>
     </>

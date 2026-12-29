@@ -49,12 +49,26 @@ export const mailSchema: Schema = {
       UNIQUE(folder_id, uid)
     )`,
     `CREATE INDEX IF NOT EXISTS idx_mail_messages_folder_date ON mail_messages(folder_id, date DESC)`,
+    `CREATE INDEX IF NOT EXISTS idx_mail_messages_active_date ON mail_messages(date DESC) WHERE deleted_at IS NULL`,
+    `CREATE INDEX IF NOT EXISTS idx_mail_messages_folder_seen ON mail_messages(folder_id, deleted_at, seen)`,
+    `CREATE INDEX IF NOT EXISTS idx_mail_folders_account_use ON mail_folders(account_id, special_use)`,
   ],
   migrations: {
     // Agent 准备、待用户确认的邮件曾叫 email-draft:，和本地草稿 mail-draft: 容易混淆。
     '20261121-rename-prepared-setting': (db) => {
       db.exec(`UPDATE workspace_settings SET key = 'mail-prepared:' || substr(key, 13)
         WHERE substr(key, 1, 12) = 'email-draft:'`);
+    },
+    '20261229-mail-indexes': (db) => {
+      db.exec(
+        'CREATE INDEX IF NOT EXISTS idx_mail_messages_active_date ON mail_messages(date DESC) WHERE deleted_at IS NULL',
+      );
+      db.exec(
+        'CREATE INDEX IF NOT EXISTS idx_mail_messages_folder_seen ON mail_messages(folder_id, deleted_at, seen)',
+      );
+      db.exec(
+        'CREATE INDEX IF NOT EXISTS idx_mail_folders_account_use ON mail_folders(account_id, special_use)',
+      );
     },
   },
 };

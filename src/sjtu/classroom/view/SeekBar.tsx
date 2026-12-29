@@ -1,6 +1,6 @@
 // 播放进度条：缓冲层 + 已播层 + 拖拽预览与悬停时间气泡。
 // 拖拽期间只更新预览，松手才提交 seek，避免 timeupdate 与拖拽互相拉扯。
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { cn } from '../../../ui/lib/cn';
 import { formatTime } from './player-format';
 
@@ -22,6 +22,8 @@ export function SeekBar({
   className,
 }: SeekBarProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const rectRef = useRef<DOMRect | null>(null);
+  const moveFrameRef = useRef(0);
   const [dragTime, setDragTime] = useState<number | null>(null);
   const [hoverTime, setHoverTime] = useState<number | null>(null);
   const display = dragTime ?? currentTime;
@@ -29,13 +31,20 @@ export function SeekBar({
   const bufferedRatio = duration > 0 ? Math.min(1, bufferedEnd / duration) : 0;
   const bubble = dragTime ?? hoverTime;
 
+  useEffect(() => () => cancelAnimationFrame(moveFrameRef.current), []);
+
+  const refreshRect = () => {
+    rectRef.current = containerRef.current?.getBoundingClientRect() ?? null;
+  };
+
   const timeAt = (clientX: number): number => {
-    const rect = containerRef.current?.getBoundingClientRect();
+    const rect = rectRef.current ?? containerRef.current?.getBoundingClientRect();
     if (!rect || rect.width === 0 || duration <= 0) return 0;
     return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width)) * duration;
   };
 
   const endDrag = () => {
+    cancelAnimationFrame(moveFrameRef.current);
     setDragTime(null);
     onScrub?.(null);
   };
@@ -52,21 +61,32 @@ export function SeekBar({
         className,
       )}
       onPointerCancel={endDrag}
+      onPointerEnter={refreshRect}
       onPointerDown={(event) => {
         if (duration <= 0) return;
+        refreshRect();
         event.currentTarget.setPointerCapture(event.pointerId);
         const time = timeAt(event.clientX);
         setDragTime(time);
         onScrub?.(time);
       }}
-      onPointerLeave={() => setHoverTime(null)}
+      onPointerLeave={() => {
+        cancelAnimationFrame(moveFrameRef.current);
+        rectRef.current = null;
+        setHoverTime(null);
+      }}
       onPointerMove={(event) => {
-        const time = timeAt(event.clientX);
-        setHoverTime(time);
-        if (dragTime !== null) {
-          setDragTime(time);
-          onScrub?.(time);
-        }
+        const clientX = event.clientX;
+        const dragging = dragTime !== null;
+        cancelAnimationFrame(moveFrameRef.current);
+        moveFrameRef.current = requestAnimationFrame(() => {
+          const time = timeAt(clientX);
+          setHoverTime(time);
+          if (dragging) {
+            setDragTime(time);
+            onScrub?.(time);
+          }
+        });
       }}
       onPointerUp={(event) => {
         if (dragTime === null) return;

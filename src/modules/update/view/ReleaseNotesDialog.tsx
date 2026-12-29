@@ -10,7 +10,8 @@ import {
 } from '../../../ui/dialog';
 import { useMediaQuery } from '../../../ui/hooks/use-media-query';
 import { cn } from '../../../ui/lib/cn';
-import { takePendingReleaseNotes, type Highlight, type ReleaseNote } from './notes';
+import { InfoTip } from '../../../ui/info-tip';
+import { highlights, takePendingReleaseNotes, type Highlight, type ReleaseNote } from './notes';
 
 export function DemoMedia({ item, autoPlay = false }: { item: Highlight; autoPlay?: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -129,6 +130,34 @@ function ReleaseLog({
         )}
       </div>
     </>
+  );
+}
+
+export function ReleaseDemos() {
+  const playing = useRef<HTMLVideoElement>(null);
+  return (
+    <div
+      className="grid gap-8"
+      onPlayCapture={({ target }) => {
+        if (!(target instanceof HTMLVideoElement) || target === playing.current) return;
+        playing.current?.pause();
+        playing.current = target;
+      }}
+    >
+      {highlights.map((item) => (
+        <section className="grid min-w-0 gap-3" key={item.video ?? item.image}>
+          <div className="flex items-center gap-1">
+            <h2 className="text-base font-medium text-ink">{item.title}</h2>
+            <InfoTip label={`${item.title}说明`} align="start" side="bottom">
+              {item.description}
+            </InfoTip>
+          </div>
+          <div className="relative aspect-video w-full overflow-hidden rounded-card bg-inset shadow-hairline">
+            <DemoMedia item={item} />
+          </div>
+        </section>
+      ))}
+    </div>
   );
 }
 

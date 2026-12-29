@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { onTerminalEvent, terminalClient } from './client';
-import { useTerminalStore } from './store';
+import { readTerminalOutput, useTerminalStore } from './store';
 import { parseTerminalTabId } from '../contract';
 import { Button } from '../../../ui/button';
 import { ErrorText } from '../../../ui/error-text';
@@ -31,7 +31,7 @@ export function TerminalTab({ tabId }: { tabId: string }) {
   const projectId = target?.projectId ?? '';
   const terminalId = target?.terminalId ?? '';
   const exited = useTerminalStore((state) => state.sessions[terminalId]?.exitCode ?? null);
-  const buffered = useTerminalStore((state) => Boolean(state.output[terminalId]));
+  const buffered = useTerminalStore((state) => Boolean(state.ready[terminalId]));
   const [reported, setReported] = useState<string | null>(null);
   const [restarting, setRestarting] = useState(false);
   const host = useRef<HTMLDivElement>(null);
@@ -41,7 +41,7 @@ export function TerminalTab({ tabId }: { tabId: string }) {
   const opened = useQuery({
     queryKey: ['terminal', 'open', terminalId],
     queryFn: async () => {
-      if (useTerminalStore.getState().output[terminalId]) return null;
+      if (useTerminalStore.getState().ready[terminalId]) return null;
       const items = await useTerminalStore.getState().load(projectId);
       if (!items.some((item) => item.id === terminalId)) {
         await useTerminalStore.getState().create(projectId, terminalId);
@@ -95,7 +95,7 @@ export function TerminalTab({ tabId }: { tabId: string }) {
 
   useEffect(() => {
     const element = host.current;
-    const session = useTerminalStore.getState().output[terminalId];
+    const session = readTerminalOutput(terminalId);
     if (!element || !terminalId || !session) return;
     const style = getComputedStyle(element);
     const foreground = terminalColor(style.color);
@@ -142,25 +142,53 @@ export function TerminalTab({ tabId }: { tabId: string }) {
       return true;
     });
     const reportError = (cause: unknown) => setReported(errorMessage(cause));
+    let lastCols = 0;
+    let lastRows = 0;
+    let resizeFrame = 0;
     const resize = () => {
       if (!element.clientWidth || !element.clientHeight) return;
       fit.fit();
+      if (terminal.cols === lastCols && terminal.rows === lastRows) return;
+      lastCols = terminal.cols;
+      lastRows = terminal.rows;
       void terminalClient
         .resize({ id: terminalId, cols: terminal.cols, rows: terminal.rows })
         .catch(reportError);
+    };
+    const scheduleResize = () => {
+      cancelAnimationFrame(resizeFrame);
+      resizeFrame = requestAnimationFrame(resize);
     };
     const input = terminal.onData((data) => {
       if (replaying) return;
       void terminalClient.write({ id: terminalId, data }).catch(reportError);
     });
     let lastSequence = session.sequence;
+    let pendingAck = 0;
+    let ackScheduled = false;
+    const flushAck = () => {
+      ackScheduled = false;
+      if (!pendingAck) return;
+      const bytes = pendingAck;
+      pendingAck = 0;
+      void terminalClient.ack({ id: terminalId, bytes }).catch(() => {});
+    };
     const stopEvents = onTerminalEvent('event', (event) => {
       if (event.id !== terminalId || event.sequence <= lastSequence) return;
       lastSequence = event.sequence;
-      if (event.type === 'data') terminal.write(event.data);
-      else terminal.options.disableStdin = true;
+      if (event.type === 'data') {
+        const bytes = event.data.length;
+        terminal.write(event.data, () => {
+          pendingAck += bytes;
+          if (pendingAck >= 16_384) flushAck();
+          else if (!ackScheduled) {
+            ackScheduled = true;
+            queueMicrotask(flushAck);
+          }
+        });
+      } else terminal.options.disableStdin = true;
     });
-    const observer = new ResizeObserver(resize);
+    const observer = new ResizeObserver(scheduleResize);
     observer.observe(element);
     const themeObserver = new MutationObserver(() => {
       const style = getComputedStyle(element);
@@ -174,7 +202,7 @@ export function TerminalTab({ tabId }: { tabId: string }) {
       };
       terminal.options.fontSize = parseFloat(style.fontSize);
       terminal.options.fontFamily = style.fontFamily;
-      resize();
+      scheduleResize();
     });
     themeObserver.observe(document.documentElement, {
       attributes: true,
@@ -183,6 +211,7 @@ export function TerminalTab({ tabId }: { tabId: string }) {
     resize();
     terminal.focus();
     return () => {
+      cancelAnimationFrame(resizeFrame);
       stopEvents();
       observer.disconnect();
       themeObserver.disconnect();

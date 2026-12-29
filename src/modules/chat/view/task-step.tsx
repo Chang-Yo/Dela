@@ -74,7 +74,9 @@ export function TaskStep({
               result={reply && <ChatMarkdown animated={false}>{reply}</ChatMarkdown>}
             />
           )
-        : command && <BashView command={command} failed={status === 'error'} output="" />}
+        : command && (
+            <BashView command={command} failed={status === 'error'} output={reply ?? ''} />
+          )}
     </ToolStep>
   );
 }

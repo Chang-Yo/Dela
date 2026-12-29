@@ -7,7 +7,11 @@ let scriptDatabase: Database.Database | undefined;
 export function localDatabase(): SqlDatabase {
   const directory = process.env.DELA_USER_DATA;
   if (!directory) return hostPorts().database();
-  scriptDatabase ??= new Database(join(directory, 'dela.db'), { fileMustExist: true });
+  if (!scriptDatabase) {
+    scriptDatabase = new Database(join(directory, 'dela.db'), { fileMustExist: true });
+    scriptDatabase.pragma('busy_timeout = 5000');
+    scriptDatabase.pragma('synchronous = NORMAL');
+  }
   return scriptDatabase;
 }
 

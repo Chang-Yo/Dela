@@ -26,6 +26,7 @@ function HtmlFrame({
   fill = false,
   initialHeight = 240,
   initialScroll,
+  onHeightChange,
   onScroll,
   onLink = (url) => window.open(url),
   ...options
@@ -37,6 +38,7 @@ function HtmlFrame({
   fill?: boolean;
   initialHeight?: number;
   initialScroll?: () => number;
+  onHeightChange?: (height: number) => void;
   onScroll?: (top: number) => void;
   onLink?: (url: string) => void;
 }) {
@@ -47,11 +49,12 @@ function HtmlFrame({
   const document = htmlFrameDocument(html, { ...options, rootSize, fill });
   const ready = readyDoc === document;
 
-  useFrameMessages((event) => {
-    if (event.source !== frameRef.current?.contentWindow) return;
+  useFrameMessages(frameRef, (event) => {
     const data = event.data as FrameMessage | null;
     if (data?.source === 'dela-frame-height' && typeof data.height === 'number') {
-      setHeight(Math.max(0, Math.ceil(data.height)));
+      const next = Math.max(0, Math.ceil(data.height));
+      setHeight(next);
+      onHeightChange?.(next);
       setReadyDoc(document);
     } else if (data?.source === 'dela-frame-link' && typeof data.href === 'string') {
       onLink(data.href);

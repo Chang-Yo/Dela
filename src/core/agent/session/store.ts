@@ -389,7 +389,7 @@ export function emptySidechatId(parentId: string) {
     .database()
     .prepare(
       `SELECT id FROM sessions WHERE parent_id=? AND sidechat_start IS NOT NULL
-       AND archived=0 AND message_count=0 ORDER BY rowid DESC LIMIT 1`,
+       AND archived=0 AND message_count=0 AND title='新旁问' ORDER BY rowid DESC LIMIT 1`,
     )
     .get(parentId) as { id: string } | undefined;
   return found?.id;

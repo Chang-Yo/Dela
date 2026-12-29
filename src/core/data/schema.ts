@@ -25,6 +25,7 @@ export const coreSchema: Schema = {
     )`,
     `CREATE INDEX IF NOT EXISTS idx_sessions_visibility ON sessions(project_id, archived, pinned, updated_at DESC)`,
     `CREATE INDEX IF NOT EXISTS idx_sessions_parent ON sessions(parent_id) WHERE parent_id IS NOT NULL`,
+    `CREATE INDEX IF NOT EXISTS idx_sessions_top_updated ON sessions(updated_at DESC) WHERE parent_id IS NULL`,
   ],
   migrations: {
     // core 不指向模块的表：项目移除或降为文件夹时，由 workspace 处理名下会话。
@@ -70,6 +71,11 @@ export const coreSchema: Schema = {
       db.exec('ALTER TABLE sessions ADD COLUMN sidechat_start TEXT');
       db.exec(
         'CREATE INDEX idx_sessions_parent ON sessions(parent_id) WHERE parent_id IS NOT NULL',
+      );
+    },
+    '20261229-session-search-index': (db) => {
+      db.exec(
+        'CREATE INDEX IF NOT EXISTS idx_sessions_top_updated ON sessions(updated_at DESC) WHERE parent_id IS NULL',
       );
     },
   },

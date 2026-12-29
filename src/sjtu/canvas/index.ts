@@ -99,10 +99,11 @@ export const canvasModule = defineModule({
     registerPreviewHost('canvas', handleCanvasPreviewRequest);
   },
   start() {
-    syncTrees();
+    const initial = setTimeout(syncTrees, 16_000);
     const timer = setInterval(syncTrees, TREE_REFRESH_MS);
     const stopWatching = watchExternalCanvasWrites();
     return () => {
+      clearTimeout(initial);
       clearInterval(timer);
       stopWatching();
     };

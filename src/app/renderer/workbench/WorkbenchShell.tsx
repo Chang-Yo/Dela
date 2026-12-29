@@ -139,15 +139,7 @@ const referenceSource: ReferenceSource = {
   openFile: async (sessionId, path, line) => {
     const chat = useSessions.getState().chats[sessionId];
     if (!chat) throw new Error('找不到文件所属的对话');
-    const project = useWorkspaceStore
-      .getState()
-      .workspace.entries.find((item) => item.id === chat.projectId);
-    const target = project?.remoteId
-      ? remoteNodeId(
-          project.id,
-          path.startsWith('/') ? path : `${chat.cwd ?? project.path}/${path}`,
-        )
-      : await chatClient.locateFile({ sessionId, path });
+    const target = await chatClient.locateFile({ sessionId, path });
     const file = await workspaceClient.inspectEntry(target);
     if (file.kind !== 'file') throw new Error('链接指向的不是文件');
     const nav = useNavigationStore.getState();

@@ -41,7 +41,7 @@ function ChangesCard({
           {counts && <DiffStat className="min-w-0" counts={counts} hideZero />}
         </button>
         <Collapsible open={open}>
-          <ul className="grid border-t border-line">{children}</ul>
+          <ul className="grid divide-y divide-line border-t border-line">{children}</ul>
           {warning && (
             <p className="border-t border-line px-3 py-2 text-xs leading-5 text-ink-3">{warning}</p>
           )}

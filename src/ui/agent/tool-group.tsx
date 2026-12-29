@@ -8,6 +8,7 @@ function ToolGroup({
   icon,
   running,
   summary,
+  expandedSummary,
   meta,
   children,
   className,
@@ -16,6 +17,7 @@ function ToolGroup({
   icon: ReactNode;
   running: boolean;
   summary: string;
+  expandedSummary?: string;
   meta?: ReactNode;
 }) {
   return (
@@ -26,6 +28,9 @@ function ToolGroup({
           <span aria-live="polite" className="min-w-0 truncate">
             {running ? <Shimmer className="inline">{summary}</Shimmer> : summary}
           </span>
+        }
+        openHead={
+          expandedSummary ? <span className="min-w-0 truncate">{expandedSummary}</span> : undefined
         }
         meta={meta}
       >

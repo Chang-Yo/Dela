@@ -68,20 +68,32 @@ function knownTitle(value: string, titles: Map<string, ChatReference>): string {
   return value.slice(0, end);
 }
 
-// 引号内整段精确匹配，标题自带的右引号写两次。旧消息和手动输入仍支持裸 @ 和 #。
-export function matchReferenceTokens(text: string, options: ChatReference[]): ReferenceToken[] {
-  if (!options.length || !/[@#]|“(?:skill|mcp):/.test(text)) return [];
-  const bySigil = {
-    '@': new Map<string, ChatReference>(),
-    '#': new Map<string, ChatReference>(),
-    'skill:': new Map<string, ChatReference>(),
-    'mcp:': new Map<string, ChatReference>(),
+type SigilIndex = Record<keyof typeof sigils, Map<string, ChatReference>>;
+const sigils = { '@': true, '#': true, 'skill:': true, 'mcp:': true } as const;
+const sigilIndexCache = new WeakMap<ChatReference[], SigilIndex>();
+
+function indexReferences(options: ChatReference[]): SigilIndex {
+  const cached = sigilIndexCache.get(options);
+  if (cached) return cached;
+  const bySigil: SigilIndex = {
+    '@': new Map(),
+    '#': new Map(),
+    'skill:': new Map(),
+    'mcp:': new Map(),
   };
   // 同名时先到先得：会话候选按最近更新排在前面。
   for (const ref of options) {
     const titles = bySigil[prefixes[ref.kind ?? 'file']];
     if (!titles.has(ref.title)) titles.set(ref.title, ref);
   }
+  sigilIndexCache.set(options, bySigil);
+  return bySigil;
+}
+
+// 引号内整段精确匹配，标题自带的右引号写两次。旧消息和手动输入仍支持裸 @ 和 #。
+export function matchReferenceTokens(text: string, options: ChatReference[]): ReferenceToken[] {
+  if (!options.length || !/[@#]|“(?:skill|mcp):/.test(text)) return [];
+  const bySigil = indexReferences(options);
   const tokens: ReferenceToken[] = [];
   const run = /“([@#]|skill:|mcp:)((?:[^”\r\n]|””)*)”|(?:^|\s)([@#])(\S+)/g;
   for (const match of text.matchAll(run)) {

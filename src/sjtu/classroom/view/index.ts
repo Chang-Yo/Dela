@@ -1,10 +1,14 @@
+import { lazy } from 'react';
 import { MonitorPlay } from 'lucide-react';
 import { defineView } from '../../../app/module';
 import { subscribe } from '../../../core/protocol/contract';
 import { showToast } from '../../../ui/toast';
 import { classroomContract } from '../contract';
 import { ClassroomStorage } from './ClassroomStorage';
-import { ClassroomView } from './ClassroomView';
+
+const ClassroomView = lazy(() =>
+  import('./ClassroomView').then((module) => ({ default: module.ClassroomView })),
+);
 
 export const classroomView = defineView({
   pages: {

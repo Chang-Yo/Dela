@@ -37,6 +37,31 @@ describe('lineSeparatorOf', () => {
 });
 
 describe('TextEditor', () => {
+  it('大文件首次用输入法确认中文后，草稿与编辑器保留同一份新内容', async () => {
+    const value = 'a\r\n'.repeat(34_000);
+    const onChange = vi.fn();
+    await act(async () =>
+      root.render(
+        <TextEditor
+          value={value}
+          filename="笔记.txt"
+          onChange={onChange}
+          onSave={() => {}}
+          onScroll={() => {}}
+        />,
+      ),
+    );
+    const view = EditorView.findFromDOM(container.querySelector('[role="textbox"]')!)!;
+    await act(async () => {
+      view.contentDOM.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      view.dispatch({ changes: { from: 0, insert: '中文' } });
+      view.contentDOM.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    });
+    await vi.waitFor(() => expect(onChange).toHaveBeenCalled());
+    expect(view.state.sliceDoc().startsWith('中文')).toBe(true);
+    expect(onChange).toHaveBeenLastCalledWith('中文' + value);
+  });
+
   it('按查询逐个跳转，正则替换保留换行符，全部替换可一次撤销', () => {
     const original = 'p1 p2\r\np3 p4';
     const report = vi.fn();

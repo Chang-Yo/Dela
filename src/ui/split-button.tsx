@@ -8,7 +8,10 @@ import { Tooltip } from './tooltip';
 function SplitButton({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
-      className={cn('flex h-7 shrink-0 items-center rounded-control shadow-hairline', className)}
+      className={cn(
+        'inline-flex h-7 shrink-0 items-center overflow-hidden rounded-control bg-surface text-ink shadow-btn dark:bg-field',
+        className,
+      )}
       data-slot="split-button"
       {...props}
     />
@@ -16,7 +19,10 @@ function SplitButton({ className, ...props }: React.ComponentProps<'div'>) {
 }
 
 function SplitButtonAction({ className, ...props }: React.ComponentProps<typeof Button>) {
-  const merged = cn('rounded-r-none active:scale-100', className);
+  const merged = cn(
+    'h-full rounded-none text-ink hover:bg-hover dark:hover:bg-hover-strong active:scale-100',
+    className,
+  );
   if (props.size === undefined)
     return (
       <Button
@@ -45,7 +51,7 @@ function SplitButtonMenu({
         <DropdownMenuTrigger asChild>
           <button
             aria-label={label}
-            className="grid h-full w-5 place-items-center rounded-r-control border-l border-line text-ink-3 outline-none transition-colors duration-base hover:bg-hover hover:text-ink focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-selected"
+            className="grid h-full w-6 place-items-center rounded-none border-l border-line text-ink-3 outline-none transition-colors duration-base hover:bg-hover hover:text-ink dark:hover:bg-hover-strong focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-selected"
             data-slot="split-button-menu"
             disabled={disabled}
             type="button"

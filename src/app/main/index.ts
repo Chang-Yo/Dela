@@ -42,6 +42,7 @@ import {
   gcChatMedia,
   hasLiveSessions,
   checkPiRuntime,
+  preloadPi,
   registerAgentIpc,
   shutdownSessions,
 } from './agent-ipc';
@@ -109,9 +110,17 @@ ipcMain.handle('window:get-state', (event) => ({
 }));
 
 let stopModules: (() => void)[] = [];
+let deferredStarted = false;
 let tray: Tray | undefined;
 let mainWindow: BrowserWindow | undefined;
 let quitting = false;
+
+function startDeferredServices(): void {
+  if (deferredStarted || smokeTest) return;
+  deferredStarted = true;
+  void preloadPi();
+  stopModules = modules.flatMap((module) => module.start?.() ?? []);
+}
 
 // 托盘「退出」与引导条款页的「不同意并退出」共用：置位后 close 处理器不再拦成隐藏。
 function quitApp() {
@@ -212,7 +221,9 @@ const initialized = app
       },
     });
     openDatabase(modules);
-    await configureBrowserSession();
+    void configureBrowserSession().catch((error: unknown) => {
+      appLog.warn('browser.configure_failed', { error });
+    });
     // 随包 MinGit 与 rg/fd 前插 PATH，终端与 Agent 子进程开箱可用。
     prependRuntimePath();
     registerPreviewProtocol();
@@ -221,6 +232,11 @@ const initialized = app
       app.dock?.setIcon(
         nativeImage.createFromPath(join(__dirname, 'icons', `Dela_${savedIcon()}_bg.png`)),
       );
+    }
+    if (!smokeTest) {
+      void gcChatMedia(10_000).catch((error: unknown) => {
+        appLog.warn('media.gc_failed', { error });
+      });
     }
     registerModuleIpc(modules, registerAgentIpc());
     if (!smokeTest) {
@@ -236,10 +252,6 @@ const initialized = app
     }
     for (const module of modules) module.register?.();
     registerSearchProvider(settingsSearch);
-    gcChatMedia();
-    if (!smokeTest) {
-      stopModules = modules.flatMap((module) => module.start?.() ?? []);
-    }
     appLog.info('ready', { durationMs: Date.now() - readyStartedAt });
   })
   .catch(async (error: unknown) => {
@@ -371,6 +383,7 @@ async function createWindow(): Promise<void> {
 
   if (!smokeTest) {
     createTray(window);
+    startDeferredServices();
     if (app.isPackaged) {
       window.on('focus', () => void reportDailyOpen());
       void reportDailyOpen();

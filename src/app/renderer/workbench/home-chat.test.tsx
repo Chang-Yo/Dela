@@ -736,4 +736,51 @@ describe('会话命令', () => {
     );
     expect(runCommand).not.toHaveBeenCalled();
   });
+
+  it('旁问支持 /name 等基本命令，拒绝嵌套 /btw', async () => {
+    const sideChat: WorkspaceChat = {
+      ...emptyChat('side'),
+      sidechat: { parentId: 'first', title: '新旁问' },
+    };
+    const runCommand = vi.fn(async () => ({
+      ...sideChat,
+      sidechat: { parentId: 'first', title: 'hi' },
+    }));
+    const createSidechat = vi.fn();
+    api['agent:run-command'] = runCommand;
+    api['agent:create-sidechat'] = createSidechat;
+    const ask = vi.spyOn(api, 'agent:ask');
+    useSessions.getState().putChat('side', sideChat);
+
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <ChatTabSourceProvider source={workbenchChatSource}>
+            <ChatTab tabId="sidechat:first:side" />
+          </ChatTabSourceProvider>
+        </QueryClientProvider>,
+      ),
+    );
+
+    const sendSideText = async (text: string) => {
+      await act(async () => useChatDrafts.getState().update('side', { prompt: text }));
+      await act(async () =>
+        host.querySelectorAll('button').forEach((button) => {
+          if (button.textContent === '发送') button.click();
+        }),
+      );
+    };
+
+    await sendSideText('/name hi');
+    expect(runCommand).toHaveBeenCalledWith({ sessionId: 'side', name: 'name', args: 'hi' });
+    expect(ask).not.toHaveBeenCalled();
+    expect(useChatDrafts.getState().drafts.side?.prompt ?? '').toBe('');
+    expect(toasts().at(-1)?.title).toBe('已重命名');
+
+    await sendSideText('/btw 嵌套旁问');
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('旁问里不能再发起旁问');
+    expect(createSidechat).not.toHaveBeenCalled();
+    expect(ask).not.toHaveBeenCalled();
+    expect(useChatDrafts.getState().drafts.side?.prompt).toBe('/btw 嵌套旁问');
+  });
 });

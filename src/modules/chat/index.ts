@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import { defineModule } from '../../app/module';
 import { deleteChatCommand, saveChatCommand } from '../../core/agent/chat-commands';
 import {
@@ -5,6 +6,7 @@ import {
   stageChatAttachmentPath,
   stageChatMediaFiles,
 } from '../../core/agent/media';
+import { resolveSessionFile } from '../../core/agent/session-path';
 import {
   archiveProjectSessions,
   deleteSession,
@@ -23,12 +25,14 @@ import {
   listSessions,
   preloadPi,
   row,
+  sessionCwd,
   sessionTabInfo,
 } from '../../core/agent/session/store';
 import { sessionSkills } from '../../core/agent/session/run';
 import { exportSession } from '../../core/agent/session-export';
 import { hostPorts } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
+import { remoteNodeId, withinRemotePath } from '../remotes/contract';
 import { openInVsCode } from '../workspace';
 import { chatContract } from './contract';
 import { selectionHandlers } from './main/selection';
@@ -65,13 +69,20 @@ export const chatModule = defineModule({
     },
     saveCommand: saveChatCommand,
     deleteCommand: deleteChatCommand,
-    locateFile: ({ sessionId, path }) => locateSessionFile(sessionId, path),
+    locateFile: ({ sessionId, path }) => {
+      const meta = row(sessionId);
+      const remote = meta.project_id && hostPorts().projects.remoteOf(meta.project_id);
+      if (!remote) return resolveSessionFile(sessionCwd(meta.project_id, meta.cwd), path);
+      const target = posix.resolve(meta.cwd ?? remote.path, path);
+      if (!withinRemotePath(remote.path, target)) throw new Error('只能访问远程项目目录之内的路径');
+      return remoteNodeId(remote.id, target);
+    },
     openInVsCode: ({ sessionId, path }) => openInVsCode(locateSessionFile(sessionId, path)),
     revealFile: ({ sessionId, path }) => revealSessionFile(sessionId, path),
     openFile: ({ sessionId, path }) => openSessionFile(sessionId, path),
     readUncommittedChanges: readSessionUncommittedChanges,
-    readUncommittedFileChange: ({ sessionId, path }) =>
-      readSessionUncommittedFileChange(sessionId, path),
+    readUncommittedFileChange: ({ sessionId, path, oldPath }) =>
+      readSessionUncommittedFileChange(sessionId, path, oldPath),
     uncommittedAvailability,
   }),
 });

@@ -47,6 +47,10 @@ export function openDatabase(modules: ModuleDefinition[]): Database.Database {
   let appliedMigrations = 0;
   try {
     db.pragma('journal_mode = WAL');
+    db.pragma('synchronous = NORMAL');
+    db.pragma('busy_timeout = 5000');
+    db.pragma('temp_store = MEMORY');
+    db.pragma('cache_size = -16000');
     const version = db.pragma('user_version', { simple: true }) as number;
     if (version !== 0 && version !== SCHEMA_VERSION)
       throw new DatabaseVersionError('数据库格式不受支持，请使用当前版本创建的数据目录');

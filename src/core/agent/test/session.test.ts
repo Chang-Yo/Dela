@@ -30,7 +30,19 @@ const state = vi.hoisted(() => ({
     enabled: boolean;
   }[],
   modelSwitches: [] as string[],
-  beforeTool: undefined as (() => Promise<void> | undefined) | undefined,
+  sessionInput: null as {
+    sessionId?: string;
+    getTurnId?: () => string | undefined;
+    cwd: string;
+    isRemote?: boolean;
+    mapToolPath?: (path: string) => string;
+    remoteFiles?: {
+      stat: (
+        path: string,
+      ) => Promise<{ exists: boolean; directory: boolean; size: number; modifiedAt: number }>;
+      readFile: (path: string) => Promise<Buffer>;
+    };
+  } | null,
 }));
 vi.mock('electron', () => ({ app: { getPath: () => state.root }, shell: {} }));
 vi.mock('../../remote/helper', async (importOriginal) => {
@@ -57,8 +69,25 @@ vi.mock('../pi', () => ({
     model,
     thinking: 'off',
   }),
-  openPiSession: async (input: { beforeTool?: () => Promise<void> | undefined }) => {
-    state.beforeTool = input.beforeTool;
+  openPiSession: async (input: {
+    sessionId?: string;
+    getTurnId?: () => string | undefined;
+    cwd: string;
+    mapToolPath?: (path: string) => string;
+    remoteContext?: () => {
+      stat?: (
+        paths: string[],
+      ) => Promise<{ exists: boolean; directory: boolean; size: number; modifiedAt: number }[]>;
+      readFile: (path: string) => Promise<Buffer>;
+    };
+  }) => {
+    state.sessionInput = {
+      sessionId: input.sessionId,
+      getTurnId: input.getTurnId,
+      cwd: input.cwd,
+      isRemote: Boolean(input.remoteContext),
+      mapToolPath: input.mapToolPath,
+    };
     return {
       refreshContext: async () => {
         if (state.contextError) throw state.contextError;
@@ -153,6 +182,7 @@ import {
 } from '../session/store';
 import { readChatAttachment, stageChatMedia } from '../media';
 import * as changes from '../changes';
+import { runPostToolUseHooks, runPreToolUseHooks } from '../hooks';
 import { coreSchema } from '../../data/schema';
 import { provideTestHostPorts } from '../../test/host-mock';
 
@@ -219,14 +249,32 @@ afterEach(() => {
   rmSync(state.root, { recursive: true, force: true });
 });
 
+async function runMockWrite(path: string, content: string, writeDisk = true) {
+  const input = state.sessionInput!;
+  const base = {
+    sessionId: input.sessionId,
+    turnId: input.getTurnId?.(),
+    kind: 'main' as const,
+    cwd: input.cwd,
+    isRemote: Boolean(input.isRemote),
+    toolName: 'write',
+    toolCallId: `call-${Date.now()}-${Math.random()}`,
+    input: { path, content },
+    mapToolPath: input.mapToolPath,
+    remoteFiles: input.remoteFiles,
+  };
+  await runPreToolUseHooks(base);
+  if (writeDisk) writeFileSync(join(input.cwd, path), content);
+  await runPostToolUseHooks({ ...base, content: [], details: undefined, isError: false });
+}
+
 it('真实 ask 生命周期冻结文件变化并将 turnId 持久化到消息元数据', async () => {
   state.configured = true;
   const chat = newSession(null);
   const path = join(chat.cwd!, 'output.txt');
   writeFileSync(path, 'before');
   state.onPrompt = async () => {
-    await state.beforeTool?.();
-    writeFileSync(path, 'after');
+    await runMockWrite('output.txt', 'after');
   };
   const response = await askSession(chat.sessionId!, {
     text: '生成文件',
@@ -288,8 +336,7 @@ it('prompt 失败仍冻结此前的文件修改，不吞掉原始错误', async 
   state.configured = true;
   const chat = newSession(null);
   state.onPrompt = async () => {
-    await state.beforeTool?.();
-    writeFileSync(join(chat.cwd!, 'partial.txt'), 'partial');
+    await runMockWrite('partial.txt', 'partial');
     throw new Error('model failed');
   };
   await expect(
@@ -309,8 +356,7 @@ it('用户停止仍冻结已产生的文件，并在删除会话时清理快照'
   state.configured = true;
   const chat = newSession(null);
   state.onPrompt = async () => {
-    await state.beforeTool?.();
-    writeFileSync(join(chat.cwd!, 'stopped.txt'), 'partial');
+    await runMockWrite('stopped.txt', 'partial');
     cancelRun(chat.sessionId!);
   };
   await askSession(chat.sessionId!, {
@@ -328,7 +374,7 @@ it('用户停止仍冻结已产生的文件，并在删除会话时清理快照'
   expect(existsSync(join(state.root, 'chat-changes', chat.sessionId!))).toBe(false);
 });
 
-it('远程会话从远端读取工作区改动，仍不记录轮次快照', async () => {
+it('远程会话从远端读取工作区改动，并支持路线 A 轮次变更追踪', async () => {
   state.configured = true;
   state.projects.set('remote-project', {
     name: '远程',
@@ -336,6 +382,14 @@ it('远程会话从远端读取工作区改动，仍不记录轮次快照', asyn
     remote: true,
   });
   const chat = newSession('remote-project');
+  state.onPrompt = async () => {
+    state.sessionInput!.isRemote = true;
+    state.sessionInput!.remoteFiles = {
+      stat: async () => ({ exists: false, directory: false, size: 0, modifiedAt: 0 }),
+      readFile: async () => Buffer.from(''),
+    };
+    await runMockWrite('remote.txt', 'hello remote\n', false);
+  };
   await askSession(chat.sessionId!, {
     text: '读取远程',
     attachments: [],
@@ -352,14 +406,14 @@ it('远程会话从远端读取工作区改动，仍不记录轮次快照', asyn
     vi.mocked(helperSession).mock.results.at(-1)!.value.readUncommittedChanges,
   ).toHaveBeenCalledWith('/remote/project');
   expect(await listSessionTurnChanges(chat.sessionId!)).toMatchObject([
-    { state: 'unavailable', files: [] },
+    { state: 'complete', files: [{ path: 'remote.txt', status: 'added' }] },
   ]);
 });
 
-it('快照失败不阻止模型运行，结果明确标记 unavailable', async () => {
+it('冻结落盘失败不吞掉模型结果，且纯问答轮次不写入无变更文件', async () => {
   state.configured = true;
   const chat = newSession(null);
-  vi.spyOn(changes, 'captureDirectory').mockRejectedValueOnce(new Error('scan failed'));
+  vi.spyOn(changes, 'finishTurnTracking').mockRejectedValueOnce(new Error('disk full'));
   await askSession(chat.sessionId!, {
     text: '继续回答',
     attachments: [],
@@ -367,38 +421,7 @@ it('快照失败不阻止模型运行，结果明确标记 unavailable', async (
     comments: [],
   });
   expect(state.prompts).toHaveLength(1);
-  expect(await listSessionTurnChanges(chat.sessionId!)).toMatchObject([
-    { state: 'unavailable', warnings: ['scan failed'] },
-  ]);
-});
-
-it('模型请求不等目录快照，工具执行前才等它拍完', async () => {
-  state.configured = true;
-  const chat = newSession(null);
-  let finishCapture!: () => void;
-  vi.spyOn(changes, 'captureDirectory').mockReturnValueOnce(
-    new Promise((resolve) => {
-      finishCapture = () => resolve({ files: {}, unreadable: [], warnings: [] });
-    }),
-  );
-  let toolReleased = false;
-  state.onPrompt = async () => {
-    const tool = state.beforeTool?.()?.then(() => {
-      toolReleased = true;
-    });
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(toolReleased).toBe(false);
-    finishCapture();
-    await tool;
-  };
-  await askSession(chat.sessionId!, {
-    text: '改文件',
-    attachments: [],
-    context: [],
-    comments: [],
-  });
-  expect(toolReleased).toBe(true);
-  expect(await listSessionTurnChanges(chat.sessionId!)).toMatchObject([{ state: 'complete' }]);
+  expect(await listSessionTurnChanges(chat.sessionId!)).toEqual([]);
 });
 
 it('sends document-only messages as file references instead of decoding binary bytes into the prompt', async () => {

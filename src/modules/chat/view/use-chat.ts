@@ -133,10 +133,10 @@ export function useChat(
     )
       return;
     const requested = sessionId;
-    if (chat?.sidechat && busy) return;
-    const command = chat?.sidechat ? null : parseSessionCommand(text);
+    const command = parseSessionCommand(text);
     if (command) {
-      if (busy) setError('运行中不能执行命令，请等待当前回答完成');
+      if (command.name === 'btw' && chat?.sidechat) setError('旁问里不能再发起旁问');
+      else if (busy) setError('运行中不能执行命令，请等待当前回答完成');
       else if (images.length) setError('命令不能附带图片，请先移除图片');
       else if (comments.length) setError('命令不能附带评注，请先移除评注');
       else await runCommand(command.name, command.args, text);

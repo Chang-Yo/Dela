@@ -45,6 +45,7 @@ import {
   TEXT_LARGE_FILE_LINES,
 } from '../../../../core/protocol/files';
 import { noteAssetUrl } from '../../contract';
+import { workspaceModule } from '../../index';
 import { registerPreviewProtocol } from '../preview';
 import { remotesModule } from '../../../remotes';
 import { workspaceSchema } from '../../data/schema';
@@ -725,6 +726,23 @@ describe('本地资源协议', () => {
 });
 
 describe('saveWorkspaceNote 外部冲突', () => {
+  it('从登记条目和绝对路径同时保存同一版本时，只有一份草稿可以完整写入', async () => {
+    const path = join(state.root, '课程笔记.md');
+    writeFileSync(path, '原文');
+    const storedId = insertFileEntry(db, path, 'file');
+    const { revision } = await readWorkspaceEntry(storedId);
+    const drafts = [
+      { id: storedId, text: 'A'.repeat(1024 * 1024) },
+      { id: path, text: 'B'.repeat(512 * 1024) },
+    ];
+    const results = await Promise.allSettled(
+      drafts.map(async (draft) => workspaceModule.ipc!.call('saveNote', { ...draft, revision })),
+    );
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    const winner = results.findIndex((result) => result.status === 'fulfilled');
+    expect(readFileSync(path, 'utf8')).toBe(drafts[winner]!.text);
+  });
+
   it('3 MB 草稿发生保存冲突后可完整另存，原文件保留外部修改', async () => {
     const draft = 'a'.repeat(3 * 1024 * 1024);
     const note = await createWorkspaceEntry({

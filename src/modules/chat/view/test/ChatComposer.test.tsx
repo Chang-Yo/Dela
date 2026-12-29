@@ -473,7 +473,7 @@ it('旁问里的模型列表加载失败后能原地重试，保留正在输入�
   expect(host.querySelector('textarea')!.value).toBe('继续追问');
 });
 
-it('运行中输入框有内容时同时显示停止与插队发送，清空后仅保留停止；旁问运行中始终仅显示停止', async () => {
+it('运行中输入框有内容时同时显示停止与插队发送，清空后仅保留停止；旁问与主对话一致', async () => {
   const sendButton = () => host.querySelector<HTMLButtonElement>('button[aria-label="发送"]');
   const stopButton = () => host.querySelector<HTMLButtonElement>('button[aria-label="停止执行"]');
   await act(async () => root.render(<Harness busy contextUsage={usage()} />));
@@ -489,5 +489,16 @@ it('运行中输入框有内容时同时显示停止与插队发送，清空后�
   await act(async () => root.render(<Harness busy contextUsage={usage()} sidechat />));
   typeText('顺便问一句');
   expect(stopButton()).not.toBeNull();
-  expect(sendButton()).toBeNull();
+  expect(sendButton()).not.toBeNull();
+});
+
+it('旁问输入 / 列出基本会话命令，但不包含嵌套的 /btw', async () => {
+  await act(async () => root.render(<Harness sidechat contextUsage={usage()} />));
+  typeText('/');
+  const labels = [...host.querySelectorAll('[role="option"]')].map((el) => el.textContent ?? '');
+  expect(labels.some((text) => text.startsWith('/compact'))).toBe(true);
+  expect(labels.some((text) => text.startsWith('/reload'))).toBe(true);
+  expect(labels.some((text) => text.startsWith('/name'))).toBe(true);
+  expect(labels.some((text) => text.startsWith('/new'))).toBe(true);
+  expect(labels.some((text) => text.startsWith('/btw'))).toBe(false);
 });

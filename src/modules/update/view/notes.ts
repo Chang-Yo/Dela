@@ -38,7 +38,7 @@ export interface ReleaseNote {
   items: string[];
 }
 
-const lastSeenKey = 'dela.release-notes.last-seen';
+import { compareVersions, lastSeenKey, replayReleaseNotes as replay } from './pending';
 
 export interface Highlight {
   afterVersion: string;
@@ -179,7 +179,6 @@ export const highlights: readonly Highlight[] = [
 ];
 
 const maxHighlights = 3;
-const replay = import.meta.env.DEV && import.meta.env.VITE_REPLAY_RELEASE_NOTES === '1';
 
 export function parseReleaseNotes(markdown: string, preview = false): ReleaseNote[] {
   const notes: ReleaseNote[] = [];
@@ -194,13 +193,6 @@ export function parseReleaseNotes(markdown: string, preview = false): ReleaseNot
       notes.push({ version: heading?.[1] ?? '未发布', date: heading?.[2] ?? '', items });
   }
   return notes;
-}
-
-function compareVersions(a: string, b: string): number {
-  const left = a.split('.').map(Number);
-  const right = b.split('.').map(Number);
-  for (let i = 0; i < 3; i++) if (left[i] !== right[i]) return (left[i] ?? 0) - (right[i] ?? 0);
-  return 0;
 }
 
 export function notesBetween(

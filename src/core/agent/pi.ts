@@ -3,8 +3,22 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { toolFilePath } from './session-path';
-import { registerProgramTools, searchSources, type ProgramDetails } from './program-tools';
+import {
+  BASH_OUTPUT_LIMIT,
+  BASH_OUTPUT_TOTAL_LIMIT,
+  bashOutputPreview,
+  registerProgramTools,
+  searchSources,
+  type ProgramDetails,
+} from './program-tools';
 import { createLogger } from '../observability';
+import {
+  runPostToolUseHooks,
+  runPreToolUseHooks,
+  type AgentHook,
+  type HookFileOps,
+  type HookSessionKind,
+} from './hooks';
 import { pickUsage, wrapStreamFunction } from './observe';
 import type {
   AgentSession,
@@ -40,7 +54,6 @@ import {
 } from './session/message-meta';
 
 const llmLog = createLogger('agent.llm');
-const toolLog = createLogger('agent.tool');
 const skillLog = createLogger('agent.skill');
 const contextLog = createLogger('agent.context');
 
@@ -292,7 +305,8 @@ export interface SessionContextOptions {
   skillPaths: string[];
   noDefaultSkills?: boolean;
   /** 远端发现只取技能目录，显式引用时再从同一台主机读取正文。 */
-  remoteContext?: () => Pick<HelperSession, 'readContext' | 'readFile'>;
+  remoteContext?: () => Pick<HelperSession, 'readContext' | 'readFile'> &
+    Partial<Pick<HelperSession, 'stat'>>;
   disabledSkills: ReadonlySet<string>;
   disabledSkillPaths?: ReadonlySet<string>;
   /** 这些目录里的 Skill 按名称开关，其余按路径；Pi 此时还没贴来源标签。 */
@@ -301,7 +315,11 @@ export interface SessionContextOptions {
 
 export interface OpenSessionInput extends SessionContextOptions {
   sessionId?: string;
+  sessionKind?: HookSessionKind;
   getTurnId?: () => string | undefined;
+  rootSessionId?: string;
+  getRootTurnId?: () => string | undefined;
+  hooks?: readonly AgentHook[];
   file?: string;
   inMemory?: SessionManager;
   parentSession?: string;
@@ -311,8 +329,6 @@ export interface OpenSessionInput extends SessionContextOptions {
   shellPath: string;
   commandPrefix?: string;
   disabledTools: string[];
-  /** 每个工具执行前等待它完成，用于先拍完本轮的目录快照再动文件。 */
-  beforeTool?: () => Promise<void> | undefined;
   mapToolPath?: (absolutePath: string) => string;
 }
 
@@ -493,48 +509,167 @@ export async function openPiSession(input: OpenSessionInput) {
         }));
         const readOrWrittenFiles = new Set<string>();
         const programs = new Map<string, ProgramDetails>();
+        const toolStarts = new Map<string, number>();
+        const sessionKind = input.sessionKind ?? 'main';
+        const isRemote = Boolean(input.remoteContext);
         const fileKey = (path: string, cwd: string) => toolFilePath(path, cwd, input.mapToolPath);
+        const remoteFiles: HookFileOps | undefined = input.remoteContext
+          ? {
+              async stat(path: string) {
+                const remote = input.remoteContext!();
+                if (remote.stat) {
+                  const [entry] = await remote.stat([path]);
+                  return entry
+                    ? {
+                        exists: entry.exists,
+                        directory: entry.directory,
+                        size: entry.size,
+                        modifiedAt: entry.modifiedAt,
+                      }
+                    : { exists: false, directory: false, size: 0, modifiedAt: 0 };
+                }
+                try {
+                  const bytes = await remote.readFile(path);
+                  return { exists: true, directory: false, size: bytes.length, modifiedAt: 0 };
+                } catch {
+                  return { exists: false, directory: false, size: 0, modifiedAt: 0 };
+                }
+              },
+              readFile: (path: string) => input.remoteContext!().readFile(path),
+            }
+          : undefined;
+        const readBeforeEditHook: AgentHook = {
+          id: 'builtin:read-before-edit',
+          priority: 20,
+          tools: ['read', 'write', 'edit'],
+          preToolUse(ctx) {
+            if (
+              ctx.toolName === 'edit' &&
+              typeof ctx.input.path === 'string' &&
+              !readOrWrittenFiles.has(fileKey(ctx.input.path, ctx.cwd))
+            ) {
+              return { block: true, reason: "File hasn't been read yet" };
+            }
+          },
+          postToolUse(ctx) {
+            if (
+              !ctx.isError &&
+              (ctx.toolName === 'read' || ctx.toolName === 'write') &&
+              typeof ctx.input.path === 'string'
+            ) {
+              readOrWrittenFiles.add(fileKey(ctx.input.path, ctx.cwd));
+            }
+          },
+        };
+        const sessionHooks: AgentHook[] = [readBeforeEditHook, ...(input.hooks ?? [])];
         api.on('session_compact', () => readOrWrittenFiles.clear());
         api.on('session_tree', () => readOrWrittenFiles.clear());
-        api.on('tool_result', (event, ctx) => {
-          if (event.parentToolCallId && !event.isError) {
+        api.on('tool_call', async (event, ctx) => {
+          toolStarts.set(event.toolCallId, Date.now());
+          const outcome = await runPreToolUseHooks(
+            {
+              sessionId: input.sessionId,
+              turnId: input.getTurnId?.(),
+              rootSessionId: input.rootSessionId,
+              rootTurnId: input.getRootTurnId?.(),
+              kind: sessionKind,
+              cwd: ctx.cwd,
+              isRemote,
+              toolName: event.toolName,
+              toolCallId: event.toolCallId,
+              parentToolCallId: event.parentToolCallId,
+              input: event.input as Record<string, unknown>,
+              mapToolPath: input.mapToolPath,
+              remoteFiles,
+            },
+            sessionHooks,
+          );
+          if (outcome.block) {
+            toolStarts.delete(event.toolCallId);
+            return {
+              block: true,
+              reason: outcome.reason,
+              ...(outcome.terminate ? { terminate: true } : {}),
+            };
+          }
+        });
+        api.on('tool_result', async (event, ctx) => {
+          const startedAt = toolStarts.get(event.toolCallId);
+          toolStarts.delete(event.toolCallId);
+          const durationMs = startedAt !== undefined ? Date.now() - startedAt : undefined;
+          let details: unknown = event.details;
+          if (event.parentToolCallId) {
             const program = programs.get(event.parentToolCallId) ?? {};
-            if (pi.isEditToolResult(event)) {
+            if (!event.isError && pi.isEditToolResult(event)) {
               const stat = diffStatOf(event.details?.patch ?? null);
               if (stat && typeof event.input.path === 'string')
                 (program.edits ??= {})[event.toolCallId] = { path: event.input.path, stat };
-            } else if (event.toolName === 'web_search') {
+            } else if (!event.isError && event.toolName === 'web_search') {
               const sources = searchSources(event.structuredContent);
               if (sources) (program.searches ??= {})[event.toolCallId] = sources;
+            } else if (event.toolName === 'bash') {
+              const used = Object.values(program.bashes ?? {}).reduce(
+                (sum, item) => sum + item.length,
+                0,
+              );
+              const remaining = BASH_OUTPUT_TOTAL_LIMIT - used;
+              if (remaining >= 256) {
+                const preview = bashOutputPreview(
+                  event.content,
+                  event.isError,
+                  event.details,
+                  Math.min(BASH_OUTPUT_LIMIT, remaining),
+                );
+                if (preview !== undefined) (program.bashes ??= {})[event.toolCallId] = preview;
+              }
             }
-            if (program.edits || program.searches) programs.set(event.parentToolCallId, program);
+            if (program.edits || program.searches || program.bashes)
+              programs.set(event.parentToolCallId, program);
           }
+          let programPatched = false;
           if (event.toolName === 'run_code') {
             const program = programs.get(event.toolCallId);
             programs.delete(event.toolCallId);
-            if (program)
-              return {
-                details: { ...(typeof event.details === 'object' && event.details), ...program },
-              };
+            if (program) {
+              details = { ...(typeof details === 'object' && details), ...program };
+              programPatched = true;
+            }
           }
-          if (event.toolName !== 'read' && event.toolName !== 'write') return;
-          if (!event.isError && typeof event.input.path === 'string')
-            readOrWrittenFiles.add(fileKey(event.input.path, ctx.cwd));
-        });
-        api.on('tool_call', async (event, ctx) => {
-          if (
-            pi.isToolCallEventType('edit', event) &&
-            !readOrWrittenFiles.has(fileKey(event.input.path, ctx.cwd))
-          ) {
-            toolLog.warn('tool.blocked', {
+          const hookPatch = await runPostToolUseHooks(
+            {
               sessionId: input.sessionId,
               turnId: input.getTurnId?.(),
+              rootSessionId: input.rootSessionId,
+              rootTurnId: input.getRootTurnId?.(),
+              kind: sessionKind,
+              cwd: ctx.cwd,
+              isRemote,
+              toolName: event.toolName,
               toolCallId: event.toolCallId,
-              data: { toolName: 'edit', reason: "File hasn't been read yet" },
-            });
-            return { block: true, reason: "File hasn't been read yet" };
-          }
-          await input.beforeTool?.();
+              parentToolCallId: event.parentToolCallId,
+              input: event.input,
+              content: event.content,
+              details,
+              structuredContent: event.structuredContent,
+              isError: event.isError,
+              durationMs,
+              mapToolPath: input.mapToolPath,
+              remoteFiles,
+            },
+            sessionHooks,
+          );
+          if (!programPatched && !hookPatch) return;
+          return {
+            ...(programPatched ? { details } : {}),
+            ...(hookPatch?.content !== undefined
+              ? { content: hookPatch.content as typeof event.content }
+              : {}),
+            ...(hookPatch?.details !== undefined ? { details: hookPatch.details } : {}),
+            ...(hookPatch?.structuredContent !== undefined
+              ? { structuredContent: hookPatch.structuredContent as typeof event.structuredContent }
+              : {}),
+            ...(hookPatch?.isError !== undefined ? { isError: hookPatch.isError } : {}),
+          };
         });
       },
     ],
@@ -607,6 +742,8 @@ export async function openPiSession(input: OpenSessionInput) {
     {
       sessionId: input.sessionId,
       getTurnId: input.getTurnId,
+      kind: input.sessionKind ?? 'main',
+      hooks: input.hooks,
       isCompacting: () => session.isCompacting,
     },
   );

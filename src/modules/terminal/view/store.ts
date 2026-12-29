@@ -1,4 +1,4 @@
-// 终端会话在渲染端的唯一副本：输出累积成回放缓冲，标签只订阅标题与退出状态，逐块输出不刷新界面。
+// 终端会话在渲染端的唯一副本：回放缓冲存分片队列，不经 Zustand 触发逐块重渲染。
 import { create } from 'zustand';
 import type { TerminalEvent, TerminalSession } from '../contract';
 import { onTerminalEvent, terminalClient } from './client';
@@ -6,12 +6,58 @@ import { onTerminalEvent, terminalClient } from './client';
 const BUFFER_LIMIT = 1024 * 1024;
 
 type TerminalMeta = Pick<TerminalSession, 'id' | 'title' | 'exitCode'>;
-type Output = Pick<TerminalSession, 'buffer' | 'sequence'>;
+
+interface OutputRing {
+  chunks: string[];
+  head: number;
+  length: number;
+  sequence: number;
+}
+
+const outputRings = new Map<string, OutputRing>();
+
+function pushChunk(ring: OutputRing, chunk: string) {
+  if (!chunk) return;
+  if (chunk.length >= BUFFER_LIMIT) {
+    ring.chunks = [chunk.slice(-BUFFER_LIMIT)];
+    ring.head = 0;
+    ring.length = ring.chunks[0]!.length;
+    return;
+  }
+  ring.chunks.push(chunk);
+  ring.length += chunk.length;
+  while (ring.length > BUFFER_LIMIT && ring.head < ring.chunks.length) {
+    const first = ring.chunks[ring.head]!;
+    const excess = ring.length - BUFFER_LIMIT;
+    if (first.length <= excess) {
+      ring.length -= first.length;
+      ring.head += 1;
+    } else {
+      ring.chunks[ring.head] = first.slice(excess);
+      ring.length -= excess;
+    }
+  }
+  if (ring.head > 64 && ring.head * 2 >= ring.chunks.length) {
+    ring.chunks = ring.chunks.slice(ring.head);
+    ring.head = 0;
+  }
+}
+
+export function readTerminalOutput(id: string): { buffer: string; sequence: number } | null {
+  const ring = outputRings.get(id);
+  if (!ring) return null;
+  if (ring.head > 0) {
+    ring.chunks = ring.chunks.slice(ring.head);
+    ring.head = 0;
+  }
+  return { buffer: ring.chunks.join(''), sequence: ring.sequence };
+}
 
 interface TerminalStore {
   /** 终端 id 全局唯一，每个标签只读自己那一个进程。 */
   sessions: Record<string, TerminalMeta>;
-  output: Record<string, Output>;
+  /** 仅标记已载入缓冲的终端 id，避免逐块输出触发 Zustand 全量复制与订阅重算。 */
+  ready: Record<string, true>;
   /** 读取清单或创建会话期间先到的事件：快照装入后按序号补上。 */
   pending: TerminalEvent[];
   /** 在途的读取（`list:<项目>`）与创建（会话 id），决定未知会话的事件要不要先留着。 */
@@ -37,7 +83,6 @@ const metaOf = ({ id, title, exitCode }: TerminalSession): TerminalMeta => ({
   title,
   exitCode,
 });
-const outputOf = ({ buffer, sequence }: TerminalSession): Output => ({ buffer, sequence });
 
 export const useTerminalStore = create<TerminalStore>((set) => {
   const hold = (token: string) => set((state) => ({ inFlight: [...state.inFlight, token] }));
@@ -59,24 +104,30 @@ export const useTerminalStore = create<TerminalStore>((set) => {
       const merged = takePending(state.pending, items);
       const installed = new Set(items.map((item) => item.id));
       const sessions = { ...state.sessions };
-      const output = { ...state.output };
+      const ready = { ...state.ready };
       for (const session of merged) {
         // 清单快照可能落后于已经收到的事件，序号更新的状态不倒退。
-        const current = state.output[session.id];
+        const current = outputRings.get(session.id);
         if (current && current.sequence > session.sequence) continue;
         sessions[session.id] = metaOf(session);
-        output[session.id] = outputOf(session);
+        outputRings.set(session.id, {
+          chunks: session.buffer ? [session.buffer] : [],
+          head: 0,
+          length: session.buffer.length,
+          sequence: session.sequence,
+        });
+        ready[session.id] = true;
       }
       return {
         sessions,
-        output,
+        ready,
         pending: state.pending.filter((event) => !installed.has(event.id)),
       };
     });
 
   return {
     sessions: {},
-    output: {},
+    ready: {},
     pending: [],
     inFlight: [],
 
@@ -106,12 +157,13 @@ export const useTerminalStore = create<TerminalStore>((set) => {
       try {
         await terminalClient.close(id);
       } finally {
+        outputRings.delete(id);
         set((state) => {
           const sessions = { ...state.sessions };
-          const output = { ...state.output };
+          const ready = { ...state.ready };
           delete sessions[id];
-          delete output[id];
-          return { sessions, output };
+          delete ready[id];
+          return { sessions, ready };
         });
       }
     },
@@ -119,30 +171,23 @@ export const useTerminalStore = create<TerminalStore>((set) => {
 });
 
 onTerminalEvent('event', (event) => {
-  const { output, sessions, pending, inFlight } = useTerminalStore.getState();
-  const known = output[event.id];
+  const known = outputRings.get(event.id);
   if (!known) {
+    const { pending, inFlight } = useTerminalStore.getState();
     if (inFlight.includes(`list:${event.projectId}`) || inFlight.includes(event.id))
       useTerminalStore.setState({ pending: [...pending, event] });
     return;
   }
   if (event.sequence <= known.sequence) return;
+  known.sequence = event.sequence;
   if (event.type === 'data') {
-    useTerminalStore.setState({
-      output: {
-        ...output,
-        [event.id]: {
-          buffer: (known.buffer + event.data).slice(-BUFFER_LIMIT),
-          sequence: event.sequence,
-        },
-      },
-    });
+    pushChunk(known, event.data);
     return;
   }
+  const { sessions } = useTerminalStore.getState();
   const meta = sessions[event.id];
   if (!meta) return;
   useTerminalStore.setState({
-    output: { ...output, [event.id]: { ...known, sequence: event.sequence } },
     sessions: { ...sessions, [event.id]: { ...meta, exitCode: event.exitCode } },
   });
 });

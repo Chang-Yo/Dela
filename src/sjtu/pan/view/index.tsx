@@ -286,17 +286,23 @@ export const panView = defineView({
   settings: { storage: PanStorage },
   start() {
     if (!window.dela) return;
-    void operate(async () => {
-      const result = await client.autoFetch();
-      if (result?.issues.length)
-        showToast({ title: '启动云盘拉取未完成', description: result.issues[0], variant: 'error' });
-      else if (result && (result.downloaded || result.imported))
-        showToast({
-          title: '已拉取云盘项目',
-          variant: 'success',
-          description: `下载 ${result.downloaded} 个文件，导入 ${result.imported} 个项目`,
-        });
-    });
+    window.setTimeout(() => {
+      void operate(async () => {
+        const result = await client.autoFetch();
+        if (result?.issues.length)
+          showToast({
+            title: '启动云盘拉取未完成',
+            description: result.issues[0],
+            variant: 'error',
+          });
+        else if (result && (result.downloaded || result.imported))
+          showToast({
+            title: '已拉取云盘项目',
+            variant: 'success',
+            description: `下载 ${result.downloaded} 个文件，导入 ${result.imported} 个项目`,
+          });
+      });
+    }, 10_000);
   },
   projectMenu: ProjectMenu,
   projectMenuIcon: ProjectMenuIcon,

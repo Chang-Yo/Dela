@@ -375,6 +375,7 @@ export function TextEditor({
             column: update.state.selection.main.head - position.from + 1,
           });
         }
+        // 输入法确认和关闭标签都会立即读取草稿，只有磁盘写入可以延后。
         if (
           update.docChanged &&
           !update.transactions.some((transaction) => transaction.annotation(externalSync))

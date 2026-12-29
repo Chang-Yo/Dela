@@ -28,10 +28,31 @@ export default defineConfig({
       },
     },
     {
-      // 只分发清单引用的文件图标，并随图标保留上游许可证。
+      // 只分发与打包文件图标所需的精简清单，剔除未用的 folderNames 等条目，并保留上游许可证。
       name: 'file-icons-assets',
-      apply: 'build',
+      async load(id) {
+        if (!id.replaceAll('\\', '/').endsWith('/material-icon-theme/dist/material-icons.json'))
+          return null;
+        const manifest: {
+          iconDefinitions: Record<string, { iconPath?: string }>;
+          fileExtensions: Record<string, string>;
+          fileNames: Record<string, string>;
+        } = JSON.parse(await readFile(id, 'utf8'));
+        const used = new Set([
+          ...Object.values(manifest.fileExtensions),
+          ...Object.values(manifest.fileNames),
+        ]);
+        const iconDefinitions: Record<string, { iconPath?: string }> = {};
+        for (const key of used)
+          if (manifest.iconDefinitions[key]) iconDefinitions[key] = manifest.iconDefinitions[key];
+        return JSON.stringify({
+          iconDefinitions,
+          fileNames: manifest.fileNames,
+          fileExtensions: manifest.fileExtensions,
+        });
+      },
       async closeBundle() {
+        if (process.env.NODE_ENV === 'development') return;
         const themeDir = resolve('node_modules/material-icon-theme');
         const manifest: {
           iconDefinitions: Record<string, { iconPath?: string }>;

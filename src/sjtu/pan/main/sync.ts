@@ -198,6 +198,7 @@ export async function syncProjectFiles(
   progress(`扫描 ${basename(root)}`);
   const local = await scanLocal(root, signal, result);
   const remote = await scanRemote(client, remoteRoot, result);
+  const createdDirs = new Set<string>();
   for (const path of direction === 'upload' ? local.keys() : remote.keys()) {
     signal.throwIfAborted();
     progress(`${direction === 'upload' ? '上传' : '拉取'} ${basename(root)} / ${path}`);
@@ -229,7 +230,10 @@ export async function syncProjectFiles(
         let directory = remoteRoot;
         for (const part of path.split('/').slice(0, -1)) {
           directory += `/${part}`;
-          await client.mkdir(directory);
+          if (!createdDirs.has(directory)) {
+            await client.mkdir(directory);
+            createdDirs.add(directory);
+          }
         }
         const source = await safeLocalPath(root, path);
         await client.upload(remotePath, source, localFile!.hash, true);
@@ -273,6 +277,7 @@ export async function synchronize(
   signal: AbortSignal,
   result: PanResult,
   progress: (message: string) => void,
+  automatic = false,
 ) {
   const localProjects = workspaceProjects.local();
   const requested = projectId ? localProjects.find((item) => item.id === projectId) : undefined;
@@ -345,6 +350,13 @@ export async function synchronize(
       if (!requested && matches.length > 1)
         throw new Error('本机有多个同名项目，请从具体项目的菜单拉取');
       let project = requested ?? matches[0];
+      // 启动自动拉取时，本地项目已存在且云端版本未变则直接跳过，避免每次启动全量哈希和重下。
+      if (
+        automatic &&
+        project &&
+        readSetting(versionKey(client.spaceKey, item.name)) === item.uploadedAt
+      )
+        continue;
       if (!project) {
         const target = await safeLocalPath(workspaceRootDirectory(), item.name);
         const existing = await lstat(target).catch((error: NodeJS.ErrnoException) => {

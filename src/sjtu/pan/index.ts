@@ -75,10 +75,18 @@ export const panModule = (() => {
       message = '连接交大云盘';
       publish();
       const client = await connectPan(sender, abort.signal, !automatic);
-      await synchronize(client, direction, projectId, abort.signal, result, (next) => {
-        message = next;
-        publish();
-      });
+      await synchronize(
+        client,
+        direction,
+        projectId,
+        abort.signal,
+        result,
+        (next) => {
+          message = next;
+          publish();
+        },
+        automatic,
+      );
     } catch (error) {
       if (abort.signal.aborted) result.cancelled = true;
       else result.issues.push(error instanceof Error ? error.message : '云盘操作失败');

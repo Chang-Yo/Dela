@@ -210,6 +210,9 @@ export function useRenameSession() {
     await Promise.all([
       useSessions.getState().refresh(chat.projectId),
       client.invalidateQueries({ queryKey: tabInfoKey }),
+      ...(chat.sidechat
+        ? [client.invalidateQueries({ queryKey: ['chat', 'sidechats', chat.sidechat.parentId] })]
+        : []),
     ]);
   };
 }

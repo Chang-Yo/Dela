@@ -12,11 +12,39 @@ import type { DiffStat } from '../protocol/diff';
 
 const toolLog = createLogger('agent.tool');
 
-/** Pi 不保存子调用输出。只为会话回放保留编辑统计和搜索来源。 */
+/** Pi 不保存子调用输出。只为会话回放保留编辑统计、搜索来源和截断后的命令输出。 */
 export type ProgramDetails = {
   edits?: Record<string, { path: string; stat: DiffStat }>;
   searches?: Record<string, string>;
+  bashes?: Record<string, string>;
 };
+
+export const BASH_OUTPUT_LIMIT = 8 * 1024;
+export const BASH_OUTPUT_TOTAL_LIMIT = 32 * 1024;
+
+/** 提取并截断 bash 子调用输出：跳过后台启动回执，超长时保留头尾以保住末尾退出码。 */
+export function bashOutputPreview(
+  content: readonly { type: string; text?: string }[] | undefined,
+  isError: boolean,
+  details?: unknown,
+  limit = BASH_OUTPUT_LIMIT,
+): string | undefined {
+  if (details && typeof details === 'object' && 'background' in details && details.background)
+    return undefined;
+  const raw = (content ?? [])
+    .flatMap((block) =>
+      block.type === 'text' && typeof block.text === 'string' ? [block.text] : [],
+    )
+    .join('\n')
+    .replaceAll('\r\n', '\n')
+    .replace(/\n$/, '');
+  if (!raw || (!isError && raw === '(no output)')) return undefined;
+  if (raw.length <= limit) return raw;
+  const head = Math.floor(limit * 0.25);
+  const tail = Math.max(0, limit - head);
+  const omitted = raw.length - head - tail;
+  return `${raw.slice(0, head)}\n…（已省略 ${omitted} 字符）…\n${raw.slice(raw.length - tail)}`;
+}
 
 export function searchSources(value: unknown) {
   const sources = webSearchSourcesSchema.safeParse(value);

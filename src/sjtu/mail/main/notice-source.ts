@@ -43,45 +43,61 @@ function syncMailNotices(recordSuccess: boolean): void {
     date: string | null;
   }>;
   const existing = existingNotifications('mail', key);
-  for (const message of unread) {
-    const sender = message.sender_name || message.sender_address || '新邮件';
-    const id = `mail:${key}:${message.id}`;
-    const title = message.subject || '无主题邮件';
-    const href = { messageId: message.id };
-    upsertNotification(
-      'mail',
-      key,
-      id,
-      title,
-      message.snippet || sender,
-      message.date || new Date().toISOString(),
-      href,
-    );
-    // date 缺失时无法证明晚于注册时刻，保守起见不弹（通知列表仍可见）。
-    if (!existing.has(id) && (message.date ?? '') > account.created_at)
-      systemNotifyItem({ id, source: 'mail', title, href });
+  const toNotify: Array<{ id: string; title: string; href: { messageId: number } }> = [];
+  const stored = storedNotifications('mail', key);
+  const storedIds = [
+    ...new Set(
+      stored
+        .map((notice) => (notice.href as { messageId?: number }).messageId)
+        .filter((id): id is number => typeof id === 'number'),
+    ),
+  ];
+  const seenById = new Map<number, number>();
+  if (storedIds.length) {
+    const found = db
+      .prepare(
+        `SELECT id, seen FROM mail_messages WHERE deleted_at IS NULL AND id IN (${storedIds.map(() => '?').join(',')})`,
+      )
+      .all(...storedIds) as Array<{ id: number; seen: number }>;
+    for (const row of found) seenById.set(row.id, row.seen);
   }
-  // 本地删除的邮件不再显示通知；已读取自邮件本身，邮件不记录已读时刻，用通知时间占位。
-  const findMessage = db.prepare(
-    'SELECT seen FROM mail_messages WHERE id = ? AND deleted_at IS NULL',
-  );
   const gone: string[] = [];
   const seen: string[] = [];
   const unseen: string[] = [];
-  for (const notice of storedNotifications('mail', key)) {
-    const message = findMessage.get((notice.href as { messageId: number }).messageId ?? null) as
-      | { seen: number }
-      | undefined;
-    if (!message) gone.push(notice.id);
-    else if (message.seen === 1) seen.push(notice.id);
+  for (const notice of stored) {
+    const messageId = (notice.href as { messageId?: number }).messageId;
+    const flag = typeof messageId === 'number' ? seenById.get(messageId) : undefined;
+    if (flag === undefined) gone.push(notice.id);
+    else if (flag === 1) seen.push(notice.id);
     else unseen.push(notice.id);
   }
-  deleteNotifications(gone);
-  setNotificationsRead(seen, true);
-  setNotificationsRead(unseen, false);
   const sync = getMailState().sync;
-  if (sync.phase === 'error') saveNotificationRefresh('mail', key, sync.error ?? '邮箱同步失败');
-  else if (recordSuccess) saveNotificationRefresh('mail', key, null);
+  db.transaction(() => {
+    for (const message of unread) {
+      const sender = message.sender_name || message.sender_address || '新邮件';
+      const id = `mail:${key}:${message.id}`;
+      const title = message.subject || '无主题邮件';
+      const href = { messageId: message.id };
+      upsertNotification(
+        'mail',
+        key,
+        id,
+        title,
+        message.snippet || sender,
+        message.date || new Date().toISOString(),
+        href,
+      );
+      // date 缺失时无法证明晚于注册时刻，保守起见不弹（通知列表仍可见）。
+      if (!existing.has(id) && (message.date ?? '') > account.created_at)
+        toNotify.push({ id, title, href });
+    }
+    deleteNotifications(gone);
+    setNotificationsRead(seen, true);
+    setNotificationsRead(unseen, false);
+    if (sync.phase === 'error') saveNotificationRefresh('mail', key, sync.error ?? '邮箱同步失败');
+    else if (recordSuccess) saveNotificationRefresh('mail', key, null);
+  })();
+  for (const item of toNotify) systemNotifyItem({ ...item, source: 'mail' });
 }
 
 const mailNoticeSource: NoticeSource = {

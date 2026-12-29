@@ -90,6 +90,31 @@ function loadStored(): Record<string, ChatDraft> {
   }
 }
 
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingDrafts: Record<string, ChatDraft> | null = null;
+
+function flushDrafts() {
+  if (persistTimer) {
+    clearTimeout(persistTimer);
+    persistTimer = null;
+  }
+  if (!pendingDrafts) return;
+  const snapshot = pendingDrafts;
+  pendingDrafts = null;
+  store(snapshot);
+}
+
+function scheduleStore(drafts: Record<string, ChatDraft>) {
+  pendingDrafts = drafts;
+  if (persistTimer) clearTimeout(persistTimer);
+  persistTimer = setTimeout(flushDrafts, 400);
+}
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('beforeunload', flushDrafts);
+  window.addEventListener('pagehide', flushDrafts);
+}
+
 function store(drafts: Record<string, ChatDraft>) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(drafts));
@@ -124,7 +149,7 @@ export const useChatDrafts = create<{
         ...state.drafts,
         [sessionId]: { ...emptyDraft, ...state.drafts[sessionId], ...patch },
       });
-      store(drafts);
+      scheduleStore(drafts);
       return { drafts };
     }),
   clear: (sessionId) =>
@@ -132,6 +157,11 @@ export const useChatDrafts = create<{
       if (!(sessionId in state.drafts)) return state;
       const drafts = { ...state.drafts };
       delete drafts[sessionId];
+      if (persistTimer) {
+        clearTimeout(persistTimer);
+        persistTimer = null;
+      }
+      pendingDrafts = null;
       store(drafts);
       return { drafts };
     }),
