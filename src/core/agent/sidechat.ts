@@ -155,6 +155,7 @@ async function createSide(parentId: string): Promise<Side> {
   const { cwd, inMemory } = sidechatSource(meta);
   const { session, refreshContext } = await openPiSession({
     sessionId: parentId,
+    sessionKind: 'sidechat',
     cwd,
     inMemory,
     selection,
