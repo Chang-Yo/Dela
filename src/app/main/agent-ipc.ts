@@ -28,7 +28,7 @@ import { preloadPi } from '../../core/agent/session/store';
 import { emit, hostPorts } from '../../core/ports';
 import { ConfigFileError, watchConfigFiles, type ConfigFileName } from '../../core/config-files';
 import { hasSidechats, shutdownSidechats } from '../../core/agent/sidechat';
-import { gcChatMedia, gcChatMediaAsync } from '../../core/agent/media';
+import { gcChatMedia } from '../../core/agent/media';
 import {
   findSkill,
   listSkills,
@@ -77,7 +77,6 @@ import {
 export {
   checkPiRuntime,
   gcChatMedia,
-  gcChatMediaAsync,
   hasLiveSessions,
   invalidateSessions,
   preloadPi,

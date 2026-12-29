@@ -1,6 +1,5 @@
 import {
   closeSync,
-  existsSync,
   mkdirSync,
   openSync,
   readFileSync,
@@ -11,9 +10,10 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { readdir, readFile, rm, rmdir } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import { basename, join, win32 } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import {
   CHAT_IMAGE_MAX_BYTES,
   CHAT_DOCUMENT_MAX_BYTES,
@@ -184,29 +184,13 @@ export function releaseChatAttachments(ids: readonly string[]): void {
   for (const id of ids) attachments.delete(id);
 }
 
-export function gcChatMedia(): void {
-  const referenced = new Set<string>();
-  const rows = hostPorts()
-    .database()
-    .prepare("SELECT file FROM sessions WHERE file != ''")
-    .all() as {
-    file: string;
-  }[];
-  for (const { file } of rows) {
-    if (!existsSync(file)) continue;
-    for (const [id] of readFileSync(file, 'utf8').matchAll(
-      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g,
-    ))
-      referenced.add(id);
-  }
-  for (const entry of readdirSync(mediaDir(), { withFileTypes: true })) {
-    const id = entry.name.slice(0, 36);
-    if (!isUuid(id) || referenced.has(id)) continue;
-    removeCachedMedia(entry);
-  }
-}
+export async function gcChatMedia(delayMs = 0): Promise<void> {
+  // 在窗口接收粘贴前确定清理范围，耗时的会话扫描仍可延后。
+  const dir = mediaDir();
+  const entries = readdirSync(dir, { withFileTypes: true });
+  if (!entries.length) return;
+  if (delayMs) await delay(delayMs, undefined, { ref: false });
 
-export async function gcChatMediaAsync(): Promise<void> {
   const referenced = new Set<string>();
   const rows = hostPorts()
     .database()
@@ -216,21 +200,13 @@ export async function gcChatMediaAsync(): Promise<void> {
   }[];
   const uuidPattern = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
   for (const { file } of rows) {
-    let text: string;
-    try {
-      text = await readFile(file, 'utf8');
-    } catch {
-      continue;
-    }
+    // 任一会话读取失败就放弃本次清理，避免把它的附件判为孤立文件。
+    const text = await readFile(file, 'utf8');
     for (const [id] of text.matchAll(uuidPattern)) referenced.add(id);
   }
-  const dir = mediaDir();
-  const entries = await readdir(dir, { withFileTypes: true });
   for (const entry of entries) {
-    const id = entry.name.slice(0, 36);
+    const id = entry.isDirectory() ? entry.name : entry.name.split('.')[0]!;
     if (!isUuid(id) || referenced.has(id) || attachments.has(id)) continue;
-    const target = join(dir, entry.name);
-    if (entry.isDirectory()) await rmdir(target, { recursive: true }).catch(() => {});
-    else await rm(target, { force: true }).catch(() => {});
+    await rm(join(dir, entry.name), { recursive: entry.isDirectory(), force: true });
   }
 }

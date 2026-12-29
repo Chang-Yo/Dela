@@ -39,7 +39,7 @@ import { registerSearchProvider } from '../../modules/search';
 import { registerModuleIpc } from './ipc';
 import { modules } from '../modules';
 import {
-  gcChatMediaAsync,
+  gcChatMedia,
   hasLiveSessions,
   checkPiRuntime,
   preloadPi,
@@ -111,7 +111,6 @@ ipcMain.handle('window:get-state', (event) => ({
 
 let stopModules: (() => void)[] = [];
 let deferredStarted = false;
-let gcTimer: ReturnType<typeof setTimeout> | undefined;
 let tray: Tray | undefined;
 let mainWindow: BrowserWindow | undefined;
 let quitting = false;
@@ -121,13 +120,6 @@ function startDeferredServices(): void {
   deferredStarted = true;
   void preloadPi();
   stopModules = modules.flatMap((module) => module.start?.() ?? []);
-  gcTimer = setTimeout(() => {
-    gcTimer = undefined;
-    void gcChatMediaAsync().catch((error: unknown) => {
-      appLog.warn('media.gc_failed', { error });
-    });
-  }, 10_000);
-  gcTimer.unref();
 }
 
 // 托盘「退出」与引导条款页的「不同意并退出」共用：置位后 close 处理器不再拦成隐藏。
@@ -240,6 +232,11 @@ const initialized = app
       app.dock?.setIcon(
         nativeImage.createFromPath(join(__dirname, 'icons', `Dela_${savedIcon()}_bg.png`)),
       );
+    }
+    if (!smokeTest) {
+      void gcChatMedia(10_000).catch((error: unknown) => {
+        appLog.warn('media.gc_failed', { error });
+      });
     }
     registerModuleIpc(modules, registerAgentIpc());
     if (!smokeTest) {
@@ -508,10 +505,6 @@ app.on('before-quit', (event) => {
 });
 app.on('will-quit', () => {
   tray?.destroy();
-  if (gcTimer) {
-    clearTimeout(gcTimer);
-    gcTimer = undefined;
-  }
   for (const stop of stopModules) stop();
   // 远端 helper 靠心跳消失后自行退出，这里只关本地隧道；先收掉 watch，免得退出中重建通道。
   closeRemoteWatch();

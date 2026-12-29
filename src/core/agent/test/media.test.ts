@@ -21,6 +21,7 @@ import { provideTestHostPorts } from '../../test/host-mock';
 import {
   gcChatMedia,
   readChatAttachment,
+  readChatMediaBytes,
   releaseChatAttachments,
   releaseChatMedia,
   stageChatAttachmentPath,
@@ -77,7 +78,7 @@ it('项目文档和附件都按会话路径读取，关闭文档工具后仍可�
   expect(disabled).not.toContain('read_document');
 });
 
-it('stages documents as files, retains sent files referenced by sessions, and collects orphan files', () => {
+it('stages documents as files, retains sent files referenced by sessions, and collects orphan files', async () => {
   const bytes = Buffer.from([80, 75, 3, 4, 255, 0]);
   const view = stageChatMedia('PRP结项汇报_v3(1).pptx.pptx', bytes);
   const attachment = readChatAttachment(view.id);
@@ -87,11 +88,35 @@ it('stages documents as files, retains sent files referenced by sessions, and co
   const session = join(state.root, 'session.jsonl');
   writeFileSync(session, JSON.stringify({ attachments: [{ id: view.id, name: view.name }] }));
   state.sessions = [{ file: session }];
-  gcChatMedia();
+  await gcChatMedia();
   expect(existsSync(attachment.path)).toBe(true);
   state.sessions = [];
-  gcChatMedia();
+  await gcChatMedia();
   expect(existsSync(attachment.path)).toBe(false);
+});
+
+it('启动清理期间刚粘贴的截图和刚发送的附件仍可读取', async () => {
+  const session = join(state.root, 'history.jsonl');
+  writeFileSync(session, '{}');
+  state.sessions = [{ file: session }];
+  const old = stageChatMedia('旧截图.png', Buffer.from('old'));
+  const cleanup = gcChatMedia();
+  const bytes = Buffer.from('screenshot');
+  const image = stageChatMedia('截图.png', bytes);
+  const document = stageChatMedia('笔记.txt', Buffer.from('正文'));
+  const { path } = readChatAttachment(document.id);
+  releaseChatAttachments([document.id]);
+  await cleanup;
+  expect(() => readChatMediaBytes(old.id)).toThrow();
+  expect(readChatMediaBytes(image.id)).toEqual(bytes);
+  expect(readFileSync(path, 'utf8')).toBe('正文');
+});
+
+it('无法读完会话时保留历史附件', async () => {
+  const image = stageChatMedia('截图.png', Buffer.from('history'));
+  state.sessions = [{ file: state.root }];
+  await expect(gcChatMedia()).rejects.toThrow();
+  expect(readChatMediaBytes(image.id).toString()).toBe('history');
 });
 
 it('stages text attachments as readable files and refuses documents while read_document is off', () => {
