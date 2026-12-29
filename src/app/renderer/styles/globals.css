@@ -415,12 +415,3 @@ button:hover .sidebar-title {
   );
   filter: blur(24px);
 }
-
-.intro-hairline {
-  background: linear-gradient(
-    to right,
-    transparent,
-    color-mix(in oklch, var(--ink) 22%, transparent),
-    transparent
-  );
-}

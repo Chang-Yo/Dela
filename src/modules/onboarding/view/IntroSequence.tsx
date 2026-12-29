@@ -21,8 +21,6 @@ const videoFadeSeconds = 0.6;
 const logoAtSeconds = 3.2;
 const logoSeconds = 0.75;
 const nameAtSeconds = 4.2;
-const ruleAtSeconds = 4.95;
-const ruleSeconds = 0.55;
 const quoteAtSeconds = 5.2;
 const authorAtSeconds = 7.6;
 const ctaAtSeconds = 8.9;
@@ -167,22 +165,7 @@ export function IntroSequence({ onAgree }: { onAgree: () => void }) {
             instant={instant}
             line="name"
           />
-          <div
-            aria-hidden="true"
-            className={cn(
-              'intro-hairline mt-6 h-px w-24 [@media(max-height:640px)]:mt-3',
-              !instant && 'animate-rule-expand motion-reduce:animate-none',
-            )}
-            style={
-              instant
-                ? undefined
-                : {
-                    animationDelay: `${ruleAtSeconds}s`,
-                    animationDuration: `${ruleSeconds}s`,
-                  }
-            }
-          />
-          <div className="mt-6 flex flex-col items-end gap-1.5 [@media(max-height:640px)]:mt-3">
+          <div className="mt-8 flex flex-col items-end gap-1.5 [@media(max-height:640px)]:mt-4">
             <HandwritingLine
               charDelay={0.06}
               className="font-script text-3xl text-ink [@media(max-height:640px)]:text-2xl"
