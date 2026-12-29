@@ -1,6 +1,6 @@
 // 轮次审阅记录工作目录的前后状态，不依赖工具名称，也不把历史 diff 重新对当前文件计算。
 // 并发修改也会计入，不保证归因为 Agent；两轮之间后台子 Agent 的写入只见于「未提交改动」。
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
@@ -87,6 +87,140 @@ async function command(cwd: string, executable: string, args: string[]) {
       env: { ...process.env, LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0' },
     })
   ).stdout;
+}
+
+async function commandWithInput(
+  cwd: string,
+  executable: string,
+  args: string[],
+  input: string,
+): Promise<Buffer> {
+  return new Promise((resolvePromise, rejectPromise) => {
+    const child = spawn(executable, args, {
+      cwd,
+      windowsHide: true,
+      env: { ...process.env, LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0' },
+    });
+    const chunks: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
+    let total = 0;
+    let settled = false;
+    const finish = (error?: Error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (error) rejectPromise(error);
+      else resolvePromise(Buffer.concat(chunks, total));
+    };
+    const timer = setTimeout(() => {
+      child.kill();
+      finish(new Error(`${executable} 执行超时`));
+    }, 30_000);
+    child.stdout.on('data', (chunk: Buffer) => {
+      total += chunk.length;
+      chunks.push(chunk);
+    });
+    child.stderr.on('data', (chunk: Buffer) => stderrChunks.push(chunk));
+    child.on('error', (error) => finish(error));
+    child.on('close', (code) => {
+      if (code === 0) finish();
+      else finish(new Error(Buffer.concat(stderrChunks).toString('utf8').trim() || `exit ${code}`));
+    });
+    child.stdin.on('error', () => {});
+    child.stdin.end(input);
+  });
+}
+
+function parseLsTree(
+  output: Buffer,
+): Map<string, { mode: string; type: string; objectId: string }> {
+  const entries = new Map<string, { mode: string; type: string; objectId: string }>();
+  let offset = 0;
+  while (offset < output.length) {
+    const nul = output.indexOf(0, offset);
+    const end = nul === -1 ? output.length : nul;
+    if (end > offset) {
+      const record = output.subarray(offset, end).toString('utf8');
+      const tab = record.indexOf('\t');
+      if (tab > 0) {
+        const [mode, type, objectId] = record.slice(0, tab).split(' ');
+        const path = record.slice(tab + 1);
+        if (mode && type && objectId && path) entries.set(path, { mode, type, objectId });
+      }
+    }
+    if (nul === -1) break;
+    offset = nul + 1;
+  }
+  return entries;
+}
+
+async function readGitBlobSizes(cwd: string, objectIds: string[]): Promise<Map<string, number>> {
+  const sizes = new Map<string, number>();
+  if (!objectIds.length) return sizes;
+  const output = await commandWithInput(
+    cwd,
+    'git',
+    ['cat-file', '--batch-check=%(objectname) %(objectsize)'],
+    `${objectIds.join('\n')}\n`,
+  );
+  for (const line of output.toString('utf8').split(/\r?\n/)) {
+    if (!line) continue;
+    const space = line.indexOf(' ');
+    if (space < 0) continue;
+    const size = Number(line.slice(space + 1));
+    if (Number.isFinite(size)) sizes.set(line.slice(0, space), size);
+  }
+  return sizes;
+}
+
+const CAT_FILE_BATCH_BYTES = 32 * 1024 * 1024;
+
+async function readGitBlobs(
+  cwd: string,
+  objectIds: string[],
+  sizes: Map<string, number>,
+): Promise<Map<string, Buffer>> {
+  const blobs = new Map<string, Buffer>();
+  if (!objectIds.length) return blobs;
+  // 按总字节分批读取，避免单次 cat-file --batch 占用过多 stdout 缓冲。
+  let batch: string[] = [];
+  let batchBytes = 0;
+  const runBatch = async (ids: string[]) => {
+    if (!ids.length) return;
+    const output = await commandWithInput(
+      cwd,
+      'git',
+      ['cat-file', '--batch'],
+      `${ids.join('\n')}\n`,
+    );
+    let offset = 0;
+    for (const expectedId of ids) {
+      if (offset >= output.length) break;
+      const nl = output.indexOf(10, offset);
+      if (nl < 0) break;
+      const header = output.subarray(offset, nl).toString('utf8');
+      offset = nl + 1;
+      if (header.endsWith(' missing')) continue;
+      const parts = header.split(' ');
+      const oid = parts[0] || expectedId;
+      const size = Number(parts[2]);
+      if (!Number.isFinite(size) || size < 0 || offset + size > output.length) break;
+      blobs.set(oid, output.subarray(offset, offset + size));
+      offset += size + 1;
+    }
+  };
+  for (const id of objectIds) {
+    const size = sizes.get(id) ?? 0;
+    if (batch.length && batchBytes + size > CAT_FILE_BATCH_BYTES) {
+      await runBatch(batch);
+      batch = [];
+      batchBytes = 0;
+    }
+    batch.push(id);
+    batchBytes += size;
+  }
+  await runBatch(batch);
+  return blobs;
 }
 
 async function repository(cwd: string): Promise<{ root: string | null; missing: boolean }> {
@@ -217,14 +351,6 @@ function settle(
   const state = stateOf(read.content, budget);
   state.mode = read.mode;
   return state;
-}
-
-async function diskState(
-  cwd: string,
-  path: string,
-  budget: { remaining: number },
-): Promise<FileState | null> {
-  return settle(await readDisk(cwd, path), budget);
 }
 
 export async function captureDirectory(
@@ -527,51 +653,103 @@ async function uncommitted(
     .filter((path) => included(path) && (requestedPath === undefined || path === requestedPath))
     .sort();
   if (selected.length > FILE_LIMIT) summary.warnings.push('变更超过 10,000 个文件，列表不完整');
-  for (const path of selected.slice(0, FILE_LIMIT)) {
-    try {
-      if (!inside(cwd, resolve(cwd, path))) throw new Error('Git 路径超出工作目录');
-      const current = await diskState(cwd, path, newBudget);
-      if (current) current.mode = current.mode & 0o111 ? 0o755 : 0o644;
-      if (current) after.files[path] = current;
-      if (!summary.head) continue;
-      const gitPath = slash(relative(repo.root!, resolve(cwd, path)));
-      const entry = (
-        await command(repo.root!, 'git', [
-          'ls-tree',
-          '-z',
-          summary.head,
-          '--',
-          `:(literal)${gitPath}`,
-        ])
-      ).toString('utf8');
-      if (!entry) continue;
-      const [mode, type, objectId] = entry.slice(0, entry.indexOf('\t')).split(' ');
-      if (type !== 'blob' || mode === '120000') {
+  const limited = selected.slice(0, FILE_LIMIT);
+  const validPaths: string[] = [];
+  for (const path of limited) {
+    if (!inside(cwd, resolve(cwd, path))) {
+      before.unreadable.push(path);
+      summary.warnings.push(`${path}: Git 路径超出工作目录`);
+    } else validPaths.push(path);
+  }
+  // 并发读盘 + 批量 git ls-tree / cat-file，避免每文件串行 spawn 3 个 git 子进程。
+  const diskReads = new Map<string, Awaited<ReturnType<typeof readDisk>>>();
+  for (let start = 0; start < validPaths.length; start += READ_BATCH) {
+    const batch = validPaths.slice(start, start + READ_BATCH);
+    const results = await Promise.allSettled(batch.map((path) => readDisk(cwd, path)));
+    batch.forEach((path, index) => {
+      const outcome = results[index]!;
+      if (outcome.status === 'fulfilled') diskReads.set(path, outcome.value);
+      else {
         before.unreadable.push(path);
-        summary.warnings.push(`${path}: 符号链接或子模块暂不提供 diff`);
+        summary.warnings.push(`${path}: ${errorText(outcome.reason)}`);
+      }
+    });
+  }
+  let treeEntries = new Map<string, { mode: string; type: string; objectId: string }>();
+  if (summary.head && validPaths.length) {
+    const lsTreeArgs =
+      requestedPath !== undefined
+        ? [
+            'ls-tree',
+            '-z',
+            summary.head,
+            '--',
+            `:(literal)${slash(relative(repo.root!, resolve(cwd, validPaths[0]!)))}`,
+          ]
+        : cwd === repo.root
+          ? ['ls-tree', '-r', '-z', summary.head]
+          : [
+              'ls-tree',
+              '-r',
+              '-z',
+              summary.head,
+              '--',
+              `:(literal)${slash(relative(repo.root!, cwd))}`,
+            ];
+    treeEntries = parseLsTree(await command(repo.root!, 'git', lsTreeArgs));
+  }
+  const blobOids = new Set<string>();
+  const pathGitEntry = new Map<string, { mode: string; type: string; objectId: string }>();
+  if (summary.head) {
+    for (const path of validPaths) {
+      const gitPath = slash(relative(repo.root!, resolve(cwd, path)));
+      const entry = treeEntries.get(gitPath);
+      if (!entry) continue;
+      pathGitEntry.set(path, entry);
+      if (entry.type === 'blob' && entry.mode !== '120000') blobOids.add(entry.objectId);
+    }
+  }
+  const uniqueOids = [...blobOids];
+  const blobSizes = await readGitBlobSizes(cwd, uniqueOids);
+  const smallOids = uniqueOids.filter((oid) => (blobSizes.get(oid) ?? 0) <= HASH_BYTE_LIMIT);
+  const blobContents = await readGitBlobs(cwd, smallOids, blobSizes);
+  for (const path of validPaths) {
+    if (!diskReads.has(path)) continue;
+    const current = settle(diskReads.get(path) ?? null, newBudget);
+    if (current) current.mode = current.mode & 0o111 ? 0o755 : 0o644;
+    if (current) after.files[path] = current;
+    if (!summary.head) continue;
+    const entry = pathGitEntry.get(path);
+    if (!entry) continue;
+    const { mode, type, objectId } = entry;
+    if (type !== 'blob' || mode === '120000') {
+      before.unreadable.push(path);
+      summary.warnings.push(`${path}: 符号链接或子模块暂不提供 diff`);
+      continue;
+    }
+    const size = blobSizes.get(objectId) ?? 0;
+    let old: FileState;
+    if (size > HASH_BYTE_LIMIT) {
+      old = {
+        bytes: size,
+        mode: 0,
+        fingerprint: `git:${objectId}`,
+        text: null,
+        note: '文件超过 16 MiB，不提供文本 diff',
+      };
+    } else {
+      const raw = blobContents.get(objectId);
+      if (!raw) {
+        before.unreadable.push(path);
+        summary.warnings.push(`${path}: 无法读取基线内容`);
         continue;
       }
-      const size = Number(
-        (await command(cwd, 'git', ['cat-file', '-s', objectId!])).toString('utf8'),
-      );
-      const old =
-        size > HASH_BYTE_LIMIT
-          ? {
-              bytes: size,
-              mode: 0,
-              fingerprint: `git:${objectId}`,
-              text: null,
-              note: '文件超过 16 MiB，不提供文本 diff',
-            }
-          : stateOf(await command(cwd, 'git', ['cat-file', 'blob', objectId!]), oldBudget);
-      old.mode = mode === '100755' ? 0o755 : 0o644;
-      // Git 在 Windows 不追踪 POSIX 权限，避免每个文件都因 mode 显示为改动。
-      if (process.platform === 'win32' && current) current.mode = old.mode;
-      before.files[path] = old;
-    } catch (error) {
-      before.unreadable.push(path);
-      summary.warnings.push(`${path}: ${errorText(error)}`);
+      old = stateOf(raw, oldBudget);
     }
+    old.mode = mode === '100755' ? 0o755 : 0o644;
+    // Git 在 Windows 不追踪 POSIX 权限，避免每个文件都因 mode 显示为改动。
+    if (process.platform === 'win32' && current) current.mode = old.mode;
+    before.files[path] = old;
   }
   const files = changesBetween(before, after);
   summary.warnings = [
