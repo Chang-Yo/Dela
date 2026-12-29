@@ -1222,12 +1222,16 @@
                 "path": {
                   "type": "string"
                 },
+                "oldPath": {
+                  "type": "string"
+                },
                 "status": {
                   "type": "string",
                   "enum": [
                     "added",
                     "modified",
-                    "deleted"
+                    "deleted",
+                    "renamed"
                   ]
                 },
                 "beforeBytes": {
@@ -2401,12 +2405,16 @@
         "path": {
           "type": "string"
         },
+        "oldPath": {
+          "type": "string"
+        },
         "status": {
           "type": "string",
           "enum": [
             "added",
             "modified",
-            "deleted"
+            "deleted",
+            "renamed"
           ]
         },
         "beforeBytes": {

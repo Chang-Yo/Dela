@@ -70,8 +70,8 @@ export const chatModule = defineModule({
     revealFile: ({ sessionId, path }) => revealSessionFile(sessionId, path),
     openFile: ({ sessionId, path }) => openSessionFile(sessionId, path),
     readUncommittedChanges: readSessionUncommittedChanges,
-    readUncommittedFileChange: ({ sessionId, path }) =>
-      readSessionUncommittedFileChange(sessionId, path),
+    readUncommittedFileChange: ({ sessionId, path, oldPath }) =>
+      readSessionUncommittedFileChange(sessionId, path, oldPath),
     uncommittedAvailability,
   }),
 });

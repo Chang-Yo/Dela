@@ -42,13 +42,13 @@ export function readSessionUncommittedChanges(id: string) {
   return changes.readUncommittedChanges(cwd);
 }
 
-export function readSessionUncommittedFileChange(id: string, path: string) {
+export function readSessionUncommittedFileChange(id: string, path: string, oldPath?: string) {
   const meta = row(id);
   const cwd = sessionCwd(meta.project_id, meta.cwd);
   const remote = meta.project_id && hostPorts().projects.remoteOf(meta.project_id);
   return remote
     ? helperSession(remote.target).readUncommittedFileChange(cwd, path)
-    : changes.readUncommittedFileChange(cwd, path);
+    : changes.readUncommittedFileChange(cwd, path, oldPath);
 }
 
 export async function uncommittedAvailability(

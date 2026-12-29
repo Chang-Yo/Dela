@@ -14,6 +14,7 @@ import { emit, hostPorts } from '../../ports';
 import { createLogger } from '../../observability';
 import { remoteBackend } from '../../remote/operations';
 import * as changes from '../changes';
+import { runTurnEndHooks, runTurnStartHooks } from '../hooks';
 import { agentEnvironment, sessionSkillOptions } from '../environment';
 import { readLegacyChatImages } from '../../protocol/chat-input';
 import { chatAttachmentView, releaseChatAttachments } from '../media';
@@ -93,7 +94,14 @@ export async function ensureLive(id: string): Promise<Live> {
   try {
     opened = await openPiSession({
       sessionId: id,
+      sessionKind,
       getTurnId: () => live.get(id)?.run?.id,
+      ...(meta.parent_id && !meta.sidechat_start
+        ? {
+            rootSessionId: meta.parent_id,
+            getRootTurnId: () => live.get(meta.parent_id!)?.run?.id,
+          }
+        : {}),
       cwd,
       file: existsSync(meta.file) ? meta.file : undefined,
       selection,
@@ -116,7 +124,6 @@ export async function ensureLive(id: string): Promise<Live> {
           }
         : {}),
       ...(meta.parent_id ? { parentSession: row(meta.parent_id).file } : {}),
-      beforeTool: () => live.get(id)?.run?.captured,
     });
   } catch (error) {
     sessionLog.error('session.open_failed', {
@@ -592,6 +599,14 @@ async function runTurn(
 ): Promise<TurnStatus> {
   const meta = row(id);
   const child = meta.parent_id !== null;
+  const kind: ObservedSessionKind = child
+    ? meta.sidechat_start
+      ? 'sidechat'
+      : 'subagent'
+    : 'main';
+  const remote = isRemoteSession(meta);
+  const rootSessionId = child && !meta.sidechat_start ? (meta.parent_id ?? undefined) : undefined;
+  const rootTurnId = rootSessionId ? live.get(rootSessionId)?.run?.id : undefined;
   let finishRun!: () => void;
   const run: Run = {
     reply: createReplyStream(entry.session, () => liveMessages(entry.session, meta.sidechat_start)),
@@ -611,19 +626,20 @@ async function runTurn(
   let errorMessage: string | undefined;
   const startedAtMs = Date.now();
   const startedAt = new Date(startedAtMs).toISOString();
-  let before: changes.DirectorySnapshot | null = null;
-  let captureError: string | undefined;
   let turnError: unknown;
-  turnLog.info('turn.start', {
+  await runTurnStartHooks({
     sessionId: id,
     turnId,
-    data: {
-      kind: child ? 'subagent' : meta.sidechat_start ? 'sidechat' : 'main',
-      model: entry.session.model?.id,
-      provider: entry.providerId,
-      attachments: attachments.length,
-      replaceLastUser: Boolean(options.replaceLastUser),
-    },
+    rootSessionId,
+    rootTurnId,
+    kind,
+    cwd: entry.cwd,
+    isRemote: remote,
+    startedAt,
+    model: entry.session.model?.id,
+    providerId: entry.providerId,
+    attachments: attachments.length,
+    replaceLastUser: Boolean(options.replaceLastUser),
   });
   try {
     const refreshStartedAt = Date.now();
@@ -633,18 +649,6 @@ async function runTurn(
       turnId,
       durationMs: Date.now() - refreshStartedAt,
     });
-    if (isRemoteSession(meta)) captureError = '远程会话暂不记录目录快照';
-    // 模型思考期间不会动文件：快照与请求并行，用户消息不必等它，工具执行前才等（见 beforeTool）。
-    else if (!child)
-      run.captured = changes.captureDirectory(entry.cwd).then(
-        (snapshot) => {
-          before = snapshot;
-        },
-        (error: unknown) => {
-          captureError = error instanceof Error ? error.message : String(error);
-          turnLog.warn('changes.capture_failed', { sessionId: id, turnId, error });
-        },
-      );
     // 只看本轮新产生的回复：扩展命令可能一条消息都不发，不能拿上一轮的结果来判本轮成败。
     if (options.replaceLastUser) await rewindLastUser(entry.session);
     const priorCount = entry.session.messages.length;
@@ -666,17 +670,7 @@ async function runTurn(
     run.finishing = true;
     let changesError: string | undefined;
     try {
-      await run.captured;
-      if (!child)
-        await changes.freezeTurnChanges(
-          id,
-          turnId,
-          entry.cwd,
-          startedAt,
-          status,
-          before,
-          captureError,
-        );
+      if (!child) await changes.finishTurnTracking(id, turnId, status);
     } catch (error) {
       changesError = error instanceof Error ? error.message : String(error);
       turnLog.warn('changes.freeze_failed', { sessionId: id, turnId, error });
@@ -701,20 +695,25 @@ async function runTurn(
     } finally {
       finishRun();
     }
-    turnLog[status === 'failed' ? 'error' : 'info']('turn.end', {
+    await runTurnEndHooks({
       sessionId: id,
       turnId,
+      rootSessionId,
+      rootTurnId,
+      kind,
+      cwd: entry.cwd,
+      isRemote: remote,
+      startedAt,
+      finishedAt: new Date().toISOString(),
       durationMs: Date.now() - startedAtMs,
-      ...(turnError !== undefined ? { error: turnError } : {}),
-      data: {
-        status,
-        stopReason,
-        errorMessage,
-        steerCount: run.steers.length,
-        orphanedSteers: orphaned.length,
-        lostNotices: lostNotices.length,
-        ...(changesError ? { changesError } : {}),
-      },
+      status,
+      stopReason,
+      errorMessage,
+      error: turnError,
+      changesError,
+      steerCount: run.steers.length,
+      orphanedSteers: orphaned.length,
+      lostNotices: lostNotices.length,
     });
     for (const steer of orphaned)
       void askSession(id, steer).catch((error: unknown) =>
