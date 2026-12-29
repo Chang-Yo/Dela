@@ -561,7 +561,7 @@ export const turnChangesHook: AgentHook = {
   priority: 50,
   tools: WRITE_TOOLS,
   turnStart(ctx) {
-    if (ctx.kind !== 'main') return;
+    if (ctx.kind === 'subagent') return;
     beginTurnTracking({
       sessionId: ctx.sessionId,
       turnId: ctx.turnId,

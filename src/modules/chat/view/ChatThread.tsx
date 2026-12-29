@@ -528,7 +528,7 @@ export function ChatThread({
                         onRetry={index === messages.length - 1 && !streaming ? retry : undefined}
                         live={live}
                         turnEnd={
-                          !chat.sidechat &&
+                          !chat.subagent &&
                           message.turnId !== undefined &&
                           turnEnds.get(message.turnId) === index
                         }

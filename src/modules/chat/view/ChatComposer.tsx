@@ -247,9 +247,11 @@ export function ChatComposer({
     menu?.kind === 'slash'
       ? [
           ...(customCommands ?? []).map((command) => ({ ...command, hint: '自定义' })),
-          // Dela 的会话命令：插入 `/name ` 留给参数，发送时由 use-chat 拦下执行。
-          // 旁问里没有会话命令：发出去就是普通提问。
-          ...(sidechat ? [] : SESSION_COMMANDS).map((command) => ({
+          // 旁问支持基本会话命令，只禁用不能嵌套发起的 /btw。
+          ...(sidechat
+            ? SESSION_COMMANDS.filter((command) => command.name !== 'btw')
+            : SESSION_COMMANDS
+          ).map((command) => ({
             name: command.name,
             prompt: `/${command.name} `,
             hint: ['argumentHint' in command ? command.argumentHint : '', command.description]
@@ -445,8 +447,8 @@ export function ChatComposer({
     value.trim().length > 0 || images.length > 0 || attachments.length > 0 || comments.length > 0;
 
   const sendable = configured && !modelUnavailable && canSend;
-  // 主对话可以边回答边插队发送，旁问运行时只提供停止。
-  const canSteer = busy && !sidechat && canSend;
+  // 主对话与旁问均支持边回答边插队发送。
+  const canSteer = busy && canSend;
 
   const openSearchPicker = (open: boolean) => {
     setSearchPickerOpen(open);
@@ -542,7 +544,11 @@ export function ChatComposer({
             if (canSend && !modelUnavailable) send();
           }}
           placeholderText={
-            hero ? '有什么可以帮你？' : sidechat ? '顺便问一句…  @ 引用' : '回复…  @ 引用，/ 指令'
+            hero
+              ? '有什么可以帮你？'
+              : sidechat
+                ? '顺便问一句…  @ 引用，/ 指令'
+                : '回复…  @ 引用，/ 指令'
           }
           referenceOptions={referenceOptions}
           value={value}
@@ -558,66 +564,64 @@ export function ChatComposer({
               <AtSign />
             </Button>
           </Tooltip>
-          {!sidechat && (
-            <Popover onOpenChange={openSearchPicker} open={searchPickerOpen}>
-              <Tooltip
-                content={selectedSearch ? `联网搜索：${selectedSearch.name}` : '联网搜索：未开启'}
-              >
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={
-                      selectedSearch ? `联网搜索：${selectedSearch.name}` : '联网搜索：未开启'
-                    }
+          <Popover onOpenChange={openSearchPicker} open={searchPickerOpen}>
+            <Tooltip
+              content={selectedSearch ? `联网搜索：${selectedSearch.name}` : '联网搜索：未开启'}
+            >
+              <PopoverTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={
+                    selectedSearch ? `联网搜索：${selectedSearch.name}` : '联网搜索：未开启'
+                  }
+                >
+                  <Globe className={selectedSearch ? 'text-success' : undefined} />
+                </Button>
+              </PopoverTrigger>
+            </Tooltip>
+            <PopoverContent align="start" className="w-64" side={hero ? 'bottom' : 'top'}>
+              {searchEntries === null ? (
+                <p className="px-2 py-3 text-xs text-ink-3">
+                  {searchFailed ? '搜索配置加载失败' : '正在加载搜索配置…'}
+                </p>
+              ) : searchEntries.length === 0 ? (
+                <PromptInputSetup
+                  actionLabel="打开设置 › 内置能力"
+                  message="还没有搜索服务配置，可在设置 › 内置能力 的「网络」分组中添加。"
+                  onAction={() => {
+                    setSearchPickerOpen(false);
+                    navigate({ page: 'settings', section: 'capabilities' });
+                  }}
+                />
+              ) : (
+                <PromptInputOptionList aria-label="联网搜索">
+                  <PromptInputOption
+                    active={searchSelectedId === null}
+                    className="gap-2"
+                    onClick={() => void selectSearchEntry(null)}
                   >
-                    <Globe className={selectedSearch ? 'text-success' : undefined} />
-                  </Button>
-                </PopoverTrigger>
-              </Tooltip>
-              <PopoverContent align="start" className="w-64" side={hero ? 'bottom' : 'top'}>
-                {searchEntries === null ? (
-                  <p className="px-2 py-3 text-xs text-ink-3">
-                    {searchFailed ? '搜索配置加载失败' : '正在加载搜索配置…'}
-                  </p>
-                ) : searchEntries.length === 0 ? (
-                  <PromptInputSetup
-                    actionLabel="打开设置 › 内置能力"
-                    message="还没有搜索服务配置，可在设置 › 内置能力 的「网络」分组中添加。"
-                    onAction={() => {
-                      setSearchPickerOpen(false);
-                      navigate({ page: 'settings', section: 'capabilities' });
-                    }}
-                  />
-                ) : (
-                  <PromptInputOptionList aria-label="联网搜索">
+                    <span className="truncate">关闭</span>
+                    {searchSelectedId === null && <PromptInputOptionCheck />}
+                  </PromptInputOption>
+                  {searchEntries.map((entry) => (
                     <PromptInputOption
-                      active={searchSelectedId === null}
+                      active={entry.id === searchSelectedId}
                       className="gap-2"
-                      onClick={() => void selectSearchEntry(null)}
+                      key={entry.id}
+                      onClick={() => void selectSearchEntry(entry.id)}
                     >
-                      <span className="truncate">关闭</span>
-                      {searchSelectedId === null && <PromptInputOptionCheck />}
+                      <span className="truncate">{entry.name}</span>
+                      {entry.provider === 'deepseek' && (
+                        <span className="shrink-0 text-xs text-ink-3">按次计费</span>
+                      )}
+                      {entry.id === searchSelectedId && <PromptInputOptionCheck />}
                     </PromptInputOption>
-                    {searchEntries.map((entry) => (
-                      <PromptInputOption
-                        active={entry.id === searchSelectedId}
-                        className="gap-2"
-                        key={entry.id}
-                        onClick={() => void selectSearchEntry(entry.id)}
-                      >
-                        <span className="truncate">{entry.name}</span>
-                        {entry.provider === 'deepseek' && (
-                          <span className="shrink-0 text-xs text-ink-3">按次计费</span>
-                        )}
-                        {entry.id === searchSelectedId && <PromptInputOptionCheck />}
-                      </PromptInputOption>
-                    ))}
-                  </PromptInputOptionList>
-                )}
-              </PopoverContent>
-            </Popover>
-          )}
+                  ))}
+                </PromptInputOptionList>
+              )}
+            </PopoverContent>
+          </Popover>
           <div className="flex-1" />
           {configured && contextUsage && (
             <ContextIndicator

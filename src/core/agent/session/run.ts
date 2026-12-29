@@ -671,7 +671,7 @@ async function runTurn(
     run.finishing = true;
     let changesError: string | undefined;
     try {
-      if (!child) await changes.finishTurnTracking(id, turnId, status);
+      if (!child || meta.sidechat_start) await changes.finishTurnTracking(id, turnId, status);
     } catch (error) {
       changesError = error instanceof Error ? error.message : String(error);
       turnLog.warn('changes.freeze_failed', { sessionId: id, turnId, error });

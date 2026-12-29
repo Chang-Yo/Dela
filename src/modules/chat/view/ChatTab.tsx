@@ -236,11 +236,12 @@ function ChatSessionView({
   const otherSessions = sessionReferences(sessions, active);
   const [exporting, setExporting] = useState(false);
   const sidechat = chat?.sidechat;
+  const subagent = chat?.subagent;
   const sidechatFromQuote = (quote: string) => void openSidechat(navigate, active, { quote });
   // 入口只探测仓库，打开面板后才读取改动列表。
   const { data: reviewReady = false } = useQuery({
     queryKey: ['chat-uncommitted-availability', active, projectId],
-    enabled: !sidechat && projectId !== null && Boolean(window.dela),
+    enabled: !subagent && projectId !== null && Boolean(window.dela),
     staleTime: Infinity,
     gcTime: 0,
     queryFn: () =>
@@ -251,7 +252,6 @@ function ChatSessionView({
   });
 
   // busy 涵盖点击发送至推送到达之间的时间。子 Agent 只读，旁问独立收发。
-  const subagent = chat?.subagent;
   const conversation = chat && (busy || chat.messages.length > 0 || chat.running || subagent);
 
   const saveConversation = async () => {
@@ -410,7 +410,7 @@ function ChatSessionView({
               : undefined
           }
           onEditLast={subagent ? undefined : editLast}
-          onFork={subagent || sidechat ? undefined : fork}
+          onFork={subagent ? undefined : fork}
           onSidechat={subagent || sidechat ? undefined : sidechatFromQuote}
           onOpenSource={onOpenSource}
           onSaveNote={onSaveNote}
