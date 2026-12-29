@@ -276,6 +276,42 @@ it('网页搜索默认折叠，展开后只列出全部来源链接，保留同�
   expect(sources.textContent).toBe(links.map((link) => link.textContent).join(''));
   await act(async () => toggle.click());
   expect(step.querySelectorAll('a')).toHaveLength(0);
+
+  const failed = {
+    id: 'command',
+    name: 'bash',
+    input: { command: 'date' },
+    finishedAt: 1,
+    output: { text: 'Command exited with code 1', isError: true },
+  };
+  const fetch = {
+    id: 'fetch',
+    name: 'web_fetch',
+    input: { url: results[0]!.url, offset: 42 },
+    finishedAt: 3,
+    output: { text: '网页正文' },
+  };
+  const pending = { id: search.id, name: search.name, input: search.input, startedAt: 1 };
+  await showReply([{ type: 'tools', results: [failed, pending] }], true, 'web_search');
+  await act(async () => toggle.click());
+  const statuses = () =>
+    Array.from(step.querySelectorAll('[data-slot="tool-step"]'), (row) =>
+      row.getAttribute('data-status'),
+    );
+  expect(statuses()).toEqual(['error', 'running']);
+  const done = { type: 'tools' as const, results: [failed, search, fetch] };
+  await showReply([done]);
+  expect(statuses()).toEqual(['error', 'done', 'done']);
+  const actions = step.querySelectorAll<HTMLButtonElement>(
+    '[data-slot="tool-step"][data-status="done"] button',
+  );
+  expect(actions).toHaveLength(1);
+  expect(actions[0]!.getAttribute('aria-expanded')).toBe('false');
+  await act(async () => actions[0]!.click());
+  await showReply([done], false);
+  expect(Array.from(step.querySelectorAll('a'), (link) => link.href)).toEqual(
+    results.map((item) => item.url),
+  );
 });
 
 it('整轮失败显示错误卡与重试，重试以原文重发', async () => {

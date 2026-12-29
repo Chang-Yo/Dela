@@ -15,7 +15,8 @@ import type {
 } from '../../protocol/agent';
 import { emit } from '../../ports';
 import { agentContract } from '../../protocol/agent';
-import { diffStatOf, type DiffStat } from '../../protocol/diff';
+import { diffStatOf } from '../../protocol/diff';
+import { searchSources, type ProgramDetails } from '../program-tools';
 import { runningTasks } from '../tasks';
 import { live, visibleBranch, type Live } from './live';
 import {
@@ -124,13 +125,12 @@ export function projectMessages(
             complete: message.nestedCalls.complete,
           };
           if (step.name === 'run_code' && message.nestedCalls.calls.length) {
-            const { edits } = (message.details ?? {}) as {
-              edits?: Record<string, { path: string; stat: DiffStat }>;
-            };
+            const { edits, searches } = (message.details ?? {}) as ProgramDetails;
             actions.set(
               step,
               message.nestedCalls.calls.map((call) => {
                 const edit = edits?.[call.id];
+                const sources = searches?.[call.id];
                 return {
                   id: call.id,
                   name: call.name,
@@ -143,6 +143,7 @@ export function projectMessages(
                     output: { text: call.error ?? '', isError: true },
                   }),
                   ...(edit && { output: { text: '', details: { stat: edit.stat } } }),
+                  ...(sources && { output: { text: sources } }),
                 };
               }),
             );
@@ -316,6 +317,9 @@ export function createReplyStream(session: AgentSession, read = () => liveMessag
           else if (call.name === 'edit') {
             const stat = diffStatOf(event.result.details?.patch ?? null);
             if (stat) call.output = { text: '', details: { stat } };
+          } else if (call.name === 'web_search') {
+            const sources = searchSources(event.result.structuredContent);
+            if (sources) call.output = { text: sources };
           }
         }
         return;

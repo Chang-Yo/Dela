@@ -7,8 +7,21 @@ import type {
 import type { DiscoveryTool } from '@earendil-works/pi-codemode/discovery';
 import { z } from 'zod';
 import { createLogger } from '../observability';
+import { webSearchSourcesSchema } from '../protocol/agent';
+import type { DiffStat } from '../protocol/diff';
 
 const toolLog = createLogger('agent.tool');
+
+/** Pi 不保存子调用输出。只为会话回放保留编辑统计和搜索来源。 */
+export type ProgramDetails = {
+  edits?: Record<string, { path: string; stat: DiffStat }>;
+  searches?: Record<string, string>;
+};
+
+export function searchSources(value: unknown) {
+  const sources = webSearchSourcesSchema.safeParse(value);
+  if (sources.success) return JSON.stringify(sources.data);
+}
 
 const searchInput = z.strictObject({
   query: z.string().optional(),

@@ -1,5 +1,8 @@
-import { z } from 'zod';
-import { browserReadResultSchema, type AgentToolResult } from '../../../core/protocol/agent';
+import {
+  browserReadResultSchema,
+  webSearchSourcesSchema,
+  type AgentToolResult,
+} from '../../../core/protocol/agent';
 import { diffStatOf, type DiffStat } from '../../../core/protocol/diff';
 
 // 工具输出的解析：Pi 内置工具把提示拼在文本尾部，web_search 返回 JSON；格式见各函数注释。
@@ -61,15 +64,10 @@ export function parseBrowserRead(text: string) {
   }
 }
 
-const webSearchSchema = z.object({
-  query: z.string(),
-  results: z.array(z.object({ url: z.string(), title: z.string() })),
-});
-
 /** 搜索摘要留给模型，界面只取来源标题和可打开的 HTTP(S) 链接。 */
 export function parseWebSearch(text: string) {
   try {
-    const parsed = webSearchSchema.safeParse(JSON.parse(text));
+    const parsed = webSearchSourcesSchema.safeParse(JSON.parse(text));
     if (!parsed.success) return null;
     const results = parsed.data.results.flatMap(({ url, title }, index) => {
       const page = URL.parse(url);
