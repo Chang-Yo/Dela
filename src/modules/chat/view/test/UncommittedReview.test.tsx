@@ -134,8 +134,16 @@ it('垂直折叠流默认展开首个文本文件，支持多文件展开、折�
   expect(api.readUncommittedFileChange).toHaveBeenLastCalledWith({ sessionId, path: 'new.py' });
   expect(host.querySelectorAll('[data-mock-diff]')).toHaveLength(2);
 
-  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="全部折叠"]')!.click());
+  const collapseBtn = host.querySelector<HTMLButtonElement>('[aria-label="全部折叠"]')!;
+  await act(async () => collapseBtn.click());
   expect(host.querySelectorAll('[data-mock-diff]')).toHaveLength(0);
+  expect(host.querySelector('[aria-label="全部折叠"]')).toBeNull();
+
+  const expandBtn = host.querySelector<HTMLButtonElement>('[aria-label="全部展开"]')!;
+  await act(async () => expandBtn.click());
+  await settle();
+  expect(host.querySelectorAll('[data-mock-diff]')).toHaveLength(2);
+  expect(host.querySelector('[aria-label="全部折叠"]')).not.toBeNull();
 
   api.readUncommittedChanges.mockResolvedValue(
     summaryFixture({
@@ -193,4 +201,30 @@ it('展示增删行统计与重命名路径，二进制文件展开不发起文�
   await act(async () => binaryRow.click());
   expect(api.readUncommittedFileChange).not.toHaveBeenCalled();
   expect(host.textContent).toContain('二进制或非 UTF-8 文件');
+});
+
+it('支持按需展开筛选条与纯图标分栏切换', async () => {
+  api.readUncommittedChanges.mockImplementation(async () => summaryFixture());
+  await render();
+
+  expect(host.querySelector('[aria-label="按路径筛选文件"]')).toBeNull();
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="筛选文件"]')!.click());
+
+  const input = host.querySelector<HTMLInputElement>('[aria-label="按路径筛选文件"]')!;
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+  await act(async () => {
+    setValue.call(input, 'new.py');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(host.querySelectorAll('[data-review-file]')).toHaveLength(1);
+  expect(host.querySelector('[data-review-file="new.py"]')).not.toBeNull();
+
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="关闭筛选"]')!.click());
+  expect(host.querySelector('[aria-label="按路径筛选文件"]')).toBeNull();
+  expect(host.querySelectorAll('[data-review-file]')).toHaveLength(2);
+
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="分栏对比"]')!.click());
+  expect(host.querySelector('[aria-label="统一视图"]')).not.toBeNull();
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="统一视图"]')!.click());
+  expect(host.querySelector('[aria-label="分栏对比"]')).not.toBeNull();
 });

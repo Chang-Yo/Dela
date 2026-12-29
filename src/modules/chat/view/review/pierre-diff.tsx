@@ -22,10 +22,27 @@ const tokenStyle = {
 } as CSSProperties;
 
 const reviewTokenStyle = {
-  ...tokenStyle,
+  '--diffs-font-family': 'var(--font-mono)',
+  '--diffs-header-font-family': 'var(--font-sans)',
   '--diffs-font-size': 'var(--text-sm)',
   '--diffs-line-height': 'calc(var(--spacing) * 6)',
+  '--diffs-bg': 'transparent',
+  '--diffs-light-bg': 'transparent',
+  '--diffs-dark-bg': 'transparent',
+  '--diffs-bg-context-override': 'transparent',
+  '--diffs-bg-context-gutter-override': 'transparent',
+  '--diffs-bg-buffer-override': 'var(--hover-strong)',
+  '--diffs-bg-separator-override': 'var(--hover-strong)',
+  '--diffs-gap-style': '2px solid transparent',
+  '--diffs-addition-color-override': 'var(--success)',
+  '--diffs-deletion-color-override': 'var(--danger)',
+  '--diffs-bg-addition-emphasis-override': 'color-mix(in srgb, var(--success) 28%, transparent)',
+  '--diffs-bg-deletion-emphasis-override': 'color-mix(in srgb, var(--danger) 28%, transparent)',
+  '--diffs-fg-number-override': 'var(--ink-3)',
 } as CSSProperties;
+
+const reviewUnsafeCSS =
+  "[data-diff-type='split'] [data-additions] [data-gutter] { border-left: 1px solid var(--line); } [data-expand-line] { color: var(--surface); }";
 
 const baseOptions = {
   diffStyle: 'unified',
@@ -62,8 +79,13 @@ export function PatchDiffView({
   const themeType = useAppThemeType();
   return (
     <PatchDiff
-      className="bg-surface"
-      options={{ ...baseOptions, diffStyle, overflow: 'scroll', themeType }}
+      options={{
+        ...baseOptions,
+        diffStyle,
+        overflow: 'wrap',
+        themeType,
+        unsafeCSS: reviewUnsafeCSS,
+      }}
       patch={patch}
       style={reviewTokenStyle}
     />
@@ -99,9 +121,14 @@ export function ReviewDiffView({
       if (fileDiff.hunks.length > 0) {
         return (
           <FileDiff
-            className="bg-surface"
             fileDiff={fileDiff}
-            options={{ ...baseOptions, diffStyle, overflow: 'scroll', themeType }}
+            options={{
+              ...baseOptions,
+              diffStyle,
+              overflow: 'wrap',
+              themeType,
+              unsafeCSS: reviewUnsafeCSS,
+            }}
             style={reviewTokenStyle}
           />
         );

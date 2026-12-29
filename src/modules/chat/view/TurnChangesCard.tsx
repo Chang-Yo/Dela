@@ -8,7 +8,7 @@ import { showToast } from '../../../ui/toast';
 import { agentClient, chatClient } from './client';
 import { errorMessage } from '../../../core/protocol/contract';
 import { useChatTabSource } from './chat-source';
-import { reviewTabId } from './review/tab-id';
+import { focusReviewFile, reviewTabId } from './review/tab-id';
 import { ReviewFileIcon, basenameOf, dirnameOf } from './review/view-utils';
 
 const fileManagerName = window.dela?.platform === 'darwin' ? 'Finder' : '资源管理器';
@@ -42,10 +42,12 @@ function TurnFileRow({
       }}
       onReview={
         reviewEnabled
-          ? () =>
-              workbench.open(reviewTabId({ kind: 'turn', sessionId, turnId, path: file.path }), {
+          ? () => {
+              focusReviewFile(sessionId, turnId, file.path);
+              workbench.open(reviewTabId({ kind: 'turn', sessionId, turnId }), {
                 aside: true,
-              })
+              });
+            }
           : undefined
       }
       openTitle="在 Dela 中打开"

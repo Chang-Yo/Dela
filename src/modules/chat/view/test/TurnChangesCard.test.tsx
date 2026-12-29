@@ -39,6 +39,7 @@ const { api, dela } = vi.hoisted(() => {
 });
 import { TurnChangesCard } from '../TurnChangesCard';
 import { ChatTabSourceProvider } from '../chat-source';
+import { useReviewFocusStore } from '../review/tab-id';
 
 // 落位行为由 workbench 的测试覆盖，这里只验证卡片交给工作台端口的动作。
 const workbench = { open: vi.fn(), openDocument: vi.fn(), close: vi.fn() };
@@ -105,6 +106,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  useReviewFocusStore.getState().clear();
   delete window.dela;
   vi.clearAllMocks();
 });
@@ -122,9 +124,12 @@ it('审阅与打开按解析出的标签键落位，已删除文件的打开被�
 
   const review = host.querySelectorAll<HTMLButtonElement>('li button[type="button"]')[0]!;
   await act(async () => review.click());
-  expect(workbench.open).toHaveBeenCalledWith(`review:${sessionId}:${turn.turnId}:src/app.ts`, {
+  expect(workbench.open).toHaveBeenCalledWith(`review:${sessionId}:${turn.turnId}`, {
     aside: true,
   });
+  expect(useReviewFocusStore.getState().byTurn[`${sessionId}:${turn.turnId}`]?.path).toBe(
+    'src/app.ts',
+  );
 
   api['chat:locateFile'].mockResolvedValue('E:\\workspace\\Test\\src\\app.ts');
   const openButton = (path: string) =>
