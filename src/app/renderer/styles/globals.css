@@ -397,21 +397,3 @@ button:hover .sidebar-title {
 ::highlight(dela-reply-comment) {
   background-color: color-mix(in oklch, var(--accent) 24%, transparent);
 }
-
-.intro-backdrop-veil {
-  background: radial-gradient(
-    ellipse at 50% 44%,
-    color-mix(in oklch, var(--surface) 58%, transparent) 0%,
-    color-mix(in oklch, var(--surface) 30%, transparent) 52%,
-    color-mix(in oklch, var(--surface) 62%, transparent) 100%
-  );
-}
-
-.intro-logo-aura {
-  background: radial-gradient(
-    circle,
-    color-mix(in oklch, var(--surface) 72%, transparent) 0%,
-    transparent 68%
-  );
-  filter: blur(24px);
-}

@@ -19,12 +19,12 @@ const introVideoUrl = Object.values(introVideos)[0]?.default;
 
 const videoFadeSeconds = 0.6;
 const logoAtSeconds = 3.2;
-const logoSeconds = 0.75;
+const logoSeconds = 0.7;
 const nameAtSeconds = 4.2;
 const quoteAtSeconds = 5.2;
 const authorAtSeconds = 7.6;
 const ctaAtSeconds = 8.9;
-const ctaSeconds = 0.65;
+const ctaSeconds = 0.6;
 const leaveSeconds = 0.35;
 
 export function IntroSequence({ onAgree }: { onAgree: () => void }) {
@@ -61,7 +61,7 @@ export function IntroSequence({ onAgree }: { onAgree: () => void }) {
   return (
     <div
       className={cn(
-        'relative flex h-dvh flex-col theme-light bg-surface text-ink',
+        'relative flex h-dvh select-none flex-col theme-light bg-surface text-ink',
         leaving && 'animate-fade-out',
       )}
       data-onboarding-intro=""
@@ -93,20 +93,6 @@ export function IntroSequence({ onAgree }: { onAgree: () => void }) {
             !instant && 'animate-blur-deepen motion-reduce:animate-none',
           )}
         />
-        <div
-          className={cn(
-            'intro-backdrop-veil absolute inset-0',
-            !instant && 'animate-fade-in motion-reduce:animate-none',
-          )}
-          style={
-            instant
-              ? undefined
-              : {
-                  animationDelay: `${logoAtSeconds}s`,
-                  animationDuration: '1.2s',
-                }
-          }
-        />
       </div>
 
       <OnboardingWindowBar />
@@ -123,40 +109,24 @@ export function IntroSequence({ onAgree }: { onAgree: () => void }) {
         )}
 
         <div className="relative flex flex-col items-center">
-          <div className="relative grid place-items-center">
-            <div
-              aria-hidden="true"
-              className={cn(
-                'intro-logo-aura pointer-events-none absolute size-52 rounded-full [@media(max-height:640px)]:size-36',
-                !instant && 'animate-fade-in motion-reduce:animate-none',
-              )}
-              style={
-                instant
-                  ? undefined
-                  : {
-                      animationDelay: `${logoAtSeconds}s`,
-                      animationDuration: `${logoSeconds}s`,
-                    }
-              }
-            />
-            <img
-              alt="Dela"
-              className={cn(
-                'relative size-44 [@media(max-height:640px)]:size-28',
-                !instant && 'animate-intro-emblem motion-reduce:animate-none',
-              )}
-              src={logo}
-              style={
-                instant
-                  ? undefined
-                  : {
-                      animationDelay: `${logoAtSeconds}s`,
-                      animationDuration: `${logoSeconds}s`,
-                      ...{ '--rise-distance': '14px' },
-                    }
-              }
-            />
-          </div>
+          <img
+            alt="Dela"
+            className={cn(
+              'size-44 [@media(max-height:640px)]:size-28',
+              !instant && 'animate-rise-in motion-reduce:animate-none',
+            )}
+            draggable={false}
+            src={logo}
+            style={
+              instant
+                ? undefined
+                : {
+                    animationDelay: `${logoAtSeconds}s`,
+                    animationDuration: `${logoSeconds}s`,
+                    ...{ '--rise-distance': '14px' },
+                  }
+            }
+          />
           <HandwritingLine
             charDelay={0.2}
             className="mt-5 font-script text-6xl text-ink [@media(max-height:640px)]:mt-2 [@media(max-height:640px)]:text-5xl"
