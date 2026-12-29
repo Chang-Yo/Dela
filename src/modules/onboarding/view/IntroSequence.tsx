@@ -171,7 +171,7 @@ export function IntroSequence({ onAgree }: { onAgree: () => void }) {
           }
         >
           <button
-            className="inline-flex items-center gap-2 rounded-full bg-ink px-7 py-2.5 text-sm font-medium text-surface shadow-btn transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-45"
+            className="inline-flex items-center gap-2 rounded-full bg-ink px-7 py-2.5 text-sm font-medium text-surface transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-45"
             disabled={!canEnter}
             onClick={agree}
             type="button"
@@ -186,15 +186,14 @@ export function IntroSequence({ onAgree }: { onAgree: () => void }) {
             </p>
           )}
 
-          <div className="w-full rounded-card border border-line/80 bg-surface/75 px-4 py-3 shadow-card backdrop-blur-md">
-            <ConsentCheckboxes
-              disabled={pending || leaving}
-              onRiskChange={setRiskChecked}
-              onTermsChange={setTermsChecked}
-              riskChecked={riskChecked}
-              termsChecked={termsChecked}
-            />
-          </div>
+          <ConsentCheckboxes
+            className="w-full text-ink"
+            disabled={pending || leaving}
+            onRiskChange={setRiskChecked}
+            onTermsChange={setTermsChecked}
+            riskChecked={riskChecked}
+            termsChecked={termsChecked}
+          />
         </div>
       </div>
     </div>
