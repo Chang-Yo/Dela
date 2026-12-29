@@ -1,15 +1,18 @@
 // 改动审阅标签的分发：轮次单文件 diff（数据冻结，读一次）与未提交改动聚合审阅
 // （按请求时点重算，手动刷新）共用一个标签类型，载荷由 tab-id 区分。
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { FileCode2, TriangleAlert } from 'lucide-react';
+import { Columns2, Rows2, TriangleAlert } from 'lucide-react';
 import { diffStatOf } from '../../../../core/protocol/diff';
+import { DiffStat } from '../../../../ui/agent/diff-stat';
+import { Button } from '../../../../ui/button';
 import { PanelHeader } from '../../../../ui/panel-header';
+import { Tooltip } from '../../../../ui/tooltip';
 import { agentClient } from '../client';
 import { parseReviewTabId } from './tab-id';
 import { UncommittedReview } from './UncommittedReview';
-import { Centered, STATUS_TEXT, basenameOf, dirnameOf } from './view-utils';
-import { DiffScroller, PatchDiffView } from './pierre-diff';
+import { Centered, ReviewFileIcon, STATUS_TEXT, basenameOf, dirnameOf } from './view-utils';
+import { DiffScroller, ReviewDiffView, type DiffViewStyle } from './pierre-diff';
 import { errorMessage } from '../../../../core/protocol/contract';
 import type { TabId } from '../../../../core/protocol/workbench';
 
@@ -38,6 +41,7 @@ function TurnFileReview({
   turnId: string;
   path: string;
 }) {
+  const [diffStyle, setDiffStyle] = useState<DiffViewStyle>('unified');
   const { data: detail, error } = useQuery({
     queryKey: ['chat', 'turn-file-change', sessionId, turnId, path],
     queryFn: () => agentClient['read-turn-file-change']({ sessionId, turnId, path }),
@@ -60,30 +64,55 @@ function TurnFileReview({
       </Shell>
     );
 
-  const stat = diffStatOf(detail.patch);
+  const stat = detail.stat ?? diffStatOf(detail.patch);
+  const canRenderDiff = Boolean(
+    detail.patch || (detail.textDiff && (detail.before !== null || detail.after !== null)),
+  );
   return (
     <Shell>
-      <PanelHeader size="sm">
-        <FileCode2 aria-hidden className="size-4 shrink-0 text-ink-3" />
-        <span className="shrink-0 text-sm font-medium">{basenameOf(detail.path)}</span>
+      <PanelHeader className="px-3" size="sm">
+        <ReviewFileIcon path={detail.path} />
+        <span className="shrink-0 text-sm font-medium text-ink">
+          {detail.oldPath
+            ? `${basenameOf(detail.oldPath)} → ${basenameOf(detail.path)}`
+            : basenameOf(detail.path)}
+        </span>
         <span className="min-w-0 truncate text-xs text-ink-3" title={detail.path}>
           {dirnameOf(detail.path)}
         </span>
         <span className="shrink-0 text-xs text-ink-3">· {STATUS_TEXT[detail.status]}</span>
-        <span className="ml-auto flex shrink-0 gap-1.5 font-mono text-xs">
-          {stat && stat.added > 0 && <span className="text-success">+{stat.added}</span>}
-          {stat && stat.deleted > 0 && <span className="text-danger">-{stat.deleted}</span>}
-        </span>
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          {stat && <DiffStat counts={stat} hideZero />}
+          {canRenderDiff && (
+            <Tooltip content={diffStyle === 'unified' ? '切换为分栏对比' : '切换为统一视图'}>
+              <Button
+                aria-label={diffStyle === 'unified' ? '切换为分栏对比' : '切换为统一视图'}
+                onClick={() => setDiffStyle((mode) => (mode === 'unified' ? 'split' : 'unified'))}
+                size="icon-sm"
+                variant="ghost"
+              >
+                {diffStyle === 'unified' ? <Columns2 /> : <Rows2 />}
+              </Button>
+            </Tooltip>
+          )}
+        </div>
       </PanelHeader>
       {detail.note && (
-        <p className="flex shrink-0 items-start gap-1.5 border-b border-line px-3 py-1.5 text-xs leading-5 text-ink-3">
+        <p className="flex shrink-0 items-start gap-1.5 border-b border-line bg-inset px-3 py-1.5 text-xs leading-5 text-ink-3">
           <TriangleAlert aria-hidden className="mt-0.5 size-3 shrink-0" />
           {detail.note}
         </p>
       )}
-      {detail.patch ? (
+      {canRenderDiff ? (
         <DiffScroller>
-          <PatchDiffView patch={detail.patch} />
+          <ReviewDiffView
+            after={detail.after}
+            before={detail.before}
+            diffStyle={diffStyle}
+            oldPath={detail.oldPath}
+            path={detail.path}
+            patch={detail.patch}
+          />
         </DiffScroller>
       ) : (
         <Centered>此文件没有可展示的文本差异</Centered>
@@ -94,7 +123,7 @@ function TurnFileReview({
 
 function Shell({ children }: { children: ReactNode }) {
   return (
-    <section aria-label="改动审阅" className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <section aria-label="改动审阅" className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
       {children}
     </section>
   );

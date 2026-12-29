@@ -11,7 +11,9 @@ const { api, dela } = vi.hoisted(() => {
   const api = {
     readUncommittedChanges: vi.fn<(sessionId: string) => Promise<UncommittedChanges>>(),
     readUncommittedFileChange:
-      vi.fn<(input: { sessionId: string; path: string }) => Promise<FileChangeDetail>>(),
+      vi.fn<
+        (input: { sessionId: string; path: string; oldPath?: string }) => Promise<FileChangeDetail>
+      >(),
   };
   const dela = {
     bridge: {
@@ -28,6 +30,7 @@ import { UncommittedReview } from '../review/UncommittedReview';
 vi.mock('../review/pierre-diff', () => ({
   DiffScroller: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   PatchDiffView: () => null,
+  ReviewDiffView: ({ path }: { path: string }) => <div data-mock-diff={path} />,
 }));
 
 const sessionId = '0197d5a2-7b1e-7cc2-9f3a-5e6d1c2b3a4d';
@@ -53,8 +56,22 @@ function summaryFixture(overrides: Partial<UncommittedChanges> = {}): Uncommitte
     head: '812a85afe35c1c1ea9b4b2a56dd7aa4f33254f10',
     warnings: [],
     files: [
-      { path: 'src/app.ts', status: 'modified', beforeBytes: 10, afterBytes: 20, textDiff: true },
-      { path: 'new.py', status: 'added', beforeBytes: null, afterBytes: 5, textDiff: true },
+      {
+        path: 'src/app.ts',
+        status: 'modified',
+        beforeBytes: 10,
+        afterBytes: 20,
+        textDiff: true,
+        stat: { added: 3, deleted: 1 },
+      },
+      {
+        path: 'new.py',
+        status: 'added',
+        beforeBytes: null,
+        afterBytes: 5,
+        textDiff: true,
+        stat: { added: 5, deleted: 0 },
+      },
     ],
     ...overrides,
   };
@@ -62,10 +79,8 @@ function summaryFixture(overrides: Partial<UncommittedChanges> = {}): Uncommitte
 
 let host: HTMLDivElement;
 let root: Root;
-
 let queryClient: QueryClient;
 
-// 查询结果经 notifyManager 在下一个宏任务才通知组件。
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 
 async function render() {
@@ -76,7 +91,6 @@ async function render() {
       </QueryClientProvider>,
     ),
   );
-  // 列表读取与首文件详情是两段链路，各自落定一次。
   await settle();
   await settle();
 }
@@ -107,17 +121,21 @@ it('非 Git 目录不读取文件详情', async () => {
   expect(api.readUncommittedFileChange).not.toHaveBeenCalled();
 });
 
-it('刷新重读列表；选中文件被移除时回落到第一个', async () => {
-  // 前一个用例的 mockResolvedValue 会覆盖默认实现，这里显式恢复两文件基线。
+it('垂直折叠流默认展开首个文本文件，支持多文件展开、折叠与刷新重置', async () => {
   api.readUncommittedChanges.mockImplementation(async () => summaryFixture());
   await render();
-  await act(async () => {
-    host
-      .querySelector<HTMLButtonElement>('[aria-label="改动文件列表"] button:nth-child(2)')!
-      .click();
-  });
+  expect(api.readUncommittedFileChange).toHaveBeenLastCalledWith({ sessionId, path: 'src/app.ts' });
+
+  const toggleSecond = host.querySelector<HTMLButtonElement>(
+    '[data-review-file="new.py"] button[aria-expanded]',
+  )!;
+  await act(async () => toggleSecond.click());
   await settle();
   expect(api.readUncommittedFileChange).toHaveBeenLastCalledWith({ sessionId, path: 'new.py' });
+  expect(host.querySelectorAll('[data-mock-diff]')).toHaveLength(2);
+
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="全部折叠"]')!.click());
+  expect(host.querySelectorAll('[data-mock-diff]')).toHaveLength(0);
 
   api.readUncommittedChanges.mockResolvedValue(
     summaryFixture({
@@ -131,4 +149,48 @@ it('刷新重读列表；选中文件被移除时回落到第一个', async () =
   await settle();
   expect(host.querySelector('[aria-current="true"]')?.textContent).toContain('gone.log');
   expect(api.readUncommittedFileChange).toHaveBeenLastCalledWith({ sessionId, path: 'gone.log' });
+});
+
+it('展示增删行统计与重命名路径，二进制文件展开不发起文本详情请求', async () => {
+  api.readUncommittedChanges.mockResolvedValue(
+    summaryFixture({
+      files: [
+        {
+          path: 'src/renamed.ts',
+          oldPath: 'src/old.ts',
+          status: 'renamed',
+          beforeBytes: null,
+          afterBytes: null,
+          textDiff: true,
+          stat: { added: 4, deleted: 2 },
+        },
+        {
+          path: 'assets/logo.png',
+          status: 'added',
+          beforeBytes: null,
+          afterBytes: 1200,
+          textDiff: false,
+          stat: null,
+        },
+      ],
+    }),
+  );
+  await render();
+  const row = host.querySelector('[data-review-file="src/renamed.ts"] button[aria-expanded]')!;
+  expect(row.textContent).toContain('old.ts → renamed.ts');
+  expect(row.textContent).toContain('+4');
+  expect(row.textContent).toContain('-2');
+  expect(api.readUncommittedFileChange).toHaveBeenLastCalledWith({
+    sessionId,
+    path: 'src/renamed.ts',
+    oldPath: 'src/old.ts',
+  });
+
+  api.readUncommittedFileChange.mockClear();
+  const binaryRow = host.querySelector<HTMLButtonElement>(
+    '[data-review-file="assets/logo.png"] button[aria-expanded]',
+  )!;
+  await act(async () => binaryRow.click());
+  expect(api.readUncommittedFileChange).not.toHaveBeenCalled();
+  expect(host.textContent).toContain('二进制或非 UTF-8 文件');
 });

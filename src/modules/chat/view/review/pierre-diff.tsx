@@ -1,10 +1,11 @@
-// @pierre/diffs 的薄封装：固定统一视图与 Shiki github 主题，明暗跟随应用根元素的 .dark。
-// 它渲染在 shadow DOM 里，外观只能经 CSS 变量传入，因此这里把 Pierre 的变量映射到 design token。
+// @pierre/diffs 的薄封装：明暗跟随应用根元素的 .dark，映射设计系统 token，支持统一/分栏与上下文展开。
 import { useSyncExternalStore, type CSSProperties } from 'react';
 import { parseDiffFromFile } from '@pierre/diffs';
 import { File, FileDiff, PatchDiff, Virtualizer } from '@pierre/diffs/react';
 import { ToolCard } from '../../../../ui/agent/tool-card';
-import { FileIcon } from '../../../../ui/file-icon';
+import { ReviewFileIcon } from './view-utils';
+
+export type DiffViewStyle = 'unified' | 'split';
 
 const tokenStyle = {
   '--diffs-font-family': 'var(--font-mono)',
@@ -28,6 +29,8 @@ const reviewTokenStyle = {
 
 const baseOptions = {
   diffStyle: 'unified',
+  diffIndicators: 'bars',
+  hunkSeparators: 'line-info',
   lineDiffType: 'word',
   disableFileHeader: true,
   theme: { light: 'github-light', dark: 'github-dark' },
@@ -45,25 +48,74 @@ function useAppThemeType() {
   );
 }
 
-export function PatchDiffView({ patch }: { patch: string }) {
+const normalizeEol = (text: string) => text.replaceAll('\r\n', '\n');
+// edit 的文本片段多半不带结尾换行，补齐后末行不会被判成改动。
+const withFinalNewline = (text: string) => (text && !text.endsWith('\n') ? `${text}\n` : text);
+
+export function PatchDiffView({
+  patch,
+  diffStyle = 'unified',
+}: {
+  patch: string;
+  diffStyle?: DiffViewStyle;
+}) {
   const themeType = useAppThemeType();
   return (
     <PatchDiff
       className="bg-surface"
-      options={{ ...baseOptions, themeType }}
+      options={{ ...baseOptions, diffStyle, overflow: 'scroll', themeType }}
       patch={patch}
       style={reviewTokenStyle}
     />
   );
 }
 
+/** 审阅用 diff：拥有完整前后文本时用 FileDiff 以支持点击「+N more lines」展开上下文，否则回退 PatchDiff。 */
+export function ReviewDiffView({
+  path,
+  oldPath,
+  before,
+  after,
+  patch,
+  diffStyle = 'unified',
+}: {
+  path: string;
+  oldPath?: string;
+  before: string | null;
+  after: string | null;
+  patch: string | null;
+  diffStyle?: DiffViewStyle;
+}) {
+  const themeType = useAppThemeType();
+  const hasFullText = before !== null || after !== null;
+  if (hasFullText) {
+    const oldText = normalizeEol(before ?? '');
+    const newText = normalizeEol(after ?? '');
+    if (oldText !== newText) {
+      const fileDiff = parseDiffFromFile(
+        { name: oldPath ?? path, contents: withFinalNewline(oldText) },
+        { name: path, contents: withFinalNewline(newText) },
+      );
+      if (fileDiff.hunks.length > 0) {
+        return (
+          <FileDiff
+            className="bg-surface"
+            fileDiff={fileDiff}
+            options={{ ...baseOptions, diffStyle, overflow: 'scroll', themeType }}
+            style={reviewTokenStyle}
+          />
+        );
+      }
+    }
+  }
+  if (patch) return <PatchDiffView diffStyle={diffStyle} patch={patch} />;
+  return null;
+}
+
 /** 大 diff 的滚动容器：Pierre 只渲染视口附近的行，滚动由它自己的容器承担。 */
 export function DiffScroller({ children }: { children: React.ReactNode }) {
   return <Virtualizer className="min-h-0 min-w-0 flex-1 overflow-auto">{children}</Virtualizer>;
 }
-
-// edit 的文本片段多半不带结尾换行，补齐后末行不会被判成改动。
-const withFinalNewline = (text: string) => (text && !text.endsWith('\n') ? `${text}\n` : text);
 
 /** 工具卡片里的 read/write：与 edit 同一套 Shiki 主题，按文件名识别语言，复制的是原文。
  * Pierre 的 File 不能指定起始行号，从中间读起时在标题旁注明。 */
@@ -84,7 +136,7 @@ export function CodeFileCard({
       bodyClassName="max-h-80 overflow-y-auto"
       copyText={content}
       failed={failed}
-      icon={<FileIcon path={path} />}
+      icon={<ReviewFileIcon className="size-3.5" path={path} />}
       meta={startLine && `第 ${startLine} 行起`}
       title={path}
       titleIsPath
@@ -121,7 +173,7 @@ export function EditDiffCard({
     <ToolCard
       bodyClassName="max-h-80 overflow-y-auto"
       failed={failed}
-      icon={<FileIcon path={path} />}
+      icon={<ReviewFileIcon className="size-3.5" path={path} />}
       stats={{ added, deleted }}
       title={path}
       titleIsPath
