@@ -34,7 +34,7 @@ export function selectionContext(before: string, quote: string, after: string): 
 }
 
 const sessionId = z.uuid();
-/** 会话内文件：相对路径按会话 cwd 解析，主进程要求文件真实存在。 */
+/** 相对路径按会话工作目录解析。工作台可接收远端文件标识，系统程序只接收本机路径。 */
 const sessionFile = z.object({ sessionId, path: z.string().min(1).max(32_767) });
 
 export const chatContract = defineContract(

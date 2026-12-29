@@ -37,7 +37,7 @@ function TurnFileRow({
       onOpen={() => {
         void chatClient
           .locateFile({ sessionId, path: file.path })
-          .then((absolute) => workbench.openDocument(absolute, { aside: true }))
+          .then((entryId) => workbench.openDocument(entryId, { aside: true }))
           .catch(fail);
       }}
       onReview={

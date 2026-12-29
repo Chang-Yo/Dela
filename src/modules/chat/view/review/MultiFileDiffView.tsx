@@ -313,7 +313,7 @@ export function MultiFileDiffView({
   const openFile = (path: string) => {
     void chatClient
       .locateFile({ sessionId, path })
-      .then((absolute) => workbench.openDocument(absolute, { aside: true }))
+      .then((entryId) => workbench.openDocument(entryId, { aside: true }))
       .catch((cause) =>
         showToast({ variant: 'error', title: '打开失败', description: errorMessage(cause) }),
       );
