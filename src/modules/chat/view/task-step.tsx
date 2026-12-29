@@ -5,7 +5,7 @@ import type {
   TaskNoticeDetails,
 } from '../../../core/protocol/agent';
 import { SubagentCard } from '../../../ui/agent/subagent-card';
-import { ToolStep } from '../../../ui/agent/tool-step';
+import { ToolStep, type ToolStepProps } from '../../../ui/agent/tool-step';
 import { Button } from '../../../ui/button';
 import { Tooltip } from '../../../ui/tooltip';
 import { useNow } from '../../../ui/hooks/use-now';
@@ -22,7 +22,15 @@ import {
 } from './task-run';
 import { BashView, openSubagent, toolEntry } from './tool-views';
 
-export function TaskStep({ result, run }: { result: AgentToolResult; run: TaskRun }) {
+export function TaskStep({
+  result,
+  run,
+  tone,
+}: {
+  result: AgentToolResult;
+  run: TaskRun;
+  tone?: ToolStepProps['tone'];
+}) {
   const { navigate } = useChatTabSource();
   const now = useNow(1000, run.kind === 'running');
   const status = taskStepStatus(run);
@@ -56,6 +64,7 @@ export function TaskStep({ result, run }: { result: AgentToolResult; run: TaskRu
       label={status === 'running' ? entry.doing : entry.done}
       meta={taskMeta(run, now)}
       status={status}
+      tone={tone}
       target={{ text: target.text, title: target.title, mono: entry.mono }}
     >
       {subagent

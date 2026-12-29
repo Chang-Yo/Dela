@@ -15,12 +15,14 @@ import {
 } from '../config-files';
 import { loadLlmConfig } from '../agent/llm-config';
 import { hostPorts } from '../ports';
+import { createLogger, protectSecret } from '../observability';
 import { readDisabledTools, setBuiltinCapabilities } from './tools';
 import { searchDeepSeek } from './deepseek';
 
 // 搜索服务配置（设置 › 内置能力 › 网络）存在 ~/.dela/config.json 的 webSearch 里：可存多条
 // （同类型可重复，供多账号复用额度），聊天输入框左下角选择当前使用哪一条；应用不内置搜索服务。
 const SECTION_KEY = 'webSearch';
+const webLog = createLogger('capability.web');
 const REQUEST_TIMEOUT_MS = 15000;
 // 4 类服务各留多账号余量且列表一屏可浏览；再大主要防配置堆积。
 const ENTRY_LIMIT = 16;
@@ -144,7 +146,9 @@ function readRegistry(): Registry {
   const services = isJsonObject(section.services) ? section.services : {};
   const providers = Object.entries(services).flatMap(([id, value]) => {
     const entry = webSearchEntrySchema.safeParse(isJsonObject(value) ? { ...value, id } : null);
-    return entry.success ? [entry.data] : [];
+    if (!entry.success) return [];
+    if ('apiKey' in entry.data && entry.data.apiKey) protectSecret(entry.data.apiKey);
+    return [entry.data];
   });
   const selected = providers.find(({ id }) => id === section.selected);
   return { providers, selectedId: selected?.id ?? null };
@@ -470,15 +474,30 @@ export async function webSearch(query: string, count = 5, freshness?: string) {
   const config = readWebSearchConfig();
   if (!config)
     throw new Error('Select a search provider in the chat composer or configure one in Settings.');
-  const results =
-    config.provider === 'brave'
-      ? await searchBrave(query, count, freshness, config.apiKey)
-      : config.provider === 'keenable'
-        ? await searchKeenable(query, count, config.apiKey)
-        : config.provider === 'google'
-          ? await searchGoogle(query, count, config.apiKey, config.cx)
-          : config.provider === 'deepseek'
-            ? await searchDeepSeek(query, count, config.apiKey)
-            : await searchCustomEndpoint(query, count, config.url, config.body, config.headers);
-  return { query, provider: config.provider, results: results.slice(0, count) };
+  const startedAt = Date.now();
+  try {
+    const results =
+      config.provider === 'brave'
+        ? await searchBrave(query, count, freshness, config.apiKey)
+        : config.provider === 'keenable'
+          ? await searchKeenable(query, count, config.apiKey)
+          : config.provider === 'google'
+            ? await searchGoogle(query, count, config.apiKey, config.cx)
+            : config.provider === 'deepseek'
+              ? await searchDeepSeek(query, count, config.apiKey)
+              : await searchCustomEndpoint(query, count, config.url, config.body, config.headers);
+    const sliced = results.slice(0, count);
+    webLog.info('web_search', {
+      durationMs: Date.now() - startedAt,
+      data: { provider: config.provider, count, resultCount: sliced.length },
+    });
+    return { query, provider: config.provider, results: sliced };
+  } catch (error) {
+    webLog.warn('web_search.failed', {
+      durationMs: Date.now() - startedAt,
+      data: { provider: config.provider, count },
+      error,
+    });
+    throw error;
+  }
 }

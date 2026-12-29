@@ -1,5 +1,5 @@
 import { ipcRenderer } from 'electron';
-import type { TrayAction, WindowApi, WindowState } from './api';
+import type { RendererErrorReport, TrayAction, WindowApi, WindowState } from './api';
 import { on, invoke } from './lib';
 
 export const windowApi = {
@@ -12,4 +12,5 @@ export const windowApi = {
     on<WindowState>('window:state', listener),
   onTrayAction: (listener: (action: TrayAction) => void) =>
     on<TrayAction>('window:tray-action', listener),
+  reportError: (report: RendererErrorReport) => ipcRenderer.send('window:report-error', report),
 } satisfies WindowApi;

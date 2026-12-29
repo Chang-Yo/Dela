@@ -669,6 +669,43 @@ describe('projectMessages', () => {
     });
   });
 
+  it('同一轮自动重试后，继续调用工具和最终回复都不再带上中途的报错', () => {
+    const messages: AgentMessage[] = [
+      { role: 'user', content: '查一下', timestamp: 1 },
+      assistant([{ type: 'text', text: '正在查询' }], {
+        stopReason: 'error',
+        errorMessage: 'Connection error: read ECONNRESET',
+      }),
+    ];
+    expect(projectMessages(messages, undefined, true).at(-1)?.interrupted).toBeUndefined();
+
+    messages.push(
+      assistant([{ type: 'toolCall', id: 't1', name: 'bash', arguments: { command: 'date' } }]),
+    );
+    const live = projectMessages(messages, undefined, true).at(-1)!;
+    expect(live.interrupted).toBeUndefined();
+    expect(live.content).toBe('正在查询');
+    expect(live.parts?.at(-1)?.type).toBe('tools');
+
+    messages.push(assistant([{ type: 'text', text: '查好了' }], { stopReason: 'stop' }));
+    const saved = projectMessages(messages).at(-1)!;
+    expect(saved.interrupted).toBeUndefined();
+    expect(saved.content).toBe('正在查询\n\n查好了');
+  });
+
+  it('重试仍失败时只展示最终错误，后续提问保留上一轮的中断原因', () => {
+    const messages: AgentMessage[] = [
+      { role: 'user', content: '第一问', timestamp: 1 },
+      assistant([], { stopReason: 'error', errorMessage: 'ECONNRESET' }),
+      assistant([], { stopReason: 'error', errorMessage: 'HTTP 503' }),
+      { role: 'user', content: '第二问', timestamp: 30 },
+    ];
+    const [, failed] = projectMessages(messages, undefined, true);
+    expect(failed?.interrupted).toBe(true);
+    expect(failed?.parts).toHaveLength(1);
+    expect(failed?.content).toContain('HTTP 503');
+  });
+
   it('模型报错的回复标记中断并给出原因', () => {
     const [, reply] = projectMessages([
       { role: 'user', content: 'hi', timestamp: 1 },

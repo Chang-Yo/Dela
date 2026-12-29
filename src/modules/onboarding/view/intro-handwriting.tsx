@@ -15,6 +15,7 @@ export function HandwritingLine({
   className,
   delay,
   duration,
+  instant = false,
   line,
 }: {
   line: LetteringKey;
@@ -22,6 +23,7 @@ export function HandwritingLine({
   duration: number;
   charDelay: number;
   delay: number;
+  instant?: boolean;
 }) {
   const { box, glyphs } = INTRO_LETTERING[line];
   return (
@@ -45,20 +47,22 @@ export function HandwritingLine({
         return (
           <g key={`${index}-${glyph.char}`} transform={`translate(${glyph.x} 0)`}>
             <path
-              className="animate-stroke-draw motion-reduce:animate-none"
+              className={instant ? undefined : 'animate-stroke-draw motion-reduce:animate-none'}
               d={d}
               fill="currentColor"
               stroke="currentColor"
-              strokeDasharray={dash}
+              strokeDasharray={instant ? undefined : dash}
               strokeLinecap="round"
               strokeLinejoin="round"
               strokeWidth={STROKE_WIDTH}
               style={
-                {
-                  '--dash': dash,
-                  animationDelay: `${delay + index * charDelay}s`,
-                  animationDuration: `${duration}s`,
-                } as CSSProperties
+                instant
+                  ? undefined
+                  : ({
+                      '--dash': dash,
+                      animationDelay: `${delay + index * charDelay}s`,
+                      animationDuration: `${duration}s`,
+                    } as CSSProperties)
               }
             />
           </g>

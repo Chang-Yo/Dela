@@ -4,6 +4,9 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { hostPorts } from '../ports';
+import { createLogger } from '../observability';
+
+const sshLog = createLogger('remote.ssh');
 
 export interface RemoteTarget {
   host: string;
@@ -69,6 +72,7 @@ export function locateSsh(binary: 'ssh' | 'sftp' = 'ssh'): string {
         : '未找到 SSH 客户端：请在「设置 › 应用 › 可选功能」安装 OpenSSH 客户端，或把 openssh 目录放到 Dela 资源目录后重试',
     );
   located.set(binary, found);
+  sshLog.debug('ssh.located', { data: { binary, path: found } });
   return found;
 }
 
@@ -104,6 +108,7 @@ export function exec(
   options: ExecOptions = {},
 ): Promise<ExecResult> {
   return new Promise((resolve, reject) => {
+    const startedAt = Date.now();
     const child = spawn(locateSsh(), sshArguments(target, command), {
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -134,9 +139,20 @@ export function exec(
     });
     child.on('close', (code) => {
       const stderr = Buffer.concat(errors).toString();
+      const durationMs = Date.now() - startedAt;
       if (timedOut) {
+        sshLog.warn('ssh.exec_failed', {
+          durationMs,
+          data: { host: target.host, code: 124, timedOut: true },
+        });
         finish({ code: 124, stdout: Buffer.concat(chunks), stderr: `命令超时未结束\n${stderr}` });
         return;
+      }
+      if ((code ?? 1) !== 0) {
+        sshLog.debug('ssh.exec_failed', {
+          durationMs,
+          data: { host: target.host, code: code ?? 1, timedOut: false },
+        });
       }
       finish({ code: code ?? 1, stdout: Buffer.concat(chunks), stderr });
     });

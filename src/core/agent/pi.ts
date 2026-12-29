@@ -3,7 +3,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { toolFilePath } from './session-path';
-import { registerProgramTools } from './program-tools';
+import { registerProgramTools, searchSources, type ProgramDetails } from './program-tools';
+import { createLogger } from '../observability';
+import { pickUsage, wrapStreamFunction } from './observe';
 import type {
   AgentSession,
   BashOperations,
@@ -14,7 +16,7 @@ import type {
   ToolDefinition,
 } from '@earendil-works/pi-coding-agent';
 import type { Api, Model, UserMessage } from '@earendil-works/pi-ai';
-import { diffStatOf, type DiffStat } from '../protocol/diff';
+import { diffStatOf } from '../protocol/diff';
 import type { LlmCatalogProvider } from '../protocol/llm';
 import type { StoredLlmProvider } from './llm-config';
 import {
@@ -36,6 +38,11 @@ import {
   USER_META,
   type UserMessageMeta,
 } from './session/message-meta';
+
+const llmLog = createLogger('agent.llm');
+const toolLog = createLogger('agent.tool');
+const skillLog = createLogger('agent.skill');
+const contextLog = createLogger('agent.context');
 
 type Sdk = typeof import('@earendil-works/pi-coding-agent');
 
@@ -106,7 +113,10 @@ function offeredProviders(runtime: Runtime) {
 function refreshCatalog(runtime: Runtime) {
   void hostPorts()
     .network.withAgentFetch(() => runtime.refresh({ allowNetwork: true }))
-    .catch(() => undefined);
+    .then(
+      () => llmLog.debug('catalog.refreshed'),
+      (error: unknown) => llmLog.warn('catalog.refresh_failed', { error }),
+    );
 }
 
 export async function llmCatalog(): Promise<LlmCatalogProvider[]> {
@@ -225,9 +235,11 @@ export async function completeText(
     onText: (text: string) => void;
   },
 ) {
+  const startedAt = Date.now();
   const { model, thinking } = await resolveModel(selection);
   const runtime = await modelRuntime();
   input.signal.throwIfAborted();
+  llmLog.debug('complete.start', { data: { provider: selection.provider.id, model: model.id } });
   const stream = runtime.streamSimple(
     model,
     {
@@ -249,6 +261,16 @@ export async function completeText(
   }
   const reply = await stream.result();
   input.signal.throwIfAborted();
+  llmLog[reply.stopReason === 'error' ? 'error' : 'info']('complete.end', {
+    durationMs: Date.now() - startedAt,
+    data: {
+      provider: selection.provider.id,
+      model: model.id,
+      stopReason: reply.stopReason,
+      usage: pickUsage(reply.usage),
+      errorMessage: reply.errorMessage,
+    },
+  });
   if (reply.stopReason === 'error' || reply.stopReason === 'aborted')
     throw new Error(reply.errorMessage ?? '请求失败');
   if (!text.trim()) throw new Error('模型未返回正文，请重试');
@@ -278,6 +300,8 @@ export interface SessionContextOptions {
 }
 
 export interface OpenSessionInput extends SessionContextOptions {
+  sessionId?: string;
+  getTurnId?: () => string | undefined;
   file?: string;
   inMemory?: SessionManager;
   parentSession?: string;
@@ -392,9 +416,19 @@ export async function openPiSession(input: OpenSessionInput) {
           description:
             'Read instructions for one or more exact skill names from available_skills. Resolve relative paths against each returned directory.',
           parameters: z.toJSONSchema(skillInput, { io: 'input' }) as ToolDefinition['parameters'],
-          async execute(_id, input) {
-            const { names } = skillInput.parse(input);
-            const bodies = await Promise.all([...new Set(names)].map((name) => expandSkill(name)));
+          async execute(_id, params) {
+            const { names } = skillInput.parse(params);
+            const unique = [...new Set(names)];
+            const missing = unique.filter(
+              (name) =>
+                !context.skills.some((item) => item.name === name && !item.disableModelInvocation),
+            );
+            skillLog.debug('skill.read', {
+              sessionId: input.sessionId,
+              turnId: input.getTurnId?.(),
+              data: { names: unique, ...(missing.length ? { missing } : {}) },
+            });
+            const bodies = await Promise.all(unique.map((name) => expandSkill(name)));
             return { content: [{ type: 'text', text: bodies.join('') }], details: undefined };
           },
         });
@@ -458,26 +492,29 @@ export async function openPiSession(input: OpenSessionInput) {
           ),
         }));
         const readOrWrittenFiles = new Set<string>();
-        // Pi 只保存子调用的参数和状态。让重开的会话也能显示实际补丁的行数。
-        const edits = new Map<string, Record<string, { path: string; stat: DiffStat }>>();
+        const programs = new Map<string, ProgramDetails>();
         const fileKey = (path: string, cwd: string) => toolFilePath(path, cwd, input.mapToolPath);
         api.on('session_compact', () => readOrWrittenFiles.clear());
         api.on('session_tree', () => readOrWrittenFiles.clear());
         api.on('tool_result', (event, ctx) => {
-          if (event.parentToolCallId && pi.isEditToolResult(event) && !event.isError) {
-            const stat = diffStatOf(event.details?.patch ?? null);
-            if (stat && typeof event.input.path === 'string') {
-              const byCall = edits.get(event.parentToolCallId) ?? {};
-              byCall[event.toolCallId] = { path: event.input.path, stat };
-              edits.set(event.parentToolCallId, byCall);
+          if (event.parentToolCallId && !event.isError) {
+            const program = programs.get(event.parentToolCallId) ?? {};
+            if (pi.isEditToolResult(event)) {
+              const stat = diffStatOf(event.details?.patch ?? null);
+              if (stat && typeof event.input.path === 'string')
+                (program.edits ??= {})[event.toolCallId] = { path: event.input.path, stat };
+            } else if (event.toolName === 'web_search') {
+              const sources = searchSources(event.structuredContent);
+              if (sources) (program.searches ??= {})[event.toolCallId] = sources;
             }
+            if (program.edits || program.searches) programs.set(event.parentToolCallId, program);
           }
           if (event.toolName === 'run_code') {
-            const byCall = edits.get(event.toolCallId);
-            edits.delete(event.toolCallId);
-            if (byCall)
+            const program = programs.get(event.toolCallId);
+            programs.delete(event.toolCallId);
+            if (program)
               return {
-                details: { ...(typeof event.details === 'object' && event.details), edits: byCall },
+                details: { ...(typeof event.details === 'object' && event.details), ...program },
               };
           }
           if (event.toolName !== 'read' && event.toolName !== 'write') return;
@@ -488,8 +525,15 @@ export async function openPiSession(input: OpenSessionInput) {
           if (
             pi.isToolCallEventType('edit', event) &&
             !readOrWrittenFiles.has(fileKey(event.input.path, ctx.cwd))
-          )
+          ) {
+            toolLog.warn('tool.blocked', {
+              sessionId: input.sessionId,
+              turnId: input.getTurnId?.(),
+              toolCallId: event.toolCallId,
+              data: { toolName: 'edit', reason: "File hasn't been read yet" },
+            });
             return { block: true, reason: "File hasn't been read yet" };
+          }
           await input.beforeTool?.();
         });
       },
@@ -545,20 +589,27 @@ export async function openPiSession(input: OpenSessionInput) {
   });
   // 沿用 Pi 的压缩、分支摘要与重试，只给摘要请求追加交接规则。
   const stream = session.agent.streamFunction;
-  session.agent.streamFunction = (model, context, options) =>
-    stream(
-      model,
-      session.isCompacting
-        ? {
-            ...context,
-            messages: [
-              { role: 'system', content: compactionPrompt, timestamp: Date.now() },
-              ...context.messages,
-            ],
-          }
-        : context,
-      { ...options, fetch: hostPorts().network.fetch },
-    );
+  session.agent.streamFunction = wrapStreamFunction(
+    (model, context, options) =>
+      stream(
+        model,
+        session.isCompacting
+          ? {
+              ...context,
+              messages: [
+                { role: 'system', content: compactionPrompt, timestamp: Date.now() },
+                ...context.messages,
+              ],
+            }
+          : context,
+        { ...options, fetch: hostPorts().network.fetch },
+      ),
+    {
+      sessionId: input.sessionId,
+      getTurnId: input.getTurnId,
+      isCompacting: () => session.isCompacting,
+    },
+  );
   const refreshContext = async () => {
     context = await loadSessionContext(input);
     // Pi 在设置工具时从资源加载器重建系统提示。名单未变也要刷新 AGENTS.md。
@@ -568,6 +619,7 @@ export async function openPiSession(input: OpenSessionInput) {
 }
 
 export async function loadSessionContext(input: SessionContextOptions) {
+  const startedAt = Date.now();
   const pi = await loadPi();
   const agentDir = piAgentDir();
   if (input.remoteContext) {
@@ -599,16 +651,25 @@ export async function loadSessionContext(input: SessionContextOptions) {
           },
         });
       } catch (error) {
-        console.warn('[remotes] 无法解析技能文件头：' + file.path, error);
+        skillLog.warn('skill.parse_failed', { data: { path: file.path }, error });
       }
     }
-    return {
+    const loaded = {
       skills: [...skills.values()],
       agentsFiles: [
         ...pi.loadProjectContextFiles({ cwd: input.cwd, agentDir }),
         ...remote.agentsFiles,
       ],
     };
+    contextLog.debug('context.loaded', {
+      durationMs: Date.now() - startedAt,
+      data: {
+        isRemote: true,
+        skillCount: loaded.skills.length,
+        agentsFileCount: loaded.agentsFiles.length,
+      },
+    });
+    return loaded;
   }
   const loader = new pi.DefaultResourceLoader({
     cwd: input.cwd,
@@ -621,7 +682,7 @@ export async function loadSessionContext(input: SessionContextOptions) {
     additionalSkillPaths: input.skillPaths,
   });
   await loader.reload();
-  return {
+  const loaded = {
     skills: loader.getSkills().skills.filter((skill) => {
       const path = resolve(skill.filePath);
       if (isPiProjectSkill(path, input.cwd)) return false;
@@ -631,6 +692,15 @@ export async function loadSessionContext(input: SessionContextOptions) {
     }),
     agentsFiles: loader.getAgentsFiles().agentsFiles,
   };
+  contextLog.debug('context.loaded', {
+    durationMs: Date.now() - startedAt,
+    data: {
+      isRemote: false,
+      skillCount: loaded.skills.length,
+      agentsFileCount: loaded.agentsFiles.length,
+    },
+  });
+  return loaded;
 }
 
 export async function rewindLastUser(session: AgentSession): Promise<void> {
@@ -693,6 +763,7 @@ export async function verifyModel(input: {
         maxTokens: 256,
       };
   if (!model) throw new Error('模型不在该厂商的目录中');
+  const startedAt = Date.now();
   const reply = await completeSimple(
     model,
     { messages: [{ role: 'user', content: 'Reply with OK.', timestamp: Date.now() }] },
@@ -703,6 +774,15 @@ export async function verifyModel(input: {
       signal: AbortSignal.timeout(30000),
     },
   );
+  llmLog[reply.stopReason === 'error' ? 'warn' : 'debug']('verify.complete', {
+    durationMs: Date.now() - startedAt,
+    data: {
+      piProvider: input.piProvider,
+      model: model.id,
+      stopReason: reply.stopReason,
+      errorMessage: reply.errorMessage,
+    },
+  });
   if (reply.stopReason === 'error') throw new Error(reply.errorMessage ?? '请求失败');
   return reply.content
     .map((block) =>

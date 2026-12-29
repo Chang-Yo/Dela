@@ -15,7 +15,8 @@ import type {
 } from '../../protocol/agent';
 import { emit } from '../../ports';
 import { agentContract } from '../../protocol/agent';
-import { diffStatOf, type DiffStat } from '../../protocol/diff';
+import { diffStatOf } from '../../protocol/diff';
+import { searchSources, type ProgramDetails } from '../program-tools';
 import { runningTasks } from '../tasks';
 import { live, visibleBranch, type Live } from './live';
 import {
@@ -66,6 +67,7 @@ export function projectMessages(
   let lastTurnId: string | undefined;
   const results = new Map<string, AgentToolResult>();
   const actions = new Map<AgentToolResult, AgentToolResult[]>();
+  const interruptions = new Map<ChatMessage, string>();
   for (const [index, message] of messages.entries()) {
     const entryId = entryIds?.[index];
     if (message.role === 'user') {
@@ -106,11 +108,10 @@ export function projectMessages(
         }
       }
       if (message.stopReason === 'aborted') reply.stopped = true;
-      if (message.stopReason === 'error') {
-        reply.interrupted = true;
-        const notice = `本次执行中断：${message.errorMessage ?? '未知错误'}`;
-        reply.parts!.push({ type: 'text', text: notice });
-      }
+      // Pi 保留自动重试前的失败记录，只有同一条回复的最后一次尝试决定是否中断。
+      if (message.stopReason === 'error')
+        interruptions.set(reply, message.errorMessage ?? '未知错误');
+      else interruptions.delete(reply);
       reply.finishedAt = message.timestamp + (message.durationMs ?? 0);
       if (entryId) reply.entryId = entryId;
     } else if (message.role === 'toolResult') {
@@ -124,13 +125,12 @@ export function projectMessages(
             complete: message.nestedCalls.complete,
           };
           if (step.name === 'run_code' && message.nestedCalls.calls.length) {
-            const { edits } = (message.details ?? {}) as {
-              edits?: Record<string, { path: string; stat: DiffStat }>;
-            };
+            const { edits, searches } = (message.details ?? {}) as ProgramDetails;
             actions.set(
               step,
               message.nestedCalls.calls.map((call) => {
                 const edit = edits?.[call.id];
+                const sources = searches?.[call.id];
                 return {
                   id: call.id,
                   name: call.name,
@@ -143,6 +143,7 @@ export function projectMessages(
                     output: { text: call.error ?? '', isError: true },
                   }),
                   ...(edit && { output: { text: '', details: { stat: edit.stat } } }),
+                  ...(sources && { output: { text: sources } }),
                 };
               }),
             );
@@ -192,6 +193,12 @@ export function projectMessages(
       reply = null;
     }
   }
+  const last = out.at(-1);
+  for (const [message, reason] of interruptions) {
+    if (running && message === last) continue;
+    message.interrupted = true;
+    message.parts!.push({ type: 'text', text: `本次执行中断：${reason}` });
+  }
   // 一轮可穿插多次工具调用，等所有片段归入回复后只拼接一次正文。
   for (const message of out) {
     if (message.parts?.length) {
@@ -214,7 +221,6 @@ export function projectMessages(
         .join('\n\n');
     }
   }
-  const last = out.at(-1);
   if (running && last?.role === 'assistant') {
     delete last.finishedAt;
     delete last.entryId;
@@ -316,6 +322,9 @@ export function createReplyStream(session: AgentSession, read = () => liveMessag
           else if (call.name === 'edit') {
             const stat = diffStatOf(event.result.details?.patch ?? null);
             if (stat) call.output = { text: '', details: { stat } };
+          } else if (call.name === 'web_search') {
+            const sources = searchSources(event.result.structuredContent);
+            if (sources) call.output = { text: sources };
           }
         }
         return;

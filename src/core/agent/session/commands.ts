@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import type { WorkspaceChat, MainSessionCommand } from '../../protocol/agent';
 import { hostPorts } from '../../ports';
+import { createLogger } from '../../observability';
 import * as changes from '../changes';
 import { forkSessionFile, loadPi, resolveModel } from '../pi';
 import { usableLlmProviders } from '../providers';
@@ -24,6 +25,8 @@ import {
   storeVisibility,
 } from './store';
 
+const sessionLog = createLogger('agent.session');
+
 export function newSession(projectId: string | null, fresh = false): WorkspaceChat {
   if (projectId !== null) sessionCwd(projectId, null);
   const empty = fresh ? undefined : emptySessionId(projectId);
@@ -36,7 +39,9 @@ export async function forkSession(id: string, entryId: string): Promise<Workspac
   const meta = row(id);
   if (!meta.file || !existsSync(meta.file)) throw new Error('会话还没有可分支的记录');
   const file = await forkSessionFile(meta.file, sessionCwd(meta.project_id, meta.cwd), entryId);
-  return snapshot(adoptSessionFile(meta, file, '分支：'));
+  const forkedId = adoptSessionFile(meta, file, '分支：');
+  sessionLog.info('session.fork', { sessionId: forkedId, data: { sourceSessionId: id, entryId } });
+  return snapshot(forkedId);
 }
 
 export async function sessionExportBranch(id: string) {
@@ -94,6 +99,7 @@ export async function deleteSession(id: string): Promise<string[]> {
   removeSession(id);
   await changes.deleteTurnChanges(id);
   if (file && existsSync(file)) await hostPorts().desktop.trash(file);
+  sessionLog.info('session.delete', { sessionId: id, data: { deletedCount: deleted.length } });
   return deleted;
 }
 
@@ -111,6 +117,7 @@ export async function runSessionCommand(
   args: string,
 ): Promise<WorkspaceChat> {
   row(id);
+  const startedAt = Date.now();
   const busy = (entry: Live | undefined) => {
     if (entry?.run) throw new Error('请等待当前回答完成');
     if (entry?.session.isCompacting) throw new Error('正在压缩上下文，请稍候');
@@ -132,6 +139,12 @@ export async function runSessionCommand(
     } catch (error) {
       // 用户在压缩中点了停止（cancelRun → abort）：不算失败。
       if (!/Compaction cancelled/i.test(error instanceof Error ? error.message : '')) {
+        sessionLog.warn('session.command_failed', {
+          sessionId: id,
+          durationMs: Date.now() - startedAt,
+          data: { command: name },
+          error,
+        });
         throw new Error(compactionError(error));
       }
     } finally {
@@ -139,6 +152,11 @@ export async function runSessionCommand(
       if (entry.stale) disposeLive(id, entry);
     }
   }
+  sessionLog.info('session.command', {
+    sessionId: id,
+    durationMs: Date.now() - startedAt,
+    data: { command: name },
+  });
   publish(id);
   return snapshot(id);
 }
@@ -155,6 +173,7 @@ export async function setSessionModel(
   if (!provider.models.includes(model)) throw new Error('模型不在该提供商的模型列表中');
   storeModel(id, providerId, model, null);
   await applySelection(id);
+  sessionLog.info('session.model', { sessionId: id, data: { providerId, model } });
   publish(id);
   return snapshot(id);
 }
@@ -167,6 +186,10 @@ export async function setSessionEffort(id: string, level: string): Promise<Works
   const { provider, model } = choice.selection;
   storeModel(id, provider.id, model, level);
   await applySelection(id);
+  sessionLog.info('session.effort', {
+    sessionId: id,
+    data: { providerId: provider.id, model, level },
+  });
   publish(id);
   return snapshot(id);
 }

@@ -15,7 +15,7 @@ type OnboardingFlowProps = {
   onConsentDone: () => void;
 };
 
-/** 新用户走完整引导，老用户确认条款后只展示新增步骤。 */
+/** 新用户在首屏完成条款确认后进入向导；老用户确认更新后只展示新增步骤。 */
 export function OnboardingFlow({
   views,
   completedVersion,
@@ -32,7 +32,6 @@ export function OnboardingFlow({
     { component: PluginStep },
   ];
   const wizardSteps = steps.filter(({ since = 1 }) => since > completedVersion);
-  const [introDone, setIntroDone] = useState(completed);
   const [step, setStep] = useState(0);
   const [consented, setConsented] = useState(false);
 
@@ -52,12 +51,13 @@ export function OnboardingFlow({
     else setConsented(true);
   };
 
-  if (!introDone) {
-    return <IntroSequence onStart={() => setIntroDone(true)} />;
+  if (!consented) {
+    return completed ? (
+      <ConsentStep canBackup onAgree={accept} />
+    ) : (
+      <IntroSequence onAgree={accept} />
+    );
   }
-
-  // 两份条款都同意后才进入向导。已有本机数据的用户可以先导出备份。
-  if (!consented) return <ConsentStep canBackup={completed} onAgree={accept} />;
 
   const { component: CurrentStep, footer } = wizardSteps[step]!;
   return (

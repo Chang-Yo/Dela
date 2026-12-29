@@ -1,8 +1,11 @@
 import { session } from 'electron';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Agent, Dispatcher1Wrapper, ProxyAgent } from 'undici';
+import { createLogger, safeUrlHost } from '../../core/observability';
 import type { Network } from '../../core/ports';
 import { savedAgentProxy } from '../../modules/settings';
+
+const networkLog = createLogger('network');
 
 const bypass = 'localhost,127.0.0.1,::1,[::1]';
 const sdkRequest = new AsyncLocalStorage<boolean>();
@@ -72,7 +75,13 @@ function createAgentNetwork(): Network {
           if (mode === 'manual') return dispatch(url);
           void systemProxy(target.origin + options.path)
             .then(dispatch)
-            .catch((error) => handler.onResponseError?.(null!, error));
+            .catch((error) => {
+              networkLog.warn('proxy.resolve_failed', {
+                data: { mode, host: safeUrlHost(target.origin) },
+                error,
+              });
+              handler.onResponseError?.(null!, error);
+            });
           return true;
         }),
       );

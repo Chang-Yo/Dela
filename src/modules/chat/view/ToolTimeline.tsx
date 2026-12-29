@@ -4,6 +4,7 @@ import { DiffStat } from '../../../ui/agent/diff-stat';
 import { ToolGroup } from '../../../ui/agent/tool-group';
 import { ToolStep, type ToolStepStatus } from '../../../ui/agent/tool-step';
 import { Trace } from '../../../ui/agent/trace';
+import { Shimmer } from '../../../ui/shimmer';
 import { ChatMarkdown } from './markdown';
 import { ReferenceIcon } from './ReferenceIcon';
 import { BackgroundTaskContext, taskRun, taskStepStatus, type TaskRun } from './task-run';
@@ -13,6 +14,7 @@ import { toolEntry, toolStepContent } from './tool-views';
 
 type ChatParts = NonNullable<WorkspaceChat['messages'][number]['parts']>;
 type Step = { result: AgentToolResult; run?: TaskRun; status: ToolStepStatus };
+const thinkingLabel = 'Thinking';
 
 function ChatToolStep({ result, run, status }: Step) {
   if (run) return <TaskStep result={result} run={run} />;
@@ -83,7 +85,15 @@ function editTotals(results: AgentToolResult[]) {
   return paths.size ? total : null;
 }
 
-function ChatToolGroup({ results, live }: { results: AgentToolResult[]; live: boolean }) {
+function ChatToolGroup({
+  results,
+  live,
+  thinking,
+}: {
+  results: AgentToolResult[];
+  live: boolean;
+  thinking: boolean;
+}) {
   const tasks = use(BackgroundTaskContext);
   const steps = results.map((result): Step => {
     const run = taskRun(result, live, tasks);
@@ -101,37 +111,39 @@ function ChatToolGroup({ results, live }: { results: AgentToolResult[]; live: bo
     steps.findLast(
       ({ status, result }) => status === 'running' && result.startedAt !== undefined,
     ) ?? steps.findLast(({ status }) => status === 'running');
-  const failed = steps.filter(({ status }) => status === 'error').length;
-  const interrupted = steps.some(({ status }) => status === 'interrupted');
-  const counts = !current && editTotals(results);
-  const single = steps.length === 1 ? steps[0] : undefined;
-  if (single?.run) return <TaskStep result={single.result} run={single.run} />;
+  // 思考时标题不再包含工具名，展开后即使只有一个动作也要保留它的记录。
+  const single = !thinking && steps.length === 1 ? steps[0] : undefined;
+  if (single?.run) return <TaskStep result={single.result} run={single.run} tone="neutral" />;
   const entry = toolEntry(current?.result.name ?? results[0]!.name);
   const detail = single && toolStepContent(entry, single.result, single.status);
   let summary: string;
-  if (current) {
+  let meta: ReactNode;
+  if (thinking) {
+    summary = thinkingLabel;
+  } else if (current) {
     summary = [entry.doing, entry.target(current.result).text].filter(Boolean).join(' ');
   } else {
+    const failed = steps.filter(({ status }) => status === 'error').length;
+    const interrupted = steps.some(({ status }) => status === 'interrupted');
+    const counts = editTotals(results);
     const completed = !failed && !interrupted && results[0]?.name !== 'task';
     summary = (completed ? '已' : '') + summarize(results);
+    meta = failed ? (
+      `${failed} 项失败`
+    ) : interrupted ? (
+      '未完成'
+    ) : counts ? (
+      <DiffStat counts={counts} hideZero neutral />
+    ) : (
+      detail?.meta
+    );
   }
   return (
     <ToolGroup
       icon={entry.icon}
-      running={Boolean(current)}
-      meta={
-        failed ? (
-          `${failed} 项失败`
-        ) : interrupted ? (
-          '未完成'
-        ) : counts ? (
-          <DiffStat counts={counts} hideZero />
-        ) : (
-          detail?.meta
-        )
-      }
+      running={thinking || Boolean(current)}
+      meta={meta}
       summary={summary}
-      tone={failed ? 'danger' : current ? 'accent' : 'neutral'}
     >
       {single ? detail?.body : steps.map((step) => <ChatToolStep key={step.result.id} {...step} />)}
     </ToolGroup>
@@ -141,10 +153,12 @@ function ChatToolGroup({ results, live }: { results: AgentToolResult[]; live: bo
 export function ReplyTrace({
   parts,
   live,
+  thinking,
   renderText,
 }: {
   parts: ChatParts;
   live: boolean;
+  thinking: boolean;
   renderText?: (text: string) => ReactNode;
 }) {
   const blocks: { key: number; part: Exclude<ChatParts[number], { type: 'reasoning' }> }[] = [];
@@ -159,11 +173,17 @@ export function ReplyTrace({
     if (last?.part.type === 'tools') last.part.results.push(...part.results);
     else blocks.push({ key: index, part: { type: 'tools', results: [...part.results] } });
   });
+  const tail = blocks.at(-1)?.part;
   return (
     <Trace>
       {blocks.map(({ key, part }) =>
         part.type === 'tools' ? (
-          <ChatToolGroup key={key} live={live} results={part.results} />
+          <ChatToolGroup
+            key={key}
+            live={live}
+            thinking={thinking && part === tail}
+            results={part.results}
+          />
         ) : (
           <div
             key={key}
@@ -177,6 +197,11 @@ export function ReplyTrace({
             )}
           </div>
         ),
+      )}
+      {thinking && tail?.type !== 'tools' && (
+        <p className="h-7 text-sm leading-7" role="status">
+          <Shimmer>{thinkingLabel}</Shimmer>
+        </p>
       )}
     </Trace>
   );
