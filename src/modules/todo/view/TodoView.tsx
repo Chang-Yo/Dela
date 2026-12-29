@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import {
   CalendarDays,
   ChevronLeft,
@@ -13,9 +12,8 @@ import {
   RefreshCw,
   Trash2,
 } from 'lucide-react';
-import { createClient, errorMessage } from '../../../core/protocol/contract';
+import { errorMessage } from '../../../core/protocol/contract';
 import {
-  todoContract,
   todoFinished,
   todoOverdue,
   todoStatusLabel,
@@ -53,22 +51,10 @@ import { useTodoPreferences } from './preferences';
 import { ErrorText } from '../../../ui/error-text';
 import type { NavTargets } from '../../../app/module';
 
+import { todoClient as todo, markTodoRead, useTodoState } from './client';
+export { markTodoRead, useTodoState };
+
 const views = ['calendar', 'list'] as const;
-
-const todo = createClient(todoContract, window.dela?.bridge);
-
-/** 待办状态的唯一副本：主进程推送 todo:state 时直接写入这一键。 */
-export function useTodoState() {
-  return useQuery({ queryKey: ['todo', 'state'], queryFn: () => todo.state() });
-}
-
-export function markTodoRead(id: string) {
-  void todo
-    .markRead(id)
-    .catch((reason: unknown) =>
-      showToast({ variant: 'error', title: '标记已读失败', description: errorMessage(reason) }),
-    );
-}
 
 function openLink(url: string) {
   window.open(url, '_blank', 'noopener');

@@ -1,8 +1,12 @@
+import { lazy } from 'react';
 import { CircleCheckBig } from 'lucide-react';
 import { defineView } from '../../../app/module';
-import { markTodoRead, TodoView } from './TodoView';
+import { markTodoRead } from './client';
 
-export { TodoView, useTodoState } from './TodoView';
+export { useTodoState } from './client';
+export const TodoView = lazy(() =>
+  import('./TodoView').then((module) => ({ default: module.TodoView })),
+);
 
 export const todoView = defineView({
   pages: {

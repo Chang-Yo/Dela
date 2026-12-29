@@ -1,11 +1,13 @@
+import { lazy } from 'react';
 import { Mail } from 'lucide-react';
 import { defineView } from '../../../app/module';
 import { MailCredential } from './MailCredential';
 import { MailOnboardingStep } from './MailOnboardingStep';
 import { MailStorage } from './MailStorage';
 import { MailReplyActions } from './MailReplyActions';
-import { MailPage } from './MailView';
 import { leaveComposer, saveComposers } from './compose-close';
+
+const MailPage = lazy(() => import('./MailView').then((module) => ({ default: module.MailPage })));
 
 export const mailChatSuggestion = { icon: Mail, prompt: '最近邮箱收到什么来信' };
 

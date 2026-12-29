@@ -177,6 +177,10 @@ it('功能演示列出全部历史视频，按需播放和查看说明，不改�
   }));
   const lastSeen = localStorage.getItem('dela.release-notes.last-seen');
   await act(async () => root.render(<DemosSection />));
+  await vi.waitFor(async () => {
+    await settle();
+    expect(container.querySelectorAll('h2')).toHaveLength(releaseDemos.length);
+  });
   expect([...container.querySelectorAll('h2')].map((heading) => heading.textContent)).toEqual(
     releaseDemos.map((demo) => demo.title),
   );
