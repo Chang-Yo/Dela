@@ -64,7 +64,6 @@ export function getCampusSession(): Promise<Session> {
         const current = readCampusCookies();
         updateCampusCookie(current, cookie, removed);
         writeCampusCookies(current);
-        importedCookies = readCredential('campus-cookies');
         persistenceError = undefined;
       } catch {
         persistenceError = new Error('校园登录会话保存失败，请检查本机存储后重新登录');
