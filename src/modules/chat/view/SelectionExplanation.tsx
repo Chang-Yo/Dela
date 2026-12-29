@@ -15,7 +15,7 @@ import { acceptReplyComment } from './reply-comment';
 import { chatContract, type SelectionContext } from '../contract';
 
 const explainClient = createClient(chatContract, window.dela?.bridge);
-const textAnimation = { animation: 'fadeIn', sep: 'char' } as const;
+const textAnimation = { animation: 'fadeIn', sep: 'word' } as const;
 
 export function SelectionExplanation({
   title,

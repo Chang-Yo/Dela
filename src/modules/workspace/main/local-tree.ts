@@ -57,10 +57,38 @@ async function markGitIgnored(entries: WorkspaceEntry[], cwd: string) {
   }));
 }
 
-async function readDirectory(path: string, parentId: string | null, stored: WorkspaceEntry[]) {
-  const identities = new Map(
+const ignoredSearchDirs = new Set([
+  '.git',
+  'node_modules',
+  '.venv',
+  'venv',
+  'target',
+  'dist',
+  'build',
+  '.next',
+  '.nuxt',
+  '.cache',
+  '__pycache__',
+  '.build',
+  'out',
+  'coverage',
+  '.turbo',
+  '.gradle',
+  'Pods',
+]);
+const REFERENCE_FILE_LIMIT = 5000;
+
+function storedIdentityMap(stored: WorkspaceEntry[]) {
+  return new Map(
     stored.filter((item) => item.path && !item.remoteId).map((item) => [resolve(item.path!), item]),
   );
+}
+
+async function readDirectory(
+  path: string,
+  parentId: string | null,
+  identities: Map<string, WorkspaceEntry>,
+) {
   const children = await readdir(path, { withFileTypes: true });
   const entries: WorkspaceEntry[] = [];
   for (const child of children) {
@@ -91,7 +119,10 @@ export async function listLocalDirectory(id: string | null): Promise<WorkspaceEn
   if (parent && parent.kind !== 'project' && parent.kind !== 'folder')
     throw new Error('请选择目录');
   const path = parent?.path ?? workspaceRootDirectory();
-  return markGitIgnored(await readDirectory(resolve(path), id, storedEntries()), path);
+  return markGitIgnored(
+    await readDirectory(resolve(path), id, storedIdentityMap(storedEntries())),
+    path,
+  );
 }
 
 export async function localEntryAncestors(id: string): Promise<WorkspaceEntry[]> {
@@ -131,12 +162,10 @@ export async function getLocalWorkspaceState(): Promise<WorkspaceState> {
   const directory = hostPorts().paths.storage();
   const root = workspaceRootDirectory();
   const stored = storedEntries();
-  const entries = await markGitIgnored(await readDirectory(root, null, stored), root);
+  const identities = storedIdentityMap(stored);
+  const entries = await markGitIgnored(await readDirectory(root, null, identities), root);
   const byPath = new Map(
     entries.filter((item) => item.path).map((item) => [resolve(item.path!), item]),
-  );
-  const identities = new Map(
-    stored.filter((item) => item.path && !item.remoteId).map((item) => [resolve(item.path!), item]),
   );
   const add = async (path: string): Promise<WorkspaceEntry | null> => {
     path = resolve(path);
@@ -191,11 +220,13 @@ export async function searchLocalWorkspace(
   signal?: AbortSignal,
 ): Promise<WorkspaceEntry[]> {
   const stored = storedEntries();
+  const identities = storedIdentityMap(stored);
   const roots = rootId ? [entry(rootId)] : (await getLocalWorkspaceState()).entries;
   const found = new Map<string, WorkspaceEntry>();
   const seen = new Set<string>();
   const pending = roots.map((item) => ({ item, ancestors: [] as WorkspaceEntry[] }));
   const needle = query.toLocaleLowerCase();
+  const unbounded = !needle;
   while (pending.length) {
     if (signal?.aborted) return [];
     const { item, ancestors } = pending.pop()!;
@@ -204,15 +235,16 @@ export async function searchLocalWorkspace(
     if (item.name.toLocaleLowerCase().includes(needle)) {
       for (const parent of ancestors) found.set(parent.id, parent);
       found.set(item.id, item);
+      if (unbounded && found.size >= REFERENCE_FILE_LIMIT) break;
     }
     if (
       !item.path ||
       !['folder', 'project'].includes(item.kind) ||
-      ['.git', 'node_modules'].includes(item.name)
+      ignoredSearchDirs.has(item.name)
     )
       continue;
     try {
-      const children = await readDirectory(resolve(item.path), item.id, stored);
+      const children = await readDirectory(resolve(item.path), item.id, identities);
       for (const child of children) pending.push({ item: child, ancestors: [...ancestors, item] });
     } catch (error) {
       if (!['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;

@@ -36,6 +36,8 @@ import {
   publish,
   queuedTexts,
   snapshot,
+  streamMessageFingerprint,
+  stripStreamReasoning,
   TASK_NOTICE,
 } from './projection';
 import { composePrompt, promptSources } from './prompt';
@@ -163,6 +165,7 @@ export async function ensureLive(id: string): Promise<Live> {
 }
 
 export function disposeLive(id: string, entry: Live): void {
+  lastStreamFingerprints.delete(id);
   entry.unsubscribe();
   live.delete(id);
   entry.session.dispose();
@@ -238,6 +241,20 @@ async function generateSessionTitle(
   if (changed) emit(agentContract, 'session-title-changed', changed);
 }
 
+const pendingPublishes = new Set<string>();
+
+function schedulePublish(id: string) {
+  if (pendingPublishes.has(id)) return;
+  pendingPublishes.add(id);
+  queueMicrotask(() => {
+    pendingPublishes.delete(id);
+    const entry = live.get(id);
+    if (!entry) return;
+    touch(id, entry);
+    publish(id);
+  });
+}
+
 function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
   const reply = entry.run?.reply;
   switch (event.type) {
@@ -260,19 +277,28 @@ function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
       }
       break;
     case 'tool_execution_start':
-    case 'tool_execution_end':
       reply?.trackTool(event);
       if (event.parentToolCallId) {
-        stream(id, entry, true);
+        stream(id, entry);
         break;
       }
       runEvent(id, 'running', reply?.activeTool);
-      publish(id);
+      stream(id, entry, true);
+      break;
+    case 'tool_execution_end':
+      reply?.trackTool(event);
+      if (event.parentToolCallId) {
+        stream(id, entry);
+        break;
+      }
+      runEvent(id, 'running', reply?.activeTool);
+      if (event.toolName === 'task') schedulePublish(id);
+      else stream(id, entry, true);
       break;
     case 'tool_execution_update':
       if (event.parentToolCallId || event.toolName === 'run_code') break;
       reply?.trackTool(event);
-      if (event.toolName === 'task') publish(id);
+      if (event.toolName === 'task') schedulePublish(id);
       else stream(id, entry);
       break;
     case 'message_update':
@@ -285,10 +311,7 @@ function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
       publish(id);
       break;
     case 'message_end':
-      queueMicrotask(() => {
-        touch(id, entry);
-        publish(id);
-      });
+      schedulePublish(id);
       break;
     case 'compaction_start':
       touch(id, entry);
@@ -303,14 +326,20 @@ function onEvent(id: string, entry: Live, event: AgentSessionEvent) {
   }
 }
 
+const lastStreamFingerprints = new Map<string, string>();
+
 function stream(id: string, entry: Live, immediate = false) {
-  const message = entry.run?.reply.update(immediate);
-  if (message)
-    emit(agentContract, 'session-stream', {
-      sessionId: id,
-      message,
-      activeTool: entry.run?.reply.activeTool,
-    });
+  const raw = entry.run?.reply.update(immediate);
+  if (!raw) return;
+  const message = stripStreamReasoning(raw);
+  const fingerprint = `${entry.run?.reply.activeTool ?? ''}|${streamMessageFingerprint(message)}`;
+  if (!immediate && lastStreamFingerprints.get(id) === fingerprint) return;
+  lastStreamFingerprints.set(id, fingerprint);
+  emit(agentContract, 'session-stream', {
+    sessionId: id,
+    message,
+    activeTool: entry.run?.reply.activeTool,
+  });
 }
 
 function touch(id: string, entry: Live) {
@@ -575,6 +604,7 @@ async function runTurn(
     }),
   };
   entry.run = run;
+  lastStreamFingerprints.delete(id);
   runEvent(id, 'running');
   let status: TurnStatus = 'completed';
   let stopReason: string | undefined;

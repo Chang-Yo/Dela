@@ -1,5 +1,5 @@
 // Pi 的消息与会话状态映射为界面的 WorkspaceChat。
-import { existsSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import type {
   AgentSession,
   AgentSessionEvent,
@@ -365,11 +365,31 @@ export function createReplyStream(session: AgentSession, read = () => liveMessag
   };
 }
 
+const READ_CACHE_LIMIT = 30;
+const readMessagesCache = new Map<
+  string,
+  { mtimeMs: number; size: number; messages: ChatMessage[] }
+>();
+
 function readMessages(file: string, start: string | null): ChatMessage[] {
-  if (!existsSync(file)) return [];
+  const stat = statSync(file, { throwIfNoEntry: false });
+  if (!stat) return [];
+  const key = `${file}\0${start ?? ''}`;
+  const cached = readMessagesCache.get(key);
+  if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+    readMessagesCache.delete(key);
+    readMessagesCache.set(key, cached);
+    return cached.messages;
+  }
   try {
     const { SessionManager } = requirePiSync();
-    return storedMessages(SessionManager.open(file), start);
+    const messages = storedMessages(SessionManager.open(file), start);
+    readMessagesCache.set(key, { mtimeMs: stat.mtimeMs, size: stat.size, messages });
+    if (readMessagesCache.size > READ_CACHE_LIMIT) {
+      const oldest = readMessagesCache.keys().next().value;
+      if (oldest !== undefined) readMessagesCache.delete(oldest);
+    }
+    return messages;
   } catch {
     return [];
   }
@@ -391,6 +411,28 @@ function withoutToolImages(message: ChatMessage): ChatMessage {
     ...(message.toolResults && { toolResults: message.toolResults.map(strip) }),
     ...(parts && { parts }),
   };
+}
+
+/** 经 IPC 发往界面的流式帧额外剥离不展示的思考全文，避免思考期间反复序列化大文本。 */
+export function stripStreamReasoning(message: ChatMessage): ChatMessage {
+  if (!message.parts?.some((part) => part.type === 'reasoning' && part.text)) return message;
+  return {
+    ...message,
+    parts: message.parts.map((part) =>
+      part.type === 'reasoning' ? { type: 'reasoning' as const, text: '' } : part,
+    ),
+  };
+}
+
+export function streamMessageFingerprint(message: ChatMessage): string {
+  const parts = (message.parts ?? [])
+    .map((part) => {
+      if (part.type === 'text') return `t:${part.text.length}`;
+      if (part.type === 'reasoning') return 'r';
+      return `g:${part.results.map((step) => `${step.id}:${step.finishedAt ?? ''}:${step.output?.text.length ?? 0}:${step.output?.isError ? 1 : 0}`).join(',')}`;
+    })
+    .join('|');
+  return `${parts}#${message.content.length}#${message.stopped ? 1 : 0}`;
 }
 
 function usageOf(entry: Live | undefined): ContextUsageView | null {

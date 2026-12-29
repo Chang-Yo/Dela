@@ -192,8 +192,9 @@ export function ComposerMenu({
 }) {
   // 网格保留整份列表的滚动高度，只挂载视口附近和键盘选中的行。
   const [first, setFirst] = useState(0);
-  const start = Math.max(0, Math.min(first, items.length) - 12);
-  const end = Math.min(items.length, first + 24);
+  const clampedFirst = first >= items.length ? 0 : first;
+  const start = Math.max(0, clampedFirst - 12);
+  const end = Math.min(items.length, clampedFirst + 24);
   const positions = Array.from({ length: end - start }, (_, i) => start + i);
   if (index < start) positions.unshift(index);
   if (index >= end && index < items.length) positions.push(index);

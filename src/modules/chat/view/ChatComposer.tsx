@@ -750,7 +750,7 @@ export function ChatComposer({
         </PromptInputToolbar>
         {menuOpen && (
           <ComposerMenu
-            key={`${menu.kind}:${source}:${menu.query}`}
+            key={`${menu.kind}:${source}`}
             id={menuListId}
             items={items}
             index={index}
