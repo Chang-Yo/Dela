@@ -1,6 +1,6 @@
 import { useActionState, useId, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowUpLeft, Download, GitCompare, MessageSquareDot, SquarePen } from 'lucide-react';
+import { ArrowUpLeft, Download, FileDiff, MessageSquareDot, SquarePen } from 'lucide-react';
 import {
   SESSION_TITLE_LIMIT,
   type ChatComment,
@@ -328,7 +328,7 @@ function ChatSessionView({
                   })
                 }
               >
-                <GitCompare />
+                <FileDiff />
               </Button>
             </Tooltip>
           )}

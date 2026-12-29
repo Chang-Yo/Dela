@@ -7,8 +7,8 @@ import {
   ChevronsUpDown,
   Columns2,
   FileCode2,
+  FileDiff,
   GitBranch,
-  GitCompare,
   RefreshCw,
   Rows2,
   Search,
@@ -328,7 +328,7 @@ export function MultiFileDiffView({
   const shell = (children: ReactNode) => (
     <section aria-label={title} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <PanelHeader className="px-3" size="sm">
-        <GitCompare aria-hidden className="size-4 shrink-0 text-ink-3" />
+        <FileDiff aria-hidden className="size-4 shrink-0 text-ink-3" />
         <span className="shrink-0 text-sm font-medium text-ink">{title}</span>
         {branch && (
           <span

@@ -3,8 +3,8 @@ import type { ComponentType } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import {
   BotMessageSquare,
+  FileDiff,
   FileText,
-  GitCompare,
   Globe,
   MessageSquare,
   MessageSquareDot,
@@ -48,7 +48,7 @@ function SubagentTabIcon({ className }: TabIconProps) {
   return <BotMessageSquare aria-label="子会话" className={className} />;
 }
 function ReviewTabIcon({ className }: TabIconProps) {
-  return <GitCompare className={className} />;
+  return <FileDiff className={className} />;
 }
 function TerminalTabIcon({ className }: TabIconProps) {
   return <SquareTerminal className={className} />;
