@@ -213,6 +213,15 @@ export const settingsContract = defineContract('settings', {
   exportData: { input: z.undefined(), output: z.custom<BackupResult>() },
   cacheSize: { input: z.undefined(), output: z.number() },
   clearCache: { input: z.undefined(), output: z.custom<CacheClearResult>() },
+  logInfo: {
+    input: z.undefined(),
+    output: z.object({
+      directory: z.string(),
+      channel: z.enum(['dev', 'stable']),
+      level: z.enum(['debug', 'info', 'warn', 'error', 'fatal']),
+    }),
+  },
+  openLogDirectory: { input: z.undefined(), output: z.void() },
 });
 
 declare module '../../app/module' {

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { hostPorts } from '../ports';
+import { createLogger, safeUrlHost } from '../observability';
 import type { LlmModelSettings, LlmProviderView, LlmVerifyResult } from '../protocol/llm';
 import {
   LLM_MODEL_LIMIT,
@@ -245,6 +246,7 @@ function parseModelList(payload: unknown): string[] | null {
 }
 
 const VERIFY_TIMEOUT = 15000;
+const llmLog = createLogger('agent.llm');
 
 function verificationKey(input: { id?: string; apiKey?: string }): string {
   const key = input.apiKey?.trim();
@@ -262,6 +264,8 @@ export async function verifyLlm(input: {
     .parse(input);
   const key = verificationKey(parsed);
   if (!key) return { ok: false, message: '请先填写 API Key' };
+  const startedAt = Date.now();
+  const host = safeUrlHost(parsed.baseUrl);
   const { baseUrl } = parsed;
   const typed = baseUrl.replace(/\/+$/, '');
   let unreachable = false;
@@ -273,11 +277,19 @@ export async function verifyLlm(input: {
         headers: { Authorization: `Bearer ${key}` },
       });
       if (response.status === 401 || response.status === 403) {
+        llmLog.warn('provider.verify', {
+          durationMs: Date.now() - startedAt,
+          data: { ok: false, host, status: response.status },
+        });
         return { ok: false, message: `密钥无效或无权限（HTTP ${response.status}）` };
       }
       if (response.ok) {
         const models = parseModelList(await response.json().catch(() => null));
         if (models) {
+          llmLog.info('provider.verify', {
+            durationMs: Date.now() - startedAt,
+            data: { ok: true, host, modelCount: models.length },
+          });
           return {
             ok: true,
             message: models.length ? `连接成功，发现 ${models.length} 个模型` : '连接成功',
@@ -290,6 +302,10 @@ export async function verifyLlm(input: {
       unreachable = true;
     }
   }
+  llmLog.warn('provider.verify', {
+    durationMs: Date.now() - startedAt,
+    data: { ok: false, host, unreachable },
+  });
   return {
     ok: false,
     message: unreachable
@@ -322,6 +338,8 @@ export async function verifyLlmModel(input: unknown): Promise<LlmVerifyResult> {
   const correction = corrected ? { baseUrl: corrected } : {};
   const settings = parsed.settings ?? {};
   const effort = settings.effort ?? settings.effortLevels?.[0];
+  const startedAt = Date.now();
+  const host = piProvider ? piProvider : safeUrlHost(corrected ?? typed);
   try {
     const text = await verifyModel({
       piProvider,
@@ -330,7 +348,12 @@ export async function verifyLlmModel(input: unknown): Promise<LlmVerifyResult> {
       model: parsed.model,
       reasoning: Boolean(effort && effort !== 'none'),
     });
-    return text.trim()
+    const ok = Boolean(text.trim());
+    llmLog[ok ? 'info' : 'warn']('model.verify', {
+      durationMs: Date.now() - startedAt,
+      data: { ok, host, model: parsed.model },
+    });
+    return ok
       ? { ok: true, message: '模型可用', ...correction }
       : { ok: false, message: '请求完成但未返回内容，可用性待确认', ...correction };
   } catch (cause) {
@@ -338,6 +361,10 @@ export async function verifyLlmModel(input: unknown): Promise<LlmVerifyResult> {
     // pi-ai 的 onResponse 只在成功时回调，失败的状态码只在这段文案里。
     const message = cause instanceof Error ? cause.message : '';
     const status = /^\s*(\d{3})\b/.exec(message)?.[1];
+    llmLog.warn('model.verify', {
+      durationMs: Date.now() - startedAt,
+      data: { ok: false, host, model: parsed.model, ...(status ? { status: Number(status) } : {}) },
+    });
     return {
       ok: false,
       message: status

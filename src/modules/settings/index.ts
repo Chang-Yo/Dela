@@ -1,8 +1,10 @@
 // 设置：偏好读写、条款接受记录、导出本机数据与缓存清理。设置页在 view/，依赖外壳的分区由 app/renderer/settings 注入。
 import { BrowserWindow, type WebContents } from 'electron';
+import { mkdirSync } from 'node:fs';
 import { defineModule } from '../../app/module';
 import { getAgentInstruction, setAgentInstruction } from '../../core/agent/instruction';
 import { resetMcpConnections } from '../../core/capabilities/mcp';
+import { currentLogChannel, currentLogLevel, logDirectory } from '../../core/observability';
 import { hostPorts } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
 import { settingsContract } from './contract';
@@ -129,5 +131,15 @@ export const settingsModule = defineModule({
     },
     cacheSize,
     clearCache: clearCaches,
+    logInfo: () => ({
+      directory: logDirectory(),
+      channel: currentLogChannel(),
+      level: currentLogLevel(),
+    }),
+    openLogDirectory: async () => {
+      const directory = logDirectory();
+      mkdirSync(directory, { recursive: true });
+      await hostPorts().desktop.open(directory);
+    },
   }),
 });

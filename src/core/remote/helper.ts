@@ -14,6 +14,7 @@ import type { RemoteChannelState, RemoteSetupProgress, RemoteTask } from '../pro
 import type { FileChangeDetail } from '../protocol/agent';
 import type { UncommittedChanges } from '../protocol/changes';
 import { hostPorts } from '../ports';
+import { createLogger } from '../observability';
 import {
   exec,
   locateSsh,
@@ -24,6 +25,8 @@ import {
   type RemoteDirEntry,
   type RemoteTarget,
 } from './transport';
+
+const remoteLog = createLogger('remote.helper');
 
 /** 必须与 helper/main.go 的 helperVersion 一致：不匹配说明远端跑的不是这一版产物。 */
 export const HELPER_VERSION = '0.3.11';
@@ -665,9 +668,27 @@ async function bootstrap(
   onProgress?: (progress: RemoteSetupProgress) => void,
 ): Promise<{ remote: Endpoint; dir: string }> {
   const step = async <T>(name: RemoteSetupProgress['step'], work: () => Promise<T>): Promise<T> => {
+    const startedAt = Date.now();
     try {
-      return await work();
+      const value = await work();
+      remoteLog.info('bootstrap.step', {
+        durationMs: Date.now() - startedAt,
+        data: {
+          host: target.host,
+          step: name,
+          ok: true,
+          ...(name === 'start' && value && typeof value === 'object' && 'reused' in value
+            ? { reused: Boolean((value as { reused: unknown }).reused) }
+            : {}),
+        },
+      });
+      return value;
     } catch (error) {
+      remoteLog.warn('bootstrap.step', {
+        durationMs: Date.now() - startedAt,
+        data: { host: target.host, step: name, ok: false },
+        error,
+      });
       onProgress?.({
         step: name,
         ok: false,
@@ -868,7 +889,9 @@ class Channel {
           if (!this.closed) this.fail(reason.slice(0, 300));
           return;
         }
-        console.warn(`[remotes] ${this.target.host} 连接失败，${backoff}ms 后重试`, reason);
+        remoteLog.warn('channel.retry', {
+          data: { host: this.target.host, backoffMs: backoff, reason },
+        });
         await new Promise((resolve) => setTimeout(resolve, backoff));
         backoff = Math.min(backoff * 2, RECONNECT_MAX_MS);
       }
@@ -900,16 +923,27 @@ class Channel {
         .then(() => {
           failures = 0;
         })
-        .catch(() => {
-          if (++failures >= HEARTBEAT_FAILURES_BEFORE_LOST && this.endpoint === endpoint)
+        .catch((error: unknown) => {
+          failures += 1;
+          if (failures >= HEARTBEAT_FAILURES_BEFORE_LOST && this.endpoint === endpoint) {
+            remoteLog.warn('heartbeat.failed', {
+              data: { host: this.target.host, failures, lost: true },
+              error,
+            });
             this.lost('心跳连续失败');
+          } else {
+            remoteLog.debug('heartbeat.failed', {
+              data: { host: this.target.host, failures, lost: false },
+              error,
+            });
+          }
         });
     }, HEARTBEAT_MS);
   }
 
   lost(why: string) {
     if (this.closed || this.state !== 'ready') return;
-    console.warn(`[remotes] ${this.target.host} 通道中断（${why}），开始重连`);
+    remoteLog.warn('channel.lost', { data: { host: this.target.host, reason: why } });
     this.teardown();
     void this.connect('reconnecting');
   }
@@ -922,7 +956,9 @@ class Channel {
         timeoutMs: PROBE_TIMEOUT_MS,
       });
       if (response.status >= 200 && response.status < 300) return;
-    } catch {}
+    } catch (error) {
+      remoteLog.warn('suspect.failed', { data: { host: this.target.host }, error });
+    }
     if (this.endpoint === endpoint) this.lost('探活失败');
   }
 
@@ -953,8 +989,17 @@ class Channel {
 
   private setState(state: ChannelState) {
     if (this.state !== state) {
+      const from = this.state;
       this.state = state;
       this.since = Date.now();
+      remoteLog.info('channel.state', {
+        data: {
+          host: this.target.host,
+          from,
+          to: state,
+          ...(this.reason ? { reason: this.reason } : {}),
+        },
+      });
     }
     if (state !== 'unavailable') this.reason = '';
     this.onState();
@@ -1197,6 +1242,8 @@ async function runTask(
   options: HelperExecOptions,
 ): Promise<HelperExecResult> {
   const id = options.id ?? randomBytes(12).toString('hex');
+  const startedAt = Date.now();
+  remoteLog.debug('task.start', { data: { host: channel.target.host, taskId: id } });
   const body = JSON.stringify({
     id,
     command,
@@ -1232,8 +1279,12 @@ async function runTask(
           (value) => {
             const frame = value as TaskFrame;
             if (frame.type === 'gap') {
-              lost += frame.bytes ?? 0;
-              offset += frame.bytes ?? 0;
+              const gapBytes = frame.bytes ?? 0;
+              lost += gapBytes;
+              offset += gapBytes;
+              remoteLog.warn('task.gap', {
+                data: { host: channel.target.host, taskId: id, lostBytes: gapBytes },
+              });
             } else if (frame.type === 'output' && frame.data) {
               const chunk = Buffer.from(frame.data, 'base64');
               offset = (frame.offset ?? offset) + chunk.length;
@@ -1249,7 +1300,22 @@ async function runTask(
       }
     }
     const final = exit as TaskFrame;
-    return { code: final.code ?? 0, state: final.state ?? 'exited', lost };
+    const outcome: HelperExecResult = {
+      code: final.code ?? 0,
+      state: final.state ?? 'exited',
+      lost,
+    };
+    remoteLog[outcome.state === 'timeout' || outcome.lost > 0 ? 'warn' : 'debug']('task.end', {
+      durationMs: Date.now() - startedAt,
+      data: {
+        host: channel.target.host,
+        taskId: id,
+        state: outcome.state,
+        code: outcome.code,
+        lost: outcome.lost,
+      },
+    });
+    return outcome;
   } finally {
     signal?.removeEventListener('abort', cancel);
   }

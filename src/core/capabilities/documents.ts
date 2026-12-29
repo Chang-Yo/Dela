@@ -10,6 +10,7 @@ import { fromBufferPromise } from 'yauzl';
 import { z } from 'zod';
 import { toolFilePath } from '../agent/session-path';
 import { CredentialDecryptionError, hostPorts, registerSecretLabel } from '../ports';
+import { createLogger, protectSecret } from '../observability';
 import { documentExtensions } from '../protocol/files';
 import { fileAddressSchema, withResourceFile } from './resources';
 
@@ -21,6 +22,7 @@ const POLL_INTERVAL_MS = 3000;
 const PARSE_TIMEOUT_MS = 15 * 60 * 1000;
 const CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const TOKEN_HINT = '请在 设置 › 内置能力 › 文档 中配置 MinerU Token';
+const docLog = createLogger('capability.doc');
 
 registerSecretLabel(TOKEN, 'MinerU 凭据');
 
@@ -157,28 +159,50 @@ async function extension(file: Blob, path: string): Promise<string> {
 }
 
 async function parseCached(token: string, root: string, path: string, signal?: AbortSignal) {
+  const startedAt = Date.now();
   const info = await stat(path);
   if (!info.isFile()) throw new Error('Expected a local file.');
   if (info.size > FILE_BYTE_LIMIT) throw new Error('MinerU limit: 200 MB.');
   const file = await openAsBlob(path);
-  const upload = `document.${await extension(file, path)}`;
+  const ext = await extension(file, path);
+  const upload = `document.${ext}`;
   const hash = createHash('sha256');
   for await (const chunk of file.stream()) hash.update(chunk);
   const directory = join(root, hash.digest('hex'));
   const content = join(directory, 'content.md');
-  if (existsSync(content)) return directory;
+  if (existsSync(content)) {
+    docLog.info('document.parse', {
+      durationMs: Date.now() - startedAt,
+      data: { ext, sizeBytes: info.size, cacheHit: true, ocrRetry: false },
+    });
+    return directory;
+  }
   const staging = `${directory}.${randomUUID()}`;
+  let ocrRetry = false;
   try {
     let markdown = await unpack(await extract(token, file, upload, false, signal), staging);
-    if (!markdown.trim())
+    if (!markdown.trim()) {
+      ocrRetry = true;
       markdown = await unpack(await extract(token, file, upload, true, signal), staging);
+    }
     const linked = markdown.replaceAll('](images/', `](${directory}${sep}images${sep}`);
     await writeFile(join(staging, 'content.md'), linked);
     // 同一文件并发解析时先到者生效，后到者的结果丢弃。
     await rename(staging, directory).catch((error) => {
       if (!existsSync(content)) throw error;
     });
+    docLog.info('document.parse', {
+      durationMs: Date.now() - startedAt,
+      data: { ext, sizeBytes: info.size, cacheHit: false, ocrRetry },
+    });
     return directory;
+  } catch (error) {
+    docLog.error('document.parse.failed', {
+      durationMs: Date.now() - startedAt,
+      data: { ext, sizeBytes: info.size, ocrRetry },
+      error,
+    });
+    throw error;
   } finally {
     await rm(staging, { recursive: true, force: true });
   }
@@ -216,6 +240,7 @@ export function createDocumentReader() {
       throw new Error(
         `Missing MinerU token. Configure it in Settings > Built-in Capabilities > Documents.`,
       );
+    protectSecret(token);
     const root = join(hostPorts().paths.temp(), 'dela-documents');
     await mkdir(root, { recursive: true });
     for (const entry of await readdir(root)) {

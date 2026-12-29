@@ -24,6 +24,9 @@ import type {
 import type { RemoteBackend } from '../remote/operations';
 import { loadPi, localBashOperations } from './pi';
 import { hostPorts } from '../ports';
+import { createLogger } from '../observability';
+
+const taskLog = createLogger('agent.task');
 
 export interface TaskNotice {
   text: string;
@@ -101,15 +104,35 @@ export function trackTask(
           outcome,
           finishedAt: Date.now(),
         });
+        taskLog[outcome.status === 'failed' ? 'warn' : 'info']('task.end', {
+          sessionId: entry.parent.id,
+          durationMs: entry.finishedAt! - entry.startedAt,
+          data: {
+            taskId: entry.id,
+            kind: entry.kind,
+            status: outcome.status,
+            exitCode: outcome.exitCode,
+            stoppedBy: entry.stoppedBy,
+            error: outcome.error,
+          },
+        });
         // 父会话正在归档或删除：不投递，也不推快照（删除后会话已不存在）。
         if (entry.stoppedBy === 'session') return;
         entry.parent.publish();
-        void entry.parent
-          .deliver(notice(entry))
-          .catch((error: unknown) => console.error('后台任务通知投递失败', error));
+        void entry.parent.deliver(notice(entry)).catch((error: unknown) =>
+          taskLog.error('task.notice_failed', {
+            sessionId: entry.parent.id,
+            error,
+            data: { taskId: entry.id },
+          }),
+        );
       }),
   };
   tasks.set(entry.id, entry);
+  taskLog.info('task.start', {
+    sessionId: entry.parent.id,
+    data: { taskId: entry.id, kind: entry.kind },
+  });
   entry.parent.publish();
 }
 
@@ -146,6 +169,10 @@ export function stopTask(id: string, by: 'user' | 'model' | 'session') {
   const task = tasks.get(id);
   if (task?.status !== 'running') return;
   task.stoppedBy ??= by;
+  taskLog.info('task.stop', {
+    sessionId: task.parent.id,
+    data: { taskId: task.id, kind: task.kind, by },
+  });
   task.stop();
 }
 

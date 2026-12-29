@@ -2,6 +2,7 @@ import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { z } from 'zod';
 import type { TaskStatus, SubagentDetails } from '../protocol/agent';
 import { hostPorts } from '../ports';
+import { createLogger } from '../observability';
 import { live } from './session/live';
 import { encodeMeta } from './session/message-meta';
 import { insertChildSession, row } from './session/store';
@@ -41,14 +42,20 @@ export type RunSubagent = (
   signal: AbortSignal | undefined,
 ) => Promise<SubagentResult>;
 
+const subagentLog = createLogger('agent.subagent');
 let running = 0;
 
-function checkLimit() {
+function checkLimit(parentId: string) {
   const limit = readSubagentLimit();
-  if (running >= limit)
+  if (running >= limit) {
+    subagentLog.warn('subagent.limit_reached', {
+      sessionId: parentId,
+      data: { running, limit },
+    });
     throw new Error(
       `Concurrent subagent limit reached (${limit}). Wait for a running task to finish.`,
     );
+  }
 }
 
 const appendInput = z.strictObject({
@@ -63,7 +70,12 @@ export function subagentTools(
 ): ToolDefinition[] {
   function startBackground(taskId: string, label: string, prompt: string) {
     running += 1;
+    const startedAt = Date.now();
     const abort = new AbortController();
+    subagentLog.info('subagent.spawn', {
+      sessionId: parent.id,
+      data: { taskId, background: true, running },
+    });
     trackTask(
       {
         id: taskId,
@@ -73,7 +85,16 @@ export function subagentTools(
         stop: () => abort.abort(),
         pendingInstructions: [],
       },
-      runSubagent(taskId, prompt, abort.signal).finally(() => (running -= 1)),
+      runSubagent(taskId, prompt, abort.signal)
+        .then((result) => {
+          subagentLog[result.status === 'failed' ? 'warn' : 'info']('subagent.end', {
+            sessionId: parent.id,
+            durationMs: Date.now() - startedAt,
+            data: { taskId, background: true, status: result.status, error: result.error },
+          });
+          return result;
+        })
+        .finally(() => (running -= 1)),
     );
   }
 
@@ -118,19 +139,29 @@ Set background to return early. Use task_append with the returned taskId to cont
         onUpdate,
       ) {
         signal?.throwIfAborted();
-        checkLimit();
+        checkLimit(parent.id);
         const taskId = insertChildSession(row(parent.id), params.description, cwd);
         if (params.background) {
           startBackground(taskId, params.description, params.prompt);
           return receipt(taskId, 'activated');
         }
         running += 1;
+        const startedAt = Date.now();
+        subagentLog.info('subagent.spawn', {
+          sessionId: parent.id,
+          data: { taskId, background: false, running },
+        });
         try {
           onUpdate?.({
             content: [],
             details: { taskId, status: 'running' } satisfies SubagentDetails,
           });
           const result = await runSubagent(taskId, params.prompt, signal);
+          subagentLog[result.status === 'failed' ? 'warn' : 'info']('subagent.end', {
+            sessionId: parent.id,
+            durationMs: Date.now() - startedAt,
+            data: { taskId, background: false, status: result.status, error: result.error },
+          });
           const final: SubagentDetails = { taskId, status: result.status, reply: result.reply };
           const text =
             result.status === 'completed'
@@ -167,15 +198,29 @@ Set background to return early. Use task_append with the returned taskId to cont
         }
         if (child.parent_id !== parent.id || child.sidechat_start || child.archived)
           throw new Error(`Subagent not found: ${taskId}`);
-        if (appendBeforeStart(taskId, content)) return receipt(taskId, 'steered');
+        if (appendBeforeStart(taskId, content)) {
+          subagentLog.info('subagent.append', {
+            sessionId: parent.id,
+            data: { taskId, mode: 'queued_before_start' },
+          });
+          return receipt(taskId, 'steered');
+        }
         const entry = live.get(taskId);
         if (entry?.run || taskRunning(taskId)) {
           if (!entry?.run || entry.run.finishing || entry.run.cancelled)
             throw new Error('The subagent is finishing. Retry after it settles.');
           await entry.session.steer(encodeMeta({ turnId: entry.run.id, body: content }) + content);
+          subagentLog.info('subagent.append', {
+            sessionId: parent.id,
+            data: { taskId, mode: 'steered' },
+          });
           return receipt(taskId, 'steered');
         }
-        checkLimit();
+        checkLimit(parent.id);
+        subagentLog.info('subagent.append', {
+          sessionId: parent.id,
+          data: { taskId, mode: 'resumed' },
+        });
         startBackground(taskId, child.title, content);
         return receipt(taskId, 'activated');
       },

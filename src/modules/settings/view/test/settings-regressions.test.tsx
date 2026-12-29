@@ -20,6 +20,7 @@ import { FeedbackDialog } from '../FeedbackDialog';
 import { LlmSection } from '../agent/LlmSection';
 import { DemosSection } from '../DemosSection';
 import { GeneralSection } from '../GeneralSection';
+import { StorageSection } from '../StorageSection';
 import { releaseDemos } from '../../../update/view';
 import { dismissToast, toasts } from '../../../../ui/toast';
 
@@ -403,4 +404,28 @@ it('adopts the versioned API base discovered while creating a provider', async (
   await act(async () => button('一键导入').click());
   await act(async () => button('保存').click());
   expect(saved?.baseUrl).toBe('http://192.168.60.110:13000/v1');
+});
+
+it('项目与数据设置展示日志通道信息并可打开日志目录', async () => {
+  window.dela = { bridge } as unknown as NonNullable<typeof window.dela>;
+  const openLogDirectory = vi.fn().mockResolvedValue(undefined);
+  api['settings:cacheSize'] = () => 0;
+  api['settings:logInfo'] = () => ({
+    directory: 'C:\\Users\\demo\\.dela\\logs\\dev',
+    channel: 'dev',
+    level: 'debug',
+  });
+  api['settings:openLogDirectory'] = openLogDirectory;
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={new QueryClient()}>
+        <StorageSection views={[]} />
+      </QueryClientProvider>,
+    ),
+  );
+  await settle();
+  expect(container.textContent).toContain('运行日志');
+  expect(container.textContent).toContain('开发版日志（debug）');
+  await act(async () => button('打开日志目录').click());
+  expect(openLogDirectory).toHaveBeenCalledOnce();
 });

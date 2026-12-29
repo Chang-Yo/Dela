@@ -6,6 +6,9 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import type { DiscoveryTool } from '@earendil-works/pi-codemode/discovery';
 import { z } from 'zod';
+import { createLogger } from '../observability';
+
+const toolLog = createLogger('agent.tool');
 
 const searchInput = z.strictObject({
   query: z.string().optional(),
@@ -116,6 +119,17 @@ export async function registerProgramTools(
         call: `await tools.${toCodemodeIdentifier(tool.name)}(args)`,
       }));
       const nextOffset = matches.length > offset + limit ? offset + limit : undefined;
+      toolLog.debug('tool_search', {
+        data: {
+          server,
+          hasQuery: Boolean(term),
+          offset,
+          limit,
+          matchCount: matches.length,
+          returned: results.length,
+          exact: Boolean(exact),
+        },
+      });
       return {
         content: [{ type: 'text', text: JSON.stringify({ results, nextOffset }) }],
         details: undefined,
