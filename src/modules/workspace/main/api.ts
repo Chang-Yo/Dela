@@ -58,7 +58,6 @@ import {
   readLocalTextAsync,
   textRevision,
   writeLocalText,
-  writeLocalTextAsync,
 } from './files';
 import type { DocumentContent } from '../../../core/protocol/workbench';
 
@@ -963,26 +962,6 @@ export function saveWorkspaceNote(id: string, text: string, revision: string): s
   const format = localFileFormat(path);
   if (format !== 'markdown' && format !== 'text') throw new Error('只有文本文件可以编辑');
   const next = writeLocalText(path, text, revision);
-  if (!isAbsolute(id))
-    hostPorts()
-      .database()
-      .prepare('UPDATE workspace_entries SET updated_at=? WHERE id=?')
-      .run(new Date().toISOString(), id);
-  return next;
-}
-
-export async function saveWorkspaceNoteAsync(
-  id: string,
-  text: string,
-  revision: string,
-): Promise<string> {
-  prepareStorage();
-  const item = entry(id);
-  if (item.kind !== 'file') throw new Error('只有文本文件可以编辑');
-  const path = entryLocalPath(item);
-  const format = await localFileFormatAsync(path);
-  if (format !== 'markdown' && format !== 'text') throw new Error('只有文本文件可以编辑');
-  const next = await writeLocalTextAsync(path, text, revision);
   if (!isAbsolute(id))
     hostPorts()
       .database()

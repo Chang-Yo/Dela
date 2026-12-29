@@ -1,6 +1,6 @@
 // 原地覆写保留文件权限和链接关系，正文沿用用户的换行符和 BOM。
 import { closeSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
-import { open, readFile, stat, writeFile } from 'node:fs/promises';
+import { open, readFile, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import {
   SNIFF_BYTES,
@@ -103,6 +103,7 @@ export function checkTextSaveSize(text: string): void {
     throw new Error(`文件超过 ${TEXT_FILE_MAX_MB} MB，无法保存`);
 }
 
+// 同一文件可能以不同路径打开。主进程连续校验和写入，避免两份草稿同时通过校验。
 export function writeLocalText(path: string, text: string, revision: string): string {
   if (statSync(path).size > TEXT_FILE_MAX_BYTES)
     throw new Error(`磁盘文件已超过 ${TEXT_FILE_MAX_MB} MB，无法覆盖。请另存草稿。`);
@@ -111,20 +112,5 @@ export function writeLocalText(path: string, text: string, revision: string): st
   if (textRevision(disk) !== revision)
     throw new Error('文件已在外部修改。你的草稿仍在，请另存或重新载入后编辑。');
   writeFileSync(path, text);
-  return textRevision(text);
-}
-
-export async function writeLocalTextAsync(
-  path: string,
-  text: string,
-  revision: string,
-): Promise<string> {
-  if ((await stat(path)).size > TEXT_FILE_MAX_BYTES)
-    throw new Error(`磁盘文件已超过 ${TEXT_FILE_MAX_MB} MB，无法覆盖。请另存草稿。`);
-  checkTextSaveSize(text);
-  const disk = await readFile(path, 'utf8');
-  if (textRevision(disk) !== revision)
-    throw new Error('文件已在外部修改。你的草稿仍在，请另存或重新载入后编辑。');
-  await writeFile(path, text);
   return textRevision(text);
 }
