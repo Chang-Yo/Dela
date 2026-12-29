@@ -187,6 +187,7 @@ export function IntroSequence({ onAgree }: { onAgree: () => void }) {
           )}
 
           <ConsentCheckboxes
+            checkboxClassName="bg-transparent dark:bg-transparent border border-ink/45 shadow-none hover:bg-ink/10 data-[state=checked]:border-accent data-[state=checked]:bg-accent"
             className="w-full text-ink"
             disabled={pending || leaving}
             onRiskChange={setRiskChecked}

@@ -11,6 +11,7 @@ type ConsentCheckboxesProps = {
   onRiskChange: (checked: boolean) => void;
   disabled?: boolean;
   className?: string;
+  checkboxClassName?: string;
 };
 
 const linkClass =
@@ -42,6 +43,7 @@ export function ConsentCheckboxes({
   onRiskChange,
   disabled = false,
   className,
+  checkboxClassName,
 }: ConsentCheckboxesProps) {
   const termsId = useId();
   const riskId = useId();
@@ -51,7 +53,7 @@ export function ConsentCheckboxes({
       <div className="flex items-start gap-2.5">
         <Checkbox
           checked={termsChecked}
-          className="mt-0.5"
+          className={cn('mt-0.5', checkboxClassName)}
           disabled={disabled}
           id={termsId}
           onCheckedChange={(value) => onTermsChange(value === true)}
@@ -70,7 +72,7 @@ export function ConsentCheckboxes({
       <div className="flex items-start gap-2.5">
         <Checkbox
           checked={riskChecked}
-          className="mt-0.5"
+          className={cn('mt-0.5', checkboxClassName)}
           disabled={disabled}
           id={riskId}
           onCheckedChange={(value) => onRiskChange(value === true)}
