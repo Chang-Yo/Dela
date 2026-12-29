@@ -14,6 +14,7 @@ const statusTone: Record<ToolStepStatus, TraceTone> = {
 
 type ToolStepProps = Omit<ComponentProps<'div'>, 'children'> & {
   status: ToolStepStatus;
+  tone?: TraceTone;
   icon: ReactNode;
   /** 动词短语，已按状态选好进行时或完成时。 */
   label: string;
@@ -27,7 +28,7 @@ type ToolStepProps = Omit<ComponentProps<'div'>, 'children'> & {
   children?: ReactNode;
 };
 
-function ToolStep({ status, label, target, ...props }: ToolStepProps) {
+function ToolStep({ status, label, target, tone = statusTone[status], ...props }: ToolStepProps) {
   return (
     <TraceDisclosure
       data-slot="tool-step"
@@ -51,7 +52,7 @@ function ToolStep({ status, label, target, ...props }: ToolStepProps) {
           )}
         </>
       }
-      tone={statusTone[status]}
+      tone={tone}
       {...props}
     />
   );

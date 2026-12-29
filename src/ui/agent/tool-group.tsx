@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { cn } from '../lib/cn';
 import { Shimmer } from '../shimmer';
-import { TraceDisclosure, type TraceTone } from './trace';
+import { TraceDisclosure } from './trace';
 
 /** 同一组始终保留一个折叠按钮，进度变化只替换摘要。 */
 function ToolGroup({
@@ -9,7 +9,6 @@ function ToolGroup({
   running,
   summary,
   meta,
-  tone,
   children,
   className,
   ...props
@@ -18,7 +17,6 @@ function ToolGroup({
   running: boolean;
   summary: string;
   meta?: ReactNode;
-  tone?: TraceTone;
 }) {
   return (
     <div className={cn('my-1', className)} data-slot="tool-group" {...props}>
@@ -30,7 +28,6 @@ function ToolGroup({
           </span>
         }
         meta={meta}
-        tone={tone}
       >
         {children}
       </TraceDisclosure>

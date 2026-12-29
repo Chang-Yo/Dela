@@ -105,7 +105,7 @@ function ChatToolGroup({ results, live }: { results: AgentToolResult[]; live: bo
   const interrupted = steps.some(({ status }) => status === 'interrupted');
   const counts = !current && editTotals(results);
   const single = steps.length === 1 ? steps[0] : undefined;
-  if (single?.run) return <TaskStep result={single.result} run={single.run} />;
+  if (single?.run) return <TaskStep result={single.result} run={single.run} tone="neutral" />;
   const entry = toolEntry(current?.result.name ?? results[0]!.name);
   const detail = single && toolStepContent(entry, single.result, single.status);
   let summary: string;
@@ -125,13 +125,12 @@ function ChatToolGroup({ results, live }: { results: AgentToolResult[]; live: bo
         ) : interrupted ? (
           '未完成'
         ) : counts ? (
-          <DiffStat counts={counts} hideZero />
+          <DiffStat counts={counts} hideZero neutral />
         ) : (
           detail?.meta
         )
       }
       summary={summary}
-      tone={failed ? 'danger' : current ? 'accent' : 'neutral'}
     >
       {single ? detail?.body : steps.map((step) => <ChatToolStep key={step.result.id} {...step} />)}
     </ToolGroup>
