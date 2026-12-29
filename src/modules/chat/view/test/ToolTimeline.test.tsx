@@ -9,6 +9,8 @@ let host: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-12-29T12:00:00Z'));
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('matchMedia', () => ({
     matches: true,
@@ -23,16 +25,18 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
-it('展开工具组且处于 Thinking 时，顶部显示已完成摘要、底部显示 Thinking，新工具进入后立即替换', async () => {
+it('展开工具组且处于 Thinking 时显示耗时，折叠态不显示时间，新工具进入后立即替换', async () => {
+  const base = Date.now();
   const first: AgentToolResult = {
     id: 'call-1',
     name: 'bash',
     input: { command: 'ls' },
-    startedAt: 1,
-    finishedAt: 2,
+    startedAt: base - 1000,
+    finishedAt: base,
   };
   const render = (results: AgentToolResult[], thinking: boolean) =>
     act(async () =>
@@ -41,22 +45,38 @@ it('展开工具组且处于 Thinking 时，顶部显示已完成摘要、底部
 
   await render([first], true);
   const toggle = host.querySelector<HTMLButtonElement>('[data-trace-toggle]')!;
-  // 折叠态顶部显示 Thinking。
-  expect(toggle.textContent).toContain('Thinking');
+  // 折叠态只显示 Thinking，不显示时间。
+  await act(async () => {
+    vi.advanceTimersByTime(22_000);
+  });
+  expect(toggle.textContent).toBe('Thinking');
+  expect(host.querySelector('[role="status"]')).toBeNull();
 
-  // 展开态顶部显示已完成步骤摘要，底部独立显示 Thinking 状态行。
+  // 展开态顶部显示已完成步骤摘要，底部显示 Thinking 耗时并每秒递增。
   await act(async () => toggle.click());
   expect(toggle.textContent).not.toContain('Thinking');
   expect(toggle.textContent).toContain('运行 ls');
   const status = host.querySelector('[role="status"]');
-  expect(status?.textContent).toBe('Thinking');
+  expect(status?.textContent).toContain('Thinking for');
+  expect(status?.textContent).toContain('22s');
 
-  // 新工具开始调用后，底部 Thinking 被新工具行直接替换。
+  await act(async () => {
+    vi.advanceTimersByTime(1000);
+  });
+  expect(host.querySelector('[role="status"]')?.textContent).toContain('23s');
+
+  // 再次折叠时不显示时间。
+  await act(async () => toggle.click());
+  expect(toggle.textContent).toBe('Thinking');
+  expect(host.querySelector('[role="status"]')).toBeNull();
+
+  // 重新展开后新工具开始调用，底部 Thinking 被新工具行直接替换。
+  await act(async () => toggle.click());
   const next: AgentToolResult = {
     id: 'call-2',
     name: 'read',
     input: { path: 'README.md' },
-    startedAt: 3,
+    startedAt: Date.now(),
   };
   await render([first, next], false);
   expect(host.querySelector('[role="status"]')).toBeNull();

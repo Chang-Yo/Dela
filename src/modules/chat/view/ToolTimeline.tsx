@@ -1,9 +1,10 @@
-import { use, type ReactNode } from 'react';
+import { use, useState, type ReactNode } from 'react';
 import type { AgentToolResult, WorkspaceChat } from '../../../core/protocol/agent';
 import { DiffStat } from '../../../ui/agent/diff-stat';
 import { ToolGroup } from '../../../ui/agent/tool-group';
 import { ToolStep, type ToolStepStatus } from '../../../ui/agent/tool-step';
 import { Trace } from '../../../ui/agent/trace';
+import { useNow } from '../../../ui/hooks/use-now';
 import { Shimmer } from '../../../ui/shimmer';
 import { ChatMarkdown } from './markdown';
 import { ReferenceIcon } from './ReferenceIcon';
@@ -15,6 +16,25 @@ import { toolEntry, toolStepContent } from './tool-views';
 type ChatParts = NonNullable<WorkspaceChat['messages'][number]['parts']>;
 type Step = { result: AgentToolResult; run?: TaskRun; status: ToolStepStatus };
 const thinkingLabel = 'Thinking';
+
+function formatThinkingDuration(ms: number): string | null {
+  const seconds = Math.floor(Math.max(0, ms) / 1000);
+  if (seconds < 1) return null;
+  if (seconds < 60) return `${seconds}s`;
+  return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+}
+
+function ThinkingRow({ since }: { since?: number }) {
+  const [mountedAt] = useState(Date.now);
+  const now = useNow(1000);
+  const duration = formatThinkingDuration(now - (since ?? mountedAt));
+  return (
+    <div className="flex h-7 items-center gap-1.5 text-sm text-ink-3" role="status">
+      <Shimmer>{duration ? `${thinkingLabel} for` : thinkingLabel}</Shimmer>
+      {duration && <span className="tabular-nums text-ink-2">{duration}</span>}
+    </div>
+  );
+}
 
 function ChatToolStep({ result, run, status }: Step) {
   if (run) return <TaskStep result={result} run={run} />;
@@ -138,6 +158,11 @@ function ChatToolGroup({
       detail?.meta
     );
   }
+  const lastFinishedAt = results.reduce(
+    (latest, result) =>
+      result.finishedAt !== undefined && result.finishedAt > latest ? result.finishedAt : latest,
+    0,
+  );
   return (
     <ToolGroup
       expandedSummary={thinking ? summarize(results) : undefined}
@@ -153,11 +178,7 @@ function ChatToolGroup({
           {steps.map((step) => (
             <ChatToolStep key={step.result.id} {...step} />
           ))}
-          {thinking && (
-            <div className="flex h-7 items-center gap-2 text-sm text-ink-3" role="status">
-              <Shimmer>{thinkingLabel}</Shimmer>
-            </div>
-          )}
+          {thinking && <ThinkingRow since={lastFinishedAt || undefined} />}
         </>
       )}
     </ToolGroup>
