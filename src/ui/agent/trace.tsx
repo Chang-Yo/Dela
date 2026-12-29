@@ -135,7 +135,7 @@ function TraceDisclosure({
         row
       )}
       {children && (
-        <Collapsible open={open}>
+        <Collapsible className="min-w-0" open={open}>
           <div className={cn(!prominent && guide, 'min-w-0 pt-0.5 pb-2')}>{children}</div>
         </Collapsible>
       )}
