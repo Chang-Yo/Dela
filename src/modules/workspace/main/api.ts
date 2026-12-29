@@ -4,12 +4,21 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
-  readFileSync,
   readdirSync,
   writeFileSync,
   statSync,
 } from 'node:fs';
-import { copyFile, cp, lstat, mkdir, readdir, realpath, rm } from 'node:fs/promises';
+import {
+  copyFile,
+  cp,
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  stat,
+} from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
@@ -45,9 +54,11 @@ import {
 import {
   checkTextSaveSize,
   localFileFormat,
-  readLocalText,
+  localFileFormatAsync,
+  readLocalTextAsync,
   textRevision,
   writeLocalText,
+  writeLocalTextAsync,
 } from './files';
 import type { DocumentContent } from '../../../core/protocol/workbench';
 
@@ -901,11 +912,11 @@ export async function readWorkspaceEntry(id: string): Promise<DocumentContent> {
   const item = entry(id);
   if (item.kind !== 'file') throw new Error('请选择要打开的文档');
   const path = entryLocalPath(item);
-  const format = localFileFormat(path);
-  const stats = statSync(path);
+  const stats = await stat(path);
+  const format = await localFileFormatAsync(path, stats.size);
   const version = `${stats.mtimeMs}-${stats.size}`;
   if (format === 'markdown' || format === 'text') {
-    const read = readLocalText(path, format);
+    const read = await readLocalTextAsync(path, format, stats.size);
     if (read.kind === 'binary') return { title: item.name, format: 'binary', revision: version };
     return {
       title: item.name,
@@ -938,7 +949,7 @@ export async function readWorkspaceEntry(id: string): Promise<DocumentContent> {
   return {
     title: item.name,
     format,
-    bytes: new Uint8Array(readFileSync(path)),
+    bytes: new Uint8Array(await readFile(path)),
     mime: imageMimeOf(path),
     revision: version,
   };
@@ -952,6 +963,26 @@ export function saveWorkspaceNote(id: string, text: string, revision: string): s
   const format = localFileFormat(path);
   if (format !== 'markdown' && format !== 'text') throw new Error('只有文本文件可以编辑');
   const next = writeLocalText(path, text, revision);
+  if (!isAbsolute(id))
+    hostPorts()
+      .database()
+      .prepare('UPDATE workspace_entries SET updated_at=? WHERE id=?')
+      .run(new Date().toISOString(), id);
+  return next;
+}
+
+export async function saveWorkspaceNoteAsync(
+  id: string,
+  text: string,
+  revision: string,
+): Promise<string> {
+  prepareStorage();
+  const item = entry(id);
+  if (item.kind !== 'file') throw new Error('只有文本文件可以编辑');
+  const path = entryLocalPath(item);
+  const format = await localFileFormatAsync(path);
+  if (format !== 'markdown' && format !== 'text') throw new Error('只有文本文件可以编辑');
+  const next = await writeLocalTextAsync(path, text, revision);
   if (!isAbsolute(id))
     hostPorts()
       .database()

@@ -342,6 +342,7 @@ export function TextEditor({
         {
           key: 'Mod-s',
           run: () => {
+            flushChange();
             save();
             return true;
           },
@@ -349,6 +350,7 @@ export function TextEditor({
         {
           key: 'Mod-Enter',
           run: () => {
+            flushChange();
             save();
             return true;
           },
@@ -378,11 +380,23 @@ export function TextEditor({
         if (
           update.docChanged &&
           !update.transactions.some((transaction) => transaction.annotation(externalSync))
-        )
-          publishChange(update.state.sliceDoc());
+        ) {
+          // 大文件延迟拍平全文字符串，避免每次按键产生几十 MB 临时拷贝。
+          if (update.state.doc.length > 65_536) {
+            if (changeTimer) clearTimeout(changeTimer);
+            changeTimer = window.setTimeout(flushChange, 150);
+          } else {
+            if (changeTimer) {
+              clearTimeout(changeTimer);
+              changeTimer = null;
+            }
+            publishChange(update.state.sliceDoc());
+          }
+        }
       }),
       EditorView.domEventHandlers({
         blur: () => {
+          flushChange();
           if (saveOnBlur) save();
           return false;
         },
@@ -392,6 +406,13 @@ export function TextEditor({
         },
       }),
     ];
+    let changeTimer: number | null = null;
+    const flushChange = () => {
+      if (changeTimer === null) return;
+      clearTimeout(changeTimer);
+      changeTimer = null;
+      if (view.current) publishChange(view.current.state.sliceDoc());
+    };
     // 复用光标和撤销历史，但让保存和图片插入使用本次打开的文件路径。
     let state = previous
       ? previous.state.update({
@@ -419,6 +440,7 @@ export function TextEditor({
     onView?.(current);
     updateCursor();
     return () => {
+      flushChange();
       onView?.(null);
       closeCompletion(current);
       if (onView) current.dispatch({ effects: documentSearch.reconfigure([]) });

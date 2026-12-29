@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react';
 import { SearchQuery } from '@codemirror/search';
 import type { EditorView } from '@codemirror/view';
+import { useDebounce } from 'use-debounce';
 import {
   ArrowDown,
   ArrowRight,
@@ -120,21 +121,23 @@ export function DocumentFind({
     seedRef.current = seedQuery;
   }, [seedRef]);
 
+  const [debouncedQuery] = useDebounce(query, 150);
+
   useEffect(() => {
-    if (!open || !query.valid) return;
+    if (!open || !debouncedQuery.valid) return;
     const current = pdf
-      ? pdf.current?.start(query, setResult)
+      ? pdf.current?.start(debouncedQuery, setResult)
       : root?.current
-        ? findInMarkdown(root.current, query, setResult)
+        ? findInMarkdown(root.current, debouncedQuery, setResult)
         : editor
-          ? findInEditor(editor, query, setResult)
+          ? findInEditor(editor, debouncedQuery, setResult)
           : null;
     session.current = current ?? null;
     return () => {
       current?.close();
       session.current = null;
     };
-  }, [open, query, editor, root, pdf]);
+  }, [open, debouncedQuery, editor, root, pdf]);
 
   const handleKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing) return;

@@ -48,7 +48,7 @@ import {
   removeWorkspaceEntry,
   resolveDocumentLink,
   saveNoteImage,
-  saveWorkspaceNote,
+  saveWorkspaceNoteAsync,
   updateWorkspaceEntry,
   workspaceRootDirectory,
 } from './main/api';
@@ -149,7 +149,7 @@ export const workspaceModule = defineModule({
     },
     saveNote: ({ id, text, revision }) => {
       const remote = parseRemoteNodeId(id);
-      if (!remote) return saveWorkspaceNote(id, text, revision);
+      if (!remote) return saveWorkspaceNoteAsync(id, text, revision);
       const { target, root } = remoteTargetOf(remote.projectId);
       return saveRemoteDocument(target, remotePathIn(root, remote.path), text, revision);
     },

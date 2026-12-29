@@ -143,16 +143,15 @@ export const useDocumentDrafts = create<Store>((set, get) => {
     },
     edit: (key, text) => {
       if (!get().drafts[key]) return;
-      set((s) => ({ drafts: { ...s.drafts, [key]: { ...s.drafts[key]!, text, error: null } } }));
       clearTimeout(get().scheduledSaves[key]);
-      setHandle(
-        'scheduledSaves',
-        key,
-        setTimeout(() => {
-          setHandle('scheduledSaves', key, undefined);
-          void get().save(key);
-        }, 600),
-      );
+      const timer = setTimeout(() => {
+        setHandle('scheduledSaves', key, undefined);
+        void get().save(key);
+      }, 600);
+      set((s) => ({
+        drafts: { ...s.drafts, [key]: { ...s.drafts[key]!, text, error: null } },
+        scheduledSaves: { ...s.scheduledSaves, [key]: timer },
+      }));
     },
     save: (key) => {
       const existing = get().saving[key];
