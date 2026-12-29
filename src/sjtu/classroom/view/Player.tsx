@@ -66,6 +66,36 @@ function writeNumber(key: string, value: number): void {
   }
 }
 
+function PlaybackTimeline({
+  currentTime,
+  duration,
+  bufferedEnd,
+  onSeek,
+}: {
+  currentTime: number;
+  duration: number;
+  bufferedEnd: number;
+  onSeek: (time: number) => void;
+}) {
+  const [scrubTime, setScrubTime] = useState<number | null>(null);
+  return (
+    <>
+      <span className="shrink-0 text-xs tabular-nums text-ink-3">
+        {formatTime(scrubTime ?? currentTime)}
+      </span>
+      <SeekBar
+        bufferedEnd={bufferedEnd}
+        className="min-w-0 flex-1"
+        currentTime={currentTime}
+        duration={duration}
+        onScrub={setScrubTime}
+        onSeek={onSeek}
+      />
+      <span className="shrink-0 text-xs tabular-nums text-ink-3">{formatTime(duration)}</span>
+    </>
+  );
+}
+
 export function Player({
   course,
   video,
@@ -88,7 +118,6 @@ export function Player({
   const [failed, setFailed] = useState(false);
   const [reloadSeq, setReloadSeq] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
-  const [scrubTime, setScrubTime] = useState<number | null>(null);
   const [duration, setDuration] = useState(0);
   const [bufferedEnd, setBufferedEnd] = useState(0);
   const [volume, setVolume] = useState(() => Math.min(1, Math.max(0, readNumber(VOLUME_KEY, 1))));
@@ -397,18 +426,12 @@ export function Player({
             {playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
           </Button>
         </Tooltip>
-        <span className="shrink-0 text-xs tabular-nums text-ink-3">
-          {formatTime(scrubTime ?? currentTime)}
-        </span>
-        <SeekBar
+        <PlaybackTimeline
           bufferedEnd={bufferedEnd}
-          className="min-w-0 flex-1"
           currentTime={currentTime}
           duration={duration}
-          onScrub={setScrubTime}
           onSeek={seek}
         />
-        <span className="shrink-0 text-xs tabular-nums text-ink-3">{formatTime(duration)}</span>
         <VolumeControl container={overlayContainer} onChange={applyVolume} value={volume} />
         <RateMenu container={overlayContainer} onSelect={applyRate} rate={rate} />
         <Tooltip content={fullscreen ? '退出全屏' : '全屏'}>
