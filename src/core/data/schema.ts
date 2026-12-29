@@ -55,11 +55,10 @@ export const coreSchema: Schema = {
         'CREATE INDEX idx_sessions_visibility ON sessions(project_id, archived, pinned, updated_at DESC)',
       );
     },
-    // 文档读取改用 MinerU：删掉旧的 Python 组件与 skill；read_document 等用户配置 Token 后再开。
+    // 旧 Python 组件仍在这里清理，技能目录与其他旧版内置技能一起移入回收站。
     '20261123-mineru-document': (db) => {
-      const { userData, home } = hostPorts().paths;
+      const { userData } = hostPorts().paths;
       rmSync(join(userData(), 'components', 'document-reading'), { recursive: true, force: true });
-      rmSync(join(home(), '.dela', 'skills', 'document-reading'), { recursive: true, force: true });
       db.exec(
         `UPDATE workspace_settings SET value=json_insert(value, '$[#]', 'read_document') WHERE key='tools-disabled'`,
       );
