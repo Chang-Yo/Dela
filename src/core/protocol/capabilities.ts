@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { providerIdSchema } from './agent';
 import { defineContract } from './contract';
 
+export const SUBAGENT_LIMIT = { min: 1, max: 100, default: 10 } as const;
+
 /** Skill 来处：user 为本机用户目录，project 为本地项目目录。 */
 export type SkillOrigin = 'user' | 'project';
 
