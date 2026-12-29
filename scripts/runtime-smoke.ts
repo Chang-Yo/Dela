@@ -1,4 +1,4 @@
-// 直接执行 Pi 的本地工具与本地模块工具与脚本，不调用模型或真实校园接口。
+// 直接执行 Pi 的本地工具与内置模块工具，不调用模型或真实校园接口。
 import { app } from 'electron';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -64,21 +64,20 @@ app.whenReady().then(async () => {
     }
     execFileSync(locateSsh(), ['-V'], { stdio: 'pipe', timeout: 5000 });
     const options = await agentEnvironment().sessionOptions(null, profile);
+    const todo = options.customTools.find((tool) => tool.name === 'todo_query');
+    assert.ok(todo);
+    const state = await todo.execute('smoke-todo', {}, undefined, undefined, undefined as never);
+    assert.deepEqual(JSON.parse(text(state)).items, []);
     const pi = await loadPi();
     const bash = pi.createBashTool(profile, {
       shellPath: locateBash(),
       commandPrefix: options.commandPrefix,
     });
-    const response = JSON.parse(
-      text(
-        await bash.execute('smoke-bash', {
-          command:
-            'ELECTRON_RUN_AS_NODE=1 "$DELA_EXECUTABLE" -e \'console.log(JSON.stringify({profile:process.env.DELA_USER_DATA}))\'',
-          timeout: 5,
-        }),
-      ),
-    );
-    assert.equal(response.profile, profile);
+    const response = await bash.execute('smoke-bash', {
+      command: 'printf "Dela 测试"',
+      timeout: 5,
+    });
+    assert.equal(text(response).trim(), 'Dela 测试');
     writeFileSync(join(profile, 'fixture 测试.txt'), 'dela-runtime-needle 中文\n');
     assert.match(
       text(
@@ -118,7 +117,7 @@ app.whenReady().then(async () => {
       imageResult.content.some((item) => item.type === 'image' && item.mimeType === 'image/png'),
     );
     console.log(
-      'Runtime smoke passed: platform Bash/SSH, bundled rg/fd, Pi bash/grep/find, native resource tool and Electron Node script.',
+      'Runtime smoke passed: platform Bash/SSH, bundled rg/fd, Pi bash/grep/find, native resource and todo tools.',
     );
     exitCode = 0;
   } catch (error) {

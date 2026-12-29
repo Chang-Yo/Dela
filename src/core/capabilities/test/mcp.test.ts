@@ -236,6 +236,11 @@ describe('MCP 连接与工具发现', () => {
       enabled: true,
       status: 'connected',
       toolCount: 3,
+      tools: [
+        { name: 'echo', description: '回显消息' },
+        { name: 'fail', description: '返回 isError 结果' },
+        { name: 'die', description: '应答后退出进程' },
+      ],
       error: null,
     });
     const definitions = await mcpTools();

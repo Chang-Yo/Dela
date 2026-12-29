@@ -7,7 +7,7 @@ directories:
   output: dist
 files:
   - out/main/**/*
-  - out/skills/**/*
+  - out/mcp/**/*
   - out/preload/**/*
   - out/renderer/**/*
   - package.json

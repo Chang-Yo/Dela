@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { classroomCommands } from '../skill/scripts/commands';
+import { classroomCommands } from '../commands';
 import { getTranscript, listCourses, listVideos } from '../../api';
 
 vi.mock('../../api', async () => ({

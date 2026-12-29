@@ -1,12 +1,9 @@
-import type { BuiltinSkill } from '../../../../core/capabilities/skills';
-import skill from './skill/SKILL.md?raw';
+import { jcourseCommands } from './commands';
 
-export const jcourseSkill: BuiltinSkill = {
-  name: 'jcourse',
-  settingsDescription:
-    '课程与选课：查教务网开课、课表安排、教学大纲和教材。连接选课社区后可查教师与评价、管理关注和选课记录、发布评价与投票',
-  files: [
-    { path: 'SKILL.md', content: skill },
-    { path: 'scripts/run.cjs', bundled: 'jcourse/scripts/run.cjs' },
-  ],
+export const jcourseMcp = {
+  id: 'jcourse',
+  label: '开课与选课社区',
+  instructions:
+    'Distinguish official offerings and syllabi from community reviews. Show the exact target and proposed change before asking for confirmation. Never retry an interrupted write without checking current state.',
+  commands: jcourseCommands,
 };

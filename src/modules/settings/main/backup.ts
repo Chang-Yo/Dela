@@ -3,7 +3,7 @@ import { cp, lstat, mkdir, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import type Database from 'better-sqlite3';
-import { builtinSkillsDirectory } from '../../../core/capabilities/skills';
+import { delaSkillsDirectory } from '../../../core/capabilities/skills';
 import { configFilePath } from '../../../core/config-files';
 import { hostPorts } from '../../../core/ports';
 import { availablePath } from '../../workspace';
@@ -60,7 +60,7 @@ export async function exportUserData(
   const dataDirectory = app.getPath('userData');
   const workspace = source?.storage ?? hostPorts().paths.storage();
   const database = source?.database ?? hostPorts().database();
-  const skills = builtinSkillsDirectory();
+  const skills = delaSkillsDirectory();
   // 目标落在源目录里面会让导出边写边读自己（复制到一半才发现，还会留下半个文件夹）。
   for (const directory of [dataDirectory, workspace, skills]) {
     if (isInside(directory, parent)) {
@@ -97,7 +97,6 @@ export async function exportUserData(
       skipped.push('工作目录');
     }
   }
-  // 用户自己写的 Skill 与内置 Skill 同处 ~/.dela/skills，分不开，整层带走。
   if (existsSync(skills)) {
     try {
       await cp(skills, join(destination, '技能'), { recursive: true, filter: skipLinks });

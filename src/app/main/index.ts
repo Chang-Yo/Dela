@@ -32,6 +32,7 @@ import {
   hardwareAccelerationEnabled,
   openWebLink,
 } from '../../modules/browser';
+import { publishBuiltinMcpServers } from '../../core/capabilities/mcp';
 import { closeHelper } from '../../core/remote/helper';
 import { closeAllPortTunnels, closeRemoteOpens } from '../../modules/remotes';
 import { closeRemoteWatch } from '../../core/remote/watch';
@@ -251,6 +252,7 @@ const initialized = app
         });
     }
     for (const module of modules) module.register?.();
+    if (!smokeTest) publishBuiltinMcpServers();
     registerSearchProvider(settingsSearch);
     appLog.info('ready', { durationMs: Date.now() - readyStartedAt });
   })

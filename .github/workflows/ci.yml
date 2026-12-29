@@ -82,7 +82,7 @@ jobs:
               - 'src/app/main/**'
               - 'src/core/remote/**'
               - 'src/core/data/{credentials,external-writes,local}.ts'
-              - 'src/core/capabilities/{discovery,skill*,tools,resources}.ts'
+              - 'src/core/capabilities/{discovery,skill*,mcp*,domain-tools,tools,resources}.ts'
               - 'src/core/agent/environment.ts'
               - 'src/sjtu/**/main/**'
               - 'src/sjtu/**/{index,runtime}.ts'

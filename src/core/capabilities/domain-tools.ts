@@ -6,6 +6,23 @@ export interface Operation {
   execute(input: unknown): unknown;
 }
 
+export interface BuiltinMcp {
+  id: string;
+  label: string;
+  instructions: string;
+  commands: Record<string, Operation>;
+}
+
+const mcpInput = z.object({ type: z.literal('object') }).catchall(z.json());
+
+export function describeMcpTools(service: BuiltinMcp) {
+  return Object.entries(service.commands).map(([name, command]) => ({
+    name,
+    description: command.description,
+    inputSchema: mcpInput.parse(z.toJSONSchema(command.schema, { io: 'input' })),
+  }));
+}
+
 export const uuid = z.string().uuid();
 export const query = z.string().max(500).default('');
 export const offset = z.number().int().min(0).default(0);

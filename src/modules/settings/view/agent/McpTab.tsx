@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Copy, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import type { McpServerView } from '../../../../core/protocol/capabilities';
 import { Button } from '../../../../ui/button';
+import { Collapsible, CollapsibleChevron } from '../../../../ui/collapsible';
+import { InfoTip } from '../../../../ui/info-tip';
 import { Tooltip } from '../../../../ui/tooltip';
 import { Switch } from '../../../../ui/switch';
 import { cn } from '../../../../ui/lib/cn';
@@ -17,6 +19,82 @@ import { InlineConfirm } from '../../../../ui/inline-confirm';
 import { Spinner } from '../../../../ui/spinner';
 import { capabilitiesClient } from '../../../chat/view';
 import { errorMessage } from '../../../../core/protocol/contract';
+
+function McpServerRow({ server, children }: { server: McpServerView; children: ReactNode }) {
+  const [expanded, setExpanded] = useState(false);
+  const badge = mcpStatusBadge(server.status, server.toolCount);
+  const tools = server.tools ?? [];
+  const available = tools.length > 0;
+  const open = available && expanded;
+  const name = server.builtin ?? server.name;
+  const status =
+    server.builtin && server.status === 'disconnected'
+      ? (server.enabled ? '按需启动' : '已停用') + ' · ' + tools.length + ' 个工具'
+      : badge.label;
+  return (
+    <li className="min-w-0 border-b py-3 last:border-0">
+      <div className="flex items-center justify-between gap-4">
+        <div className="grid min-w-0 flex-1 gap-1">
+          <button
+            type="button"
+            className={cn(
+              'flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-control text-left',
+              available && 'group cursor-pointer',
+            )}
+            disabled={!available}
+            aria-expanded={available ? open : undefined}
+            onClick={() => setExpanded(!expanded)}
+          >
+            <strong className="truncate text-sm">{name}</strong>
+            {server.builtin && <span className="text-xs text-ink-3">{server.name}</span>}
+            <span
+              className="inline-flex items-center gap-1.5 text-xs text-ink-3 group-hover:text-ink"
+              title={server.error ?? undefined}
+            >
+              {badge.spin ? (
+                <Spinner className={badge.dotClass} size="xs" />
+              ) : (
+                <span className={cn('size-2 shrink-0 rounded-full', badge.dotClass)} />
+              )}
+              {status}
+              {available && <CollapsibleChevron open={open} className="size-3.5" />}
+            </span>
+          </button>
+          {(server.status === 'error' || server.status === 'needs-auth') && server.error && (
+            <p className="text-xs text-danger" title={server.error}>
+              {server.error}
+            </p>
+          )}
+        </div>
+        {children}
+      </div>
+      {available && (
+        <Collapsible open={open}>
+          <ul
+            aria-label={name + '的工具'}
+            className="mt-3 max-h-96 min-w-0 overflow-y-auto rounded-card border border-line bg-inset px-3"
+          >
+            {tools.map((tool) => (
+              <li
+                key={tool.name}
+                className="grid min-w-0 gap-1 border-b border-line py-2.5 last:border-0"
+              >
+                <code className="wrap-anywhere font-mono text-sm font-medium text-ink">
+                  {tool.name}
+                </code>
+                {tool.description && (
+                  <p className="wrap-anywhere whitespace-pre-wrap text-xs leading-relaxed text-ink-2">
+                    {tool.description}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Collapsible>
+      )}
+    </li>
+  );
+}
 
 export function McpTab() {
   const queryClient = useQueryClient();
@@ -79,6 +157,15 @@ export function McpTab() {
     if (action !== 'signInMcpServer') setBusy(false);
   };
 
+  const copyConfig = async (id: string) => {
+    try {
+      await navigator.clipboard.writeText(await capabilitiesClient.builtinMcpConfig(id));
+      showToast({ variant: 'success', title: '已复制配置，请在 Magpie 的「JSON」页粘贴' });
+    } catch (cause) {
+      showToast({ variant: 'error', title: '复制失败', description: errorMessage(cause) });
+    }
+  };
+
   const remove = async (id: string) => {
     if (!window.dela || busy) return;
     setBusy(true);
@@ -102,6 +189,23 @@ export function McpTab() {
     );
   }
 
+  const groups = [
+    { title: '外部服务', items: servers?.filter((server) => !server.builtin) ?? [] },
+    {
+      title: '内置服务',
+      items: servers?.filter((server) => server.builtin) ?? [],
+      help: (
+        <InfoTip label="内置服务说明" side="bottom" align="start">
+          <div className="grid gap-2">
+            <p>开关只影响 Dela。在 Magpie 的「MCP 服务器 → Agent 中已有」中选择要导入的服务。</p>
+            <p>也可以点击服务右侧的复制按钮，在「新的 MCP 服务器」中粘贴 JSON。</p>
+            <p>请只导入到可信的客户端。它可以使用当前登录账号，并将查询结果发送给模型服务商。</p>
+          </div>
+        </InfoTip>
+      ),
+    },
+  ].filter((group) => group.items.length > 0);
+
   return (
     <div className="grid gap-10">
       <SectionHeader
@@ -124,39 +228,21 @@ export function McpTab() {
           </div>
         </SettingsGroup>
       )}
-      {servers && servers.length > 0 && (
-        <SettingsGroup>
+      {groups.map((group) => (
+        <SettingsGroup
+          key={group.title}
+          title={
+            <span className="inline-flex items-center gap-1">
+              {group.title} · {group.items.length}
+              {group.help}
+            </span>
+          }
+        >
           <ul className="grid">
-            {servers.map((server) => {
-              const badge = mcpStatusBadge(server.status, server.toolCount);
+            {group.items.map((server) => {
               const pending = server.status === 'authorizing';
               return (
-                <li
-                  className="flex items-center justify-between gap-4 border-b py-3 last:border-0"
-                  key={server.id}
-                >
-                  <div className="grid min-w-0 gap-1">
-                    <div className="flex min-w-0 flex-wrap items-center gap-2">
-                      <strong className="truncate text-sm">{server.name}</strong>
-                      <span
-                        className="inline-flex items-center gap-1.5 text-xs text-ink-3"
-                        title={server.error ?? undefined}
-                      >
-                        {badge.spin ? (
-                          <Spinner className={badge.dotClass} size="xs" />
-                        ) : (
-                          <span className={cn('size-2 shrink-0 rounded-full', badge.dotClass)} />
-                        )}
-                        {badge.label}
-                      </span>
-                    </div>
-                    {(server.status === 'error' || server.status === 'needs-auth') &&
-                    server.error ? (
-                      <p className="text-xs text-danger" title={server.error}>
-                        {server.error}
-                      </p>
-                    ) : null}
-                  </div>
+                <McpServerRow server={server} key={server.id}>
                   <div className="flex shrink-0 items-center gap-1">
                     {pending ? (
                       <Button
@@ -218,24 +304,39 @@ export function McpTab() {
                     >
                       <RefreshCw />
                     </Button>
-                    <Button
-                      aria-label={`编辑 ${server.name}`}
-                      disabled={busy || pending}
-                      onClick={() => setDialog({ mode: 'edit', server })}
-                      size="icon-sm"
-                      variant="ghost"
-                    >
-                      <Pencil />
-                    </Button>
-                    <Button
-                      aria-label={`删除 ${server.name}`}
-                      disabled={busy || pending}
-                      onClick={() => setConfirmId(server.id)}
-                      size="icon-sm"
-                      variant="ghost"
-                    >
-                      <Trash2 />
-                    </Button>
+                    {server.builtin ? (
+                      <Tooltip content="复制 MCP 配置（JSON）">
+                        <Button
+                          aria-label={'复制 ' + server.name + ' 的 MCP 配置'}
+                          size="icon-sm"
+                          variant="ghost"
+                          onClick={() => void copyConfig(server.id)}
+                        >
+                          <Copy />
+                        </Button>
+                      </Tooltip>
+                    ) : (
+                      <>
+                        <Button
+                          aria-label={`编辑 ${server.name}`}
+                          disabled={busy || pending}
+                          onClick={() => setDialog({ mode: 'edit', server })}
+                          size="icon-sm"
+                          variant="ghost"
+                        >
+                          <Pencil />
+                        </Button>
+                        <Button
+                          aria-label={`删除 ${server.name}`}
+                          disabled={busy || pending}
+                          onClick={() => setConfirmId(server.id)}
+                          size="icon-sm"
+                          variant="ghost"
+                        >
+                          <Trash2 />
+                        </Button>
+                      </>
+                    )}
                   </div>
                   <ConfirmDialog
                     confirmLabel={busy ? '删除中…' : '删除'}
@@ -247,12 +348,12 @@ export function McpTab() {
                     open={confirmId === server.id}
                     title={`删除 ${server.name}？`}
                   />
-                </li>
+                </McpServerRow>
               );
             })}
           </ul>
         </SettingsGroup>
-      )}
+      ))}
       {list.error && <ErrorText>{errorMessage(list.error)}</ErrorText>}
       {dialog && (
         <McpFormDialog editing={dialog} onClose={() => setDialog(null)} onSaved={setServers} />

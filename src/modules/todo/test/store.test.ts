@@ -132,7 +132,7 @@ describe('TODO 持久化与同步', () => {
     expect(todoNotifications()).toHaveLength(0);
     expect(getTodoState().sources.map((row) => row.connected)).toEqual([false, true]);
   });
-  it('技能脚本在别的进程写下的新通知，由主进程补弹一次，不重复弹本进程已弹过的', async () => {
+  it('MCP 服务在别的进程写下的新通知，由主进程补弹一次，不重复弹本进程已弹过的', async () => {
     const notices: string[] = [];
     onTaskNotice((notice) => notices.push(notice.todoId));
     await refreshTodos();

@@ -132,7 +132,9 @@ async function loginWithCanvas(): Promise<void> {
 }
 
 async function loginWithCanvasScript(): Promise<void> {
-  const { classroomLoginUrl } = await import('../../canvas/runtime');
+  const { classroomLoginUrl, loadCanvasToken } = await import('../../canvas/runtime');
+  resmgrCanvasToken = loadCanvasToken();
+  resmgrToken = null;
   const { load } = await import('cheerio');
   let url = new URL(await classroomLoginUrl());
   let method = 'GET';
@@ -237,6 +239,20 @@ export async function connectClassroom(parent: WebContents) {
 }
 
 let resmgrToken: string | null = null;
+let resmgrCanvasToken: string | null = null;
+
+// MCP 进程会跨多次调用存活。断开或更换 Canvas 账号后，旧账号的旁听令牌随之失效。
+async function currentResmgrToken() {
+  if (process.env.ELECTRON_RUN_AS_NODE === '1' && resmgrToken) {
+    const { loadCanvasToken } = await import('../../canvas/runtime');
+    if (!resmgrCanvasToken || resmgrCanvasToken !== loadCanvasToken()) {
+      resmgrToken = null;
+      resmgrCanvasToken = null;
+    }
+  }
+  return resmgrToken;
+}
+
 let exchangedResmgrCode: string | undefined;
 
 /** 登录跳转地址里带 jwt_token（或 OAuth code）时捕获取自；两条登录路径共用（桌面窗口通知 / 脚本自己走跳转）。 */
@@ -285,7 +301,7 @@ class ResmgrUnavailableError extends Error {}
 
 /** 没有门户凭据且未连接 Canvas 时跳过旁听，已连接时的登录失败由课程列表报告。 */
 async function ensureResmgrToken(): Promise<boolean> {
-  if (resmgrToken) return true;
+  if (await currentResmgrToken()) return true;
   const loadCanvasToken =
     process.env.ELECTRON_RUN_AS_NODE === '1'
       ? (await import('../../canvas/runtime')).loadCanvasToken
@@ -298,11 +314,12 @@ async function ensureResmgrToken(): Promise<boolean> {
 
 async function resmgrJson(path: string, body?: unknown): Promise<unknown> {
   const url = `${RESMGR}${path}`;
+  const token = await currentResmgrToken();
   const options: RequestOptions = {
     ...resmgrOptions,
     method: body === undefined ? 'GET' : 'POST',
     body: body === undefined ? undefined : JSON.stringify(body),
-    headers: { ...resmgrOptions.headers, ...(resmgrToken ? { 'jwt-token': resmgrToken } : {}) },
+    headers: { ...resmgrOptions.headers, ...(token ? { 'jwt-token': token } : {}) },
   };
   const response = await requestJson(url, `resmgr:${url}:${JSON.stringify(body ?? null)}`, options);
   const envelope = z
@@ -744,7 +761,7 @@ export async function getTranscript(
       .object({ code: z.null(), status: z.literal(200), ok: z.literal(true), data: z.null() })
       .safeParse(response).success;
     const transcript = parseTranscript(empty ? null : unwrap(response), videoId);
-    if (transcript) {
+    if (transcript && process.env.ELECTRON_RUN_AS_NODE !== '1') {
       clearTranscriptCache();
       if (Buffer.byteLength(JSON.stringify(transcript), 'utf8') <= TRANSCRIPT_CACHE_BYTES) {
         cachedTranscript = structuredClone(transcript);
