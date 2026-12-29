@@ -46,7 +46,7 @@ import {
   tabMoveIndex,
 } from './tab-dnd';
 import { GroupToolbar } from './GroupToolbar';
-import { useExplorerHidden } from './explorer-state';
+import { useExplorerDocked } from './explorer-state';
 import { Button } from '../../../ui/button';
 import { Tooltip } from '../../../ui/tooltip';
 import { showToast } from '../../../ui/toast';
@@ -56,7 +56,7 @@ import { parseChatTabId, type TabId } from '../../../core/protocol/workbench';
 export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: boolean }) {
   const { titleOf, iconOf } = useTabInfo(group.tabs);
   const root = useWorkbenchLayout((s) => s.root);
-  const explorerHidden = useExplorerHidden();
+  const explorerDocked = useExplorerDocked();
   const groups = walkGroups(root);
   const entries = useWorkspaceStore((s) => s.workspace.entries);
   const byId = new Map(entries.map((entry) => [entry.id, entry]));
@@ -364,8 +364,8 @@ export function TabBar({ group, unfocused }: { group: GroupNode; unfocused: bool
         aria-label={activeTab ? `标签页：${titleOf(activeTab)}` : '工作组标签页'}
         style={overflowMask ? { maskImage: overflowMask } : undefined}
         className={cn(
-          'flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]',
-          explorerHidden && groups[0]?.id === group.id && 'ml-7',
+          'flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto transition-[margin-left] duration-base ease-out motion-reduce:transition-none [scrollbar-width:none]',
+          !explorerDocked && groups[0]?.id === group.id && 'ml-7',
           preview && '[&_[role=tab]]:pointer-events-none',
         )}
         onDragOver={onDragOver}

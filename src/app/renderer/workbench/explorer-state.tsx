@@ -28,20 +28,19 @@ if (typeof window !== 'undefined') {
 
 export const useExplorerDrawer = () => useExplorerState((s) => s.narrow || s.compactSplit);
 
-/** 目录是否收起：收起时切换按钮浮在工作区左上角，标签栏要让出位置。 */
-export function useExplorerHidden() {
+/** 抽屉覆盖工作区，开合时标签栏都要为目录按钮留位。 */
+export function useExplorerDocked() {
   const narrow = useExplorerDrawer();
-  const mobileOpen = useMobileDrawer((s) => s.drawer === 'explorer');
   const collapsed = usePreferences((s) => s.workspaceSidebarCollapsed);
-  return narrow ? !mobileOpen : collapsed;
+  return !narrow && !collapsed;
 }
 
 export function ExplorerToggleButton({ className }: { className?: string }) {
   const narrow = useExplorerDrawer();
   const mobileOpen = useMobileDrawer((s) => s.drawer === 'explorer');
   const collapsed = usePreferences((s) => s.workspaceSidebarCollapsed);
-  const hidden = useExplorerHidden();
   if (narrow && mobileOpen) return null;
+  const hidden = narrow || collapsed;
   return (
     <Button
       variant="ghost"
