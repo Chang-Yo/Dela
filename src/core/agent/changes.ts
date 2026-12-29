@@ -2,7 +2,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
-import { isAbsolute, join, posix, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, posix, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { gzip, gunzip } from 'node:zlib';
 import { createTwoFilesPatch } from 'diff';
@@ -454,6 +454,26 @@ function trackerForHook(
   return activeTurns.get(turnKey(sessionId, turnId));
 }
 
+/** 解析目标所在目录的真实路径，兼容符号链接与 Windows 短路径，保留文件本身。 */
+async function canonicalizeTargetParent(abs: string): Promise<string> {
+  const parent = dirname(abs);
+  if (parent === abs) return realpath(abs).catch(() => abs);
+  let current = parent;
+  const tail = [basename(abs)];
+  for (;;) {
+    try {
+      const real = await realpath(current);
+      return join(real, ...tail.reverse());
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return abs;
+      const up = dirname(current);
+      if (up === current) return abs;
+      tail.push(basename(current));
+      current = up;
+    }
+  }
+}
+
 async function resolveTrackedTarget(
   tracker: ActiveTurnTracker,
   ctx: PreToolUseHookContext | PostToolUseHookContext,
@@ -468,10 +488,12 @@ async function resolveTrackedTarget(
     if (!included(rel)) return null;
     return { path: rel, target };
   }
-  tracker.realCwd ??= await realpath(tracker.cwd);
-  const target = resolve(ctx.cwd, rawPath);
-  if (!inside(tracker.realCwd, target)) return null;
-  const rel = slash(relative(tracker.realCwd, target));
+  const realCwd = (tracker.realCwd ??= await realpath(tracker.cwd));
+  const realCtxCwd =
+    ctx.cwd === tracker.cwd ? realCwd : await realpath(ctx.cwd).catch(() => resolve(ctx.cwd));
+  const target = await canonicalizeTargetParent(resolve(realCtxCwd, rawPath));
+  if (!inside(realCwd, target)) return null;
+  const rel = slash(relative(realCwd, target));
   if (!rel || !included(rel)) return null;
   return { path: rel, target };
 }

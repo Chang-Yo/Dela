@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as fsPromises from 'node:fs/promises';
@@ -394,4 +394,46 @@ it.each(['autocrlf', 'attributes'])('工作区 diff 遵循 Git 换行转换：%s
   expect(diffStatOf(result.patch)).toEqual({ added: 1, deleted: 1 });
   expect(result.after).toContain('\r\n');
   expect(git('status', '--porcelain=v1')).toBe(status);
+});
+
+it('工作目录为符号链接或路径别名时仍能追踪相对与绝对写文件', async () => {
+  const aliasCwd = join(root, 'project-alias');
+  symlinkSync(cwd, aliasCwd, process.platform === 'win32' ? 'junction' : 'dir');
+  const turn = randomUUID();
+  beginTurnTracking({
+    sessionId,
+    turnId: turn,
+    cwd: aliasCwd,
+    isRemote: false,
+    startedAt: '2026-10-19T00:00:00.000Z',
+  });
+  await simulateTool(
+    turn,
+    'write',
+    { path: 'nested/file.txt', content: 'rel\n' },
+    () => {
+      mkdirSync(join(aliasCwd, 'nested'), { recursive: true });
+      writeFileSync(join(aliasCwd, 'nested/file.txt'), 'rel\n');
+    },
+    { cwd: aliasCwd },
+  );
+  await simulateTool(
+    turn,
+    'write',
+    { path: join(aliasCwd, 'abs.txt'), content: 'abs\n' },
+    () => {
+      writeFileSync(join(aliasCwd, 'abs.txt'), 'abs\n');
+    },
+    { cwd: aliasCwd },
+  );
+  await finishTurnTracking(sessionId, turn, 'completed');
+
+  const summary = await readTurnChanges(sessionId, turn, true);
+  expect(summary).toMatchObject({
+    state: 'complete',
+    files: [
+      { path: 'abs.txt', status: 'added', stat: { added: 1, deleted: 0 } },
+      { path: 'nested/file.txt', status: 'added', stat: { added: 1, deleted: 0 } },
+    ],
+  });
 });
