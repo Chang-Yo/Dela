@@ -85,9 +85,7 @@ jobs:
             }
           }
           EOF
-          # notarytool 向 Apple 上传安装包并轮询结果，偶发网络失败是常态；整体重跑兜底，
-          # 每次重试前清空 dist 避免在已签名产物上续跑，30 秒退避，最多五次。
-          # 真伪签名问题由后面的 verify 步骤把关，这里不区分失败原因。
+          # Apple 公证遇到网络故障时重新构建，避免在已签名产物上续跑。
           attempt=1
           until pnpm exec electron-builder --config .build/macos-release.json --mac --arm64 --publish never; do
             if [ "$attempt" -ge 5 ]; then
@@ -143,7 +141,6 @@ jobs:
       - uses: actions/checkout@v6
         with:
           ref: refs/tags/${{ inputs.tag || github.ref_name }}
-          fetch-depth: 0
           persist-credentials: false
       - name: Validate tag and package version
         id: version
