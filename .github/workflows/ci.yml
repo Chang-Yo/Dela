@@ -11,8 +11,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: >-
+    ${{ github.event_name == 'pull_request' &&
+        (github.event.action != 'edited' || github.event.changes.base != null) }}
 
 jobs:
   changes:
@@ -20,25 +22,28 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     outputs:
       workflows: ${{ steps.filter.outputs.workflows }}
-      app: ${{ steps.filter.outputs.app == 'true' || steps.filter.outputs.common == 'true' || steps.filter.outputs.runtime == 'true' || steps.filter.outputs.windows == 'true' || steps.filter.outputs.helper == 'true' }}
-      helper: ${{ steps.filter.outputs.helper == 'true' || steps.filter.outputs.common == 'true' || steps.filter.outputs.runtime == 'true' || steps.filter.outputs.windows == 'true' || steps.filter.outputs.macos == 'true' || steps.filter.outputs.archives == 'true' }}
-      windows: ${{ steps.filter.outputs.common == 'true' || steps.filter.outputs.runtime == 'true' || steps.filter.outputs.helper == 'true' || steps.filter.outputs.windows == 'true' }}
-      macos: ${{ steps.filter.outputs.archives == 'true' || steps.filter.outputs.common == 'true' || steps.filter.outputs.runtime == 'true' || steps.filter.outputs.helper == 'true' || steps.filter.outputs.macos == 'true' }}
-      archives: ${{ steps.filter.outputs.common == 'true' || steps.filter.outputs.archives == 'true' }}
+      app: ${{ steps.plan.outputs.app }}
+      helper: ${{ steps.plan.outputs.helper }}
+      windows: ${{ steps.plan.outputs.windows }}
+      macos: ${{ steps.plan.outputs.macos }}
+      archives: ${{ steps.plan.outputs.archives }}
+      reused: ${{ steps.plan.outputs.reused }}
     steps:
       - uses: actions/checkout@v6
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ github.event_name == 'pull_request' && 3 || 0 }}
           persist-credentials: false
       # 新增运行时入口或资源目录时同步更新下面的 filters：路径分流可能遗漏隐含的平台依赖。
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
         id: filter
         with:
-          base: ${{ github.event_name == 'push' && github.ref || '' }}
+          base: ${{ github.event_name == 'push' && github.event.before || '' }}
+          ref: ${{ github.event_name == 'push' && github.sha || '' }}
           filters: |
             workflows:
               - '.github/workflows/**'
@@ -94,6 +99,83 @@ jobs:
               - 'vendor/bin/darwin-*/**'
             archives:
               - 'scripts/verify-macos-package.ts'
+      - name: Plan checks and find matching PR results
+        id: plan
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          FILTERS: ${{ steps.filter.outputs.changes }}
+        with:
+          script: |
+            const changed = new Set(JSON.parse(process.env.FILTERS))
+            const bothPlatforms = changed.has('common') || changed.has('runtime') || changed.has('helper')
+            const windows = bothPlatforms || changed.has('windows')
+            const macos = bothPlatforms || changed.has('macos') || changed.has('archives')
+            const archives = changed.has('common') || changed.has('archives')
+            const app = windows || changed.has('app')
+            const helper = windows || macos
+            for (const [key, value] of Object.entries({ app, helper, windows, macos, archives })) {
+              core.setOutput(key, value)
+            }
+
+            if (process.env.GITHUB_RUN_ATTEMPT !== '1' || (!app && !helper)) return
+            const pr = context.payload.pull_request
+            if (pr && pr.head.repo?.id !== context.payload.repository.id) return
+            const promotion = pr?.base.ref === 'main' && pr.head.ref === 'dev'
+            if (pr && !promotion && context.payload.action !== 'edited') return
+
+            // 一次推送可能合入多个 PR，最后一个 PR 无法代表整次推送。
+            const { execFileSync } = require('node:child_process')
+            const snapshot = ref => execFileSync('git', ['show', '-s', '--format=%T %P', ref],
+              { encoding: 'utf8' }).trim().split(' ')
+            const [tree, base, head] = snapshot('HEAD')
+            if (!head || (!pr && base !== context.payload.before)) return
+
+            async function findRun(sha) {
+              if (!sha) return
+              const { data } = await github.rest.actions.listWorkflowRuns({
+                ...context.repo, workflow_id: 'ci.yml', event: 'pull_request', head_sha: sha, per_page: 5,
+              })
+              for (const run of data.workflow_runs) {
+                if (run.id === context.runId) continue
+                if (run?.conclusion !== 'success' || run.head_sha !== sha) return
+                if (run.head_repository?.id !== context.payload.repository.id) return
+                // head_sha 指向功能分支，实际受测的是 GitHub 为 PR 创建的临时合并提交。
+                const merge = run.referenced_workflows?.find(w => /^refs\/pull\/\d+\/merge$/.test(w.ref))
+                if (!merge) return
+                const commit = await github.rest.git.getCommit({ ...context.repo, commit_sha: merge.sha })
+                if (commit.data.tree.sha !== tree || commit.data.parents[1]?.sha !== sha) return
+
+                const { data: { jobs } } = await github.rest.actions.listJobsForWorkflowRun({
+                  ...context.repo, run_id: run.id, filter: 'latest',
+                })
+                const passed = jobs.filter(job => job.conclusion === 'success')
+                if (!passed.some(job => job.name === 'CI required')) return
+                // 编辑 PR 后最近一次成功可能只跑了静态检查，继续找实际执行测试的记录。
+                if (!passed.some(job => /^(test|helper) \/ /.test(job.name))) {
+                  if (context.ref === 'refs/heads/main' && sha === head && run.head_branch === 'dev') {
+                    return findRun(snapshot(head)[2])
+                  }
+                  continue
+                }
+                for (const [name, needed] of Object.entries({ test: app, helper, windows, macos })) {
+                  if (!needed) continue
+                  const job = passed.find(job => job.name.startsWith(name + ' / '))
+                  if (!job) return
+                  if (name !== 'windows' && name !== 'macos') continue
+                  const installer = name === 'windows' ? 'Build Windows installer' : 'Build development DMG and ZIP'
+                  const step = archives ? installer : 'Package application directory'
+                  if (!job.steps.some(s => s.name === step && s.conclusion === 'success')) return
+                }
+                return run.id
+              }
+            }
+
+            try {
+              const run = await findRun(promotion ? snapshot(head)[2] : head)
+              if (run) core.setOutput('reused', run)
+            } catch (error) {
+              core.warning('Unable to verify previous CI, running checks: ' + error.message)
+            }
 
   quality:
     needs: changes
@@ -104,12 +186,14 @@ jobs:
 
   test:
     needs: changes
-    if: needs.changes.outputs.app == 'true'
+    if: needs.changes.outputs.app == 'true' && !needs.changes.outputs.reused
     uses: ./.github/workflows/test.yml
+    with:
+      upload-build: ${{ needs.changes.outputs.windows == 'true' }}
 
   helper:
     needs: changes
-    if: needs.changes.outputs.helper == 'true'
+    if: needs.changes.outputs.helper == 'true' && !needs.changes.outputs.reused
     uses: ./.github/workflows/helper.yml
     with:
       ref: ${{ github.sha }}
@@ -133,7 +217,7 @@ jobs:
     with:
       archives: ${{ needs.changes.outputs.archives == 'true' }}
 
-  # 始终汇总：被选中的必须成功，未选中的必须 skipped。
+  # 复用时仍要求本次静态检查成功，并给出原始测试记录。
   required:
     name: CI required
     if: always()
@@ -147,6 +231,7 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           const needs = JSON.parse(process.env.NEEDS);
+          const { reused } = needs.changes.outputs;
           for (const name of ['changes', 'quality']) {
             if (needs[name].result !== 'success') {
               throw new Error(name + ': ' + needs[name].result);
@@ -155,9 +240,15 @@ jobs:
           for (const name of ['test', 'helper', 'windows', 'macos']) {
             const selected = needs.changes.outputs[name === 'test' ? 'app' : name];
             if (!['true', 'false'].includes(selected)) throw new Error('Missing selection: ' + name);
-            const expected = selected === 'true' ? 'success' : 'skipped';
+            const expected = selected === 'true' && !reused ? 'success' : 'skipped';
             if (needs[name].result !== expected) {
               throw new Error(name + ': expected ' + expected + ', got ' + needs[name].result);
             }
+          }
+          if (reused) {
+            const { GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_STEP_SUMMARY } = process.env;
+            const url = `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${reused}`;
+            const { appendFileSync } = await import('node:fs');
+            appendFileSync(GITHUB_STEP_SUMMARY, `复用相同源码的 [PR 检查结果](${url})。\n`);
           }
           NODE

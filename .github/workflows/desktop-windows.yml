@@ -49,8 +49,6 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - uses: pnpm/action-setup@v6
-        with:
-          cache: true
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - uses: actions/download-artifact@v7

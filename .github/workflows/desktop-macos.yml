@@ -44,8 +44,6 @@ jobs:
           EXPECTED_ARCH: arm64
         run: node -e 'if (process.arch !== process.env.EXPECTED_ARCH) process.exit(1)'
       - uses: pnpm/action-setup@v6
-        with:
-          cache: true
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Build and test

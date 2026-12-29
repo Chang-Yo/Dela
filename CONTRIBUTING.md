@@ -105,7 +105,8 @@ pnpm test
 - 涉及构建、原生依赖或打包时，另跑 `pnpm smoke` 并启动打包目录。
 - 通用冒烟用当前版本的入口创建和读取数据。旧格式的样本和升级断言放在负责升级的模块测试里；跨版本的整库升级放在 `src/app/main/migrations/test/`。需要操作系统密钥存储等真实环境时，由对应模块的冒烟脚本验证。
 - 冒烟脚本使用独立测试目录与脱敏数据。除显式联网的 `agent-smoke` 外，不应向真实服务发送请求；启动应用的冒烟必须把 home 指向临时目录。
-- CI 入口为 `.github/workflows/ci.yml`，在 PR 变更及推送到 `dev`、`main` 时运行，按变更范围调用 quality、test、helper、desktop-windows 和 desktop-macos workflow，并由 `CI required` 汇总结果。普通文档只检查格式；workflow 改动额外检查 GitHub Actions 配置。CI 分步执行命令，并检查冻结锁文件安装、打包布局与打包后启动；本地 `pnpm check` 通过不代表 CI 一定通过。
+- PR 变更及推送到 `dev`、`main` 都会触发 [CI](.github/workflows/ci.yml)，由 `CI required` 汇总结果。每次都检查格式，应用改动还检查 lint 和类型，workflow 改动另检查 GitHub Actions 配置。测试、helper 和桌面打包按改动范围执行。
+- 合并推送、`dev` → `main` 的 PR 和编辑 PR 时，只有本仓库成功的 PR 实际测过同一份文件、覆盖所需任务和打包方式，才复用其结果。原记录见 `CI required` 摘要。缺少证据时按原范围执行。排查偶发故障时选 **Re-run all jobs**，本次会重新执行所选任务。
 - 修改 `helper/` 后应执行 `pnpm build:helper --all`，验证 amd64 与 arm64 都能构建；只提交源码，二进制不入库。
 - 升级 `extraResources` 时按各目录 README 的升级步骤做（`vendor/openssh/`、`vendor/bin/`），并在打包目录里实跑：`ssh.exe -V` 与一次真实连接，rg、fd 的 `--version`。MinGit 只改 `scripts/prepare-runtime.ts` 里成对的版本与 SHA256 常量；远端 rg 的版本与 SHA256 只在 `scripts/fetch-remote-rg.ts`，二进制不入库。helper 由发布与 CI 从当次源码重建。
 
@@ -293,7 +294,7 @@ chore(release): 1.0.0
 - Rulesets 无法限制 PR 发起人或来源分支，合并前需确认指向 `main` 的 PR 由管理员发起且来自 `dev`。
 - 升版用 `pnpm version:patch`、`version:minor`、`version:major` 或 `version:bump`，它们只改 `package.json` 的版本，不建 commit 与 tag。
 - 发版前把 `CHANGELOG.md` 的 `## Unreleased` 改成 `## <版本> - <发布日>`。更新内容弹窗只认 `## X.Y.Z - 日期`，留在 `Unreleased` 下的条目会被静默跳过。
-- 推 `v*` tag 触发 `release.yml`。`CI required` 会按路径跳过任务，不能替代全部发布检查。
+- 等待发布提交的 `CI required` 通过后推 `v*` tag，触发 `release.yml`。正式安装包始终从标签对应的源码重新构建、验证，发布流程不取用 PR 的二进制文件。
 - 更新源是自有 CDN 的 Generic provider，由独立侧同步，CI 不持有 CDN 凭据；同步时安装包与 blockmap 必须先于元数据就绪。
 - 云端冒烟不能替代签名、公证与自动更新验收。
 
