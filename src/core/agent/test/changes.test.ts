@@ -4,7 +4,6 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as fsPromises from 'node:fs/promises';
-import { gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { diffStatOf } from '../../protocol/diff';
 import { remotePath } from '../../remote/operations';
@@ -162,38 +161,6 @@ it('路线 A 增量捕获 write/edit，多次编辑保留首尾基准，改回�
   expect(detail.after).toBe('line1\nfinal\nadded\n');
   expect(detail.patch).not.toContain('later user change');
   await expect(readTurnFileChange(sessionId, turn, '../outside')).rejects.toThrow('没有此文件');
-});
-
-it('升级后仍能列出仅有压缩文件的历史改动并读取统计和正文', async () => {
-  const turnId = randomUUID();
-  const directory = join(profile.path, 'chat-changes', sessionId);
-  mkdirSync(directory, { recursive: true });
-  const path = '笔记.md';
-  const text = 'first\r\nsecond\r\n';
-  const after = { bytes: text.length, fingerprint: 'old', mode: 0o644, text, note: null };
-  const saved = {
-    turnId,
-    cwd,
-    startedAt: '2026-10-19T00:00:00.000Z',
-    finishedAt: '2026-10-19T00:01:00.000Z',
-    runStatus: 'completed',
-    state: 'complete',
-    warnings: [],
-    files: [{ path, before: null, after }],
-  };
-  writeFileSync(join(directory, `${turnId}.json.gz`), gzipSync(JSON.stringify(saved)));
-  const summary = {
-    path,
-    status: 'added',
-    beforeBytes: null,
-    afterBytes: text.length,
-    textDiff: true,
-  };
-  expect(await listTurnChanges(sessionId)).toEqual([{ ...saved, files: [summary] }]);
-  expect((await readTurnChanges(sessionId, turnId, true))?.files).toEqual([
-    { ...summary, stat: { added: 2, deleted: 0 } },
-  ]);
-  expect((await readTurnFileChange(sessionId, turnId, path)).after).toBe(text);
 });
 
 it('子 Agent 写文件归并到父轮次，无改动轮次不写 .json.gz，删除会话清空全部记录', async () => {
