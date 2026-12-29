@@ -140,12 +140,26 @@ function ChatToolGroup({
   }
   return (
     <ToolGroup
+      expandedSummary={thinking ? summarize(results) : undefined}
       icon={entry.icon}
       running={thinking || Boolean(current)}
       meta={meta}
       summary={summary}
     >
-      {single ? detail?.body : steps.map((step) => <ChatToolStep key={step.result.id} {...step} />)}
+      {single ? (
+        detail?.body
+      ) : (
+        <>
+          {steps.map((step) => (
+            <ChatToolStep key={step.result.id} {...step} />
+          ))}
+          {thinking && (
+            <div className="flex h-7 items-center gap-2 text-sm text-ink-3" role="status">
+              <Shimmer>{thinkingLabel}</Shimmer>
+            </div>
+          )}
+        </>
+      )}
     </ToolGroup>
   );
 }
