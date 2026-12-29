@@ -717,8 +717,21 @@ export async function readTurnChanges(
   includeStats = false,
 ): Promise<TurnChanges | null> {
   const meta = await loadTurnMeta(sessionId, turnId);
-  if (!meta) return null;
-  return includeStats ? meta : stripStats(meta);
+  if (meta) return includeStats ? meta : stripStats(meta);
+
+  // 旧版只保存压缩快照。按需恢复摘要，逐文件统计时让出主进程。
+  const saved = await loadTurn(sessionId, turnId);
+  if (!saved) return null;
+  const files: FileChangeSummary[] = [];
+  for (const file of saved.files) {
+    const summary = fileSummary(file, false);
+    if (includeStats) {
+      summary.stat = detail(file).stat;
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+    files.push(summary);
+  }
+  return { ...saved, files };
 }
 
 export async function listTurnChanges(sessionId: string): Promise<TurnChanges[]> {
@@ -729,11 +742,14 @@ export async function listTurnChanges(sessionId: string): Promise<TurnChanges[]>
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw error;
   }
-  const turns: TurnChanges[] = [];
+  const ids = new Set<string>();
   for (const name of names) {
-    const match = /^([0-9a-f-]{36})\.meta\.json$/i.exec(name);
-    if (!match?.[1]) continue;
-    const turn = await readTurnChanges(sessionId, match[1]);
+    const match = /^([0-9a-f-]{36})\.(?:meta\.json|json\.gz)$/i.exec(name);
+    if (match?.[1]) ids.add(match[1]);
+  }
+  const turns: TurnChanges[] = [];
+  for (const id of ids) {
+    const turn = await readTurnChanges(sessionId, id);
     if (turn) turns.push(turn);
   }
   return turns.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
