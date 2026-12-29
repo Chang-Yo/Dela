@@ -491,7 +491,7 @@ async function resolveTrackedTarget(
   const realCwd = (tracker.realCwd ??= await realpath(tracker.cwd));
   const realCtxCwd =
     ctx.cwd === tracker.cwd ? realCwd : await realpath(ctx.cwd).catch(() => resolve(ctx.cwd));
-  const target = await canonicalizeTargetParent(resolve(realCtxCwd, rawPath));
+  const target = await canonicalizeTargetParent(toolFilePath(rawPath, realCtxCwd));
   if (!inside(realCwd, target)) return null;
   const rel = slash(relative(realCwd, target));
   if (!rel || !included(rel)) return null;
