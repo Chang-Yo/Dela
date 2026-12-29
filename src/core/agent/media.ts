@@ -11,6 +11,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
+import { readdir, readFile, rm, rmdir } from 'node:fs/promises';
 import { basename, join, win32 } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import {
@@ -202,5 +203,34 @@ export function gcChatMedia(): void {
     const id = entry.name.slice(0, 36);
     if (!isUuid(id) || referenced.has(id)) continue;
     removeCachedMedia(entry);
+  }
+}
+
+export async function gcChatMediaAsync(): Promise<void> {
+  const referenced = new Set<string>();
+  const rows = hostPorts()
+    .database()
+    .prepare("SELECT file FROM sessions WHERE file != ''")
+    .all() as {
+    file: string;
+  }[];
+  const uuidPattern = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
+  for (const { file } of rows) {
+    let text: string;
+    try {
+      text = await readFile(file, 'utf8');
+    } catch {
+      continue;
+    }
+    for (const [id] of text.matchAll(uuidPattern)) referenced.add(id);
+  }
+  const dir = mediaDir();
+  const entries = await readdir(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    const id = entry.name.slice(0, 36);
+    if (!isUuid(id) || referenced.has(id) || attachments.has(id)) continue;
+    const target = join(dir, entry.name);
+    if (entry.isDirectory()) await rmdir(target, { recursive: true }).catch(() => {});
+    else await rm(target, { force: true }).catch(() => {});
   }
 }

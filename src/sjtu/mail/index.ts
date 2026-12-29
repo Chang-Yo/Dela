@@ -129,8 +129,11 @@ export const mailModule = defineModule({
     return true;
   },
   start() {
-    syncInBackground();
+    const initial = setTimeout(syncInBackground, 5_000);
     const timer = setInterval(syncInBackground, REFRESH_MS);
-    return () => clearInterval(timer);
+    return () => {
+      clearTimeout(initial);
+      clearInterval(timer);
+    };
   },
 });

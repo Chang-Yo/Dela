@@ -11,7 +11,7 @@ import {
 import { existsSync, readFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { readCredential, removeCredential } from '../../../core/data/credentials';
+import { hasCredential, readCredential, removeCredential } from '../../../core/data/credentials';
 import { attachContextMenu } from '../../../modules/workspace';
 import type { CampusLoginResult } from '../contract';
 import {
@@ -38,6 +38,10 @@ function campusCookie(cookie: Cookie): boolean {
   return domain === 'sjtu.edu.cn' || domain.endsWith('.sjtu.edu.cn');
 }
 
+export function needsCampusMigration(): boolean {
+  return !hasCredential('campus-cookies') || existsSync(snapshotPath());
+}
+
 export function getCampusSession(): Promise<Session> {
   ready ??= (async () => {
     const campus = session.fromPartition(CAMPUS_PARTITION);
@@ -60,6 +64,7 @@ export function getCampusSession(): Promise<Session> {
         const current = readCampusCookies();
         updateCampusCookie(current, cookie, removed);
         writeCampusCookies(current);
+        importedCookies = readCredential('campus-cookies');
         persistenceError = undefined;
       } catch {
         persistenceError = new Error('校园登录会话保存失败，请检查本机存储后重新登录');

@@ -29,16 +29,26 @@ export const chatSearch: SearchProvider = {
   label: '聊天对话',
   icon: 'message',
   search(query, limit) {
-    const project = hostPorts()
-      .database()
-      .prepare("SELECT name FROM workspace_entries WHERE id=? AND kind='project'");
-    return searchSessionTitles(query, limit).map((session) => ({
+    const sessions = searchSessionTitles(query, limit);
+    const projectIds = [
+      ...new Set(
+        sessions.map((session) => session.projectId).filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const projectNames = new Map<string, string>();
+    if (projectIds.length) {
+      const found = hostPorts()
+        .database()
+        .prepare(
+          `SELECT id, name FROM workspace_entries WHERE kind='project' AND id IN (${projectIds.map(() => '?').join(',')})`,
+        )
+        .all(...projectIds) as { id: string; name: string }[];
+      for (const row of found) projectNames.set(row.id, row.name);
+    }
+    return sessions.map((session) => ({
       id: session.id,
       title: session.title,
-      subtitle:
-        (session.projectId &&
-          (project.get(session.projectId) as { name: string } | undefined)?.name) ||
-        '首页',
+      subtitle: (session.projectId && projectNames.get(session.projectId)) || '首页',
       target: { page: 'chat', projectId: session.projectId, sessionId: session.id },
     }));
   },

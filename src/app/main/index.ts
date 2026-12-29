@@ -39,9 +39,10 @@ import { registerSearchProvider } from '../../modules/search';
 import { registerModuleIpc } from './ipc';
 import { modules } from '../modules';
 import {
-  gcChatMedia,
+  gcChatMediaAsync,
   hasLiveSessions,
   checkPiRuntime,
+  preloadPi,
   registerAgentIpc,
   shutdownSessions,
 } from './agent-ipc';
@@ -109,9 +110,25 @@ ipcMain.handle('window:get-state', (event) => ({
 }));
 
 let stopModules: (() => void)[] = [];
+let deferredStarted = false;
+let gcTimer: ReturnType<typeof setTimeout> | undefined;
 let tray: Tray | undefined;
 let mainWindow: BrowserWindow | undefined;
 let quitting = false;
+
+function startDeferredServices(): void {
+  if (deferredStarted || smokeTest) return;
+  deferredStarted = true;
+  void preloadPi();
+  stopModules = modules.flatMap((module) => module.start?.() ?? []);
+  gcTimer = setTimeout(() => {
+    gcTimer = undefined;
+    void gcChatMediaAsync().catch((error: unknown) => {
+      appLog.warn('media.gc_failed', { error });
+    });
+  }, 10_000);
+  gcTimer.unref();
+}
 
 // 托盘「退出」与引导条款页的「不同意并退出」共用：置位后 close 处理器不再拦成隐藏。
 function quitApp() {
@@ -212,7 +229,9 @@ const initialized = app
       },
     });
     openDatabase(modules);
-    await configureBrowserSession();
+    void configureBrowserSession().catch((error: unknown) => {
+      appLog.warn('browser.configure_failed', { error });
+    });
     // 随包 MinGit 与 rg/fd 前插 PATH，终端与 Agent 子进程开箱可用。
     prependRuntimePath();
     registerPreviewProtocol();
@@ -236,10 +255,6 @@ const initialized = app
     }
     for (const module of modules) module.register?.();
     registerSearchProvider(settingsSearch);
-    gcChatMedia();
-    if (!smokeTest) {
-      stopModules = modules.flatMap((module) => module.start?.() ?? []);
-    }
     appLog.info('ready', { durationMs: Date.now() - readyStartedAt });
   })
   .catch(async (error: unknown) => {
@@ -371,6 +386,7 @@ async function createWindow(): Promise<void> {
 
   if (!smokeTest) {
     createTray(window);
+    startDeferredServices();
     if (app.isPackaged) {
       window.on('focus', () => void reportDailyOpen());
       void reportDailyOpen();
@@ -492,6 +508,10 @@ app.on('before-quit', (event) => {
 });
 app.on('will-quit', () => {
   tray?.destroy();
+  if (gcTimer) {
+    clearTimeout(gcTimer);
+    gcTimer = undefined;
+  }
   for (const stop of stopModules) stop();
   // 远端 helper 靠心跳消失后自行退出，这里只关本地隧道；先收掉 watch，免得退出中重建通道。
   closeRemoteWatch();

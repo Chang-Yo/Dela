@@ -54,10 +54,11 @@ export const todoModule = defineModule({
     registerSearchProvider(todoSearch);
   },
   start() {
-    syncInBackground();
+    const initial = setTimeout(syncInBackground, 8_000);
     const timer = setInterval(syncInBackground, REFRESH_MS);
     const stopWatching = watchExternalTodoWrites();
     return () => {
+      clearTimeout(initial);
       clearInterval(timer);
       stopWatching();
     };

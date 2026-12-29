@@ -123,11 +123,13 @@ export function getTaskSourceState(source: TaskSource) {
 }
 
 export function getTodoState(): TodoState {
+  const active = activeSources();
+  const list = ['local', ...active.flatMap((source) => source.owner ?? [])];
   return {
-    items: rows()
+    items: rows(list)
       .map((row) => ({ ...JSON.parse(row.data), readAt: row.read_at }) as TodoItem)
       .sort((a, b) => startsAt(a) - startsAt(b) || a.title.localeCompare(b.title)),
-    sources: activeSources().map((source) => {
+    sources: active.map((source) => {
       const owner = source.owner;
       const sync = owner ? syncState(source, owner) : null;
       return {
@@ -141,6 +143,21 @@ export function getTodoState(): TodoState {
     }),
     syncing: activeRefresh !== null,
   };
+}
+
+export function searchTodoItems(query: string, limit: number): TodoItem[] {
+  const keyword = query.toLocaleLowerCase();
+  const matched: TodoItem[] = [];
+  for (const row of rows()) {
+    const item = { ...JSON.parse(row.data), readAt: row.read_at } as TodoItem;
+    if (
+      !keyword ||
+      `${item.title} ${item.notes} ${item.group?.label ?? ''}`.toLocaleLowerCase().includes(keyword)
+    )
+      matched.push(item);
+  }
+  matched.sort((a, b) => startsAt(a) - startsAt(b) || a.title.localeCompare(b.title));
+  return matched.slice(0, limit);
 }
 
 export function publishTodoState(): TodoState {
