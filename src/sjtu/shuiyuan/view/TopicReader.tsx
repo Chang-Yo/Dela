@@ -208,20 +208,84 @@ function PostAvatar({ post }: { post: ShuiyuanPost }) {
   );
 }
 
+function TopicReplyComposer({
+  topicId,
+  isPM,
+  reading,
+  onClose,
+  onPosted,
+}: {
+  topicId: number;
+  isPM: boolean;
+  reading: Reading;
+  onClose: () => void;
+  onPosted: (postNumber: number) => Promise<void>;
+}) {
+  const queryClient = useQueryClient();
+  const saved = useShuiyuan((state) => state.drafts[topicId]);
+  const draft = saved?.text ?? '';
+  const replyTarget = saved?.target ?? null;
+  const placeholder = replyTarget ? `回复 @${replyTarget.username}…` : isPM ? '回复私信…' : '回复…';
+  return (
+    <ReplyComposer
+      isPrivateMessage={isPM}
+      onChange={(text) => saveDraft(topicId, { text })}
+      onClose={onClose}
+      onClearReplyTarget={() => saveDraft(topicId, { target: null })}
+      onSubmit={async () => {
+        const postNumber = await submitReply(queryClient, reading, draft, replyTarget?.postNumber);
+        saveDraft(topicId, { text: '', target: null });
+        onClose();
+        await onPosted(postNumber);
+      }}
+      placeholder={placeholder}
+      replyTarget={replyTarget}
+      submitLabel={isPM ? '发送私信' : '发布回复'}
+      value={draft}
+    />
+  );
+}
+
+function PostBody({
+  html,
+  mounted,
+  onOpenTopic,
+  title,
+}: {
+  html: string;
+  mounted: boolean;
+  onOpenTopic: (targetTopicId: number, postNumber?: number) => void;
+  title: string;
+}) {
+  const [height, setHeight] = useState(48);
+  return mounted ? (
+    <ShuiyuanHtmlBody
+      html={html}
+      initialHeight={height}
+      onHeightChange={setHeight}
+      onOpenTopic={onOpenTopic}
+      title={title}
+    />
+  ) : (
+    <div style={{ height }} />
+  );
+}
+
 export function TopicReader({ reading }: { reading: Reading }) {
   const queryClient = useQueryClient();
   const topic = useTopic(reading);
   const structure = useSiteStructure();
   const topicId = reading.topicId;
-  const saved = useShuiyuan((state) => state.drafts[topicId]);
-  const draft = saved?.text ?? '';
-  const replyTarget = saved?.target ?? null;
-  const [composerOpen, setComposerOpen] = useState(saved !== undefined);
+  const hasDraft = useShuiyuan((state) => Boolean(state.drafts[topicId]?.text.trim()));
+  const [composerOpen, setComposerOpen] = useState(
+    () => useShuiyuan.getState().drafts[topicId] !== undefined,
+  );
   const [highlight, setHighlight] = useState<number | null>(null);
   const [loadingMore, setLoadingMore] = useState<'before' | 'after' | null>(null);
   const [currentPost, setCurrentPost] = useState<number | null>(null);
   /** 跳到未加载区域：新楼层段提交到 DOM 后再定位；每次跳转是新对象，同楼再跳也会触发。 */
   const [pendingJump, setPendingJump] = useState<{ postNumber: number } | null>(null);
+  const [mountedPosts, setMountedPosts] = useState<ReadonlySet<number>>(() => new Set());
   const scrollRef = useRef<HTMLDivElement>(null);
   const topSentinelRef = useRef<HTMLDivElement>(null);
   const bottomSentinelRef = useRef<HTMLDivElement>(null);
@@ -229,6 +293,7 @@ export function TopicReader({ reading }: { reading: Reading }) {
   /** 首个已加载楼层最近一次的视口位置，向上补楼后据此回补滚动。 */
   const firstPostRef = useRef<{ postNumber: number; top: number; atTop: boolean } | null>(null);
   const trackFrameRef = useRef(0);
+  const highlightTimerRef = useRef<number | null>(null);
   const detail = topic.data ?? null;
   const posts = detail?.posts;
   const isPM = detail?.archetype === 'private_message';
@@ -237,6 +302,46 @@ export function TopicReader({ reading }: { reading: Reading }) {
   const hasBefore = span ? span.first > 0 : false;
   const hasAfter = detail && span ? span.last < detail.stream.length - 1 : false;
   const totalCount = detail?.highestPostNumber ?? 0;
+  const postsByNumber = new Map((posts ?? []).map((post) => [post.postNumber, post]));
+
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(trackFrameRef.current);
+      if (highlightTimerRef.current !== null) clearTimeout(highlightTimerRef.current);
+    },
+    [],
+  );
+
+  // 视口上下 1200px 之外的楼层卸载 iframe 并以实测高度占位，避免长帖同时常驻上百个沙箱文档。
+  const postIdsKey = posts ? `${posts.length}:${posts[0]?.id ?? ''}:${posts.at(-1)?.id ?? ''}` : '';
+  useEffect(() => {
+    const root = scrollRef.current;
+    if (!root || !posts?.length || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        setMountedPosts((previous) => {
+          let next: Set<number> | null = null;
+          for (const entry of entries) {
+            const id = Number((entry.target as HTMLElement).dataset.postId);
+            if (!Number.isFinite(id)) continue;
+            const visible = entry.isIntersecting;
+            if (visible && !previous.has(id)) {
+              next ??= new Set(previous);
+              next.add(id);
+            } else if (!visible && previous.has(id)) {
+              next ??= new Set(previous);
+              next.delete(id);
+            }
+          }
+          return next ?? previous;
+        });
+      },
+      { root, rootMargin: '1200px 0px' },
+    );
+    for (const element of root.querySelectorAll<HTMLElement>('[data-post-id]'))
+      observer.observe(element);
+    return () => observer.disconnect();
+  }, [postIdsKey]);
 
   const recordFirstPost = () => {
     const root = scrollRef.current;
@@ -273,7 +378,11 @@ export function TopicReader({ reading }: { reading: Reading }) {
     target.scrollIntoView({ block: 'start', behavior: smooth ? 'smooth' : 'auto' });
     const landed = Number(target.dataset.postNumber);
     setHighlight(landed);
-    window.setTimeout(() => setHighlight((current) => (current === landed ? null : current)), 1500);
+    if (highlightTimerRef.current !== null) clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = window.setTimeout(() => {
+      highlightTimerRef.current = null;
+      setHighlight((current) => (current === landed ? null : current));
+    }, 1500);
   };
 
   // 滚动位于顶端时浏览器的滚动锚定不生效，向上补楼会把原首楼下推，这里按位移回补；
@@ -349,36 +458,13 @@ export function TopicReader({ reading }: { reading: Reading }) {
     const text = quoteText(post.cooked);
     if (!text) return;
     setComposerOpen(true);
-    const head = draft ? `${draft.replace(/\n+$/, '')}\n\n` : '';
+    const currentDraft = useShuiyuan.getState().drafts[topicId]?.text ?? '';
+    const head = currentDraft ? `${currentDraft.replace(/\n+$/, '')}\n\n` : '';
     saveDraft(topicId, {
       text: `${head}[quote="${post.username}, post:${post.postNumber}, topic:${topicId}"]\n${text}\n[/quote]\n\n`,
     });
   };
 
-  const placeholder = replyTarget ? `回复 @${replyTarget.username}…` : isPM ? '回复私信…' : '回复…';
-  const composer = (
-    <ReplyComposer
-      isPrivateMessage={isPM}
-      onChange={(text) => saveDraft(topicId, { text })}
-      onClose={() => setComposerOpen(false)}
-      onClearReplyTarget={() => saveDraft(topicId, { target: null })}
-      onSubmit={async () => {
-        const postNumber = await submitReply(queryClient, reading, draft, replyTarget?.postNumber);
-        saveDraft(topicId, { text: '', target: null });
-        setComposerOpen(false);
-        // 新楼没并进已加载段（中段阅读时）就先取它附近的一段，再定位过去；期间已离开则不动。
-        const current = topicOf(queryClient, reading);
-        if (!current) return;
-        if (!current.posts.some((post) => post.postNumber === postNumber))
-          await loadPostWindow(queryClient, reading, postNumber);
-        setPendingJump({ postNumber });
-      }}
-      placeholder={placeholder}
-      replyTarget={replyTarget}
-      submitLabel={isPM ? '发送私信' : '发布回复'}
-      value={draft}
-    />
-  );
   const timeline = detail
     ? {
         current: currentPost ?? detail.posts[0]?.postNumber ?? 1,
@@ -388,7 +474,7 @@ export function TopicReader({ reading }: { reading: Reading }) {
           ? { label: '已关闭', onClick: null }
           : composerOpen
             ? null
-            : { label: draft.trim() ? '继续回复' : '回复', onClick: () => setComposerOpen(true) },
+            : { label: hasDraft ? '继续回复' : '回复', onClick: () => setComposerOpen(true) },
       }
     : null;
 
@@ -399,9 +485,11 @@ export function TopicReader({ reading }: { reading: Reading }) {
         <div
           className="h-full overflow-y-auto [scrollbar-gutter:stable]"
           onScroll={() => {
-            recordFirstPost();
             cancelAnimationFrame(trackFrameRef.current);
-            trackFrameRef.current = requestAnimationFrame(trackCurrentPost);
+            trackFrameRef.current = requestAnimationFrame(() => {
+              recordFirstPost();
+              trackCurrentPost();
+            });
           }}
           ref={scrollRef}
         >
@@ -477,16 +565,22 @@ export function TopicReader({ reading }: { reading: Reading }) {
                 ) : null}
               </div>
             ) : null}
-            {detail?.posts.map((post) => {
+            {detail?.posts.map((post, postIndex) => {
               const repliedTo = post.replyToPostNumber
-                ? detail.posts.find((item) => item.postNumber === post.replyToPostNumber)
+                ? (postsByNumber.get(post.replyToPostNumber) ?? null)
                 : null;
+              const shouldMountBody =
+                typeof IntersectionObserver === 'undefined' ||
+                mountedPosts.has(post.id) ||
+                highlight === post.postNumber ||
+                (mountedPosts.size === 0 && postIndex < 12);
               return (
                 <article
                   className={cn(
                     'group flex gap-3 border-b border-line py-5 transition-colors last:border-0',
                     highlight === post.postNumber && 'bg-accent-tint',
                   )}
+                  data-post-id={post.id}
                   data-post-number={post.postNumber}
                   key={post.id}
                 >
@@ -524,8 +618,9 @@ export function TopicReader({ reading }: { reading: Reading }) {
                       </span>
                     </div>
                     <div className="mt-2.5">
-                      <ShuiyuanHtmlBody
+                      <PostBody
                         html={post.cooked}
+                        mounted={shouldMountBody}
                         onOpenTopic={(targetTopicId, postNumber) =>
                           openTopicFromPost(post.postNumber, targetTopicId, postNumber)
                         }
@@ -568,7 +663,22 @@ export function TopicReader({ reading }: { reading: Reading }) {
         {timeline ? <FloorCapsule {...timeline} /> : null}
       </div>
       {timeline ? <TopicTimeline {...timeline} /> : null}
-      {detail && !detail.closed && composerOpen ? composer : null}
+      {detail && !detail.closed && composerOpen ? (
+        <TopicReplyComposer
+          isPM={isPM}
+          onClose={() => setComposerOpen(false)}
+          onPosted={async (postNumber) => {
+            // 新楼没并进已加载段（中段阅读时）就先取它附近的一段，再定位过去；期间已离开则不动。
+            const current = topicOf(queryClient, reading);
+            if (!current) return;
+            if (!current.posts.some((post) => post.postNumber === postNumber))
+              await loadPostWindow(queryClient, reading, postNumber);
+            setPendingJump({ postNumber });
+          }}
+          reading={reading}
+          topicId={topicId}
+        />
+      ) : null}
     </div>
   );
 }

@@ -446,7 +446,11 @@ let cachedStructure: { value: ShuiyuanSiteStructure; at: number } | null = null;
 let cachedCounts: { value: ShuiyuanCounts; at: number } | null = null;
 
 export async function getShuiyuanSiteStructure(): Promise<ShuiyuanSiteStructure> {
-  if (cachedStructure && Date.now() - cachedStructure.at < STRUCTURE_TTL_MS) {
+  if (
+    process.env.ELECTRON_RUN_AS_NODE !== '1' &&
+    cachedStructure &&
+    Date.now() - cachedStructure.at < STRUCTURE_TTL_MS
+  ) {
     return cachedStructure.value;
   }
   // 完整分类树来自 site.json（categories.json 不含子分类对象，实测）。

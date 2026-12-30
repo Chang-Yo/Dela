@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { AppShell } from './AppShell';
+import { AppShell, WindowControls } from './AppShell';
 import { ErrorBoundary } from './ErrorBoundary';
 import {
   CompletionOverlay,
@@ -8,7 +8,9 @@ import {
   isSmokeTest,
   readOnboardingState,
 } from '../../../modules/onboarding/view';
-import { SettingsPage } from '../settings';
+const SettingsPage = lazy(() =>
+  import('../settings').then((module) => ({ default: module.SettingsPage })),
+);
 import { browserClient, onBrowserEvent } from '../../../modules/browser/view';
 import { ReleaseNotesDialog, UpdatePrompt } from '../../../modules/update/view';
 import { GlobalSearchDialog } from '../../../modules/search/view';
@@ -292,26 +294,28 @@ export default function App() {
                 key={settingsSection}
                 title={settingsSection ? '设置遇到错误' : '此视图遇到错误'}
               >
-                {target.page === 'settings' ? (
-                  <SettingsPage
-                    section={target.section}
-                    fontSize={fontSize}
-                    onFontSizeChange={changeFontSize}
-                    onThemeChange={changeTheme}
-                    onZoomChange={changeZoom}
-                    theme={theme}
-                    zoom={zoom}
-                  />
-                ) : (
-                  <ModulePage
-                    drawer={
-                      mobileDrawer === 'page' && drawerSlot
-                        ? { container: drawerSlot, close: () => setMobileDrawer(null) }
-                        : null
-                    }
-                    target={target}
-                  />
-                )}
+                <Suspense fallback={null}>
+                  {target.page === 'settings' ? (
+                    <SettingsPage
+                      section={target.section}
+                      fontSize={fontSize}
+                      onFontSizeChange={changeFontSize}
+                      onThemeChange={changeTheme}
+                      onZoomChange={changeZoom}
+                      theme={theme}
+                      zoom={zoom}
+                    />
+                  ) : (
+                    <ModulePage
+                      drawer={
+                        mobileDrawer === 'page' && drawerSlot
+                          ? { container: drawerSlot, close: () => setMobileDrawer(null) }
+                          : null
+                      }
+                      target={target}
+                    />
+                  )}
+                </Suspense>
               </ErrorBoundary>
             </div>
           )}
@@ -326,16 +330,25 @@ export default function App() {
         />
       )}
       {launchStage === 'flow' && (
-        <OnboardingFlow
-          views={views}
-          completedVersion={onboarding.data?.completedVersion ?? 0}
-          onConsentDone={() => setLaunchStage('app')}
-          onWizardDone={() => setLaunchStage('completion')}
-        />
+        <Suspense fallback={null}>
+          <OnboardingFlow
+            views={views}
+            completedVersion={onboarding.data?.completedVersion ?? 0}
+            onConsentDone={() => setLaunchStage('app')}
+            onWizardDone={() => setLaunchStage('completion')}
+          />
+          <div className="absolute top-0 right-0 z-20 h-12 theme-light">
+            <WindowControls />
+          </div>
+        </Suspense>
       )}
       {/* 下载完成的确认弹窗挂在应用层：下载在后台跑完时，用户可能已经离开设置页。 */}
       {appVisible && <UpdatePrompt />}
-      {launchStage === 'app' && !isSmokeTest && <ReleaseNotesDialog />}
+      {launchStage === 'app' && !isSmokeTest && (
+        <Suspense fallback={null}>
+          <ReleaseNotesDialog />
+        </Suspense>
+      )}
       {launchStage === 'completion' && <CompletionOverlay onFinished={finishCompletion} />}
     </TooltipProvider>
   );

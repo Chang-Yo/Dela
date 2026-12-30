@@ -1,11 +1,9 @@
-import type { BuiltinSkill } from '../../../../core/capabilities/skills';
-import skill from './skill/SKILL.md?raw';
+import { canvasCommands } from './commands';
 
-export const canvasSkill: BuiltinSkill = {
-  name: 'canvas',
-  settingsDescription: 'Canvas 课程平台：课程与资料检索、作业要求阅读、把课件与资料关联进项目',
-  files: [
-    { path: 'SKILL.md', content: skill },
-    { path: 'scripts/run.cjs', bundled: 'canvas/scripts/run.cjs' },
-  ],
+export const canvasMcp = {
+  id: 'canvas',
+  label: 'Canvas 课程与作业',
+  instructions:
+    'Use cached courses and assignments first. Refresh missing or stale data before reporting deadlines. Export resources only into a directory selected by the user.',
+  commands: canvasCommands,
 };

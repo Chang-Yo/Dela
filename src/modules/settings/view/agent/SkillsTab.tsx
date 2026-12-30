@@ -29,9 +29,8 @@ import {
 import { capabilitiesClient } from '../../../chat/view';
 import { errorMessage } from '../../../../core/protocol/contract';
 
-const ORIGINS = ['builtin', 'user', 'project'] as const;
+const ORIGINS = ['user', 'project'] as const;
 const ORIGIN_LABELS: Record<SkillOrigin, string> = {
-  builtin: '内置',
   user: '本机',
   project: '项目',
 };
@@ -40,7 +39,6 @@ const FILTER_LABELS: Record<'all' | SkillOrigin, string> = {
   ...ORIGIN_LABELS,
 };
 const ORIGIN_DESCRIPTIONS: Record<SkillOrigin, string> = {
-  builtin: '随 Dela 安装，写在 ~/.dela/skills',
   user: '~/.dela/skills 与 ~/.agents/skills 里你自己放的',
   project: '项目里的 .agents/skills',
 };
@@ -61,7 +59,7 @@ function groupSkills(skills: SkillView[]): SkillGroup[] {
       group = {
         key,
         origin: skill.origin,
-        title: skill.group?.label ?? (skill.origin === 'builtin' ? 'Dela 内置' : '本机'),
+        title: skill.group?.label ?? '本机',
         items: [],
       };
       groups.push(group);

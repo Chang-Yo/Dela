@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useState, type ComponentProps, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { useMessageScroll } from './use-message-scroll';
 import { defaultRehypePlugins } from 'streamdown';
@@ -33,7 +33,7 @@ import { ReplyCommentLayer } from './reply-comment';
 import { TurnChangesCard } from './TurnChangesCard';
 import { ChatHistory } from './ChatHistory';
 
-const textAnimation = { animation: 'fadeIn', sep: 'char' } as const;
+const textAnimation = { animation: 'fadeIn', sep: 'word' } as const;
 
 /** 用户消息：编辑态在组件内部（key 随会话/索引变化时重置）。 */
 function UserMessage({
@@ -236,6 +236,10 @@ function AssistantMessage({
     ? parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n\n')
     : message.content;
 
+  const fileLinkPlugins: ComponentProps<typeof ChatMarkdown>['rehypePlugins'] = sessionId
+    ? [...Object.values(defaultRehypePlugins), [inlineFileLinks, sessionId]]
+    : undefined;
+
   return (
     <AssistantMessageFrame data-reply-live={live || undefined}>
       <ReplyTrace
@@ -245,11 +249,7 @@ function AssistantMessage({
         parts={parts}
         renderText={(text) => (
           <ChatMarkdown
-            rehypePlugins={
-              sessionId && text.includes(':')
-                ? [...Object.values(defaultRehypePlugins), [inlineFileLinks, sessionId]]
-                : undefined
-            }
+            rehypePlugins={fileLinkPlugins && text.includes(':') ? fileLinkPlugins : undefined}
             mode={live ? 'streaming' : 'static'}
             isAnimating={modelActive && !thinking}
             animated={live && animate && !reduced ? textAnimation : false}
@@ -528,7 +528,7 @@ export function ChatThread({
                         onRetry={index === messages.length - 1 && !streaming ? retry : undefined}
                         live={live}
                         turnEnd={
-                          !chat.sidechat &&
+                          !chat.subagent &&
                           message.turnId !== undefined &&
                           turnEnds.get(message.turnId) === index
                         }

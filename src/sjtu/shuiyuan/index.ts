@@ -2,7 +2,7 @@ import { migrateShuiyuanCredential } from './main/credentials';
 // 水源社区：阅读、通知与帖子导出；水源链接在应用内打开。
 import { shell, type WebContents } from 'electron';
 import { defineModule } from '../../app/module';
-import { registerBuiltinSkill } from '../../core/capabilities/skills';
+import { registerBuiltinMcp } from '../../core/capabilities/mcp';
 import { registerResourceResolver } from '../../core/capabilities/resources';
 import { hostPorts, registerSecretLabel } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
@@ -17,7 +17,7 @@ import { shuiyuanContract } from './contract';
 import { shuiyuanSchema } from './data/schema';
 import { migrateShuiyuanSnapshots } from './data/legacy-export';
 import { exportShuiyuanTopic } from './main/desktop-export';
-import { shuiyuanSkill } from './main/agent';
+import { shuiyuanMcp } from './main/agent';
 import {
   bindShuiyuan,
   createShuiyuanMessage,
@@ -89,7 +89,7 @@ export const shuiyuanModule = defineModule({
       keywords: ['连接', '水源', '社区', '论坛', 'shuiyuan', '授权', '解除授权', '解除绑定'],
     });
     registerSecretLabel('shuiyuan-key', '水源凭据');
-    registerBuiltinSkill(shuiyuanSkill);
+    registerBuiltinMcp(shuiyuanMcp);
     registerNoticeSource(shuiyuanNoticeSource);
     registerResourceResolver('shuiyuan-online', shuiyuanOnlineResourceResolver);
     registerPreviewHost('shuiyuan', handleShuiyuanMediaRequest);

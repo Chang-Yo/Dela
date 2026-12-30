@@ -20,7 +20,6 @@ function JCourseCredential() {
   });
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ['jcourse', 'configured'] });
-    void queryClient.invalidateQueries({ queryKey: ['capabilities', 'skills'] });
   };
   return (
     <CredentialRow

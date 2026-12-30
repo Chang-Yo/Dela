@@ -1,5 +1,4 @@
-// 回答末尾的「本轮改动」卡片：数据取自主进程冻结的轮次 diff（目录前后快照比较，
-// 覆盖 bash 等一切写文件的途径）；默认折叠防大轮次刷屏。
+// 回答末尾的「本轮改动」卡片：仅在回复结束后展示冻结记录；默认折叠防刷屏。
 import { useQuery } from '@tanstack/react-query';
 import { CodeXml, FolderOpen } from 'lucide-react';
 import type { FileChangeSummary } from '../../../core/protocol/agent';
@@ -9,8 +8,8 @@ import { showToast } from '../../../ui/toast';
 import { agentClient, chatClient } from './client';
 import { errorMessage } from '../../../core/protocol/contract';
 import { useChatTabSource } from './chat-source';
-import { reviewTabId } from './review/tab-id';
-import { basenameOf, dirnameOf } from './review/view-utils';
+import { focusReviewFile, reviewTabId } from './review/tab-id';
+import { ReviewFileIcon, basenameOf, dirnameOf } from './review/view-utils';
 
 const fileManagerName = window.dela?.platform === 'darwin' ? 'Finder' : '资源管理器';
 
@@ -33,19 +32,22 @@ function TurnFileRow({
       counts={reviewEnabled ? (file.stat ?? undefined) : undefined}
       deleted={file.status === 'deleted'}
       directory={dirnameOf(file.path)}
+      icon={<ReviewFileIcon path={file.path} />}
       name={basenameOf(file.path)}
       onOpen={() => {
         void chatClient
           .locateFile({ sessionId, path: file.path })
-          .then((absolute) => workbench.openDocument(absolute, { aside: true }))
+          .then((entryId) => workbench.openDocument(entryId, { aside: true }))
           .catch(fail);
       }}
       onReview={
         reviewEnabled
-          ? () =>
-              workbench.open(reviewTabId({ kind: 'turn', sessionId, turnId, path: file.path }), {
+          ? () => {
+              focusReviewFile(sessionId, turnId, file.path);
+              workbench.open(reviewTabId({ kind: 'turn', sessionId, turnId }), {
                 aside: true,
-              })
+              });
+            }
           : undefined
       }
       openTitle="在 Dela 中打开"

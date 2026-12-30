@@ -12,7 +12,7 @@ import {
 } from 'electron';
 import { isAbsolute, join } from 'node:path';
 import { workspaceContract } from '../../modules/workspace/contract';
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { closeDatabase, openDatabase } from './database';
 import { runMigrations } from './migrations';
@@ -32,6 +32,7 @@ import {
   hardwareAccelerationEnabled,
   openWebLink,
 } from '../../modules/browser';
+import { publishBuiltinMcpServers } from '../../core/capabilities/mcp';
 import { closeHelper } from '../../core/remote/helper';
 import { closeAllPortTunnels, closeRemoteOpens } from '../../modules/remotes';
 import { closeRemoteWatch } from '../../core/remote/watch';
@@ -42,6 +43,7 @@ import {
   gcChatMedia,
   hasLiveSessions,
   checkPiRuntime,
+  preloadPi,
   registerAgentIpc,
   shutdownSessions,
 } from './agent-ipc';
@@ -109,9 +111,17 @@ ipcMain.handle('window:get-state', (event) => ({
 }));
 
 let stopModules: (() => void)[] = [];
+let deferredStarted = false;
 let tray: Tray | undefined;
 let mainWindow: BrowserWindow | undefined;
 let quitting = false;
+
+function startDeferredServices(): void {
+  if (deferredStarted || smokeTest) return;
+  deferredStarted = true;
+  void preloadPi();
+  stopModules = modules.flatMap((module) => module.start?.() ?? []);
+}
 
 // 托盘「退出」与引导条款页的「不同意并退出」共用：置位后 close 处理器不再拦成隐藏。
 function quitApp() {
@@ -156,6 +166,8 @@ if (smokeTest) {
 
 const appLog = createLogger('app');
 const readyStartedAt = Date.now();
+// 打开数据库会创建文件，先区分首次启动和已有资料的升级启动。
+const firstLaunch = !existsSync(join(app.getPath('userData'), 'dela.db'));
 const initialized = app
   .whenReady()
   .then(async () => {
@@ -212,7 +224,9 @@ const initialized = app
       },
     });
     openDatabase(modules);
-    await configureBrowserSession();
+    void configureBrowserSession().catch((error: unknown) => {
+      appLog.warn('browser.configure_failed', { error });
+    });
     // 随包 MinGit 与 rg/fd 前插 PATH，终端与 Agent 子进程开箱可用。
     prependRuntimePath();
     registerPreviewProtocol();
@@ -221,6 +235,11 @@ const initialized = app
       app.dock?.setIcon(
         nativeImage.createFromPath(join(__dirname, 'icons', `Dela_${savedIcon()}_bg.png`)),
       );
+    }
+    if (!smokeTest) {
+      void gcChatMedia(10_000).catch((error: unknown) => {
+        appLog.warn('media.gc_failed', { error });
+      });
     }
     registerModuleIpc(modules, registerAgentIpc());
     if (!smokeTest) {
@@ -235,11 +254,8 @@ const initialized = app
         });
     }
     for (const module of modules) module.register?.();
+    if (!smokeTest) publishBuiltinMcpServers();
     registerSearchProvider(settingsSearch);
-    gcChatMedia();
-    if (!smokeTest) {
-      stopModules = modules.flatMap((module) => module.start?.() ?? []);
-    }
     appLog.info('ready', { durationMs: Date.now() - readyStartedAt });
   })
   .catch(async (error: unknown) => {
@@ -259,7 +275,7 @@ const initialized = app
     app.exit(1);
   });
 
-async function createWindow(): Promise<void> {
+async function createWindow(maximize = false): Promise<void> {
   if (!hasSingleInstanceLock) return;
   if (mainWindow && !mainWindow.isDestroyed()) {
     showMainWindow(mainWindow);
@@ -273,7 +289,7 @@ async function createWindow(): Promise<void> {
     minWidth: 600,
     // 容得下 @ 候选菜单向上展开（256px）+ composer + 头部。
     minHeight: 600,
-    show: !smokeTest && !startHidden,
+    show: false,
     backgroundColor: windowBackground(),
     icon: nativeImage.createFromPath(
       join(app.getAppPath(), 'assets', `Dela_${savedIcon()}_bg.png`),
@@ -292,6 +308,10 @@ async function createWindow(): Promise<void> {
     },
   });
   mainWindow = window;
+  if (!smokeTest && !startHidden) {
+    if (maximize) window.maximize();
+    window.show();
+  }
   attachContextMenu(window.webContents);
   attachBrowserPages(window.webContents);
   const syncBackground = () => window.setBackgroundColor(windowBackground());
@@ -371,6 +391,7 @@ async function createWindow(): Promise<void> {
 
   if (!smokeTest) {
     createTray(window);
+    startDeferredServices();
     if (app.isPackaged) {
       window.on('focus', () => void reportDailyOpen());
       void reportDailyOpen();
@@ -465,12 +486,14 @@ function createTray(window: BrowserWindow): void {
   tray.on('click', () => showMainWindow(window));
 }
 
-initialized.then(createWindow).catch((error: unknown) => {
-  appLog.fatal('startup.failed', { error });
-  console.error(error);
-  stopAppObservability();
-  app.exit(1);
-});
+initialized
+  .then(() => createWindow(firstLaunch))
+  .catch((error: unknown) => {
+    appLog.fatal('startup.failed', { error });
+    console.error(error);
+    stopAppObservability();
+    app.exit(1);
+  });
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });

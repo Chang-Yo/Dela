@@ -4,6 +4,7 @@ import { defineModule } from '../../app/module';
 import { implement } from '../../core/protocol/contract';
 import { terminalContract } from './contract';
 import {
+  ackTerminal,
   closeAllTerminals,
   closeTerminal,
   createTerminal,
@@ -21,6 +22,7 @@ export const terminalModule = defineModule({
     list: listTerminals,
     create: ({ projectId, id }) => createTerminal(projectId, id),
     write: ({ id, data }) => writeTerminal(id, data),
+    ack: ({ id, bytes }) => ackTerminal(id, bytes),
     resize: ({ id, cols, rows }) => resizeTerminal(id, cols, rows),
     close: closeTerminal,
   }),

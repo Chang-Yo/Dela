@@ -38,6 +38,7 @@ import {
   deleteSession,
   newSession,
   openSession,
+  runSessionCommand,
   sessionExportBranch,
   setSessionEffort,
   setSessionModel,
@@ -370,3 +371,29 @@ it.each(['停用', '删除'] as const)('%s提供商后，已有旁问拒绝新�
     await closeSidechat(parent);
   }
 });
+
+it('旁问支持基本会话命令（/name、/reload、/compact），改名后的空旁问不再被复用', async () => {
+  const parent = newSession(null, true).sessionId!;
+  server.enqueue(reply('主回答'));
+  await askSession(parent, input('主问题'));
+
+  const sideId = createSidechat(parent).sessionId!;
+  await runSessionCommand(sideId, 'name', '自定义旁问');
+  expect(openSession(sideId).sidechat?.title).toBe('自定义旁问');
+  expect(listChildSessions(parent, 'sidechat')).toEqual([{ id: sideId, title: '自定义旁问' }]);
+  expect(createSidechat(parent).sessionId).not.toBe(sideId);
+
+  server.enqueue(reply('旁问回答'));
+  await askSession(sideId, input('旁问问题'));
+  await runSessionCommand(sideId, 'reload', '');
+  expect(openSession(sideId).messages.map((m) => m.content)).toEqual(['旁问问题', '旁问回答']);
+
+  server.enqueue(reply('摘要内容'));
+  try {
+    await runSessionCommand(sideId, 'compact', '保留结论');
+  } catch (error) {
+    // 借用上下文较短时 Pi 会拒绝压缩，说明命令已正确路由到该旁问实例。
+    expect(String(error)).toContain('没有可压缩的内容');
+  }
+  expect(openSession(sideId).sidechat?.title).toBe('自定义旁问');
+}, 30_000);

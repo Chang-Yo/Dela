@@ -38,7 +38,7 @@
 | `contract.ts`    | 两侧共用的契约：通道、入参校验、页面参数类型             |
 | `main/`          | 业务逻辑：学校接口、数据库、定时同步                     |
 | `data/schema.ts` | 本模块的表与迁移                                         |
-| `main/agent/`    | 给 Agent 的命令与 Skill                                  |
+| `main/agent/`    | 内置工具或 MCP 服务                                      |
 | `view/index.ts`  | 界面侧出口：`defineView(...)`                            |
 | `view/` 下的组件 | 页面                                                     |
 
@@ -88,7 +88,7 @@ declare module '../../app/module' {
 1. `provideHostPorts(electronPorts)` 注入宿主能力。
 2. 旧版数据过渡，打开 `userData/dela.db`，按 core 与各模块的 `schema` 建表、跑迁移。
 3. `registerModuleIpc(modules, …)` 注册契约处理器，生成 preload 名单。
-4. 逐个调用 `module.register()`：登记 IPC、Skills 与工具与注册口。
+4. 逐个调用 `module.register()`：登记 IPC、MCP 服务和内置工具。
 5. 逐个调用 `module.start()`：后台同步与定时器，返回的函数在退出时调用。
 
 `register()` 与 `start()` 的分界：冒烟测试（`pnpm smoke`）调用前者、不调用后者。登记放 `register()`，后台任务放 `start()`。
@@ -112,7 +112,7 @@ declare module '../../app/module' {
 
 | 用途                       | 调用                                                       | 引入自                               |
 | -------------------------- | ---------------------------------------------------------- | ------------------------------------ |
-| 内置 Skill                 | `registerBuiltinSkill(skill)`                              | `src/core/capabilities/skills`       |
+| 内置 MCP 服务              | `registerBuiltinMcp(service)`                              | `src/core/capabilities/mcp`          |
 | 本地 Agent 工具            | `registerBuiltinTool(tool)`                                | `src/core/capabilities/tools`        |
 | Agent 读取的资源地址       | `registerResourceResolver(type, resolver)`                 | `src/core/capabilities/resources`    |
 | 系统提示中的资料目录       | `registerContextDirectory({ id, label, directory })`       | `src/core/agent/context-directories` |
@@ -131,18 +131,24 @@ declare module '../../app/module' {
 
 ### Agent Skills 与工具
 
-Agent 内核不认识业务。模块通过 `registerBuiltinSkill` 交付 SKILL.md 与 scripts，在现有 Bash 工具中启动 Electron 的 Node 模式。脚本的依赖随应用打包，凭据由模块自行读取，脚本与桌面共享本地数据库。停用 Skill 只影响发现，不撤销凭据访问。内置 Skills 只装载到本地会话。
+Dela 自带的能力只通过内置工具或 MCP 服务注册。Skill 留给用户和项目使用，不再随应用写入。
 
-参考 `src/modules/todo/main/agent/`。脚本入口由 `scripts/build-skills.ts` 构建；模块登记 Skill 文件，运行时提供可执行文件、数据与依赖目录，不传凭据。
+每个校园模块独立登记一个 stdio MCP 服务，默认开启。参考 `src/sjtu/timetable/main/agent/`。服务标识与模块目录同名，`index.ts` 声明工具，`run.ts` 启动服务。`scripts/build-mcp.ts` 构建各自的入口。Dela 从同一份定义展示工具，首次使用时才启动对应进程。本地和远程项目会话均在本机调用校园服务。
 
-工作区、资源读取等需要桌面状态的通用能力用 `registerBuiltinTool` 登记，参考 `src/modules/workspace/main/agent/`。新工具会出现在 `tool_search` 的搜索范围里，模型在 `run_code` 内通过 `await tools.工具名(参数)` 取得返回对象。技能说明可以直接给出这种写法。详见[工具调用与配置](docs/agent-tools-plan.md)。
+Dela 启动或修改存储目录时，自动在 `~/.dela/mcp.json` 的 `mcpServers` 中登记内置服务。`delaBuiltin` 标识由 Dela 维护的条目，同名的手动配置原样保留。在 Magpie 的「MCP 服务器 → Agent 中已有」中可选择导入，也可以从 Dela「设置 → MCP」复制单个服务的 JSON。其他客户端使用本机的程序和数据路径，安装位置或数据目录改变后需核对已导入的配置。
+
+登记内容不包含登录凭据。外部客户端可通过服务使用当前账号，请只向可信客户端分发。Dela 的开关只控制自己的会话，停用名单保存在 `~/.dela/config.json` 的 `disabledBuiltinMcp` 中。
+
+升级时，Dela 会将 `~/.dela/skills` 下原先安装的 `academics`、`canvas`、`classroom`、`curriculum`、`document-reading`、`jcourse`、`mail`、`shuiyuan`、`todo` 技能目录整体移入回收站，包含自行修改或添加的文件。这些位置不再参与技能发现。自定义技能可放在其他目录名下，也可以放在 `~/.agents/skills` 或项目的 `.agents/skills` 下。
+
+待办、工作区、资源读取等本地能力用 `registerBuiltinTool` 登记，待办的三个工具为 `todo_query`、`todo_save`、`todo_remove`。新工具会出现在 `tool_search` 的搜索范围里，模型在 `run_code` 内通过 `await tools.工具名(参数)` 取得返回对象。技能说明可以直接给出这种写法。详见[工具调用与配置](docs/agent-tools-plan.md)。
 
 ### 数据
 
 | 位置                         | 内容                                                                                            |
 | ---------------------------- | ----------------------------------------------------------------------------------------------- |
 | `userData/dela.db`           | 唯一的 SQLite 库，按户主分：`app`（`workspace_settings`）、`core`（会话）、各带 `schema` 的模块 |
-| `userData/<命名空间>.secret` | 模块凭据密文；加密密钥在系统钥匙串，桌面与脚本使用相同读写函数                                  |
+| `userData/<命名空间>.secret` | 模块凭据密文；加密密钥在系统钥匙串，桌面与内置 MCP 服务共用读写函数                             |
 | `userData/<命名空间>.bin`    | 尚未迁移的 Electron 凭据；迁移成功后保留改名备份                                                |
 | `userData` 其余目录          | 对话记录（`pi/sessions`）、聊天附件、邮件草稿、远端镜像、模块缓存                               |
 | `~/.dela`                    | 模型服务与 MCP 的明文 JSON（`config.json`、`mcp.json`）与 `skills/`，固定在用户主目录           |
@@ -234,7 +240,7 @@ export const noticeView = defineView({
 
 **第 6 步：凭据。** 用 `hostPorts().secrets.write(命名空间, 明文)` 写、`.read(命名空间)` 读，并 `registerSecretLabel(命名空间, '界面名称')`。凭据不写进数据库或 `~/.dela`。
 
-**第 7 步：Agent 能力。** 可选。按「Agent Skills 与工具」写 `main/agent/` 并在 `register()` 登记；Agent 读取 SKILL.md 后，通过脚本的 `help` 发现操作与参数。
+**第 7 步：Agent 能力。** 可选。按「Agent Skills 与工具」写 `main/agent/` 并在 `register()` 登记；用 `tool_search` 核对工具名和参数。
 
 **第 8 步：注册口。** 按注册口表登记需要接入的通用功能。
 
@@ -242,12 +248,10 @@ export const noticeView = defineView({
 
 ## 替换校园层
 
-**只摘掉交大。** 从两份清单删除指向 `src/sjtu` 的行。CI 用 `scripts/strip-sjtu.ts` 做同样的事，再跑类型检查、构建与冒烟。`src/sjtu/` 可以保留；删除前需处理 `scripts/workspace-smoke.ts`、`scripts/skills-smoke.ts`、`pnpm smoke:shuiyuan` 的两个脚本、`.github/workflows/desktop-macos.yml`，以及 `globals.css` 中指向它的 `@source`。
+**只摘掉交大。** 从两份清单删除指向 `src/sjtu` 的行。CI 用 `scripts/strip-sjtu.ts` 做同样的事，再跑类型检查、构建与冒烟。`src/sjtu/` 可以保留；删除前需处理 `scripts/workspace-smoke.ts`、`scripts/mcp-smoke.ts`、`pnpm smoke:shuiyuan` 的两个脚本、`.github/workflows/desktop-macos.yml`，以及 `globals.css` 中指向它的 `@source`。
 
 > [!WARNING]
-> **沿用完整版目录时，邮箱界面消失后，旧脚本仍可能读取邮件摘要。** 全新目录的精简版不会安装邮箱 Skill。若保留了 `~/.dela/skills/mail/SKILL.md`，它会作为本机 Skill 出现在列表中。旧账号仍有凭据时，脚本可能读到缓存中的邮件标题和摘要，也能创建精简版里无法打开的待确认草稿。
->
-> 切换前在「设置 → Skills」中关闭 `mail`。切换后，先检查「本机」分组，确认它已关闭再开始对话。开关控制助手加载哪些技能，磁盘上的脚本和邮箱数据会保留。禁用记录跟随数据库，换库时要再检查一次。恢复邮箱模块并沿用原数据库时，账号、草稿、附件、迁移记录和开关状态都能继续使用。
+> 摘除模块后，其他客户端仍可能持有旧版的启动配置。使用同一个数据目录时，请在对应客户端停用这些服务。仅从模块清单移除登记不会删除本地数据，也不会移除构建目录里的服务入口。
 
 **接入自己的学校。** 新建与 `src/sjtu` 平级的目录，结构照抄。`sjtu` 这个名字在以下位置写死，新目录需一并加入；不加不会报错，但会失去对应检查：
 
@@ -257,7 +261,8 @@ export const noticeView = defineView({
 | `.oxlintrc.json` 中写有 `sjtu` 的规则                   | 新目录没有依赖方向检查，`core` 与 `app` 可反向引用                                            |
 | `tsconfig.main.json` 的 `include`                       | 新目录的主进程侧文件不再显式纳入类型检查                                                      |
 | `tsconfig.renderer.json` 的 `include`                   | 新目录中没有被页面入口直接或间接引用的界面和测试文件会漏掉类型检查                            |
-| `.github/workflows/ci.yml` 的 `runtime`                 | 单独改动新目录的主进程或技能脚本时，CI 可能跳过桌面打包验证                                   |
+| `scripts/build-mcp.ts`                                  | 新目录的 MCP 服务入口不会构建                                                                 |
+| `.github/workflows/ci.yml` 的 `runtime`                 | 单独改动新目录的主进程或内置 MCP 服务时，CI 可能跳过桌面打包验证                              |
 | `scripts/lint-tables.ts` 的 `ownerOf`                   | 新目录的所有表算同一个户主                                                                    |
 | `scripts/strip-sjtu.ts` 与 `.github/workflows/test.yml` | 交大模块全删后 CI 摘除步骤失败；它只摘 `src/sjtu`，要让 CI 验证底座独立于所有学校需加入新目录 |
 
@@ -265,7 +270,7 @@ export const noticeView = defineView({
 
 模块将资料添加到本地项目时，自行获取内容并写入用户选定的目录。Canvas 课程文件复制为独立文件，水源楼层导出为 Markdown 和配套资源。通用文件树直接读取目录。
 
-登录态参考 `src/sjtu/campus`：课表、课堂视频、水源共用一个持久会话分区，浏览器登录后把 Cookie 加密保存，独立脚本通过普通 Node 函数读取；旧 `campus-session.bin` 在首次启动时迁移并保留备份。模块管理自己的凭据，公共加密读写位于 `core/data/credentials.ts`。校园模块的桌面入口可以使用 Electron；脚本依赖的 `runtime.ts` 入口保持为普通 Node 代码。
+登录态参考 `src/sjtu/campus`：课表、课堂视频、水源共用一个持久会话分区，浏览器登录后把 Cookie 加密保存，内置 MCP 服务通过普通 Node 函数读取；旧 `campus-session.bin` 在首次启动时迁移并保留备份。模块管理自己的凭据，公共加密读写位于 `core/data/credentials.ts`。校园模块的桌面入口可以使用 Electron；脚本依赖的 `runtime.ts` 入口保持为普通 Node 代码。
 
 通用模块不能两行删除：宿主直接引用 workspace、terminal、remotes、search、settings，工作台标签引用 chat、note、preview、terminal 的视图。`docs/privacy.md` 列出数据发往交大的服务器，替换后需按自己的学校重写。
 
@@ -288,7 +293,7 @@ export const noticeView = defineView({
 > [!WARNING]
 > 数据目录名取自 `package.json` 的 `name`（现为 `dela`，Windows 上即 `%APPDATA%\dela`），与 `productName` 无关。只改 `productName` 的版本仍与官方版共用 `dela.db`：两者不能同时运行；给已有模块加了迁移后，另一边会提示「数据库由更新版本的 Dela 创建」并拒绝启动。
 >
-> `~/.dela` 固定在用户主目录（`src/core/config-files.ts` 的 `configDirectory()`），与产品名无关。内置 Skill 写入 `~/.dela/skills`，两个版本会互相覆盖；改动过内置 Skill 时也应换目录。
+> `~/.dela` 固定在用户主目录（`src/core/config-files.ts` 的 `configDirectory()`），与产品名无关。两个版本共用该目录中的配置与用户技能。
 
 ### 更新源
 

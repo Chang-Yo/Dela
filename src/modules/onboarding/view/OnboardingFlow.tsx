@@ -29,7 +29,7 @@ export function OnboardingFlow({
     { component: LlmStep },
     { component: DocumentStep, footer: '文档只在 Agent 读取时上传到 MinerU' },
     ...moduleSteps.filter((item) => item.position === 'after-document'),
-    { component: PluginStep },
+    { component: PluginStep, footer: '使用校园工具时，请保持 Dela 在后台运行' },
   ];
   const wizardSteps = steps.filter(({ since = 1 }) => since > completedVersion);
   const [step, setStep] = useState(0);
@@ -67,6 +67,7 @@ export function OnboardingFlow({
       step={step}
       stepCount={wizardSteps.length}
       footer={footer}
+      wide={CurrentStep === PluginStep}
     >
       <CurrentStep onDone={advance} />
     </WizardShell>

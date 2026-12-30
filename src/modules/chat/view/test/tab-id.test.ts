@@ -6,10 +6,14 @@ const turnId = '0197d5a2-7b1e-7cc2-9f3a-5e6d1c2b3a4e';
 const path = 'src/main/agent/session.ts';
 
 describe('reviewTabId / parseReviewTabId', () => {
-  it('轮次变体往返无损：路径段含冒号（Windows 盘符）也能解析', () => {
+  it('轮次聚合变体往返无损，按路径打开旧标签时仍兼容', () => {
+    const tabId = reviewTabId({ kind: 'turn', sessionId, turnId });
+    expect(tabId).toBe(`review:${sessionId}:${turnId}`);
+    expect(parseReviewTabId(tabId)).toEqual({ kind: 'turn', sessionId, turnId });
+
     const windowsPath = 'E:\\Zhixi\\Documents\\Dela\\workspace\\Test\\quicksort.py';
-    const tabId = reviewTabId({ kind: 'turn', sessionId, turnId, path: windowsPath });
-    expect(parseReviewTabId(tabId)).toEqual({
+    const legacy = reviewTabId({ kind: 'turn', sessionId, turnId, path: windowsPath });
+    expect(parseReviewTabId(legacy)).toEqual({
       kind: 'turn',
       sessionId,
       turnId,

@@ -3,9 +3,17 @@ import type { StreamFn } from '@earendil-works/pi-agent-core';
 import type { AssistantMessage, AssistantMessageEventStream, Usage } from '@earendil-works/pi-ai';
 import type { AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 import { clip, createLogger, previewPayload, shouldCapturePayloads } from '../observability';
+import {
+  registerAgentHook,
+  runLlmRequestEndHooks,
+  runLlmRequestStartHooks,
+  type AgentHook,
+  type HookSessionKind,
+} from './hooks';
 
-export type ObservedSessionKind = 'main' | 'subagent' | 'sidechat';
+export type ObservedSessionKind = HookSessionKind;
 
+const turnLog = createLogger('agent.turn');
 const llmLog = createLogger('agent.llm');
 const toolLog = createLogger('agent.tool');
 const compactionLog = createLogger('agent.compaction');
@@ -47,10 +55,7 @@ export function pickResponseHeaders(
   return Object.keys(picked).length ? picked : undefined;
 }
 
-function errorTextOfResult(result: unknown): string | undefined {
-  if (!result || typeof result !== 'object') return undefined;
-  const content = (result as { content?: unknown }).content;
-  if (!Array.isArray(content)) return undefined;
+function errorTextOfResult(content: unknown[]): string | undefined {
   const text = content
     .flatMap((block) =>
       block &&
@@ -70,12 +75,154 @@ function argKeysOf(args: unknown): string[] | undefined {
   return Object.keys(args).slice(0, 20);
 }
 
+/** 内置可观测性钩子：统一记录轮次、工具调用/拦截与 LLM 请求的关联日志。 */
+export const observabilityHook: AgentHook = {
+  id: 'builtin:observability',
+  priority: 10,
+  turnStart(ctx) {
+    turnLog.info('turn.start', {
+      sessionId: ctx.sessionId,
+      turnId: ctx.turnId,
+      data: {
+        kind: ctx.kind,
+        model: ctx.model,
+        provider: ctx.providerId,
+        attachments: ctx.attachments,
+        replaceLastUser: ctx.replaceLastUser,
+      },
+    });
+  },
+  turnEnd(ctx) {
+    turnLog[ctx.status === 'failed' ? 'error' : 'info']('turn.end', {
+      sessionId: ctx.sessionId,
+      turnId: ctx.turnId,
+      durationMs: ctx.durationMs,
+      ...(ctx.error !== undefined ? { error: ctx.error } : {}),
+      data: {
+        status: ctx.status,
+        stopReason: ctx.stopReason,
+        errorMessage: ctx.errorMessage,
+        steerCount: ctx.steerCount,
+        orphanedSteers: ctx.orphanedSteers,
+        lostNotices: ctx.lostNotices,
+        ...(ctx.changesError ? { changesError: ctx.changesError } : {}),
+      },
+    });
+  },
+  preToolUse(ctx) {
+    const preview = previewPayload(ctx.input);
+    const argKeys = argKeysOf(ctx.input);
+    toolLog.debug('tool.start', {
+      sessionId: ctx.sessionId,
+      turnId: ctx.turnId,
+      toolCallId: ctx.toolCallId,
+      parentToolCallId: ctx.parentToolCallId,
+      data: {
+        kind: ctx.kind,
+        toolName: ctx.toolName,
+        ...(argKeys ? { argKeys } : {}),
+        ...(preview ? { preview } : {}),
+      },
+    });
+  },
+  toolBlocked(ctx) {
+    toolLog.warn('tool.blocked', {
+      sessionId: ctx.sessionId,
+      turnId: ctx.turnId,
+      toolCallId: ctx.toolCallId,
+      parentToolCallId: ctx.parentToolCallId,
+      data: {
+        kind: ctx.kind,
+        toolName: ctx.toolName,
+        hookId: ctx.hookId,
+        reason: ctx.reason,
+      },
+    });
+  },
+  postToolUse(ctx) {
+    const preview = previewPayload({ content: ctx.content, details: ctx.details });
+    const errorText = ctx.isError ? errorTextOfResult(ctx.content) : undefined;
+    const level = ctx.isError ? 'warn' : 'info';
+    toolLog[level]('tool.end', {
+      sessionId: ctx.sessionId,
+      turnId: ctx.turnId,
+      toolCallId: ctx.toolCallId,
+      parentToolCallId: ctx.parentToolCallId,
+      durationMs: ctx.durationMs,
+      data: {
+        kind: ctx.kind,
+        toolName: ctx.toolName,
+        isError: ctx.isError,
+        ...(errorText ? { errorText } : {}),
+        ...(preview ? { preview } : {}),
+      },
+    });
+  },
+  llmRequestStart(ctx) {
+    llmLog.debug('request.start', {
+      sessionId: ctx.sessionId,
+      turnId: ctx.turnId,
+      data: {
+        requestId: ctx.requestId,
+        provider: ctx.provider,
+        model: ctx.model,
+        api: ctx.api,
+        compacting: ctx.compacting,
+        messageCount: ctx.messageCount,
+      },
+    });
+  },
+  llmRequestEnd(ctx) {
+    if (ctx.error !== undefined) {
+      llmLog.error('request.failed', {
+        sessionId: ctx.sessionId,
+        turnId: ctx.turnId,
+        durationMs: ctx.durationMs,
+        error: ctx.error,
+        data: {
+          requestId: ctx.requestId,
+          provider: ctx.provider,
+          model: ctx.model,
+          api: ctx.api,
+          compacting: ctx.compacting,
+          httpStatus: ctx.httpStatus,
+        },
+      });
+      return;
+    }
+    const level = ctx.stopReason === 'error' ? 'error' : 'info';
+    llmLog[level]('request.end', {
+      sessionId: ctx.sessionId,
+      turnId: ctx.turnId,
+      durationMs: ctx.durationMs,
+      data: {
+        requestId: ctx.requestId,
+        provider: ctx.provider,
+        model: ctx.model,
+        api: ctx.api,
+        compacting: ctx.compacting,
+        httpStatus: ctx.httpStatus,
+        responseMs: ctx.responseMs,
+        responseHeaders: ctx.responseHeaders,
+        responseId: ctx.responseId,
+        responseModel: ctx.responseModel,
+        stopReason: ctx.stopReason,
+        rawStopReason: ctx.rawStopReason,
+        errorMessage: ctx.errorMessage,
+        usage: ctx.usage,
+      },
+    });
+  },
+};
+
+registerAgentHook(observabilityHook);
+
+/** 监听 Pi 特有的流式首字、压缩与重试事件；轮次、工具与 LLM 请求改由 Hooks 统一承载。 */
 export function createSessionObserver(
   sessionId: string,
   getTurnId: () => string | undefined,
   kind: ObservedSessionKind,
 ) {
-  const toolStarts = new Map<string, number>();
   let compactionStartedAt: number | undefined;
   let messageStartedAt: number | undefined;
   let firstTokenRecorded = false;
@@ -136,48 +283,6 @@ export function createSessionObserver(
             textChars,
             thinkingChars,
             ...(message.diagnostics?.length ? { diagnostics: message.diagnostics } : {}),
-          },
-        });
-        break;
-      }
-      case 'tool_execution_start': {
-        toolStarts.set(event.toolCallId, Date.now());
-        const preview = previewPayload(event.args);
-        const argKeys = argKeysOf(event.args);
-        toolLog.debug('tool.start', {
-          sessionId,
-          turnId,
-          toolCallId: event.toolCallId,
-          parentToolCallId: event.parentToolCallId,
-          data: {
-            kind,
-            toolName: event.toolName,
-            ...(argKeys ? { argKeys } : {}),
-            ...(preview ? { preview } : {}),
-          },
-        });
-        break;
-      }
-      case 'tool_execution_end': {
-        const started = toolStarts.get(event.toolCallId);
-        toolStarts.delete(event.toolCallId);
-        const durationMs =
-          event.durationMs ?? (started !== undefined ? Date.now() - started : undefined);
-        const preview = previewPayload(event.result);
-        const errorText = event.isError ? errorTextOfResult(event.result) : undefined;
-        const level = event.isError ? 'warn' : 'info';
-        toolLog[level]('tool.end', {
-          sessionId,
-          turnId,
-          toolCallId: event.toolCallId,
-          parentToolCallId: event.parentToolCallId,
-          durationMs,
-          data: {
-            kind,
-            toolName: event.toolName,
-            isError: event.isError,
-            ...(errorText ? { errorText } : {}),
-            ...(preview ? { preview } : {}),
           },
         });
         break;
@@ -265,6 +370,8 @@ export function wrapStreamFunction(
   meta: {
     sessionId?: string;
     getTurnId?: () => string | undefined;
+    kind?: HookSessionKind;
+    hooks?: readonly AgentHook[];
     isCompacting: () => boolean;
   },
 ): StreamFn {
@@ -278,18 +385,20 @@ export function wrapStreamFunction(
     let responseMs: number | undefined;
     let responseHeaders: Record<string, string> | undefined;
 
-    llmLog.debug('request.start', {
-      sessionId,
-      turnId,
-      data: {
+    void runLlmRequestStartHooks(
+      {
         requestId,
+        sessionId,
+        turnId,
+        kind: meta.kind,
         provider: model.provider,
         model: model.id,
         api: model.api,
         compacting,
         messageCount: context.messages.length,
       },
-    });
+      meta.hooks,
+    );
 
     const userOnResponse = options?.onResponse;
     const userOnPayload = options?.onPayload;
@@ -323,17 +432,17 @@ export function wrapStreamFunction(
     const attach = (stream: AssistantMessageEventStream) => {
       void stream.result().then(
         (reply) => {
-          const level = reply.stopReason === 'error' ? 'error' : 'info';
-          llmLog[level]('request.end', {
-            sessionId,
-            turnId,
-            durationMs: reply.durationMs ?? Date.now() - startedAt,
-            data: {
+          void runLlmRequestEndHooks(
+            {
               requestId,
+              sessionId,
+              turnId,
+              kind: meta.kind,
               provider: model.provider,
               model: model.id,
               api: model.api,
               compacting,
+              durationMs: reply.durationMs ?? Date.now() - startedAt,
               httpStatus,
               responseMs,
               responseHeaders,
@@ -344,23 +453,26 @@ export function wrapStreamFunction(
               errorMessage: reply.errorMessage,
               usage: pickUsage(reply.usage),
             },
-          });
+            meta.hooks,
+          );
         },
         (error: unknown) => {
-          llmLog.error('request.failed', {
-            sessionId,
-            turnId,
-            durationMs: Date.now() - startedAt,
-            error,
-            data: {
+          void runLlmRequestEndHooks(
+            {
               requestId,
+              sessionId,
+              turnId,
+              kind: meta.kind,
               provider: model.provider,
               model: model.id,
               api: model.api,
               compacting,
+              durationMs: Date.now() - startedAt,
               httpStatus,
+              error,
             },
-          });
+            meta.hooks,
+          );
         },
       );
       return stream;

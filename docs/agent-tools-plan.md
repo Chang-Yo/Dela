@@ -57,12 +57,12 @@ flowchart LR
 ```mermaid
 flowchart TB
     goal(["作业截止前何时有空？"])
-    goal -. 按需查技能 .-> skill["read_skills<br/>Canvas 脚本用法"]
+    goal -. 按需查工具 .-> canvas["tool_search<br/>dela-canvas 的名称和参数"]
     goal -->|已知用法| code["run_code · 执行一段程序"]
     goal -. 按需查工具 .-> search["tool_search<br/>日历工具的名称和参数"]
-    skill --> code
+    canvas --> code
     search --> code
-    code --> course["运行 Canvas 脚本<br/>读取作业截止时间"]
+    code --> course["调用 Canvas MCP 工具<br/>读取作业截止时间"]
     code --> calendar["调用日历 MCP 工具<br/>读取已有日程"]
     course --> filter["程序筛掉冲突时段"]
     calendar --> filter
@@ -73,7 +73,7 @@ flowchart TB
     classDef inner fill:#e4f5ef,stroke:#58a994,color:#114d44
     classDef start fill:#203454,stroke:#203454,color:#ffffff
     class goal,result start
-    class skill,search top
+    class canvas,search top
     class code,filter program
     class course,calendar inner
 ```
@@ -83,7 +83,7 @@ flowchart TB
 <details>
 <summary>查阅参数、返回值和执行范围</summary>
 
-- `run_code` 直接给出常用文件和命令工具的参数与返回类型。工作区、联网、会话读取等工具先列名称，MCP 先列服务。
+- `run_code` 直接给出常用文件和命令工具的参数与返回类型。待办、工作区、联网、会话读取等工具先列名称，MCP 先列服务。
 - `tool_search` 用 `query` 查名称或关键词，用 `server` 限定 MCP 服务。返回名称、用途、参数、返回类型和调用写法。把 `nextOffset` 作为下一次的 `offset` 可继续翻页。
 - `read_skills({ names: ["review"] })` 返回技能正文和相对路径的起点。用户点选的技能随消息加载。远端项目从远端读取技能和文件。
 - 在程序里用 `await tools.read({ path: "note.txt" })` 读取文件。用 `Promise.allSettled` 保留部分成功结果，命令检查 `exit_code`，MCP 检查 `isError`。

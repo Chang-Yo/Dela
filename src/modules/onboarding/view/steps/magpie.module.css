@@ -1,0 +1,82 @@
+.flow {
+  animation: flow 500ms linear infinite;
+}
+
+/* 每轮移动一段虚线和一个间隔，首尾无缝衔接。 */
+@keyframes flow {
+  to {
+    stroke-dashoffset: -8;
+  }
+}
+
+/* Magpie 官网的分层动效，旋转中心使用原图 44 × 44 坐标。 */
+.bird,
+.tail,
+.wing {
+  transform-box: view-box;
+  animation-duration: 900ms;
+  animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1);
+}
+
+.bird {
+  transform-origin: 26px 38px;
+  animation-name: bob;
+}
+
+.tail {
+  transform-origin: 14px 22px;
+  animation-name: flick;
+}
+
+.wing {
+  transform-origin: 30px 19.8px;
+  animation-name: flap;
+}
+
+@keyframes bob {
+  18% {
+    transform: rotate(-4deg);
+  }
+  40% {
+    transform: rotate(2deg);
+  }
+  62% {
+    transform: rotate(-1deg);
+  }
+}
+
+@keyframes flick {
+  18% {
+    transform: rotate(16deg);
+  }
+  36% {
+    transform: rotate(-7deg);
+  }
+  54% {
+    transform: rotate(9deg);
+  }
+  72% {
+    transform: rotate(-3deg);
+  }
+  86% {
+    transform: rotate(2deg);
+  }
+}
+
+@keyframes flap {
+  12% {
+    transform: rotate(10deg);
+  }
+  26% {
+    transform: rotate(-3deg);
+  }
+  40% {
+    transform: rotate(8deg);
+  }
+  56% {
+    transform: rotate(-2deg);
+  }
+  72% {
+    transform: rotate(3deg);
+  }
+}

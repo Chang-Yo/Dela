@@ -1,5 +1,5 @@
-// ~/.dela 下的 JSON 配置：用户和 magpie 等工具可以直接编辑，所以 Dela 每次都读最新内容，只改自己要改的那一项。
-import { existsSync, mkdirSync, readFileSync, renameSync, watch, writeFileSync } from 'node:fs';
+// ~/.dela 下的 JSON 配置：按 stat 元数据缓存，外部编辑变更文件后自动重读。
+import { mkdirSync, readFileSync, renameSync, statSync, watch, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { hostPorts } from './ports';
 
@@ -7,6 +7,10 @@ export type ConfigFileName = 'config.json' | 'mcp.json';
 export type JsonObject = Record<string, unknown>;
 
 const configFileNames: ConfigFileName[] = ['config.json', 'mcp.json'];
+const configCache = new Map<
+  string,
+  { mtimeMs: number; size: number; ino: number; data: JsonObject }
+>();
 
 export function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -30,28 +34,66 @@ export class ConfigFileError extends Error {
 /** 写坏的文件直接报错而不当作空配置：否则下一次保存会把用户的内容整个覆盖掉。 */
 export function readConfigFile(name: ConfigFileName): JsonObject {
   const path = configFilePath(name);
-  if (!existsSync(path)) return {};
+  const stat = statSync(path, { throwIfNoEntry: false });
+  if (!stat) {
+    configCache.delete(path);
+    return {};
+  }
+  const cached = configCache.get(path);
+  if (
+    cached &&
+    cached.mtimeMs === stat.mtimeMs &&
+    cached.size === stat.size &&
+    cached.ino === stat.ino
+  )
+    return structuredClone(cached.data);
   const text = readFileSync(path, 'utf8');
-  if (!text.trim()) return {};
+  if (!text.trim()) {
+    configCache.set(path, { mtimeMs: stat.mtimeMs, size: stat.size, ino: stat.ino, data: {} });
+    return {};
+  }
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch (cause) {
+    configCache.delete(path);
     throw new ConfigFileError(path, cause);
   }
-  if (!isJsonObject(parsed)) throw new ConfigFileError(path);
+  if (!isJsonObject(parsed)) {
+    configCache.delete(path);
+    throw new ConfigFileError(path);
+  }
+  configCache.set(path, {
+    mtimeMs: stat.mtimeMs,
+    size: stat.size,
+    ino: stat.ino,
+    data: structuredClone(parsed),
+  });
   return parsed;
 }
 
 /** 整份替换写入，外部工具不会读到写了一半的文件；Key 是明文，文件只给本人读写。 */
-export function updateConfigFile(name: ConfigFileName, update: (config: JsonObject) => void): void {
+export function updateConfigFile(
+  name: ConfigFileName,
+  update: (config: JsonObject) => void | false,
+): void {
   const config = readConfigFile(name);
-  update(config);
+  // 自动登记的内容没变时跳过写入，避免反复触发配置监听。
+  if (update(config) === false) return;
   const path = configFilePath(name);
   mkdirSync(configDirectory(), { recursive: true });
   const temporary = `${path}.${process.pid}.tmp`;
   writeFileSync(temporary, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
   renameSync(temporary, path);
+  const stat = statSync(path, { throwIfNoEntry: false });
+  if (stat)
+    configCache.set(path, {
+      mtimeMs: stat.mtimeMs,
+      size: stat.size,
+      ino: stat.ino,
+      data: structuredClone(config),
+    });
+  else configCache.delete(path);
 }
 
 export function sectionOf(config: JsonObject, key: string): JsonObject {

@@ -4,7 +4,12 @@ import { hostPorts } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
 import { registerSettingsSearch } from '../../modules/settings';
 import { campusContract } from './contract';
-import { clearCampusSession, getCampusSession, hasCampusCookies } from './main/session';
+import {
+  clearCampusSession,
+  getCampusSession,
+  hasCampusCookies,
+  needsCampusMigration,
+} from './main/session';
 import { loginViaTeachingSite } from './main/teaching';
 
 export const campusModule = defineModule({
@@ -36,6 +41,7 @@ export const campusModule = defineModule({
     });
   },
   async migrateFiles() {
+    if (!needsCampusMigration()) return [];
     try {
       await getCampusSession();
       return [];

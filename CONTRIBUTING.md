@@ -1,6 +1,6 @@
 # 贡献指南
 
-欢迎参与 Dela 的开发与维护。Dela 是面向 SJTU 用户的本地优先 Agent 桌面应用：Electron 主进程与 React 渲染进程，Agent 内核为 Pi Coding Agent，校园、邮件与待办能力通过 Skills 中的独立脚本提供，工作区与资源读取登记为 Agent 工具。数据保存在本机 SQLite，校园与邮箱凭据由模块管理，系统钥匙串保存密钥，Node 加密保存凭据文件；其余凭据仍用 Electron `safeStorage`，模型服务与 MCP 配置在 `~/.dela` 下的 JSON 中，无服务端与账号系统。
+欢迎参与 Dela 的开发与维护。Dela 是面向 SJTU 用户的本地优先 Agent 桌面应用：Electron 主进程与 React 渲染进程，Agent 内核为 Pi Coding Agent，各校园模块提供独立的 stdio MCP 服务，待办、工作区与资源读取登记为内置工具。数据保存在本机 SQLite，校园与邮箱凭据由模块管理，系统钥匙串保存密钥，Node 加密保存凭据文件；其余凭据仍用 Electron `safeStorage`，模型服务与 MCP 配置在 `~/.dela` 下的 JSON 中，无服务端与账号系统。
 
 贡献形式包括代码、文档、测试、设计、问题反馈，以及向需要的用户介绍 Dela。开始之前，请先阅读本指南的[架构](#架构)与 [AGENTS.md](AGENTS.md)。如果改动只用于自己的版本、不打算合回上游，见[定制指南](CUSTOMIZING.md)。
 
@@ -93,7 +93,7 @@ pnpm test
 | 场景                     | 命令                                                                                             |
 | ------------------------ | ------------------------------------------------------------------------------------------------ |
 | Electron 基础冒烟        | `pnpm smoke`                                                                                     |
-| 独立脚本与凭据迁移       | `pnpm smoke:skills`                                                                              |
+| 校园 MCP 与凭据迁移      | `pnpm smoke:mcp`                                                                                 |
 | 离线运行时与本地工具     | `pnpm smoke:runtime`                                                                             |
 | 原生菜单、窗口关闭与恢复 | `pnpm smoke:desktop`                                                                             |
 | 工作区、水源             | `pnpm smoke:workspace` / `pnpm smoke:shuiyuan`                                                   |
@@ -105,7 +105,8 @@ pnpm test
 - 涉及构建、原生依赖或打包时，另跑 `pnpm smoke` 并启动打包目录。
 - 通用冒烟用当前版本的入口创建和读取数据。旧格式的样本和升级断言放在负责升级的模块测试里；跨版本的整库升级放在 `src/app/main/migrations/test/`。需要操作系统密钥存储等真实环境时，由对应模块的冒烟脚本验证。
 - 冒烟脚本使用独立测试目录与脱敏数据。除显式联网的 `agent-smoke` 外，不应向真实服务发送请求；启动应用的冒烟必须把 home 指向临时目录。
-- CI 入口为 `.github/workflows/ci.yml`，在 PR 变更及推送到 `dev`、`main` 时运行，按变更范围调用 quality、test、helper、desktop-windows 和 desktop-macos workflow，并由 `CI required` 汇总结果。普通文档只检查格式；workflow 改动额外检查 GitHub Actions 配置。CI 分步执行命令，并检查冻结锁文件安装、打包布局与打包后启动；本地 `pnpm check` 通过不代表 CI 一定通过。
+- PR 变更及推送到 `dev`、`main` 都会触发 [CI](.github/workflows/ci.yml)，由 `CI required` 汇总结果。每次都检查格式，应用改动还检查 lint 和类型，workflow 改动另检查 GitHub Actions 配置。测试、helper 和桌面打包按改动范围执行。
+- 合并推送、`dev` → `main` 的 PR 和编辑 PR 时，只有本仓库成功的 PR 实际测过同一份文件、覆盖所需任务和打包方式，才复用其结果。原记录见 `CI required` 摘要。缺少证据时按原范围执行。排查偶发故障时选 **Re-run all jobs**，本次会重新执行所选任务。
 - 修改 `helper/` 后应执行 `pnpm build:helper --all`，验证 amd64 与 arm64 都能构建；只提交源码，二进制不入库。
 - 升级 `extraResources` 时按各目录 README 的升级步骤做（`vendor/openssh/`、`vendor/bin/`），并在打包目录里实跑：`ssh.exe -V` 与一次真实连接，rg、fd 的 `--version`。MinGit 只改 `scripts/prepare-runtime.ts` 里成对的版本与 SHA256 常量；远端 rg 的版本与 SHA256 只在 `scripts/fetch-remote-rg.ts`，二进制不入库。helper 由发布与 CI 从当次源码重建。
 
@@ -175,7 +176,7 @@ Dela/
 └─ build/                     打包用图标等构建资源
 ```
 
-每个模块按需包含 `index.ts`（模块定义，主进程侧出口）、`contract.ts`（main 与 view 之间的契约）、`main/`、`view/`（`view/index.ts` 是界面侧出口）、`data/`（`data/schema.ts` 是本模块的表与迁移）；Agent 的 Skill 与脚本放在 `main/agent/skill/`。测试放在源码旁或同目录的 `test/` 下。
+每个模块按需包含 `index.ts`（模块定义，主进程侧出口）、`contract.ts`（main 与 view 之间的契约）、`main/`、`view/`（`view/index.ts` 是界面侧出口）、`data/`（`data/schema.ts` 是本模块的表与迁移）；Agent 的内置工具与 MCP 服务放在 `main/agent/`。测试放在源码旁或同目录的 `test/` 下。
 
 依赖规则：
 
@@ -194,7 +195,7 @@ Dela/
 | 只改某个功能的界面                 | `modules/x/view` 或 `sjtu/x/view`                                         |
 | 交大接口改版，或需要从学校取新数据 | `sjtu/x/main`                                                             |
 | 新增一个交大功能                   | 新建 `sjtu/x/`，并在 app 的两份清单里按需各加一行                         |
-| 让 Agent 获得某个领域的新能力      | 对应模块 `main/agent/skill/` 里的指令与 scripts                           |
+| 让 Agent 获得某个领域的新能力      | 对应模块 `main/agent/` 里的工具定义或 MCP 服务                            |
 | 一个模块需要另一个模块的数据       | 调用对方的 `index.ts`；通用模块需要交大数据时开注册口                     |
 | 让 Agent 获得通用的新工具          | `core/capabilities`                                                       |
 | 移动端也需要的新能力               | `core/protocol`，**先和维护者确认版本策略**                               |
@@ -204,18 +205,18 @@ Dela/
 
 ### 设计原则
 
-- **优化目标**：单用户桌面应用，响应速度取决于 LLM。不追求可伸缩与极致性能，保持单一部署单元，脚本按需启动子进程，不引入微服务；单应用、单 `package.json`，不做 monorepo。按功能组织目录，让改动范围能从目录预测。
+- **优化目标**：单用户桌面应用，响应速度取决于 LLM。不追求可伸缩与极致性能，保持单一部署单元，内置 MCP 服务按需启动子进程，不引入微服务；单应用、单 `package.json`，不做 monorepo。按功能组织目录，让改动范围能从目录预测。
 - **本地优先**：无服务端与账号系统。模型服务、联网搜索与 MCP 是 `~/.dela` 下的明文 JSON，与 Claude Code、Codex 的做法一致，方便 magpie 等工具管理，读写时保留不认识的字段与条目；校园账号由所属模块管理凭据命名和登录、退出、迁移，公共 Node 函数只负责加密读写；系统钥匙串保存短密钥，较大的 token 和 Cookie 以加密文件保存。
 - **Pi 是 core 的私有引擎**。执行循环、会话树、上下文组装与压缩、重试、工具搜索与程序执行都复用 Pi。Pi 的类型不出 `core`，界面只看 Dela 自己的视图类型。模型厂商以 Pi 的目录为准，Dela 不维护自己的预设。第三方能力只经 Agent Skills（项目级只认 `.agents/skills`）与 MCP 接入，不支持 Pi Packages 与代码钩子。
 - **工具的调用方式**由 Dela 决定。模型用 `read_skills` 按需读取技能正文，用 `tool_search` 查询用法，在 `run_code` 里调用业务工具和 MCP 工具。各类任务的调用范围见[工具调用图](docs/agent-tools-plan.md)。
 - **提示卡**：Dela 的全局工作规则、摘要要求与压缩后的交接说明保存在 `src/core/agent/prompts/` 的 Markdown 文件中，随构建内联；远端环境的一句说明直接在 `environment.ts` 中组装。system card 替换 Pi 默认身份前言，保留 Pi 的工具与环境信息；显式自定义 system prompt 时，system card 作为追加规则。面向模型的工具说明与操作指引用精炼英文，保留必要的参数和副作用约束。摘要要求与交接前缀改编自 Codex，来源与许可见 `LICENSES/codex.txt`。历史截取、摘要生成和保存继续使用 Pi；交接前缀仅进入模型请求，不写回历史。
-- **领域能力外置**：校园模块交付 SKILL.md 与 scripts，Agent 用现有 Bash 工具启动 Electron 的 Node 模式执行脚本。Dela 只向本地会话提供可执行文件、数据目录与依赖路径，不传 token。脚本直接读取所属模块凭据，与桌面共用业务函数和数据库，不经命令桥，也不向界面推送刷新通知。校园 Skill 不传到远端。邮件与待办同样使用独立脚本；工作区与资源读取直接登记为本地工具。
-- **Agent 代理**按请求的用途生效。模型、搜索、网页读取、文档解析和远程 MCP 采用 Agent 设置，本机回环地址直连。Agent 启动的本地命令和本地 MCP 通过环境变量取得设置。内置校园和邮件脚本、用户终端、SSH 远端命令保留各自的网络设置。例如从 Canvas 下载课件走校园服务，交给 MinerU 解析时才使用 Agent 代理。
+- **校园工具** 由各模块提供独立的 stdio MCP 服务，默认开启。本地与远程项目会话都在本机调用。服务自动登记到 `~/.dela/mcp.json` 供 Magpie 发现，设置页也可复制单项配置。服务通过 Electron 的 Node 模式运行，沿用桌面凭据和数据库。待办使用 `todo_` 前缀的本地内置工具。
+- **Agent 代理**按请求的用途生效。模型、搜索、网页读取、文档解析和远程 MCP 采用 Agent 设置，本机回环地址直连。Agent 启动的本地命令和本地 MCP 通过环境变量取得设置。内置校园 MCP 服务、用户终端、SSH 远端命令保留各自的网络设置。例如从 Canvas 下载课件走校园服务，交给 MinerU 解析时才使用 Agent 代理。
 - **两种契约**：模块的 `contract.ts` 只连接同一模块的 main 与 view，可以随时改。Agent 协议（`core/protocol/agent.ts`）由桌面与移动端共用，只能新增，不兼容的改动要升 `AGENT_PROTOCOL_VERSION`。新功能先判断它属于 Agent 交互（进协议）还是桌面便利功能（不进协议）。协议 v1 以单用户为前提：不做多端冲突处理，不加事件序号，本地路径照传。
 - **进程边界**：renderer 不导入 main，不直接访问文件系统、数据库或凭据，只经 preload 按契约白名单放行的 `bridge` 通信。校园网页使用独立 Session 与 sandbox，不加载主界面 preload。
 - **数据归属**：会话与项目文件归桌面端 core，移动端经协议访问；待办、笔记、草稿只在桌面；学校数据由桌面端与移动端各自直连学校。跨部署单元时，重复比耦合好。
-- **数据库**：只有一个 `dela.db`，桌面负责建表和迁移，脚本只打开已存在的库；写入用短事务和 SQLite 的忙等待，不引入额外调度。谁的表谁在 `data/schema.ts` 声明，只有表的主人写自己表的 SQL；迁移按 `YYYYMMDD-简述` 命名登记，fork 与上游不会撞号；跨模块外键只能顺着代码的依赖方向。
-- **模块协作的优先顺序**：桌面接入通过 `index.ts`，脚本与桌面共用的普通 Node 能力通过 `runtime.ts` 导出，后者不加载窗口与模块注册代码；一个使用方、多个提供方时，由使用方开注册口；有多个监听方时才用事件。注册表是主进程唯一允许的模块级可变状态，只在启动时写入，不做自动扫描。
+- **数据库**：只有一个 `dela.db`，桌面负责建表和迁移，MCP 服务只打开已存在的库；写入用短事务和 SQLite 的忙等待，不引入额外调度。谁的表谁在 `data/schema.ts` 声明，只有表的主人写自己表的 SQL；迁移按 `YYYYMMDD-简述` 命名登记，fork 与上游不会撞号；跨模块外键只能顺着代码的依赖方向。
+- **模块协作的优先顺序**：桌面接入通过 `index.ts`，MCP 与桌面共用的普通 Node 能力通过 `runtime.ts` 导出，后者不加载窗口与模块注册代码；一个使用方、多个提供方时，由使用方开注册口；有多个监听方时才用事件。注册表是主进程唯一允许的模块级可变状态，只在启动时写入，不做自动扫描。
 - **文档与工作台分工**：`document` 负责文件预览、编辑、自动保存与关闭清理，CodeMirror 编辑文本，Streamdown 渲染 Markdown。`workbench` 负责标签、分栏与布局；`workspace` 负责项目、文件树与文件读写。文档的模式、滚动位置和撤销记录只在内存中保留，不另存数据库。
 - **导出到项目**：由来源模块在用户选定的目录生成普通文件及配套资源。项目树读取磁盘，模块提供的资料不在树里注册特殊类型。已有文件采用另存名称，保留用户编辑的内容。
 - **界面状态按归属放**：后端数据只在 TanStack Query 的缓存里存一份；主进程推送的完整状态写入同名查询的缓存，增量事件流进领域 store，都只在启动时订阅一次；页面跳转只有 `navigate(target)`；外壳的接入点是视图定义里的声明式字段。
@@ -293,7 +294,7 @@ chore(release): 1.0.0
 - Rulesets 无法限制 PR 发起人或来源分支，合并前需确认指向 `main` 的 PR 由管理员发起且来自 `dev`。
 - 升版用 `pnpm version:patch`、`version:minor`、`version:major` 或 `version:bump`，它们只改 `package.json` 的版本，不建 commit 与 tag。
 - 发版前把 `CHANGELOG.md` 的 `## Unreleased` 改成 `## <版本> - <发布日>`。更新内容弹窗只认 `## X.Y.Z - 日期`，留在 `Unreleased` 下的条目会被静默跳过。
-- 推 `v*` tag 触发 `release.yml`。`CI required` 会按路径跳过任务，不能替代全部发布检查。
+- 等待发布提交的 `CI required` 通过后推 `v*` tag，触发 `release.yml`。正式安装包始终从标签对应的源码重新构建、验证，发布流程不取用 PR 的二进制文件。
 - 更新源是自有 CDN 的 Generic provider，由独立侧同步，CI 不持有 CDN 凭据；同步时安装包与 blockmap 必须先于元数据就绪。
 - 云端冒烟不能替代签名、公证与自动更新验收。
 

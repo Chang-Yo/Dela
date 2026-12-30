@@ -2,6 +2,11 @@ name: Application tests
 
 on:
   workflow_call:
+    inputs:
+      upload-build:
+        description: Pass the original bundle to the Windows packaging job
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -25,8 +30,6 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - uses: pnpm/action-setup@v6
-        with:
-          cache: true
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Build
@@ -36,6 +39,7 @@ jobs:
       - name: Smoke test Electron
         run: pnpm smoke
       - uses: actions/upload-artifact@v6
+        if: inputs.upload-build
         with:
           name: windows-build
           path: out/

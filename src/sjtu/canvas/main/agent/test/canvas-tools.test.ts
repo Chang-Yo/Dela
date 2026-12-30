@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CanvasState } from '../../../contract';
-import { canvasCommands } from '../skill/scripts/commands';
+import { canvasCommands } from '../commands';
 import { tmpdir } from 'node:os';
 
 vi.mock('../../api', () => ({

@@ -123,11 +123,13 @@ export function getTaskSourceState(source: TaskSource) {
 }
 
 export function getTodoState(): TodoState {
+  const active = activeSources();
+  const list = ['local', ...active.flatMap((source) => source.owner ?? [])];
   return {
-    items: rows()
+    items: rows(list)
       .map((row) => ({ ...JSON.parse(row.data), readAt: row.read_at }) as TodoItem)
       .sort((a, b) => startsAt(a) - startsAt(b) || a.title.localeCompare(b.title)),
-    sources: activeSources().map((source) => {
+    sources: active.map((source) => {
       const owner = source.owner;
       const sync = owner ? syncState(source, owner) : null;
       return {
@@ -141,6 +143,21 @@ export function getTodoState(): TodoState {
     }),
     syncing: activeRefresh !== null,
   };
+}
+
+export function searchTodoItems(query: string, limit: number): TodoItem[] {
+  const keyword = query.toLocaleLowerCase();
+  const matched: TodoItem[] = [];
+  for (const row of rows()) {
+    const item = { ...JSON.parse(row.data), readAt: row.read_at } as TodoItem;
+    if (
+      !keyword ||
+      `${item.title} ${item.notes} ${item.group?.label ?? ''}`.toLocaleLowerCase().includes(keyword)
+    )
+      matched.push(item);
+  }
+  matched.sort((a, b) => startsAt(a) - startsAt(b) || a.title.localeCompare(b.title));
+  return matched.slice(0, limit);
 }
 
 export function publishTodoState(): TodoState {
@@ -208,10 +225,7 @@ export function todoNotifications(): TaskNotice[] {
   });
 }
 
-/**
- * 技能脚本在独立进程里同步来源时没有通知监听，新条目只写下 notice_at。
- * 主进程察觉外部写入后调用这里，为启动后产生、尚未弹过且未读的通知补弹一次。
- */
+/** MCP 服务写入通知后，主进程为本次启动后产生且尚未弹过的未读通知补弹一次。 */
 export function announceExternalNotices(): void {
   if (!noticeListener) return;
   const list = owners();
@@ -229,7 +243,7 @@ export function announceExternalNotices(): void {
   }
 }
 
-/** 技能脚本在独立进程里改待办或同步作业：补弹它们产生的通知，再把最新状态推给界面。 */
+/** 其他进程同步作业后，补弹新通知并推送最新状态。 */
 export function watchExternalTodoWrites(): () => void {
   return onExternalWrites(() => {
     announceExternalNotices();

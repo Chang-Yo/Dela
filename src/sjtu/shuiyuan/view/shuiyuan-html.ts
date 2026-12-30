@@ -131,8 +131,7 @@ const toMediaUrl = (value: string): string => {
   return `dela-resource://shuiyuan${parsed.pathname}${parsed.search}`;
 };
 
-/** 水源楼层 HTML（Discourse cooked）在通用消毒之后的改写，主题随应用明暗。 */
-export function shuiyuanFrame(dark: boolean): HtmlFrameDocumentOptions {
+function createShuiyuanFrame(dark: boolean): HtmlFrameDocumentOptions {
   return {
     baseUrl: `${SHUIYUAN_ORIGIN}/`,
     imageProxyHost: 'shuiyuan',
@@ -182,4 +181,12 @@ export function shuiyuanFrame(dark: boolean): HtmlFrameDocumentOptions {
       }
     },
   };
+}
+
+const lightFrame = createShuiyuanFrame(false);
+const darkFrame = createShuiyuanFrame(true);
+
+/** 水源楼层 HTML（Discourse cooked）在通用消毒之后的改写，主题随应用明暗。 */
+export function shuiyuanFrame(dark: boolean): HtmlFrameDocumentOptions {
+  return dark ? darkFrame : lightFrame;
 }

@@ -4,12 +4,21 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
-  readFileSync,
   readdirSync,
   writeFileSync,
   statSync,
 } from 'node:fs';
-import { copyFile, cp, lstat, mkdir, readdir, realpath, rm } from 'node:fs/promises';
+import {
+  copyFile,
+  cp,
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  stat,
+} from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
@@ -45,7 +54,8 @@ import {
 import {
   checkTextSaveSize,
   localFileFormat,
-  readLocalText,
+  localFileFormatAsync,
+  readLocalTextAsync,
   textRevision,
   writeLocalText,
 } from './files';
@@ -901,11 +911,11 @@ export async function readWorkspaceEntry(id: string): Promise<DocumentContent> {
   const item = entry(id);
   if (item.kind !== 'file') throw new Error('请选择要打开的文档');
   const path = entryLocalPath(item);
-  const format = localFileFormat(path);
-  const stats = statSync(path);
+  const stats = await stat(path);
+  const format = await localFileFormatAsync(path, stats.size);
   const version = `${stats.mtimeMs}-${stats.size}`;
   if (format === 'markdown' || format === 'text') {
-    const read = readLocalText(path, format);
+    const read = await readLocalTextAsync(path, format, stats.size);
     if (read.kind === 'binary') return { title: item.name, format: 'binary', revision: version };
     return {
       title: item.name,
@@ -938,7 +948,7 @@ export async function readWorkspaceEntry(id: string): Promise<DocumentContent> {
   return {
     title: item.name,
     format,
-    bytes: new Uint8Array(readFileSync(path)),
+    bytes: new Uint8Array(await readFile(path)),
     mime: imageMimeOf(path),
     revision: version,
   };

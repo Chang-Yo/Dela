@@ -3,8 +3,10 @@ import { z } from 'zod';
 import { providerIdSchema } from './agent';
 import { defineContract } from './contract';
 
-/** Skill 来处：builtin 为 Dela 写入 ~/.dela/skills 的内置技能，user 为本机用户目录，project 为本地项目目录。 */
-export type SkillOrigin = 'builtin' | 'user' | 'project';
+export const SUBAGENT_LIMIT = { min: 1, max: 100, default: 10 } as const;
+
+/** Skill 来处：user 为本机用户目录，project 为本地项目目录。 */
+export type SkillOrigin = 'user' | 'project';
 
 /** 已发现的 Skill（同名时项目覆盖全局）。 */
 export interface SkillView {
@@ -30,7 +32,7 @@ export type McpTransportConfig =
   | { transport: 'stdio'; command: string; args: string[]; env: Record<string, string> }
   | { transport: 'http'; url: string; headers: Record<string, string> };
 
-/** MCP 服务器配置：只存在主进程，保存在 ~/.dela/mcp.json，id 就是名字。 */
+/** MCP 服务器配置：内置服务由模块提供，外部服务来自 ~/.dela/mcp.json。 */
 export type McpServerConfig = { id: string; name: string; enabled: boolean } & McpTransportConfig;
 
 export type McpServerInput = { name: string } & McpTransportConfig;
@@ -48,6 +50,7 @@ export interface McpServerPatch {
 
 /** MCP 服务器的运行视图：不含命令、地址与密钥。 */
 export interface McpServerView {
+  builtin?: string;
   id: string;
   name: string;
   transport: McpTransportConfig['transport'];
@@ -56,6 +59,7 @@ export interface McpServerView {
   hasLogin: boolean;
   hasHeaders: boolean;
   toolCount: number | null;
+  tools?: { name: string; description: string }[];
   error: string | null;
 }
 
@@ -133,6 +137,7 @@ export const capabilitiesContract = defineContract(
       }),
       output: z.custom<RemoteSkillUpload>(),
     },
+    builtinMcpConfig: { input: mcpServerId, output: z.string() },
     listMcpServers: { input: z.undefined(), output: mcpServers },
     addMcpServer: { input: z.custom<McpServerInput>(), output: mcpServers },
     updateMcpServer: {

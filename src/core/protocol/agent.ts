@@ -286,7 +286,8 @@ export const sidechatViewSchema = z.object({
 
 export const fileChangeSummarySchema = z.object({
   path: z.string(),
-  status: z.enum(['added', 'modified', 'deleted']),
+  oldPath: z.string().optional(),
+  status: z.enum(['added', 'modified', 'deleted', 'renamed']),
   beforeBytes: z.number().nullable(),
   afterBytes: z.number().nullable(),
   textDiff: z.boolean(),

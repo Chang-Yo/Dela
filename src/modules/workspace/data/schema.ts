@@ -18,6 +18,8 @@ export const workspaceSchema: Schema = {
     )`,
     legacyReferences,
     `CREATE INDEX IF NOT EXISTS workspace_parent ON workspace_entries(parent_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_workspace_local_path ON workspace_entries(local_path) WHERE local_path IS NOT NULL`,
+    `CREATE INDEX IF NOT EXISTS idx_workspace_kind_remote ON workspace_entries(kind, remote_id)`,
   ],
   migrations: {
     '20261121-rename-pending-move': (db) => {
@@ -51,6 +53,14 @@ export const workspaceSchema: Schema = {
     },
     '20261202-retire-source-ids': (db) => {
       db.exec('ALTER TABLE workspace_entries DROP COLUMN source_id');
+    },
+    '20261229-workspace-indexes': (db) => {
+      db.exec(
+        'CREATE INDEX IF NOT EXISTS idx_workspace_local_path ON workspace_entries(local_path) WHERE local_path IS NOT NULL',
+      );
+      db.exec(
+        'CREATE INDEX IF NOT EXISTS idx_workspace_kind_remote ON workspace_entries(kind, remote_id)',
+      );
     },
   },
 };

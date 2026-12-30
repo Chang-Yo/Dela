@@ -42,6 +42,12 @@
   --radius-xl: 0.875rem;
 }
 
+@property --vertical-scrollbar-thumb {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+
 @layer base {
   html,
   body,
@@ -345,9 +351,15 @@ button:hover .sidebar-title {
   display: none;
 }
 
-.office-preview .xl-scroll {
+.office-preview .xl-scroll:not([style*='height']) {
   max-height: none;
   overflow: visible;
+}
+
+.office-preview .xl-scroll[style*='height'] {
+  max-height: none;
+  height: calc(100dvh - 10rem) !important;
+  overflow: auto;
 }
 
 .office-preview .pl-slide-box {

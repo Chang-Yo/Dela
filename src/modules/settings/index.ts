@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { defineModule } from '../../app/module';
 import { getAgentInstruction, setAgentInstruction } from '../../core/agent/instruction';
 import { resetMcpConnections } from '../../core/capabilities/mcp';
+import { cleanupLegacySkills } from '../../core/capabilities/skills';
 import { currentLogChannel, currentLogLevel, logDirectory } from '../../core/observability';
 import { hostPorts } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
@@ -23,6 +24,7 @@ import {
   getKeybindingOverrides,
   getTaskNotificationPrefs,
   normalizeFontSize,
+  readSetting,
   resetKeybindingOverrides,
   savedAgentProxy,
   savedCustomWallpaper,
@@ -63,6 +65,13 @@ export { notifyRunFinished } from './main/task-notify';
 export const settingsModule = defineModule({
   id: 'settings',
   schema: settingsSchema,
+  async migrateFiles() {
+    const key = 'retired-builtin-skill-directories';
+    if (readSetting(key) === '1') return [];
+    const failures = await cleanupLegacySkills();
+    if (!failures.length) writeSetting(key, '1');
+    return failures;
+  },
   ipc: implement(settingsContract, {
     theme: savedTheme,
     setTheme,

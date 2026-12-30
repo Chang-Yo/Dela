@@ -83,6 +83,7 @@ it.each([false, true])('runs startup fetch once, only when enabled=%s', async (e
       expect.any(AbortSignal),
       expect.anything(),
       expect.any(Function),
+      true,
     );
   }
   expect((await state()).result).toBeNull();

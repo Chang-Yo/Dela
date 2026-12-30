@@ -1,11 +1,9 @@
-import type { BuiltinSkill } from '../../../../core/capabilities/skills';
-import skill from './skill/SKILL.md?raw';
+import { classroomCommands } from './commands';
 
-export const classroomSkill: BuiltinSkill = {
-  name: 'classroom',
-  settingsDescription: '交大课堂录像：查询课程节次，按时间范围读取语音识别文稿，批量保存完整文稿',
-  files: [
-    { path: 'SKILL.md', content: skill },
-    { path: 'scripts/run.cjs', bundled: 'classroom/scripts/run.cjs' },
-  ],
+export const classroomMcp = {
+  id: 'classroom',
+  label: '课堂录像与文稿',
+  instructions:
+    'Find a course and its recording before reading or saving the transcript. Distinguish missing transcripts from failed requests.',
+  commands: classroomCommands,
 };

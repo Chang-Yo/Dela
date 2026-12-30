@@ -1,4 +1,4 @@
-import { buildSkills } from './build-skills.ts';
+import { buildMcp } from './build-mcp.ts';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { build, createServer, type Rolldown, type ViteDevServer } from 'vite';
 import electronApi from 'electron';
@@ -62,7 +62,7 @@ process.once('SIGTERM', () => void shutdown());
 
 try {
   process.env.NODE_ENV = 'development';
-  watchers.push(...(await buildSkills(true)));
+  watchers.push(...(await buildMcp(true)));
   for (const watcher of watchers)
     watcher.on('event', (event) => {
       if (event.code === 'END' && initialized) void restart();

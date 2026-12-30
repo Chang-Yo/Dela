@@ -1,51 +1,74 @@
-// Skills 的发现、加载与注入由 Pi 完成；这里负责写入 Dela 内置 skill、给设置页列出可见 skill、维护禁用名单。
-// 设置页按来处分组：内置、本机目录、每个本地项目；项目的按 SKILL.md 路径开关。
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
-import type { SkillOrigin, SkillView } from '../protocol/capabilities';
+import type { SkillView } from '../protocol/capabilities';
 import { discoverProjectSkills } from './discovery';
 import { hostPorts } from '../ports';
-export interface BuiltinSkill {
-  name: string;
-  settingsDescription?: string;
-  available?(): boolean;
-  files: ({ path: string; content: string } | { path: string; bundled: string })[];
-}
-
-const registeredSkills: BuiltinSkill[] = [];
-
-export function registerBuiltinSkill(skill: BuiltinSkill): void {
-  registeredSkills.push(skill);
-}
 
 const SKILL_ENTRY_FILE = 'SKILL.md';
 
-export function builtinSkillsDirectory(): string {
+// 旧版在 ~/.dela/skills 下占用的目录。只按安装位置识别，不按技能声明的名字过滤用户目录和项目。
+const retiredBuiltinDirs = new Set([
+  'academics',
+  'canvas',
+  'classroom',
+  'curriculum',
+  'document-reading',
+  'jcourse',
+  'mail',
+  'shuiyuan',
+  'todo',
+]);
+
+export function delaSkillsDirectory(): string {
   return join(hostPorts().paths.home(), '.dela', 'skills');
 }
 
 export function globalSkillDirectories(): string[] {
-  return [builtinSkillsDirectory(), join(hostPorts().paths.home(), '.agents', 'skills')];
+  return [delaSkillsDirectory(), join(hostPorts().paths.home(), '.agents', 'skills')];
 }
 
-const installed = new Set<BuiltinSkill>();
-/** 每个内置 Skill 首次可用时同步一次，允许用户在引导中途补齐凭据。 */
-export function ensureBuiltinSkills(): void {
-  for (const skill of registeredSkills) {
-    if (installed.has(skill) || skill.available?.() === false) continue;
-    for (const file of skill.files) {
-      const path = join(builtinSkillsDirectory(), skill.name, file.path);
-      const content =
-        'content' in file
-          ? file.content
-          : readFileSync(join(hostPorts().paths.bundled('skills'), file.bundled), 'utf8');
-      if (existsSync(path) && readFileSync(path, 'utf8') === content) continue;
-      mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, content, 'utf8');
+function plainDirectory(path: string) {
+  return lstatSync(path, { throwIfNoEntry: false })?.isDirectory();
+}
+
+function hasLegacyFiles(dir: string, name: string) {
+  if (lstatSync(join(dir, SKILL_ENTRY_FILE), { throwIfNoEntry: false })?.isFile()) return true;
+  const scripts = join(dir, 'scripts');
+  const entry = name === 'document-reading' ? 'read.py' : 'run.cjs';
+  return (
+    plainDirectory(scripts) && lstatSync(join(scripts, entry), { throwIfNoEntry: false })?.isFile()
+  );
+}
+
+export async function cleanupLegacySkills(): Promise<string[]> {
+  const root = delaSkillsDirectory();
+  const failures: string[] = [];
+  try {
+    if (!plainDirectory(dirname(root)) || !plainDirectory(root)) return [];
+    for (const name of readdirSync(root)) {
+      if (!retiredBuiltinDirs.has(name)) continue;
+      try {
+        const dir = join(root, name);
+        if (!plainDirectory(dir) || !hasLegacyFiles(dir, name)) continue;
+        await hostPorts().desktop.trash(dir);
+      } catch {
+        failures.push(`无法核对或回收旧版技能 ${name}`);
+      }
     }
-    installed.add(skill);
+  } catch {
+    failures.push('无法检查旧版内置技能目录');
   }
+  return failures;
+}
+
+export function delaSkillPaths(): string[] {
+  const root = delaSkillsDirectory();
+  if (!existsSync(root)) return [];
+  return readdirSync(root, { withFileTypes: true })
+    .filter((entry) => !retiredBuiltinDirs.has(entry.name))
+    .filter((entry) => entry.isDirectory() || entry.isSymbolicLink() || entry.name.endsWith('.md'))
+    .map((entry) => join(root, entry.name));
 }
 
 function description(path: string): string {
@@ -81,24 +104,20 @@ function globalSkills(): SkillView[] {
   const disabled = readDisabledSkills();
   const skills: SkillView[] = [];
   const seen = new Set<string>();
-  const builtin = new Map(registeredSkills.map((skill) => [skill.name, skill]));
   for (const directory of globalSkillDirectories()) {
     if (!existsSync(directory)) continue;
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (directory === delaSkillsDirectory() && retiredBuiltinDirs.has(entry.name)) continue;
       const path = join(directory, entry.name, SKILL_ENTRY_FILE);
       if (!entry.isDirectory() || seen.has(entry.name) || !existsSync(path)) continue;
       seen.add(entry.name);
-      const origin: SkillOrigin =
-        directory === builtinSkillsDirectory() && builtin.has(entry.name) ? 'builtin' : 'user';
       skills.push({
         id: path,
         name: entry.name,
-        description:
-          (origin === 'builtin' ? builtin.get(entry.name)?.settingsDescription : undefined) ??
-          description(path),
+        description: description(path),
         enabled: !disabled.has(entry.name),
         path,
-        origin,
+        origin: 'user',
       });
     }
   }
@@ -127,7 +146,6 @@ async function projectSkills(disabledPaths: Set<string>): Promise<SkillView[]> {
 }
 
 export async function listSkills(): Promise<SkillView[]> {
-  ensureBuiltinSkills();
   return [...globalSkills(), ...(await projectSkills(readDisabledSkillPaths()))];
 }
 

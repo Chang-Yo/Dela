@@ -11,9 +11,8 @@ import type { RemoteTarget } from '../remote/transport';
 import { contextDirectories } from './context-directories';
 import { getAgentInstruction } from './instruction';
 import {
-  builtinSkillsDirectory,
+  delaSkillPaths,
   readDisabledSkills,
-  ensureBuiltinSkills,
   globalSkillDirectories,
   readDisabledSkillPaths,
 } from '../capabilities/skills';
@@ -32,9 +31,8 @@ function projectContext(projectId: string | null): string | null {
 }
 
 export function sessionSkillOptions(target?: RemoteTarget): Omit<SessionContextOptions, 'cwd'> {
-  ensureBuiltinSkills();
   return {
-    skillPaths: target ? [] : [builtinSkillsDirectory()],
+    skillPaths: target ? [] : delaSkillPaths(),
     globalSkillDirs: target ? [] : [...globalSkillDirectories(), join(piAgentDir(), 'skills')],
     disabledSkills: readDisabledSkills(),
     disabledSkillPaths: readDisabledSkillPaths(),
@@ -74,14 +72,6 @@ export function agentEnvironment() {
           ],
         };
       }
-      const scriptEnvironment = Object.entries({
-        DELA_EXECUTABLE: process.execPath,
-        DELA_USER_DATA: hostPorts().paths.userData(),
-        DELA_STORAGE: hostPorts().paths.storage(),
-        NODE_PATH: hostPorts().paths.bundled('node-modules'),
-      })
-        .map(([key, value]) => `export ${key}='${value.replaceAll("'", "'\\''")}'`)
-        .join('\n');
       const directories = projectId === null ? contextDirectories() : [];
       const directoryPrompt = directories.length
         ? [
@@ -94,7 +84,6 @@ export function agentEnvironment() {
           Boolean(part),
         ),
         shellPath: hostPorts().paths.bash(),
-        commandPrefix: scriptEnvironment,
         ...sessionSkillOptions(),
         disabledTools: [...readDisabledTools()],
         customTools: [...moduleTools(), ...webTools, documentTool(cwd), ...sessionTools(projectId)],

@@ -47,6 +47,7 @@ import { remoteProjectOf } from '../../modules/workspace';
 import {
   addMcpServer,
   cancelMcpSignIn,
+  builtinMcpConfig,
   listMcpServers,
   mcpServerInputSchema,
   mcpServerPatchSchema,
@@ -74,7 +75,14 @@ import {
   webSearchEntryInputSchema,
 } from '../../core/capabilities/web-search';
 
-export { checkPiRuntime, gcChatMedia, hasLiveSessions, invalidateSessions, shutdownSessions };
+export {
+  checkPiRuntime,
+  gcChatMedia,
+  hasLiveSessions,
+  invalidateSessions,
+  preloadPi,
+  shutdownSessions,
+};
 
 function hasLiveSessions() {
   return hasLiveMainSessions() || hasSidechats();
@@ -146,6 +154,7 @@ const capabilities = implement(capabilitiesContract, {
         overwrite,
       });
     }),
+  builtinMcpConfig,
   listMcpServers,
   addMcpServer: (config) => invalidating(() => addMcpServer(mcpServerInputSchema.parse(config))),
   updateMcpServer: ({ id, patch }) =>
@@ -209,7 +218,6 @@ function onConfigFileChanged(name: ConfigFileName) {
 
 export function registerAgentIpc(): Contract[] {
   installAgentFetch();
-  void preloadPi();
   watchConfigFiles(onConfigFileChanged);
   // 调用过协议的窗口才收得到会话事件。
   for (const channel of channelsOf(agentContract)) {

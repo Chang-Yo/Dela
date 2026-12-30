@@ -92,13 +92,12 @@ export function formatByName(name: string): FileFormat | null {
   return byExtension[extensionOf(name)] ?? null;
 }
 
-const utf8 = new TextDecoder('utf-8', { fatal: true });
+const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
-/** 内容是否为可编辑文本：无 NUL 且合法 UTF-8。GBK 等非 UTF-8 文本按二进制处理，免得读进来再写回写坏；
- *  truncated 时末尾可能切断多字节字符，不参与校验。 */
-export function isTextContent(head: Uint8Array, truncated = false): boolean {
+/** 单遍校验并解码 UTF-8 文本：无 NUL 且合法 UTF-8 时直接返回解码结果，避免重复解码大文件。 */
+export function decodeTextContent(head: Uint8Array, truncated = false): string | null {
   const window = head.subarray(0, SNIFF_BYTES);
-  if (window.includes(0)) return false;
+  if (window.includes(0)) return null;
   let end = head.length;
   if (truncated) {
     let back = 0;
@@ -107,11 +106,16 @@ export function isTextContent(head: Uint8Array, truncated = false): boolean {
     if (lead !== undefined && lead >= 0xc0) end -= back + 1;
   }
   try {
-    utf8.decode(head.subarray(0, end));
-    return true;
+    return utf8.decode(head.subarray(0, end));
   } catch {
-    return false;
+    return null;
   }
+}
+
+/** 内容是否为可编辑文本：无 NUL 且合法 UTF-8。GBK 等非 UTF-8 文本按二进制处理，免得读进来再写回写坏；
+ *  truncated 时末尾可能切断多字节字符，不参与校验。 */
+export function isTextContent(head: Uint8Array, truncated = false): boolean {
+  return decodeTextContent(head, truncated) !== null;
 }
 
 export function textDisplayOptions(text: string, byteLength: number) {

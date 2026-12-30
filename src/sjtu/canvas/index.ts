@@ -1,7 +1,7 @@
 import { registerResourceResolver } from '../../core/capabilities/resources';
 import { defineModule } from '../../app/module';
 import { migrateCanvasToken } from './main/credentials';
-import { registerBuiltinSkill } from '../../core/capabilities/skills';
+import { registerBuiltinMcp } from '../../core/capabilities/mcp';
 import { registerContextDirectory } from '../../core/agent/context-directories';
 import { registerSecretLabel } from '../../core/ports';
 import { implement } from '../../core/protocol/contract';
@@ -22,7 +22,7 @@ import {
   watchExternalCanvasWrites,
   revealSource,
 } from './main/actions';
-import { canvasSkill } from './main/agent';
+import { canvasMcp } from './main/agent';
 import {
   archiveCanvasCourse,
   cachedCourseFiles,
@@ -86,7 +86,7 @@ export const canvasModule = defineModule({
       keywords: ['连接', '更换', '断开', 'canvas', '令牌', 'token', '课程', '作业'],
     });
     registerSecretLabel('canvas-token', 'Canvas 凭据');
-    registerBuiltinSkill(canvasSkill);
+    registerBuiltinMcp(canvasMcp);
     registerContextDirectory({
       id: 'canvas',
       label: 'Canvas course materials',
@@ -99,10 +99,11 @@ export const canvasModule = defineModule({
     registerPreviewHost('canvas', handleCanvasPreviewRequest);
   },
   start() {
-    syncTrees();
+    const initial = setTimeout(syncTrees, 16_000);
     const timer = setInterval(syncTrees, TREE_REFRESH_MS);
     const stopWatching = watchExternalCanvasWrites();
     return () => {
+      clearTimeout(initial);
       clearInterval(timer);
       stopWatching();
     };

@@ -66,8 +66,11 @@ export const notificationsModule = defineModule({
     onTodoChange(() => void publishNotificationState());
   },
   start() {
-    refreshInBackground();
+    const initial = setTimeout(refreshInBackground, 12_000);
     const timer = setInterval(refreshInBackground, REFRESH_MS);
-    return () => clearInterval(timer);
+    return () => {
+      clearTimeout(initial);
+      clearInterval(timer);
+    };
   },
 });
