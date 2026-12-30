@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { AppShell } from './AppShell';
+import { AppShell, WindowControls } from './AppShell';
 import { ErrorBoundary } from './ErrorBoundary';
 import {
   CompletionOverlay,
@@ -337,6 +337,9 @@ export default function App() {
             onConsentDone={() => setLaunchStage('app')}
             onWizardDone={() => setLaunchStage('completion')}
           />
+          <div className="absolute top-0 right-0 z-20 h-12 theme-light">
+            <WindowControls />
+          </div>
         </Suspense>
       )}
       {/* 下载完成的确认弹窗挂在应用层：下载在后台跑完时，用户可能已经离开设置页。 */}
@@ -346,11 +349,7 @@ export default function App() {
           <ReleaseNotesDialog />
         </Suspense>
       )}
-      {launchStage === 'completion' && (
-        <Suspense fallback={null}>
-          <CompletionOverlay onFinished={finishCompletion} />
-        </Suspense>
-      )}
+      {launchStage === 'completion' && <CompletionOverlay onFinished={finishCompletion} />}
     </TooltipProvider>
   );
 }

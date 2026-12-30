@@ -12,7 +12,7 @@ import {
 } from 'electron';
 import { isAbsolute, join } from 'node:path';
 import { workspaceContract } from '../../modules/workspace/contract';
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { closeDatabase, openDatabase } from './database';
 import { runMigrations } from './migrations';
@@ -166,6 +166,8 @@ if (smokeTest) {
 
 const appLog = createLogger('app');
 const readyStartedAt = Date.now();
+// 打开数据库会创建文件，先区分首次启动和已有资料的升级启动。
+const firstLaunch = !existsSync(join(app.getPath('userData'), 'dela.db'));
 const initialized = app
   .whenReady()
   .then(async () => {
@@ -273,7 +275,7 @@ const initialized = app
     app.exit(1);
   });
 
-async function createWindow(): Promise<void> {
+async function createWindow(maximize = false): Promise<void> {
   if (!hasSingleInstanceLock) return;
   if (mainWindow && !mainWindow.isDestroyed()) {
     showMainWindow(mainWindow);
@@ -287,7 +289,7 @@ async function createWindow(): Promise<void> {
     minWidth: 600,
     // 容得下 @ 候选菜单向上展开（256px）+ composer + 头部。
     minHeight: 600,
-    show: !smokeTest && !startHidden,
+    show: false,
     backgroundColor: windowBackground(),
     icon: nativeImage.createFromPath(
       join(app.getAppPath(), 'assets', `Dela_${savedIcon()}_bg.png`),
@@ -306,6 +308,10 @@ async function createWindow(): Promise<void> {
     },
   });
   mainWindow = window;
+  if (!smokeTest && !startHidden) {
+    if (maximize) window.maximize();
+    window.show();
+  }
   attachContextMenu(window.webContents);
   attachBrowserPages(window.webContents);
   const syncBackground = () => window.setBackgroundColor(windowBackground());
@@ -480,12 +486,14 @@ function createTray(window: BrowserWindow): void {
   tray.on('click', () => showMainWindow(window));
 }
 
-initialized.then(createWindow).catch((error: unknown) => {
-  appLog.fatal('startup.failed', { error });
-  console.error(error);
-  stopAppObservability();
-  app.exit(1);
-});
+initialized
+  .then(() => createWindow(firstLaunch))
+  .catch((error: unknown) => {
+    appLog.fatal('startup.failed', { error });
+    console.error(error);
+    stopAppObservability();
+    app.exit(1);
+  });
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
