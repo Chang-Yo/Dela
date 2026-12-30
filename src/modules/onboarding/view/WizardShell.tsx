@@ -10,6 +10,7 @@ type WizardShellProps = {
   onBack?: () => void;
   onSkip?: () => void;
   footer?: string;
+  wide?: boolean;
   children: ReactNode;
 };
 
@@ -19,6 +20,7 @@ export function WizardShell({
   onBack,
   onSkip,
   footer,
+  wide,
   children,
 }: WizardShellProps) {
   // 进退方向决定内容滑入的水平朝向：前进从右进、后退从左回；首屏为 0，不播放入场。
@@ -50,10 +52,16 @@ export function WizardShell({
           </div>
         )}
       </OnboardingWindowBar>
-      <div className="grid min-h-0 content-start justify-items-center overflow-y-auto p-6 [@media(max-height:640px)]:p-4">
+      <div
+        className={cn(
+          'grid min-h-0 justify-items-center overflow-y-auto p-6 [@media(max-height:640px)]:p-4',
+          wide ? 'content-center-safe' : 'content-start',
+        )}
+      >
         <div
           className={cn(
-            'w-full max-w-105 pt-16 motion-reduce:animate-none [@media(max-height:640px)]:pt-2',
+            'w-full motion-reduce:animate-none',
+            wide ? 'max-w-168' : 'max-w-105 pt-16 [@media(max-height:640px)]:pt-2',
             direction > 0 && 'animate-step-in-next',
             direction < 0 && 'animate-step-in-prev',
           )}

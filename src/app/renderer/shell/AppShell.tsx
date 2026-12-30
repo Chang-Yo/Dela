@@ -123,7 +123,7 @@ function ShortcutRow({ hint, keys, label }: { hint?: string; keys?: string[]; la
   );
 }
 
-function WindowControls() {
+export function WindowControls() {
   const queryClient = useQueryClient();
   const windowState = useQuery({
     queryKey: ['window', 'state'],

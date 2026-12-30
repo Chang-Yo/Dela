@@ -17,6 +17,7 @@ vi.hoisted(() => {
 import { ConsentStep } from '../ConsentStep';
 import { IntroSequence } from '../IntroSequence';
 import { OnboardingFlow } from '../OnboardingFlow';
+import { CompletionOverlay } from '../index';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -176,6 +177,11 @@ it('新用户在首屏直接同意后进入向导，不再展示独立条款页'
   expect(container.querySelector('[data-onboarding-intro]')).toBeNull();
   expect(container.textContent).not.toContain('我们的条款做了一些更改');
   expect(stepOne).toHaveBeenCalled();
+});
+
+it('向导结束时，结束语在首次同步渲染就能遮住主界面', () => {
+  act(() => root.render(<CompletionOverlay onFinished={vi.fn()} />));
+  expect(container.querySelector('[data-onboarding-completion]')).not.toBeNull();
 });
 
 it('老用户同意新条款后只补新增步骤，跳过后下次更新条款不再重复', async () => {
