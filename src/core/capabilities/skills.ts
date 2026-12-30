@@ -1,11 +1,24 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
 import type { SkillView } from '../protocol/capabilities';
 import { discoverProjectSkills } from './discovery';
 import { hostPorts } from '../ports';
 
 const SKILL_ENTRY_FILE = 'SKILL.md';
+
+// 旧版在 ~/.dela/skills 下占用的目录。只按安装位置识别，不按技能声明的名字过滤用户目录和项目。
+const retiredBuiltinDirs = new Set([
+  'academics',
+  'canvas',
+  'classroom',
+  'curriculum',
+  'document-reading',
+  'jcourse',
+  'mail',
+  'shuiyuan',
+  'todo',
+]);
 
 export function delaSkillsDirectory(): string {
   return join(hostPorts().paths.home(), '.dela', 'skills');
@@ -15,23 +28,47 @@ export function globalSkillDirectories(): string[] {
   return [delaSkillsDirectory(), join(hostPorts().paths.home(), '.agents', 'skills')];
 }
 
-// 旧版安装到用户目录里的脚本留在原处，升级后不再作为 Skill 加载。
-function legacyScriptSkill(dir: string): boolean {
-  const file = join(dir, SKILL_ENTRY_FILE);
+function plainDirectory(path: string) {
+  return lstatSync(path, { throwIfNoEntry: false })?.isDirectory();
+}
+
+function hasLegacyFiles(dir: string, name: string) {
+  if (lstatSync(join(dir, SKILL_ENTRY_FILE), { throwIfNoEntry: false })?.isFile()) return true;
+  const scripts = join(dir, 'scripts');
+  const entry = name === 'document-reading' ? 'read.py' : 'run.cjs';
   return (
-    existsSync(join(dir, 'scripts', 'run.cjs')) &&
-    existsSync(file) &&
-    readFileSync(file, 'utf8').includes('ELECTRON_RUN_AS_NODE=1 "$DELA_EXECUTABLE"')
+    plainDirectory(scripts) && lstatSync(join(scripts, entry), { throwIfNoEntry: false })?.isFile()
   );
+}
+
+export async function cleanupLegacySkills(): Promise<string[]> {
+  const root = delaSkillsDirectory();
+  const failures: string[] = [];
+  try {
+    if (!plainDirectory(dirname(root)) || !plainDirectory(root)) return [];
+    for (const name of readdirSync(root)) {
+      if (!retiredBuiltinDirs.has(name)) continue;
+      try {
+        const dir = join(root, name);
+        if (!plainDirectory(dir) || !hasLegacyFiles(dir, name)) continue;
+        await hostPorts().desktop.trash(dir);
+      } catch {
+        failures.push(`无法核对或回收旧版技能 ${name}`);
+      }
+    }
+  } catch {
+    failures.push('无法检查旧版内置技能目录');
+  }
+  return failures;
 }
 
 export function delaSkillPaths(): string[] {
   const root = delaSkillsDirectory();
   if (!existsSync(root)) return [];
   return readdirSync(root, { withFileTypes: true })
+    .filter((entry) => !retiredBuiltinDirs.has(entry.name))
     .filter((entry) => entry.isDirectory() || entry.isSymbolicLink() || entry.name.endsWith('.md'))
-    .map((entry) => join(root, entry.name))
-    .filter((dir) => !legacyScriptSkill(dir));
+    .map((entry) => join(root, entry.name));
 }
 
 function description(path: string): string {
@@ -70,10 +107,9 @@ function globalSkills(): SkillView[] {
   for (const directory of globalSkillDirectories()) {
     if (!existsSync(directory)) continue;
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (directory === delaSkillsDirectory() && retiredBuiltinDirs.has(entry.name)) continue;
       const path = join(directory, entry.name, SKILL_ENTRY_FILE);
       if (!entry.isDirectory() || seen.has(entry.name) || !existsSync(path)) continue;
-      if (directory === delaSkillsDirectory() && legacyScriptSkill(join(directory, entry.name)))
-        continue;
       seen.add(entry.name);
       skills.push({
         id: path,

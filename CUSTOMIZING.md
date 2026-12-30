@@ -131,11 +131,15 @@ declare module '../../app/module' {
 
 ### Agent Skills 与工具
 
+Dela 自带的能力只通过内置工具或 MCP 服务注册。Skill 留给用户和项目使用，不再随应用写入。
+
 每个校园模块独立登记一个 stdio MCP 服务，默认开启。参考 `src/sjtu/timetable/main/agent/`。服务标识与模块目录同名，`index.ts` 声明工具，`run.ts` 启动服务。`scripts/build-mcp.ts` 构建各自的入口。Dela 从同一份定义展示工具，首次使用时才启动对应进程。本地和远程项目会话均在本机调用校园服务。
 
 Dela 启动或修改存储目录时，自动在 `~/.dela/mcp.json` 的 `mcpServers` 中登记内置服务。`delaBuiltin` 标识由 Dela 维护的条目，同名的手动配置原样保留。在 Magpie 的「MCP 服务器 → Agent 中已有」中可选择导入，也可以从 Dela「设置 → MCP」复制单个服务的 JSON。其他客户端使用本机的程序和数据路径，安装位置或数据目录改变后需核对已导入的配置。
 
-登记内容不包含登录凭据。外部客户端可通过服务使用当前账号，请只向可信客户端分发。Dela 的开关只控制自己的会话，停用名单保存在 `~/.dela/config.json` 的 `disabledBuiltinMcp` 中。旧版自动生成的脚本保留在磁盘上，Dela 跳过加载。`~/.dela/skills` 和 `~/.agents/skills` 仍可放用户 Skill。
+登记内容不包含登录凭据。外部客户端可通过服务使用当前账号，请只向可信客户端分发。Dela 的开关只控制自己的会话，停用名单保存在 `~/.dela/config.json` 的 `disabledBuiltinMcp` 中。
+
+升级时，Dela 会将 `~/.dela/skills` 下原先安装的 `academics`、`canvas`、`classroom`、`curriculum`、`document-reading`、`jcourse`、`mail`、`shuiyuan`、`todo` 技能目录整体移入回收站，包含自行修改或添加的文件。这些位置不再参与技能发现。自定义技能可放在其他目录名下，也可以放在 `~/.agents/skills` 或项目的 `.agents/skills` 下。
 
 待办、工作区、资源读取等本地能力用 `registerBuiltinTool` 登记，待办的三个工具为 `todo_query`、`todo_save`、`todo_remove`。新工具会出现在 `tool_search` 的搜索范围里，模型在 `run_code` 内通过 `await tools.工具名(参数)` 取得返回对象。技能说明可以直接给出这种写法。详见[工具调用与配置](docs/agent-tools-plan.md)。
 
