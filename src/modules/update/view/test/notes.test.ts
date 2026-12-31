@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it } from 'vitest';
-import { notesBetween, parseReleaseNotes, takePendingReleaseNotes } from '../notes';
+import { notesBetween, parseReleaseNotes, readPendingReleaseNotes } from '../notes';
+import { hasPendingReleaseNotes, lastSeenKey, markReleaseNotesSeen } from '../pending';
 
 const sample = `# Changelog
 
@@ -42,30 +43,34 @@ it('跨版本升级合并 (lastSeen, current] 区间，新版本在前', () => {
 });
 
 it('首次安装只记录版本不弹，同版本再次启动也不弹', () => {
-  expect(takePendingReleaseNotes('1.0.4')).toBeNull();
-  expect(localStorage.getItem('dela.release-notes.last-seen')).toBe('1.0.4');
-  expect(takePendingReleaseNotes('1.0.4')).toBeNull();
+  expect(hasPendingReleaseNotes('1.0.4')).toBe(false);
+  expect(localStorage.getItem(lastSeenKey)).toBe('1.0.4');
+  expect(hasPendingReleaseNotes('1.0.4')).toBe(false);
 });
 
 it.each(['3.4.1', '3.4.2'])('从 %s 逐版升级只显示新增演示，同一版本不重复展示', (version) => {
-  takePendingReleaseNotes(version);
-  expect(takePendingReleaseNotes('3.4.3')?.highlights).toHaveLength(3);
-  const release = takePendingReleaseNotes('3.4.4');
+  markReleaseNotesSeen(version);
+  expect(readPendingReleaseNotes('3.4.3')?.highlights).toHaveLength(3);
+  markReleaseNotesSeen('3.4.3');
+  const release = readPendingReleaseNotes('3.4.4');
   expect(release?.highlights.map((item) => item.afterVersion)).toEqual(['3.4.3', '3.4.3']);
-  expect(takePendingReleaseNotes('3.4.4')).toBeNull();
-  expect(takePendingReleaseNotes('3.4.5')?.highlights.map((item) => item.afterVersion)).toEqual([
+  markReleaseNotesSeen('3.4.4');
+  expect(readPendingReleaseNotes('3.4.4')).toBeNull();
+  expect(readPendingReleaseNotes('3.4.5')?.highlights.map((item) => item.afterVersion)).toEqual([
     '3.4.4',
   ]);
-  expect(takePendingReleaseNotes('3.4.6')?.highlights).toEqual([]);
+  markReleaseNotesSeen('3.4.5');
+  expect(readPendingReleaseNotes('3.4.6')?.highlights).toEqual([]);
 });
 
 it('跨版本升级优先展示最新的三个演示，回退版本后不重复展示', () => {
-  takePendingReleaseNotes('3.4.2');
-  const release = takePendingReleaseNotes('3.4.5');
+  markReleaseNotesSeen('3.4.2');
+  const release = readPendingReleaseNotes('3.4.5');
   expect(release?.notes.map((note) => note.version)).toEqual(['3.4.5', '3.4.4', '3.4.3']);
   expect(release?.highlights.map((item) => item.afterVersion)).toEqual(['3.4.4', '3.4.3', '3.4.3']);
-  expect(takePendingReleaseNotes('3.4.2')).toBeNull();
-  expect(takePendingReleaseNotes('3.4.4')).toBeNull();
+  markReleaseNotesSeen('3.4.5');
+  expect(readPendingReleaseNotes('3.4.2')).toBeNull();
+  expect(readPendingReleaseNotes('3.4.4')).toBeNull();
 });
 
 it.each([
@@ -76,10 +81,11 @@ it.each([
   ['3.7.0', '3.7.1', 0],
   ['3.7.1', '3.7.2', 2],
 ] as const)('从 %s 升级到 %s 时每个新演示都有独立视频和封面', (previous, current, count) => {
-  takePendingReleaseNotes(previous);
-  const release = takePendingReleaseNotes(current);
+  markReleaseNotesSeen(previous);
+  const release = readPendingReleaseNotes(current);
   expect(release?.highlights.map((item) => item.afterVersion)).toEqual(Array(count).fill(previous));
   expect(new Set(release?.highlights.map((item) => item.video).filter(Boolean)).size).toBe(count);
   expect(new Set(release?.highlights.map((item) => item.image).filter(Boolean)).size).toBe(count);
-  expect(takePendingReleaseNotes(current)).toBeNull();
+  markReleaseNotesSeen(current);
+  expect(readPendingReleaseNotes(current)).toBeNull();
 });
