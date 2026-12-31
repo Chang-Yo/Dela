@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { legalLinks } from '../../../settings/contract';
 
@@ -11,13 +12,17 @@ vi.hoisted(() => {
     Object.defineProperty(window, 'AnimationEvent', { value: Event, configurable: true });
   }
   window.dela = {
-    bridge: { invoke: async () => undefined, subscribe: () => () => {} },
+    bridge: {
+      invoke: async (channel: string) =>
+        channel === 'onboarding:magpiePluginStatus' ? 'unavailable' : undefined,
+      subscribe: () => () => {},
+    },
   } as unknown as NonNullable<typeof window.dela>;
 });
 import { ConsentStep } from '../ConsentStep';
 import { IntroSequence } from '../IntroSequence';
 import { OnboardingFlow } from '../OnboardingFlow';
-import { CompletionOverlay } from '../index';
+import { CompletionOverlay, initialLaunchStage } from '../index';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -165,6 +170,7 @@ it('新用户在首屏直接同意后进入向导，不再展示独立条款页'
     root.render(
       <OnboardingFlow
         views={views}
+        consented={false}
         completedVersion={0}
         onConsentDone={enterApp}
         onWizardDone={finishIntro}
@@ -184,6 +190,41 @@ it('向导结束时，结束语在首次同步渲染就能遮住主界面', () =
   expect(container.querySelector('[data-onboarding-completion]')).not.toBeNull();
 });
 
+it.each([
+  [0, '跳过'],
+  [1, '完成配置'],
+  [2, '跳过'],
+] as const)(
+  '已同意条款且引导记录为 %i 时，只补一次 Magpie 引导',
+  async (completedVersion, action) => {
+    const state = { consented: true, completedVersion };
+    expect(initialLaunchStage(state)).toBe('flow');
+    const enterApp = vi.fn();
+    const invoke = vi.spyOn(window.dela!.bridge, 'invoke');
+    try {
+      await act(async () =>
+        root.render(
+          <QueryClientProvider client={new QueryClient()}>
+            <OnboardingFlow
+              {...state}
+              views={[{ pages: {}, onboarding: { component: () => null, since: 2 } }]}
+              onConsentDone={enterApp}
+              onWizardDone={vi.fn()}
+            />
+          </QueryClientProvider>,
+        ),
+      );
+      expect(invoke).toHaveBeenCalledWith('onboarding:magpiePluginStatus', undefined);
+      await act(async () => button(action).click());
+      expect(invoke).toHaveBeenCalledWith('onboarding:complete', 3);
+      expect(enterApp).toHaveBeenCalledOnce();
+      expect(initialLaunchStage({ consented: true, completedVersion: 3 })).toBe('app');
+    } finally {
+      invoke.mockRestore();
+    }
+  },
+);
+
 it('老用户同意新条款后只补新增步骤，跳过后下次更新条款不再重复', async () => {
   const enterApp = vi.fn();
   const finishIntro = vi.fn();
@@ -198,13 +239,16 @@ it('老用户同意新条款后只补新增步骤，跳过后下次更新条款�
   const acceptTerms = async (completedVersion: number) => {
     await act(async () =>
       root.render(
-        <OnboardingFlow
-          key={completedVersion}
-          views={views}
-          completedVersion={completedVersion}
-          onConsentDone={enterApp}
-          onWizardDone={finishIntro}
-        />,
+        <QueryClientProvider client={new QueryClient()}>
+          <OnboardingFlow
+            key={completedVersion}
+            views={views}
+            consented={false}
+            completedVersion={completedVersion}
+            onConsentDone={enterApp}
+            onWizardDone={finishIntro}
+          />
+        </QueryClientProvider>,
       ),
     );
     expect(container.querySelector('[data-onboarding-intro]')).toBeNull();
@@ -218,9 +262,12 @@ it('老用户同意新条款后只补新增步骤，跳过后下次更新条款�
     expect(enterApp).not.toHaveBeenCalled();
     expect(newStep).toHaveBeenCalled();
     await act(async () => button('跳过').click());
-    expect(invoke).toHaveBeenCalledWith('onboarding:complete', 2);
+    expect(enterApp).not.toHaveBeenCalled();
+    await act(async () => button('跳过').click());
+    expect(invoke).toHaveBeenCalledWith('onboarding:complete', 3);
     expect(enterApp).toHaveBeenCalledOnce();
-    await acceptTerms(2);
+    expect(initialLaunchStage({ consented: false, completedVersion: 3 })).toBe('flow');
+    await acceptTerms(3);
     expect(enterApp).toHaveBeenCalledTimes(2);
     expect(finishIntro).not.toHaveBeenCalled();
   } finally {

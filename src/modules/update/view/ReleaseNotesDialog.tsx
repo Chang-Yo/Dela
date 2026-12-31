@@ -11,7 +11,8 @@ import {
 import { useMediaQuery } from '../../../ui/hooks/use-media-query';
 import { cn } from '../../../ui/lib/cn';
 import { InfoTip } from '../../../ui/info-tip';
-import { highlights, takePendingReleaseNotes, type Highlight, type ReleaseNote } from './notes';
+import { highlights, readPendingReleaseNotes, type Highlight, type ReleaseNote } from './notes';
+import { markReleaseNotesSeen } from './pending';
 
 export function DemoMedia({ item, autoPlay = false }: { item: Highlight; autoPlay?: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -161,8 +162,13 @@ export function ReleaseDemos() {
   );
 }
 
+// 按需加载期间 React 可能重新渲染，等弹窗进入页面后再记为已读。
+function recordShownReleaseNotes(node: HTMLDivElement | null) {
+  if (node && window.dela) markReleaseNotesSeen(window.dela.version);
+}
+
 export function ReleaseNotesDialog() {
-  const [release] = useState(() => window.dela && takePendingReleaseNotes(window.dela.version));
+  const [release] = useState(() => window.dela && readPendingReleaseNotes(window.dela.version));
   const [open, setOpen] = useState(true);
   const [{ page, direction }, setPage] = useState({ page: 0, direction: 0 });
   if (!release) return null;
@@ -180,6 +186,7 @@ export function ReleaseNotesDialog() {
   return (
     <Dialog onOpenChange={setOpen} open={open}>
       <DialogContent
+        ref={recordShownReleaseNotes}
         className={cn(
           'flex max-h-9/10 flex-col overflow-hidden p-0',
           carousel && 'h-139 max-sm:h-122',
