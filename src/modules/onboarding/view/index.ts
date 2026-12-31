@@ -6,7 +6,7 @@ export { StepGuide } from './step-guide';
 export { TokenStep } from './token-step';
 export { onboardingClient } from './client';
 export { MagpieControl } from './MagpieControl';
-export { isSmokeTest, readOnboardingState } from './onboarding-state';
+export { initialLaunchStage, isSmokeTest, readOnboardingState } from './onboarding-state';
 // 结束语与主界面同时渲染，按需加载会让主界面先露出来。
 export { CompletionOverlay } from './CompletionOverlay';
 
