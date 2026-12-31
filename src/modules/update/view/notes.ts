@@ -208,7 +208,7 @@ export function notesBetween(
     .sort((a, b) => compareVersions(b.version, a.version));
 }
 
-export function takePendingReleaseNotes(current: string) {
+export function readPendingReleaseNotes(current: string) {
   if (replay) {
     return {
       notes: parseReleaseNotes(changelog, true).slice(0, 2),
@@ -216,9 +216,7 @@ export function takePendingReleaseNotes(current: string) {
     };
   }
   const lastSeen = localStorage.getItem(lastSeenKey);
-  if (lastSeen !== null && compareVersions(lastSeen, current) >= 0) return null;
-  localStorage.setItem(lastSeenKey, current);
-  if (lastSeen === null) return null;
+  if (lastSeen === null || compareVersions(lastSeen, current) >= 0) return null;
   const notes = notesBetween(parseReleaseNotes(changelog), lastSeen, current);
   if (!notes.length) return null;
   return {

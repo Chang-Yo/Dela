@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { act, Suspense } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { UpdateSnapshot } from '../../contract';
@@ -17,6 +17,8 @@ const bridge = vi.hoisted(() => {
 });
 import { UpdateControl } from '../UpdateControl';
 import { UpdatePrompt } from '../UpdatePrompt';
+import { ReleaseNotesDialog } from '../ReleaseNotesGate';
+import { lastSeenKey } from '../pending';
 import { useUpdateState } from '../update';
 
 const readyState: UpdateSnapshot = {
@@ -65,8 +67,40 @@ afterEach(async () => {
   container.remove();
   useUpdateState.setState({ snapshot: null, preparingInstall: false, dismissedVersion: null });
   bridge.procedures.clear();
+  localStorage.removeItem(lastSeenKey);
   window.dela = bridge.dela;
   vi.unstubAllGlobals();
+});
+
+it('更新日志按需加载时只在弹窗出现在页面后记为已读，重启不再弹出', async () => {
+  window.dela = { ...bridge.dela, version: '3.7.4' };
+  localStorage.setItem(lastSeenKey, '3.7.2');
+  const setItem = Storage.prototype.setItem;
+  const writes: boolean[] = [];
+  const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+    this: Storage,
+    key,
+    value,
+  ) {
+    if (key === lastSeenKey) writes.push(!!document.querySelector('[role="dialog"]'));
+    setItem.call(this, key, value);
+  });
+  const launch = (key: number) => (
+    <Suspense key={key} fallback={null}>
+      <ReleaseNotesDialog />
+    </Suspense>
+  );
+  try {
+    await act(async () => root.render(launch(1)));
+    await act(async () => vi.dynamicImportSettled());
+    expect(writes).toEqual([true]);
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(localStorage.getItem(lastSeenKey)).toBe('3.7.4');
+    await act(async () => root.render(launch(2)));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  } finally {
+    spy.mockRestore();
+  }
 });
 
 it('检查中、已是最新和下载中都不弹窗', async () => {

@@ -5,6 +5,7 @@ import { ErrorBoundary } from './ErrorBoundary';
 import {
   CompletionOverlay,
   OnboardingFlow,
+  initialLaunchStage,
   isSmokeTest,
   readOnboardingState,
 } from '../../../modules/onboarding/view';
@@ -97,10 +98,8 @@ export default function App() {
     queryFn: readOnboardingState,
     enabled: !isSmokeTest,
   });
-  const [stage, setLaunchStage] = useState<'flow' | 'completion' | 'app'>();
-  const launchStage =
-    stage ??
-    (isSmokeTest || onboarding.data?.consented ? 'app' : onboarding.data ? 'flow' : undefined);
+  const [stage, setLaunchStage] = useState<'completion' | 'app'>();
+  const launchStage = stage ?? initialLaunchStage(onboarding.data);
   const appVisible = launchStage === 'app' || launchStage === 'completion';
 
   const view = useNavigationStore((state) => state.view);
@@ -329,11 +328,12 @@ export default function App() {
           onSelect={openSearchResult}
         />
       )}
-      {launchStage === 'flow' && (
+      {launchStage === 'flow' && onboarding.data && (
         <Suspense fallback={null}>
           <OnboardingFlow
             views={views}
-            completedVersion={onboarding.data?.completedVersion ?? 0}
+            consented={onboarding.data.consented}
+            completedVersion={onboarding.data.completedVersion}
             onConsentDone={() => setLaunchStage('app')}
             onWizardDone={() => setLaunchStage('completion')}
           />

@@ -9,6 +9,14 @@ const replayOnboarding = import.meta.env.DEV && import.meta.env.VITE_REPLAY_ONBO
 
 const freshInstall: OnboardingState = { consented: false, completedVersion: 0 };
 
+export const magpieGuideVersion = 3;
+
+export function initialLaunchStage(state: OnboardingState | undefined) {
+  if (isSmokeTest) return 'app';
+  if (!state) return undefined;
+  return state.consented && state.completedVersion >= magpieGuideVersion ? 'app' : 'flow';
+}
+
 export function readOnboardingState(): Promise<OnboardingState> {
   if (replayOnboarding) return Promise.resolve(freshInstall);
   return onboardingClient.state().catch(() => freshInstall);
