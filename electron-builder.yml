@@ -11,6 +11,7 @@ files:
   - out/preload/**/*
   - out/renderer/**/*
   - package.json
+  - LICENSES/archivo.txt
   - from: node_modules/@ramka/react
     to: LICENSES/ramka
     filter: [LICENSE, THIRD-PARTY-NOTICES.md]

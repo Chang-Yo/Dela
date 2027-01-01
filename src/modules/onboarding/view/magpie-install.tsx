@@ -1,10 +1,8 @@
-// 引导的插件页与 设置 › 模型服务 共用的 magpie 插件安装按钮和结果提示。
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Download, ExternalLink } from 'lucide-react';
 import { useEffect } from 'react';
 import { Button } from '../../../ui/button';
 import { ErrorText } from '../../../ui/error-text';
-import { cn } from '../../../ui/lib/cn';
 import { Spinner } from '../../../ui/spinner';
 import { browserClient } from '../../browser/view';
 import { onboardingClient } from './client';
@@ -42,7 +40,7 @@ export function useMagpieInstall() {
 
 type MagpieInstall = ReturnType<typeof useMagpieInstall>;
 
-export function MagpieDownloadButton() {
+function MagpieDownloadButton() {
   return (
     <Button
       className="justify-self-start"
@@ -83,60 +81,19 @@ export function MagpieInstallButton({ install }: { install: MagpieInstall }) {
   );
 }
 
-const pluginName = <span className="select-all font-medium text-ink">magpie-agent-dela</span>;
-const wizardHints = {
-  search: <>或在「插件 → 发现」中搜索 {pluginName}</>,
-  installed: <>可在 Magpie 的「插件」中管理 {pluginName}</>,
-  detectionFailed: <ErrorText>检测失败，请在「插件 → 发现」中搜索 {pluginName}</ErrorText>,
-  installFailed: <ErrorText>安装失败，请在「插件」页开启「国内镜像」后重试。</ErrorText>,
-  unavailable: <ErrorText>未找到 Magpie，请先安装或启用「设置 → 命令行」。</ErrorText>,
-};
-
-export function MagpieInstallStatus({
-  install,
-  inWizard = false,
-}: {
-  install: MagpieInstall;
-  inWizard?: boolean;
-}) {
+export function MagpieInstallStatus({ install }: { install: MagpieInstall }) {
   const { status, mutation, installing, installed } = install;
-  let hint: keyof typeof wizardHints = 'search';
-  if (installed) hint = 'installed';
-  else if (!installing) {
-    if (mutation.isError) hint = 'installFailed';
-    else if (status.isError) hint = 'detectionFailed';
-    else if (status.data === 'unavailable' && (!inWizard || mutation.data === false))
-      hint = 'unavailable';
-  }
-
-  // 向导整体垂直居中。提示共用同一格，按换行后最高的一条占位，切换时页面不跳动。
-  if (inWizard) {
-    return (
-      <div className="grid text-xs leading-relaxed text-ink-2">
-        {Object.entries(wizardHints).map(([state, content]) => (
-          <div
-            key={state}
-            className={cn(
-              'col-start-1 row-start-1',
-              (status.isLoading || state !== hint) && 'invisible',
-            )}
-          >
-            {content}
-          </div>
-        ))}
-      </div>
-    );
-  }
-  if (hint === 'installFailed') {
+  if (installed || installing) return null;
+  if (mutation.isError) {
     return (
       <ErrorText>
         安装未完成。可在 Magpie 的「插件」页开启「国内镜像」后重试，或手动安装 magpie-agent-dela。
       </ErrorText>
     );
   }
-  if (hint === 'detectionFailed')
+  if (status.isError)
     return <ErrorText>无法检测插件状态，请在 Magpie 的「插件」页确认。</ErrorText>;
-  if (hint === 'unavailable') {
+  if (status.data === 'unavailable') {
     return (
       <div className="grid gap-2">
         <ErrorText>
