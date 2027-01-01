@@ -11,6 +11,7 @@ import {
 import { useMediaQuery } from '../../../ui/hooks/use-media-query';
 import { cn } from '../../../ui/lib/cn';
 import { InfoTip } from '../../../ui/info-tip';
+import { openExternalLink } from '../../browser/view';
 import { highlights, readPendingReleaseNotes, type Highlight, type ReleaseNote } from './notes';
 import { markReleaseNotesSeen } from './pending';
 
@@ -58,6 +59,28 @@ export function DemoMedia({ item, autoPlay = false }: { item: Highlight; autoPla
           {playing ? <Pause /> : <Play className={autoPlay ? undefined : 'size-5 fill-current'} />}
         </span>
       </Button>
+    </>
+  );
+}
+
+function DemoDescription({ item }: { item: Highlight }) {
+  const { description, downloadUrl } = item;
+  if (!downloadUrl) return description;
+  return (
+    <>
+      {description}
+      <span className="block">
+        官网下载地址：
+        <a
+          className="rounded-chip text-accent-ink underline underline-offset-4"
+          href={downloadUrl}
+          onClick={openExternalLink}
+          rel="noreferrer"
+          target="_blank"
+        >
+          {new URL(downloadUrl).hostname}
+        </a>
+      </span>
     </>
   );
 }
@@ -150,7 +173,7 @@ export function ReleaseDemos() {
           <div className="flex items-center gap-1">
             <h2 className="text-base font-medium text-ink">{item.title}</h2>
             <InfoTip label={`${item.title}说明`} align="start" side="bottom">
-              {item.description}
+              <DemoDescription item={item} />
             </InfoTip>
           </div>
           <div className="relative aspect-video w-full overflow-hidden rounded-card bg-inset shadow-hairline">
@@ -218,7 +241,7 @@ export function ReleaseNotesDialog() {
                 <div className="shrink-0 px-6 pt-5">
                   <DialogTitle className="text-xl">{highlight.title}</DialogTitle>
                   <DialogDescription className="text-sm text-pretty text-ink-2">
-                    {highlight.description}
+                    <DemoDescription item={highlight} />
                   </DialogDescription>
                 </div>
               </>

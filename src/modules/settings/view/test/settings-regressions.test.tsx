@@ -170,7 +170,9 @@ it('Windows 安装版可以保存右键菜单开关，失败时保留原状态�
   expect(toggle.getAttribute('aria-checked')).toBe('true');
 });
 
-it('功能演示列出全部历史视频，按需播放和查看说明，不改变更新概览的已读状态', async () => {
+it('功能演示支持海报外链和按需播放视频，不改变更新概览的已读状态', async () => {
+  window.dela = { bridge } as unknown as NonNullable<typeof window.dela>;
+  api['browser:openExternal'] = vi.fn();
   vi.stubGlobal('matchMedia', () => ({
     matches: false,
     addEventListener: vi.fn(),
@@ -189,11 +191,16 @@ it('功能演示列出全部历史视频，按需播放和查看说明，不改�
   expect(videos).toHaveLength(releaseDemos.filter((demo) => demo.video).length);
   expect(videos.every((video) => !video.autoplay && video.preload === 'none')).toBe(true);
 
-  const first = releaseDemos[0]!;
-  expect(document.body.textContent).not.toContain(first.description);
-  const info = container.querySelector<HTMLButtonElement>(`[aria-label="${first.title}说明"]`)!;
+  const poster = releaseDemos.find((demo) => !demo.video && demo.downloadUrl)!;
+  expect(container.querySelector(`img[alt="${poster.title}"]`)?.getAttribute('src')).toBe(
+    poster.image,
+  );
+  const info = container.querySelector<HTMLButtonElement>(`[aria-label="${poster.title}说明"]`)!;
   await act(async () => info.click());
-  expect(document.body.textContent).toContain(first.description);
+  expect(document.body.textContent).toContain(poster.description);
+  const download = document.querySelector<HTMLAnchorElement>(`a[href="${poster.downloadUrl}"]`)!;
+  await act(async () => download.click());
+  expect(invoke).toHaveBeenCalledWith('browser:openExternal', poster.downloadUrl);
   await act(async () => info.click());
 
   const pause = vi.spyOn(videos[0]!, 'pause').mockImplementation(() => {});
