@@ -1,0 +1,41 @@
+@font-face {
+  font-family: 'Archivo SJTU-MCP';
+  font-weight: 700;
+  font-display: swap;
+  src: url('../../../../assets/fonts/archivo-sjtu-mcp-700.woff2') format('woff2');
+}
+
+.wordmark {
+  font-family: 'Archivo SJTU-MCP', var(--font-sans);
+}
+
+/* 沿用 SJTU-MCP 安装器的品牌底图。 */
+.poster {
+  --poster-light: #70bcffb3;
+  --poster-reflection: #538eff99;
+  --poster-base: linear-gradient(122deg, #2563eb, #194ac8 55%, #193fae);
+  --poster-dots: radial-gradient(circle, rgb(255 255 255 / 15%) 5%, transparent 8%);
+  max-height: 100cqh;
+  background:
+    var(--poster-dots) center / 1rem 1rem,
+    radial-gradient(ellipse 67% 145% at 8% -15%, var(--poster-light), transparent 79%),
+    radial-gradient(ellipse 54% 132% at 94% 129%, var(--poster-reflection), transparent 80%),
+    var(--poster-base);
+}
+
+@container (height < 28rem) {
+  .poster {
+    min-height: 0;
+  }
+
+  .details {
+    gap: calc(3 * var(--spacing));
+  }
+}
+
+/* 单栏且字号较大时优先留出操作空间。 */
+@container (width < 42rem) and (height < 28rem) {
+  .poster {
+    display: none;
+  }
+}

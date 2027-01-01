@@ -1,4 +1,5 @@
 import changelog from '../../../../CHANGELOG.md?raw';
+import sjtuMcpPoster from '../../../../assets/release-notes/sjtu-mcp.webp';
 import mentions from '../../../../assets/release-notes/mentions.webm';
 import mentionsPoster from '../../../../assets/release-notes/mentions.webp';
 import sidechat from '../../../../assets/release-notes/sidechat.webm';
@@ -46,10 +47,18 @@ export interface Highlight {
   description: string;
   image: string;
   video?: string;
+  downloadUrl?: string;
 }
 
 // 新介绍放在最前。afterVersion 填上一个已发布的版本，发版时无需提前猜测新版本号。
 export const highlights: readonly Highlight[] = [
+  {
+    afterVersion: '3.8.1',
+    image: sjtuMcpPoster,
+    title: 'SJTU-MCP 上线',
+    description: '开箱即用，一键配置。把交大校园能力接入任意 Agent，覆盖 100+ 工具。',
+    downloadUrl: 'https://sjtumcp.changyo.me/',
+  },
   {
     afterVersion: '3.7.1',
     video: mentions,

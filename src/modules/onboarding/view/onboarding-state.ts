@@ -1,3 +1,4 @@
+import type { OnboardingStep, ViewDefinition } from '../../../app/module';
 import type { OnboardingState } from '../contract';
 import { onboardingClient } from './client';
 
@@ -9,12 +10,18 @@ const replayOnboarding = import.meta.env.DEV && import.meta.env.VITE_REPLAY_ONBO
 
 const freshInstall: OnboardingState = { consented: false, completedVersion: 0 };
 
-export const magpieGuideVersion = 3;
+// 条款仍有效时只补看新增的介绍页，保留用户之前跳过账号配置的选择。
+export function needsStep({ since = 1, position }: OnboardingStep, state: OnboardingState) {
+  return since > state.completedVersion && (!state.consented || position === 'outro');
+}
 
-export function initialLaunchStage(state: OnboardingState | undefined) {
+export function initialLaunchStage(state: OnboardingState | undefined, views: ViewDefinition[]) {
   if (isSmokeTest) return 'app';
   if (!state) return undefined;
-  return state.consented && state.completedVersion >= magpieGuideVersion ? 'app' : 'flow';
+  if (!state.consented) return 'flow';
+  return views.some(({ onboarding }) => onboarding && needsStep(onboarding, state))
+    ? 'flow'
+    : 'app';
 }
 
 export function readOnboardingState(): Promise<OnboardingState> {

@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { legalLinks } from '../../../settings/contract';
 
@@ -13,8 +12,7 @@ vi.hoisted(() => {
   }
   window.dela = {
     bridge: {
-      invoke: async (channel: string) =>
-        channel === 'onboarding:magpiePluginStatus' ? 'unavailable' : undefined,
+      invoke: async () => undefined,
       subscribe: () => () => {},
     },
   } as unknown as NonNullable<typeof window.dela>;
@@ -190,35 +188,39 @@ it('向导结束时，结束语在首次同步渲染就能遮住主界面', () =
   expect(container.querySelector('[data-onboarding-completion]')).not.toBeNull();
 });
 
-it.each([
-  [0, '跳过'],
-  [1, '完成配置'],
-  [2, '跳过'],
-] as const)(
-  '已同意条款且引导记录为 %i 时，只补一次 Magpie 引导',
-  async (completedVersion, action) => {
+it.each([0, 1, 2, 3])(
+  '已同意条款且引导记录为 %i 时，只补一次已注册的新介绍页',
+  async (completedVersion) => {
     const state = { consented: true, completedVersion };
-    expect(initialLaunchStage(state)).toBe('flow');
+    const account = {
+      pages: {},
+      onboarding: { component: () => null, position: 'after-document' as const, since: 2 },
+    };
+    const outro = vi.fn(() => null);
+    const views = [
+      account,
+      { pages: {}, onboarding: { component: outro, position: 'outro' as const, since: 4 } },
+    ];
+    expect(initialLaunchStage(state, [account])).toBe('app');
+    expect(initialLaunchStage(state, views)).toBe('flow');
     const enterApp = vi.fn();
     const invoke = vi.spyOn(window.dela!.bridge, 'invoke');
     try {
       await act(async () =>
         root.render(
-          <QueryClientProvider client={new QueryClient()}>
-            <OnboardingFlow
-              {...state}
-              views={[{ pages: {}, onboarding: { component: () => null, since: 2 } }]}
-              onConsentDone={enterApp}
-              onWizardDone={vi.fn()}
-            />
-          </QueryClientProvider>,
+          <OnboardingFlow
+            {...state}
+            views={views}
+            onConsentDone={enterApp}
+            onWizardDone={vi.fn()}
+          />,
         ),
       );
-      expect(invoke).toHaveBeenCalledWith('onboarding:magpiePluginStatus', undefined);
-      await act(async () => button(action).click());
-      expect(invoke).toHaveBeenCalledWith('onboarding:complete', 3);
+      expect(outro).toHaveBeenCalled();
+      await act(async () => button('进入 Dela').click());
+      expect(invoke).toHaveBeenCalledWith('onboarding:complete', 4);
       expect(enterApp).toHaveBeenCalledOnce();
-      expect(initialLaunchStage({ consented: true, completedVersion: 3 })).toBe('app');
+      expect(initialLaunchStage({ ...state, completedVersion: 4 }, views)).toBe('app');
     } finally {
       invoke.mockRestore();
     }
@@ -231,6 +233,7 @@ it('老用户同意新条款后只补新增步骤，跳过后下次更新条款�
   const newStep = vi.fn(() => null);
   const views = [
     { pages: {}, onboarding: { component: () => null } },
+    { pages: {}, onboarding: { component: () => null, position: 'outro' as const, since: 4 } },
     {
       pages: {},
       onboarding: { component: newStep, position: 'after-document' as const, since: 2 },
@@ -239,16 +242,14 @@ it('老用户同意新条款后只补新增步骤，跳过后下次更新条款�
   const acceptTerms = async (completedVersion: number) => {
     await act(async () =>
       root.render(
-        <QueryClientProvider client={new QueryClient()}>
-          <OnboardingFlow
-            key={completedVersion}
-            views={views}
-            consented={false}
-            completedVersion={completedVersion}
-            onConsentDone={enterApp}
-            onWizardDone={finishIntro}
-          />
-        </QueryClientProvider>,
+        <OnboardingFlow
+          key={completedVersion}
+          views={views}
+          consented={false}
+          completedVersion={completedVersion}
+          onConsentDone={enterApp}
+          onWizardDone={finishIntro}
+        />,
       ),
     );
     expect(container.querySelector('[data-onboarding-intro]')).toBeNull();
@@ -263,11 +264,11 @@ it('老用户同意新条款后只补新增步骤，跳过后下次更新条款�
     expect(newStep).toHaveBeenCalled();
     await act(async () => button('跳过').click());
     expect(enterApp).not.toHaveBeenCalled();
-    await act(async () => button('跳过').click());
-    expect(invoke).toHaveBeenCalledWith('onboarding:complete', 3);
+    await act(async () => button('进入 Dela').click());
+    expect(invoke).toHaveBeenCalledWith('onboarding:complete', 4);
     expect(enterApp).toHaveBeenCalledOnce();
-    expect(initialLaunchStage({ consented: false, completedVersion: 3 })).toBe('flow');
-    await acceptTerms(3);
+    expect(initialLaunchStage({ consented: false, completedVersion: 4 }, views)).toBe('flow');
+    await acceptTerms(4);
     expect(enterApp).toHaveBeenCalledTimes(2);
     expect(finishIntro).not.toHaveBeenCalled();
   } finally {

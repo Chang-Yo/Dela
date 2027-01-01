@@ -99,7 +99,7 @@ export default function App() {
     enabled: !isSmokeTest,
   });
   const [stage, setLaunchStage] = useState<'completion' | 'app'>();
-  const launchStage = stage ?? initialLaunchStage(onboarding.data);
+  const launchStage = stage ?? initialLaunchStage(onboarding.data, views);
   const appVisible = launchStage === 'app' || launchStage === 'completion';
 
   const view = useNavigationStore((state) => state.view);

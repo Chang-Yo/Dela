@@ -10,6 +10,11 @@ Dela 遵循 [语义化版本规范 2.0.0](https://semver.org/lang/zh-CN/)。请�
 - 每个条目尽量使用动词开头，比如新增，修复，优化等等
 - 不应该将每条 commit 记录都写入CHANGELOG,这里不是 commit 记录清单，而是同时面向开发者和用户的更新文档
 
+## 3.8.2 - 2027-01-01
+
+- 将首次配置中的 Magpie 引导替换为 SJTU-MCP 接入指引，升级后也会展示一次。使用 SJTU-MCP 可将 100 多个交大校园工具接入 Codex、DeepSeek Harness 等支持 MCP 的 Agent，无需在后台运行 Dela。Magpie 插件仍可在「设置 → 模型服务」中管理。
+- 在更新日志和「设置 → 功能演示」中新增 SJTU-MCP 海报和官网下载链接。
+
 ## 3.8.1 - 2026-12-31
 
 - 支持通过 Magpie 将 Dela 的校园工具接入 Codex、Claude Code 和 DeepSeek Harness，可在这些客户端里查课表、读课件。首次配置新增接入指引。接入的客户端可以使用你在 Dela 登录的校园账号，并将查询结果发送给模型服务商。

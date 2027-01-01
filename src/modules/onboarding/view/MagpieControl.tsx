@@ -1,7 +1,6 @@
 import { SettingRow, SettingsGroup } from '../../settings/view';
 import { MagpieInstallButton, MagpieInstallStatus, useMagpieInstall } from './magpie-install';
 
-/** 设置 › 模型服务：没在引导里装 magpie 插件的人从这里装。 */
 export function MagpieControl() {
   const magpie = useMagpieInstall();
 
