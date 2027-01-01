@@ -47,6 +47,8 @@ export default defineConfig({
         'electron-updater',
         // Pi 由安装包提供，子路径导入也要保留为外部依赖。
         /^@earendil-works\//,
+        /^@uni-watch\//,
+        'cheerio',
         'better-sqlite3',
         '@napi-rs/keyring',
         'node-pty',

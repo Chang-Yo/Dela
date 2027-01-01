@@ -22,6 +22,7 @@ import { mailModule } from '../sjtu/mail';
 import { shuiyuanModule } from '../sjtu/shuiyuan';
 import { timetableModule } from '../sjtu/timetable';
 import { panModule } from '../sjtu/pan';
+import { websiteTrackerModule } from '../sjtu/website-tracker';
 
 export const modules: ModuleDefinition[] = [
   workspaceModule,
@@ -47,4 +48,5 @@ export const modules: ModuleDefinition[] = [
   timetableModule,
   jwcModule,
   panModule,
+  websiteTrackerModule,
 ];
