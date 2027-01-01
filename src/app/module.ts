@@ -69,9 +69,9 @@ export interface PageDefinition<Page extends keyof NavTargets> {
 
 export interface OnboardingStep {
   component: ComponentType<{ onDone: () => void }>;
-  position?: 'after-document';
+  position?: 'after-document' | 'outro';
   footer?: string;
-  /** 旧用户重新确认条款时，只补上次完成引导后增加的步骤。 */
+  /** 只向尚未完成这一版引导的用户展示。 */
   since?: number;
 }
 

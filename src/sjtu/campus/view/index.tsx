@@ -6,6 +6,7 @@ import { CredentialRow, DisconnectButton } from '../../../modules/settings/view'
 import { Button } from '../../../ui/button';
 import { showToast } from '../../../ui/toast';
 import { campusContract } from '../contract';
+import { SjtuMcpOnboardingStep } from './SjtuMcpOnboardingStep';
 
 export const campusClient = createClient(campusContract, window.dela?.bridge);
 export const campusCookiesKey = ['campus', 'hasCookies'];
@@ -67,4 +68,10 @@ function CampusCredential() {
 export const campusView = defineView({
   pages: {},
   settings: { credentials: CampusCredential },
+  onboarding: {
+    component: SjtuMcpOnboardingStep,
+    position: 'outro',
+    since: 4,
+    footer: 'SJTU-MCP 可独立于 Dela 运行',
+  },
 });

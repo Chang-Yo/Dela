@@ -3,12 +3,11 @@ import type { OnboardingStep, ViewDefinition } from '../../../app/module';
 import type { OnboardingState } from '../contract';
 import { LlmStep } from './steps/LlmStep';
 import { DocumentStep } from './steps/DocumentStep';
-import { PluginStep } from './steps/PluginStep';
 import { ConsentStep } from './ConsentStep';
 import { IntroSequence } from './IntroSequence';
 import { WizardShell } from './WizardShell';
 import { onboardingClient } from './client';
-import { magpieGuideVersion } from './onboarding-state';
+import { needsStep } from './onboarding-state';
 
 type OnboardingFlowProps = OnboardingState & {
   views: ViewDefinition[];
@@ -30,16 +29,9 @@ export function OnboardingFlow({
     { component: LlmStep },
     { component: DocumentStep, footer: '文档只在 Agent 读取时上传到 MinerU' },
     ...moduleSteps.filter((item) => item.position === 'after-document'),
-    {
-      component: PluginStep,
-      since: magpieGuideVersion,
-      footer: '使用校园工具时，请保持 Dela 在后台运行',
-    },
+    ...moduleSteps.filter((item) => item.position === 'outro'),
   ];
-  // 条款仍有效时只补 Magpie 引导，避免旧版未完成向导的用户重走账号配置。
-  const wizardSteps = steps.filter(
-    ({ since = 1 }) => since > completedVersion && (!consented || since >= magpieGuideVersion),
-  );
+  const wizardSteps = steps.filter((item) => needsStep(item, { consented, completedVersion }));
   const [step, setStep] = useState(0);
   const [accepted, setAccepted] = useState(false);
 
@@ -67,7 +59,7 @@ export function OnboardingFlow({
     );
   }
 
-  const { component: CurrentStep, footer } = wizardSteps[step]!;
+  const { component: CurrentStep, footer, position } = wizardSteps[step]!;
   return (
     <WizardShell
       onBack={step > 0 ? back : undefined}
@@ -75,7 +67,7 @@ export function OnboardingFlow({
       step={step}
       stepCount={wizardSteps.length}
       footer={footer}
-      wide={CurrentStep === PluginStep}
+      outro={position === 'outro'}
     >
       <CurrentStep onDone={advance} />
     </WizardShell>
