@@ -4,7 +4,7 @@ engineStrict: true
 strictPeerDependencies: true
 overrides:
   cross-spawn@7.0.6: 7.1.2
-  '@earendil-works/pi-coding-agent>minimatch@11.0.9': 11.0.23
+  '@earendil-works/pi-coding-agent>minimatch@11.0.9': 11.0.25
   app-builder-lib>tar@7: ^8.0.2
   '@electron/rebuild>node-gyp@12': 13.2.0
 allowBuilds:
