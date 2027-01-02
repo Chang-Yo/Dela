@@ -57,7 +57,7 @@
     "imapflow": "2.15.2",
     "node-pty": "1.1.0",
     "nodemailer": "10.6.11",
-    "tar": "8.2.1",
+    "tar": "8.2.2",
     "tough-cookie": "6.1.1",
     "turndown": "7.2.5",
     "undici": "8.14.1",
